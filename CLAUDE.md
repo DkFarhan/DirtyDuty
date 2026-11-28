@@ -12,7 +12,8 @@ Household chore app. Frontend-specific rules are in `frontend/CLAUDE.md`.
 
 ## Local dev
 
-- Frontend: `cd frontend && pnpm dev`, run on **:3001**.
+- Frontend: `cd frontend && pnpm dev --port 3001` (plain `pnpm dev` starts on :3000, which the
+  backend's CORS setting rejects).
 - Backend on **:8080**, from `backend/` with `.env.local` sourced; it must allow the :3001 origin
   or the app shows "Unable to verify your session":
   `set -a; . ./.env.local; set +a; FRONTEND_ORIGINS=http://localhost:3001 ./mvnw spring-boot:run`
