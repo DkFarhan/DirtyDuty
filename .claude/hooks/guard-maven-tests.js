@@ -18,6 +18,12 @@ const TEST_PHASES = new Set([
 ]);
 // Only a bare -DskipTests or -DskipTests=true (any case) skips tests; -DskipTests=false runs them.
 const SKIPS_TESTS = /^-DskipTests(=true)?$/i;
+// Direct test plugin goals, e.g. surefire:test, failsafe:integration-test, failsafe:verify.
+const TEST_GOAL = /^[\w.-]+:(test|integration-test|verify)$/;
+// Installed Maven or the wrapper: mvn, mvnw, mvn.cmd, mvnw.cmd.
+const MAVEN = /(^|\/)mvnw?(\.cmd)?$/;
+// `"test"` and `'test'` are the same argument to Maven as `test`.
+const dequote = (token) => token.replace(/^(["'])(.*)\1$/, "$2");
 
 let raw = "";
 process.stdin.on("data", (chunk) => (raw += chunk));
@@ -29,11 +35,11 @@ process.stdin.on("end", () => {
     // Judge each chained command on its own. test-local.sh runs pass because they have no mvnw token.
     for (const segment of command.split(/&&|\|\||[;|\n]/)) {
       const tokens = segment.trim().split(/\s+/);
-      const mvnw = tokens.findIndex((t) => /(^|\/)mvnw(\.cmd)?$/.test(t));
-      if (mvnw === -1) continue;
-      const args = tokens.slice(mvnw + 1);
+      const maven = tokens.findIndex((t) => MAVEN.test(dequote(t)));
+      if (maven === -1) continue;
+      const args = tokens.slice(maven + 1).map(dequote);
       if (args.some((a) => SKIPS_TESTS.test(a))) continue;
-      if (args.some((a) => TEST_PHASES.has(a))) {
+      if (args.some((a) => TEST_PHASES.has(a) || TEST_GOAL.test(a))) {
         process.stderr.write(MESSAGE + "\n");
         process.exit(2);
       }
