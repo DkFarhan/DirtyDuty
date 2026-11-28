@@ -28,3 +28,7 @@ backend/.mvn/wrapper/maven-wrapper.jar
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Claude Code personal settings (the rest of .claude/ is committed)
+.claude/settings.local.json
+/.claude/skills/find-skills/
