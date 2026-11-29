@@ -1,5 +1,6 @@
 package com.dirtyduty.app.controller;
 
+import com.dirtyduty.app.dto.progress.ProgressHouseholdResponse;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
 import com.dirtyduty.app.progress.ProgressService;
 import java.util.UUID;
@@ -22,5 +23,11 @@ public class ProgressController {
   @GetMapping("/me")
   public ProgressMeResponse me(@PathVariable UUID householdId, Authentication authentication) {
     return progressService.me(householdId, authentication);
+  }
+
+  @GetMapping("/household")
+  public ProgressHouseholdResponse household(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return progressService.household(householdId, authentication);
   }
 }

@@ -83,6 +83,17 @@ app:
       # Batches of 500 per pass; it shares the scheduler thread with reminders, so a large
       # backfill is spread over several hourly runs instead of one long one.
       max-batches: ${PROGRESS_RECONCILE_MAX_BATCHES:20}
+    week-close:
+      # Closes each household's finished weeks (Monday 12:00 local); its first runs close history.
+      enabled: ${PROGRESS_WEEK_CLOSE_ENABLED:true}
+      # Every 15 minutes, so every time zone's Monday noon is caught soon after.
+      cron: ${PROGRESS_WEEK_CLOSE_CRON:0 */15 * * * *}
+      startup-delay: ${PROGRESS_WEEK_CLOSE_STARTUP_DELAY:90000}
+      # Household weeks per run; a large backfill is spread over several runs.
+      max-weeks: ${PROGRESS_WEEK_CLOSE_MAX_WEEKS:500}
+      # Completions scored (or checked for Clutch Save) before closing, per run; a big backlog
+      # is spread over runs and no week closes before its scoring has been attempted.
+      max-scoring: ${PROGRESS_WEEK_CLOSE_MAX_SCORING:2000}
   security:
     session-cookie-secure: ${SESSION_COOKIE_SECURE:true}
   notifications:

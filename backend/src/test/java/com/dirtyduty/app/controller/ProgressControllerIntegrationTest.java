@@ -100,9 +100,11 @@ class ProgressControllerIntegrationTest {
         userId);
     jdbc.update(
         "INSERT INTO household_memberships (household_id, user_id, role, status, joined_at) "
-            + "VALUES (?, ?, 'OWNER', 'ACTIVE', NOW())",
+            + "VALUES (?, ?, 'OWNER', 'ACTIVE', ?)",
         householdId,
-        userId);
+        userId,
+        // From the pinned clock, not the database's: membership is checked against week closes.
+        NOW.minus(java.time.Duration.ofDays(90)).atOffset(ZoneOffset.UTC));
     path = "/api/households/" + householdId + "/progress/me";
   }
 
@@ -154,6 +156,97 @@ class ProgressControllerIntegrationTest {
   }
 
   @Test
+  void householdIsNotFoundWhileTheFlagIsOff() throws Exception {
+    String householdPath = "/api/households/" + householdId + "/progress/household";
+    mockMvc
+        .perform(get(householdPath).cookie(session))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.message").value("Progress is not enabled for this household."));
+  }
+
+  @Test
+  void householdAndStreakShapesWhenTheFlagIsOn() throws Exception {
+    jdbc.update("UPDATE households SET progress_enabled=TRUE WHERE id=?", householdId);
+    LocalDate thisWeek = ProgressScoringService.currentWeekStart(NOW, ZoneOffset.UTC);
+    LocalDate lastWeek = thisWeek.minusWeeks(1);
+    jdbc.update(
+        "INSERT INTO household_progress (household_id, house_streak, best_house_streak, "
+            + "house_shields, perfect_weeks, last_closed_week) VALUES (?, 3, 4, 1, 2, ?)",
+        householdId,
+        lastWeek);
+    jdbc.update(
+        """
+            INSERT INTO household_weeks
+                (household_id, week_start, closes_at, due_count, done_count, on_time_count,
+                 completion_rate, perfect, outcome, house_streak_after, active_members)
+            VALUES (?, ?, NOW(), 10, 8, 8, 0.8000, FALSE, 'SHIELD_USED', 3, 1)
+            """,
+        householdId,
+        lastWeek);
+    jdbc.update(
+        """
+            INSERT INTO weekly_results
+                (household_id, user_id, week_start, counted, done, on_time, unfinished, outcome,
+                 points, rank, streak_after, shields_after)
+            VALUES (?, ?, ?, 5, 5, 5, 0, 'CLEAN', 60, 1, 5, 1)
+            """,
+        householdId,
+        userId,
+        lastWeek);
+    jdbc.update(
+        "INSERT INTO member_progress (household_id, user_id, current_streak, best_streak, "
+            + "shields, shield_progress) VALUES (?, ?, 5, 7, 1, 2)",
+        householdId,
+        userId);
+    // This week: one chore due Tuesday, done on time.
+    completedChore(
+        thisWeek.plusDays(1),
+        thisWeek.plusDays(1).atStartOfDay(ZoneOffset.UTC).plusHours(9).toInstant(),
+        ZoneOffset.UTC);
+    ledgerRow(20, true, thisWeek);
+
+    mockMvc
+        .perform(get("/api/households/" + householdId + "/progress/household").cookie(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.house.streak").value(3))
+        .andExpect(jsonPath("$.house.best").value(4))
+        .andExpect(jsonPath("$.house.shields").value(1))
+        .andExpect(jsonPath("$.house.perfectWeeks").value(2))
+        .andExpect(jsonPath("$.house.stage").value("glow"))
+        .andExpect(jsonPath("$.house.bestStage").value("bloom"))
+        .andExpect(jsonPath("$.house.memberCount").value(1))
+        .andExpect(jsonPath("$.thisWeek.weekStart").value(thisWeek.toString()))
+        .andExpect(jsonPath("$.thisWeek.due").value(1))
+        .andExpect(jsonPath("$.thisWeek.done").value(1))
+        .andExpect(jsonPath("$.thisWeek.rate").value(1.0))
+        .andExpect(jsonPath("$.thisWeek.goal").value(0.9))
+        .andExpect(jsonPath("$.ranking[0].userId").value(userId.toString()))
+        .andExpect(jsonPath("$.ranking[0].displayName").value("Progress Tester"))
+        .andExpect(jsonPath("$.ranking[0].points").value(20))
+        .andExpect(jsonPath("$.ranking[0].onTimeRate").value(1.0))
+        .andExpect(jsonPath("$.ranking[0].rank").value(1))
+        .andExpect(jsonPath("$.lastWeek.weekStart").value(lastWeek.toString()))
+        .andExpect(jsonPath("$.lastWeek.outcome").value("SHIELD_USED"))
+        .andExpect(jsonPath("$.lastWeek.rate").value(0.8))
+        .andExpect(jsonPath("$.lastWeek.shieldUsed").value(true))
+        .andExpect(jsonPath("$.lastWeek.you.outcome").value("CLEAN"))
+        .andExpect(jsonPath("$.lastWeek.you.points").value(60))
+        .andExpect(jsonPath("$.lastWeek.you.rank").value(1));
+
+    mockMvc
+        .perform(get(path).cookie(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.streak.current").value(5))
+        .andExpect(jsonPath("$.streak.best").value(7))
+        .andExpect(jsonPath("$.streak.shields").value(1))
+        .andExpect(jsonPath("$.streak.shieldProgress").value(2))
+        .andExpect(jsonPath("$.streak.currentOrb").value("steadfast"))
+        .andExpect(jsonPath("$.streak.nextOrb").value("unbroken"))
+        .andExpect(jsonPath("$.streak.weeksToNextOrb").value(3))
+        .andExpect(jsonPath("$.streak.brokenWeek").doesNotExist());
+  }
+
+  @Test
   void aMondayChoreDoneOnMondayMorningIsInThisWeekBeforeNoon() throws Exception {
     // Monday 2026-11-30 10:00 in Halifax (14:00 UTC): before the Monday-noon close of last week.
     LocalDate monday = LocalDate.of(2026, 11, 30);
@@ -163,7 +256,7 @@ class ProgressControllerIntegrationTest {
     jdbc.update(
         "UPDATE households SET progress_enabled=TRUE, timezone='America/Halifax' WHERE id=?",
         householdId);
-    UUID completionId = completedMondayChore(monday, mondayMorning);
+    UUID completionId = completedChore(monday, mondayMorning, HALIFAX);
     assertThat(scoringService.scoreCompletion(completionId)).isTrue();
 
     mockMvc
@@ -175,8 +268,8 @@ class ProgressControllerIntegrationTest {
         .andExpect(jsonPath("$.thisWeek.lateCount").value(0));
   }
 
-  /** A chore due Monday (end of day, local), completed by the viewer at {@code doneAt}. */
-  private UUID completedMondayChore(LocalDate monday, Instant doneAt) {
+  /** A chore due on {@code monday} (23:59 in {@code zone}), completed by the viewer at doneAt. */
+  private UUID completedChore(LocalDate monday, Instant doneAt, ZoneId zone) {
     UUID chore = UUID.randomUUID();
     jdbc.update(
         "INSERT INTO chores (id, household_id, title, difficulty, created_by_user_id) "
@@ -198,7 +291,7 @@ class ProgressControllerIntegrationTest {
         userId,
         monday,
         monday,
-        monday.atTime(23, 59).atZone(HALIFAX).toOffsetDateTime());
+        monday.atTime(23, 59).atZone(zone).toOffsetDateTime());
     jdbc.update(
         "INSERT INTO chore_assignment_assignees (household_id, assignment_id, user_id) "
             + "VALUES (?, ?, ?)",

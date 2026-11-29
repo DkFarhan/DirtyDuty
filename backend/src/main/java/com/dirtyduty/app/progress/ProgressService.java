@@ -1,5 +1,6 @@
 package com.dirtyduty.app.progress;
 
+import com.dirtyduty.app.dto.progress.ProgressHouseholdResponse;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
@@ -8,7 +9,14 @@ import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,29 +34,28 @@ public class ProgressService {
   private final UserRepository userRepository;
   private final HouseholdMembershipRepository membershipRepository;
   private final ProgressScoringService scoringService;
+  private final WeekSnapshotReader weekSnapshots;
+  private final Clock clock;
 
   public ProgressService(
       JdbcTemplate jdbc,
       UserRepository userRepository,
       HouseholdMembershipRepository membershipRepository,
-      ProgressScoringService scoringService) {
+      ProgressScoringService scoringService,
+      WeekSnapshotReader weekSnapshots,
+      Clock clock) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.membershipRepository = membershipRepository;
     this.scoringService = scoringService;
+    this.weekSnapshots = weekSnapshots;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
   public ProgressMeResponse me(UUID householdId, Authentication authentication) {
     UUID userId = requireActiveMember(householdId, authentication);
-    List<Map<String, Object>> households =
-        jdbc.queryForList(
-            "SELECT progress_enabled, timezone FROM households WHERE id=?", householdId);
-    if (households.isEmpty()
-        || !Boolean.TRUE.equals(households.getFirst().get("progress_enabled"))) {
-      throw new ResourceNotFoundException(NOT_ENABLED);
-    }
-    String timezone = (String) households.getFirst().get("timezone");
+    String timezone = requireEnabled(householdId);
 
     long total =
         jdbc.queryForObject(
@@ -86,7 +93,161 @@ public class ProgressService {
         next == null
             ? null
             : new ProgressMeResponse.NextRank(next.displayName(), next.firstLevel()),
-        thisWeek);
+        thisWeek,
+        streak(householdId, userId));
+  }
+
+  private ProgressMeResponse.Streak streak(UUID householdId, UUID userId) {
+    List<ProgressMeResponse.Streak> rows =
+        jdbc.query(
+            """
+                SELECT current_streak, best_streak, shields, shield_progress, broken_week
+                FROM member_progress WHERE household_id=? AND user_id=?
+                """,
+            (rs, row) ->
+                streak(
+                    rs.getInt("current_streak"),
+                    rs.getInt("best_streak"),
+                    rs.getInt("shields"),
+                    rs.getInt("shield_progress"),
+                    rs.getObject("broken_week", LocalDate.class)),
+            householdId,
+            userId);
+    return rows.isEmpty() ? streak(0, 0, 0, 0, null) : rows.getFirst();
+  }
+
+  private static ProgressMeResponse.Streak streak(
+      int current, int best, int shields, int shieldProgress, LocalDate brokenWeek) {
+    OrbLadder.Step orb = OrbLadder.current(current);
+    OrbLadder.Step next = OrbLadder.next(current);
+    return new ProgressMeResponse.Streak(
+        current,
+        best,
+        shields,
+        shieldProgress,
+        orb == null ? null : orb.orb(),
+        next == null ? null : next.orb(),
+        next == null ? null : next.weeks() - current,
+        brokenWeek);
+  }
+
+  /** The household's Progress page: house streak, this week live, ranking and last week. */
+  @Transactional(readOnly = true)
+  public ProgressHouseholdResponse household(UUID householdId, Authentication authentication) {
+    UUID viewerId = requireActiveMember(householdId, authentication);
+    ZoneId zone = ProgressScoringService.zone(requireEnabled(householdId));
+    Instant now = clock.instant();
+
+    List<Map<String, Object>> progress =
+        jdbc.queryForList(
+            """
+                SELECT house_streak, best_house_streak, house_shields, perfect_weeks
+                FROM household_progress WHERE household_id=?
+                """,
+            householdId);
+    int streak = progress.isEmpty() ? 0 : number(progress.getFirst().get("house_streak"));
+    int best = progress.isEmpty() ? 0 : number(progress.getFirst().get("best_house_streak"));
+    int memberCount =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
+            Integer.class,
+            householdId);
+    ProgressHouseholdResponse.House house =
+        new ProgressHouseholdResponse.House(
+            streak,
+            best,
+            progress.isEmpty() ? 0 : number(progress.getFirst().get("house_shields")),
+            progress.isEmpty() ? 0 : number(progress.getFirst().get("perfect_weeks")),
+            HouseStages.stageFor(streak),
+            HouseStages.stageFor(best),
+            memberCount);
+
+    LocalDate weekStart = ProgressScoringService.currentWeekStart(now, zone);
+    WeekSnapshotReader.Snapshot week = weekSnapshots.read(householdId, zone, weekStart, now);
+    ProgressHouseholdResponse.ThisWeek thisWeek =
+        new ProgressHouseholdResponse.ThisWeek(
+            weekStart,
+            week.closesAt().atOffset(ZoneOffset.UTC),
+            week.houseDue(),
+            week.houseDone(),
+            WeekRules.rate(week.houseDone(), week.houseDue()),
+            WeekRules.HOUSE_GOAL);
+
+    Map<UUID, WeekSnapshotReader.MemberWeek> members = new HashMap<>();
+    week.members().forEach(member -> members.put(member.userId(), member));
+    List<WeekRules.RankEntry> ranked =
+        WeekRules.rank(
+            week.members().stream()
+                .map(
+                    member ->
+                        new WeekRules.RankEntry(
+                            member.userId(),
+                            member.points(),
+                            WeekRules.rate(member.onTime(), member.done())))
+                .toList());
+    List<ProgressHouseholdResponse.RankingEntry> ranking = new ArrayList<>();
+    for (int i = 0; i < ranked.size(); i++) {
+      WeekRules.RankEntry entry = ranked.get(i);
+      ranking.add(
+          new ProgressHouseholdResponse.RankingEntry(
+              entry.userId(),
+              members.get(entry.userId()).displayName(),
+              entry.points(),
+              entry.onTimeRate(),
+              i + 1));
+    }
+
+    return new ProgressHouseholdResponse(house, thisWeek, ranking, lastWeek(householdId, viewerId));
+  }
+
+  private ProgressHouseholdResponse.LastWeek lastWeek(UUID householdId, UUID viewerId) {
+    List<Map<String, Object>> weeks =
+        jdbc.queryForList(
+            """
+                SELECT week_start, outcome, completion_rate FROM household_weeks
+                WHERE household_id=? ORDER BY week_start DESC LIMIT 1
+                """,
+            householdId);
+    if (weeks.isEmpty()) {
+      return null;
+    }
+    Map<String, Object> week = weeks.getFirst();
+    LocalDate weekStart = ((java.sql.Date) week.get("week_start")).toLocalDate();
+    List<ProgressHouseholdResponse.You> you =
+        jdbc.query(
+            """
+                SELECT outcome, points, rank FROM weekly_results
+                WHERE household_id=? AND user_id=? AND week_start=?
+                """,
+            (rs, row) ->
+                new ProgressHouseholdResponse.You(
+                    rs.getString("outcome"), rs.getInt("points"), rs.getInt("rank")),
+            householdId,
+            viewerId,
+            weekStart);
+    String outcome = (String) week.get("outcome");
+    return new ProgressHouseholdResponse.LastWeek(
+        weekStart,
+        outcome,
+        (BigDecimal) week.get("completion_rate"),
+        WeekRules.HouseOutcome.SHIELD_USED.name().equals(outcome),
+        you.isEmpty() ? null : you.getFirst());
+  }
+
+  /** The household's time zone; 404 (the usual error shape) while Progress is switched off. */
+  private String requireEnabled(UUID householdId) {
+    List<Map<String, Object>> households =
+        jdbc.queryForList(
+            "SELECT progress_enabled, timezone FROM households WHERE id=?", householdId);
+    if (households.isEmpty()
+        || !Boolean.TRUE.equals(households.getFirst().get("progress_enabled"))) {
+      throw new ResourceNotFoundException(NOT_ENABLED);
+    }
+    return (String) households.getFirst().get("timezone");
+  }
+
+  private static int number(Object value) {
+    return ((Number) value).intValue();
   }
 
   /** The same active-member check the chore endpoints use (403 for anyone else). */
