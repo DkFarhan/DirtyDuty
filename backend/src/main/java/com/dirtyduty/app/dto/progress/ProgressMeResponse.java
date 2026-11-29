@@ -22,6 +22,6 @@ public record ProgressMeResponse(
 
   public record NextRank(String name, int level) {}
 
-  /** The current scoring week (Monday noon to Monday noon, household time), named by its Monday. */
+  /** The household-local calendar week containing today, named by its Monday. */
   public record ThisWeek(LocalDate weekStart, long points, long onTimeCount, long lateCount) {}
 }

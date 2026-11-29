@@ -161,11 +161,14 @@ public class ProgressScoringService {
   }
 
   /**
-   * The week whose scoring window contains {@code now}: windows run from Monday 12:00 local time to
-   * the next Monday 12:00, and are named by that first Monday.
+   * "This week": the household-local calendar week containing {@code now}, named by its Monday.
+   *
+   * <p>The Monday-noon close does not move this boundary. It only decides which week a late weekend
+   * chore counts for ({@link #weekStartFor}); closing last week is the Phase 2 close job's work. So
+   * from Monday 00:00 local, a chore done that morning already shows in this week.
    */
   public static LocalDate currentWeekStart(Instant now, ZoneId zone) {
-    return mondayOf(now.atZone(zone).toLocalDateTime().minusHours(12).toLocalDate());
+    return mondayOf(now.atZone(zone).toLocalDate());
   }
 
   /** {@link #currentWeekStart(Instant, ZoneId)} for the injected clock. */

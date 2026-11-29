@@ -1,5 +1,6 @@
 package com.dirtyduty.app.progress;
 
+import static com.dirtyduty.app.progress.ProgressScoringService.currentWeekStart;
 import static com.dirtyduty.app.progress.ProgressScoringService.weekStartFor;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -81,5 +82,16 @@ class WeekStartForTest {
     assertThat(weekStartFor(mondayLateMorning, dueSunday, HALIFAX)).isEqualTo(julyMonday);
     assertThat(weekStartFor(mondayLateMorning, dueSunday, ZoneOffset.UTC))
         .isEqualTo(julyMonday.plusDays(7));
+  }
+
+  @Test
+  void thisWeekIsTheLocalCalendarWeekEvenBeforeMondayNoon() {
+    // The grace above only decides where a late weekend chore counts; "this week" turns over at
+    // Monday 00:00 local. Monday 10:00 in Halifax is still Monday locally (and in UTC).
+    assertThat(currentWeekStart(at("2026-03-30T10:00", HALIFAX), HALIFAX)).isEqualTo(MON_30);
+    assertThat(currentWeekStart(at("2026-03-30T00:00", LONDON), LONDON)).isEqualTo(MON_30);
+    assertThat(currentWeekStart(at("2026-03-29T23:59", LONDON), LONDON)).isEqualTo(MON_23);
+    // Sunday 22:00 Halifax is already Monday in UTC; the household's zone decides.
+    assertThat(currentWeekStart(at("2026-03-29T22:00", HALIFAX), HALIFAX)).isEqualTo(MON_23);
   }
 }
