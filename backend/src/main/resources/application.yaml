@@ -72,6 +72,17 @@ app:
       cron: ${CHORE_GENERATION_CRON:0 7 * * * *}
       # Delay in milliseconds before the one-off run after startup.
       startup-delay: ${CHORE_GENERATION_STARTUP_DELAY:60000}
+  progress:
+    reconcile:
+      # Scores completions the completion listener missed; its first run is the ledger backfill.
+      enabled: ${PROGRESS_RECONCILE_ENABLED:true}
+      # Spring cron, server time. Hourly, offset from occurrence generation (minute 7).
+      cron: ${PROGRESS_RECONCILE_CRON:0 23 * * * *}
+      # Delay in milliseconds before the one-off run after startup.
+      startup-delay: ${PROGRESS_RECONCILE_STARTUP_DELAY:60000}
+      # Batches of 500 per pass; it shares the scheduler thread with reminders, so a large
+      # backfill is spread over several hourly runs instead of one long one.
+      max-batches: ${PROGRESS_RECONCILE_MAX_BATCHES:20}
   security:
     session-cookie-secure: ${SESSION_COOKIE_SECURE:true}
   notifications:
