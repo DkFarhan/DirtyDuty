@@ -2,6 +2,8 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import type { ProgressMe } from "@/lib/progress/api"
+import { StaticProgressProvider } from "@/lib/progress/progress-context"
 import { BoardUnseenContext, BottomNav, type NavKey } from "./bottom-nav"
 import styles from "./bottom-nav.module.css"
 
@@ -83,5 +85,24 @@ describe("BottomNav", () => {
       </BoardUnseenContext.Provider>,
     )
     expect(screen.getByRole("button", { name: "Board, new posts" })).toBeTruthy()
+  })
+
+  it("shows Progress as the 5th tab when Progress is on, and Profile when it is off", () => {
+    const navigate = vi.fn()
+    const { unmount } = render(
+      <StaticProgressProvider value={{ me: {} as ProgressMe }}>
+        <BottomNav active="progress" navigate={navigate} />
+      </StaticProgressProvider>,
+    )
+    const progress = screen.getByRole("button", { name: "Progress" })
+    expect(progress.getAttribute("aria-current")).toBe("page")
+    expect(screen.queryByRole("button", { name: "Profile" })).toBeNull()
+    fireEvent.click(progress)
+    expect(navigate).toHaveBeenCalledWith("progress")
+    unmount()
+
+    render(<BottomNav active="dashboard" navigate={vi.fn()} />)
+    expect(screen.getByRole("button", { name: "Profile" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Progress" })).toBeNull()
   })
 })

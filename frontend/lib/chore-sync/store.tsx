@@ -10,10 +10,15 @@ const validReturnScreens = new Set<Screen>([
   "calendar",
   "board",
   "household",
+  "progress",
   "admin",
   "profile",
   "household-settings",
 ])
+
+/** The bottom-nav destinations; Profile's Back (behind the avatar ring) returns to the last one. */
+export type MainTab = "dashboard" | "my-chores" | "board" | "household" | "progress"
+const mainTabs = new Set<Screen>(["dashboard", "my-chores", "board", "household", "progress"])
 
 /** Whose away mode the Away mode screen shows: yourself (null) or a member an admin picked. */
 export type AwayTarget = { userId: string; displayName: string } | null
@@ -57,6 +62,8 @@ interface ChoreSyncContextValue {
   awayReturn: Screen
   openAwayMode: (target: AwayTarget, returnTo: Screen) => void
   pendingAccountDeletionUserId: string | null
+  /** The main tab the user was last on (default Home). */
+  lastMainTab: MainTab
   navigate: (screen: Screen, adminTab?: "members" | "chores") => void
   beginAccountDeletion: (userId: string) => void
   clearAccountDeletion: () => void
@@ -102,9 +109,11 @@ export function ChoreSyncProvider({
   const [pendingAccountDeletionUserId, setPendingAccountDeletionUserId] = useState<string | null>(
     null,
   )
+  const [lastMainTab, setLastMainTab] = useState<MainTab>("dashboard")
 
   const navigate = useCallback((next: Screen, nextAdminTab?: "members" | "chores") => {
     if (nextAdminTab) setAdminTab(nextAdminTab)
+    if (mainTabs.has(next)) setLastMainTab(next as MainTab)
     setScreen(next)
   }, [])
 
@@ -224,6 +233,7 @@ export function ChoreSyncProvider({
       awayReturn,
       openAwayMode,
       pendingAccountDeletionUserId,
+      lastMainTab,
       navigate,
       beginAccountDeletion,
       clearAccountDeletion,
@@ -257,6 +267,7 @@ export function ChoreSyncProvider({
       awayReturn,
       openAwayMode,
       pendingAccountDeletionUserId,
+      lastMainTab,
       navigate,
       beginAccountDeletion,
       clearAccountDeletion,

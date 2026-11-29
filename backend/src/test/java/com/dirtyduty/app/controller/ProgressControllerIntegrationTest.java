@@ -243,7 +243,17 @@ class ProgressControllerIntegrationTest {
         .andExpect(jsonPath("$.streak.currentOrb").value("steadfast"))
         .andExpect(jsonPath("$.streak.nextOrb").value("unbroken"))
         .andExpect(jsonPath("$.streak.weeksToNextOrb").value(3))
-        .andExpect(jsonPath("$.streak.brokenWeek").doesNotExist());
+        .andExpect(jsonPath("$.streak.brokenWeek").doesNotExist())
+        // This week live: the Tuesday chore is counted and done.
+        .andExpect(jsonPath("$.thisWeek.counted").value(1))
+        .andExpect(jsonPath("$.thisWeek.done").value(1))
+        .andExpect(jsonPath("$.history.length()").value(1))
+        .andExpect(jsonPath("$.history[0].weekStart").value(lastWeek.toString()))
+        .andExpect(jsonPath("$.history[0].outcome").value("CLEAN"))
+        .andExpect(jsonPath("$.records.bestWeekChores").value(5))
+        .andExpect(jsonPath("$.records.longestStreak").value(7))
+        .andExpect(jsonPath("$.records.totalChores").value(1))
+        .andExpect(jsonPath("$.records.onTimeRate").value(1.0));
   }
 
   @Test

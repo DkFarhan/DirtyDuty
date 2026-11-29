@@ -6,6 +6,8 @@
   --dur-normal: 280ms;
   --dur-emph: 480ms;
   --dur-cele: 900ms;
+  /* Bars, rings and counters filling from the last value seen. */
+  --dur-fill: 600ms;
   --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* CSS Modules rename keyframe names to module-local ones, so modules reach the shared keyframes
@@ -16,6 +18,9 @@
   --pg-kf-breathe: pg-breathe;
   --pg-kf-ripple: pg-ripple;
   --pg-kf-pulse: pg-pulse;
+  --pg-kf-grow: pg-grow;
+  --pg-kf-drop: pg-drop;
+  --pg-kf-shimmer: pg-shimmer;
 }
 
 /* Ring fill, 0–100. */
@@ -92,6 +97,38 @@
   }
   to {
     box-shadow: 0 0 0 14px color-mix(in srgb, var(--pg-mint) 0%, transparent);
+  }
+}
+
+/* A podium step rising from the floor (transform-origin: bottom). */
+@keyframes pg-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* An avatar dropping onto its step. */
+@keyframes pg-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Loading skeleton sheen. */
+@keyframes pg-shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
   }
 }
 

@@ -6,11 +6,12 @@ import type { HouseholdMemberDTO } from "@/lib/household/api"
 import { useDialogFocus } from "../use-dialog-focus"
 import { getMemberActionCopy, getMemberActionOptions, type MemberAction } from "../member-card"
 import { BottomNav } from "../bottom-nav"
+import { HeaderProgressRing } from "@/components/progress/header-ring"
 import styles from "./household-screen-view.module.css"
 
 export type HouseholdVisualTheme = "dark" | "light"
 export type HouseholdNavigationDestination =
-  "dashboard" | "my-chores" | "board" | "household" | "profile"
+  "dashboard" | "my-chores" | "board" | "household" | "profile" | "progress"
 export type HouseholdViewStatus = "loading" | "loaded" | "error"
 export type HouseholdLeaveFlow = "closed" | "member-confirm" | "owner-select" | "owner-confirm"
 
@@ -682,6 +683,7 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
         <div aria-hidden="true" className={styles.safeAreaSpacer} />
         <header className={styles.householdHeader}>
           <span aria-hidden="true" className={styles.headerReflection} />
+          <HeaderProgressRing />
           <p className={styles.householdEyebrow}>Household</p>
           <h1 className={styles.householdTitle}>{viewModel.householdName}</h1>
           <div className={styles.householdMeta}>

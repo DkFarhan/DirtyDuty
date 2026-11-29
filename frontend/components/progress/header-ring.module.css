@@ -1,0 +1,30 @@
+.button {
+  display: inline-grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 3px;
+}
+
+/* 48px, 20px from the right edge, top-aligned with the header's eyebrow line (Figma 440:8). */
+.corner {
+  position: absolute;
+  z-index: 2;
+  top: var(--tab-header-top);
+  right: 20px;
+}
+
+.inline {
+  position: relative;
+}

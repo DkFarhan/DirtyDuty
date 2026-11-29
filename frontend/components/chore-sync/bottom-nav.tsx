@@ -1,9 +1,10 @@
 "use client"
 
 import { createContext, useContext } from "react"
+import { useProgressEnabled } from "@/lib/progress/progress-context"
 import styles from "./bottom-nav.module.css"
 
-export type NavKey = "dashboard" | "my-chores" | "board" | "household" | "profile"
+export type NavKey = "dashboard" | "my-chores" | "board" | "household" | "profile" | "progress"
 
 /**
  * Whether the viewer has unseen active board posts (the Board tab's dot). The app shell provides
@@ -19,13 +20,20 @@ interface BottomNavProps {
   ariaLabel?: string
 }
 
-const tabs: Array<{ id: NavKey; label: string }> = [
+const baseTabs: Array<{ id: NavKey; label: string }> = [
   { id: "dashboard", label: "Home" },
   { id: "my-chores", label: "My Chores" },
   { id: "board", label: "Board" },
   { id: "household", label: "Household" },
-  { id: "profile", label: "Profile" },
 ]
+
+/** With Progress on, it takes the 5th tab and Profile moves behind the avatar ring. */
+function tabsFor(progressEnabled: boolean): Array<{ id: NavKey; label: string }> {
+  return [
+    ...baseTabs,
+    progressEnabled ? { id: "progress", label: "Progress" } : { id: "profile", label: "Profile" },
+  ]
+}
 
 function NavigationIcon({ destination }: { destination: NavKey }) {
   switch (destination) {
@@ -141,6 +149,29 @@ function NavigationIcon({ destination }: { destination: NavKey }) {
           />
         </svg>
       )
+    case "progress":
+      // lucide "trophy", on its 24px grid.
+      return (
+        <svg aria-hidden="true" className={styles.icon} fill="none" viewBox="0 0 24 24">
+          {[
+            "M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978",
+            "M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978",
+            "M18 9h1.5a1 1 0 0 0 0-5H18",
+            "M4 22h16",
+            "M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z",
+            "M6 9H4.5a1 1 0 0 1 0-5H6",
+          ].map((d) => (
+            <path
+              d={d}
+              key={d}
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.75"
+            />
+          ))}
+        </svg>
+      )
     case "profile":
       return (
         <svg aria-hidden="true" className={styles.icon} fill="none" viewBox="0 0 23 23">
@@ -170,6 +201,7 @@ export function BottomNav({
   ariaLabel = "Primary navigation",
 }: BottomNavProps) {
   const boardUnseen = useContext(BoardUnseenContext)
+  const tabs = tabsFor(useProgressEnabled())
   return (
     <nav aria-label={ariaLabel} className={styles.navigation} data-theme={theme}>
       <div className={styles.capsule}>

@@ -1,0 +1,18 @@
+import { vi } from "vitest"
+
+/**
+ * Progress is off in tests unless a test turns it on: /progress/me answers 404, as for a household
+ * whose progress_enabled flag is false. Without this, the Progress provider's request would take a
+ * response that app-shell tests queue for other calls (they mock fetch in order).
+ */
+vi.mock("@/lib/progress/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/progress/api")>()
+  const { ApiError } = await import("@/lib/auth/api")
+  return {
+    ...actual,
+    progressApi: {
+      me: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      household: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+    },
+  }
+})

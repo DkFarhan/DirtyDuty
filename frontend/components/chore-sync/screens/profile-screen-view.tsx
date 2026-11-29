@@ -88,6 +88,11 @@ export interface ProfileScreenViewProps {
   awayValue?: string | null
   awayOn?: boolean
   onAway?: () => void
+  /**
+   * Progress on: Profile is reached from the avatar ring, so it shows Back (to the main tab the
+   * user came from) instead of the bottom nav.
+   */
+  onBack?: () => void
 }
 
 const preferences = [
@@ -165,6 +170,7 @@ export function ProfileScreenView({
   awayValue = null,
   awayOn = false,
   onAway,
+  onBack,
 }: ProfileScreenViewProps) {
   return (
     <div className={`${styles.route} ${styles.profile} ${styles[theme]}`} data-profile-redesign>
@@ -172,7 +178,16 @@ export function ProfileScreenView({
         <div className={styles.profileReflection}>
           <ProfileAsset className={styles.reflectionAsset} name="identity-rim" theme={theme} />
         </div>
-        <p className={styles.accountEyebrow}>YOUR ACCOUNT</p>
+        {onBack ? (
+          <div className={styles.profileBackRow}>
+            <button aria-label="Back" className={styles.backButton} onClick={onBack} type="button">
+              <ProfileAsset className={styles.backIcon} name="header-chevron" theme={theme} />
+            </button>
+            <p className={styles.accountEyebrow}>YOUR ACCOUNT</p>
+          </div>
+        ) : (
+          <p className={styles.accountEyebrow}>YOUR ACCOUNT</p>
+        )}
         <div className={styles.identity}>
           <div className={styles.avatar}>
             {profile?.avatarUrl ? (
@@ -319,7 +334,7 @@ export function ProfileScreenView({
           <p>© 2026 DirtyDuty</p>
         </footer>
       </main>
-      <BottomNav active="profile" navigate={onPrimaryNavigate} theme={theme} />
+      {!onBack && <BottomNav active="profile" navigate={onPrimaryNavigate} theme={theme} />}
     </div>
   )
 }

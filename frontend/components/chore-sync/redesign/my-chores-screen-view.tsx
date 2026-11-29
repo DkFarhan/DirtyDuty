@@ -17,6 +17,7 @@ import type { CardFeedbackView, CardSurface } from "@/lib/household/card-feedbac
 import { CardFeedbackMessage } from "../card-feedback"
 import { HouseholdJobCard } from "../household-job-card"
 import { OccurrenceMoreButton } from "../occurrence-action-sheet"
+import { HeaderProgressRing } from "@/components/progress/header-ring"
 import styles from "./my-chores-screen-view.module.css"
 
 export type MyChoresTab = "upcoming" | "completed"
@@ -474,6 +475,7 @@ export function MyChoresScreenView({
         <span aria-hidden="true" className={styles.headerFade} />
         <div className={styles.content}>
           <header className={styles.header}>
+            <HeaderProgressRing />
             {onOpenCalendar && (
               <button
                 aria-label="Open the household calendar"

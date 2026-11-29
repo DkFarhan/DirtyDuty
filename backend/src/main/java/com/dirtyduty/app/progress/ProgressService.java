@@ -65,7 +65,17 @@ public class ProgressService {
     int level = ProgressLevels.levelFor(total);
     ProgressLevels.Rank next = ProgressLevels.nextRank(level);
 
-    LocalDate weekStart = scoringService.currentWeekStart(ProgressScoringService.zone(timezone));
+    ZoneId zone = ProgressScoringService.zone(timezone);
+    Instant now = clock.instant();
+    LocalDate weekStart = ProgressScoringService.currentWeekStart(now, zone);
+    WeekSnapshotReader.MemberWeek viewerWeek =
+        weekSnapshots.read(householdId, zone, weekStart, now).members().stream()
+            .filter(member -> member.userId().equals(userId))
+            .findFirst()
+            .orElse(null);
+    int counted = viewerWeek == null ? 0 : viewerWeek.counted();
+    int done = viewerWeek == null ? 0 : viewerWeek.done();
+    ProgressMeResponse.Streak streak = streak(householdId, userId);
     ProgressMeResponse.ThisWeek thisWeek =
         jdbc.queryForObject(
             """
@@ -79,7 +89,12 @@ public class ProgressService {
                 """,
             (rs, row) ->
                 new ProgressMeResponse.ThisWeek(
-                    weekStart, rs.getLong("points"), rs.getLong("on_time"), rs.getLong("late")),
+                    weekStart,
+                    rs.getLong("points"),
+                    rs.getLong("on_time"),
+                    rs.getLong("late"),
+                    counted,
+                    done),
             householdId,
             userId,
             weekStart);
@@ -94,7 +109,50 @@ public class ProgressService {
             ? null
             : new ProgressMeResponse.NextRank(next.displayName(), next.firstLevel()),
         thisWeek,
-        streak(householdId, userId));
+        streak,
+        history(householdId, userId),
+        records(householdId, userId, streak.best()));
+  }
+
+  /** The viewer's last 12 closed weeks here, oldest first. */
+  private List<ProgressMeResponse.HistoryWeek> history(UUID householdId, UUID userId) {
+    List<ProgressMeResponse.HistoryWeek> newestFirst =
+        jdbc.query(
+            """
+                SELECT week_start, outcome FROM weekly_results
+                WHERE household_id=? AND user_id=?
+                ORDER BY week_start DESC LIMIT 12
+                """,
+            (rs, row) ->
+                new ProgressMeResponse.HistoryWeek(
+                    rs.getObject("week_start", LocalDate.class), rs.getString("outcome")),
+            householdId,
+            userId);
+    return newestFirst.reversed();
+  }
+
+  private ProgressMeResponse.Records records(UUID householdId, UUID userId, int longestStreak) {
+    Integer bestWeek =
+        jdbc.queryForObject(
+            "SELECT MAX(done) FROM weekly_results WHERE household_id=? AND user_id=?",
+            Integer.class,
+            householdId,
+            userId);
+    return jdbc.queryForObject(
+        """
+            SELECT COUNT(*) AS total,
+                   COUNT(*) FILTER (WHERE (details->>'onTime')::boolean) AS on_time
+            FROM progress_events
+            WHERE household_id=? AND user_id=? AND event_type='CHORE_COMPLETED'
+            """,
+        (rs, row) ->
+            new ProgressMeResponse.Records(
+                bestWeek == null ? 0 : bestWeek,
+                longestStreak,
+                rs.getLong("total"),
+                WeekRules.rate(rs.getLong("on_time"), rs.getLong("total"))),
+        householdId,
+        userId);
   }
 
   private ProgressMeResponse.Streak streak(UUID householdId, UUID userId) {

@@ -1,0 +1,368 @@
+/**
+ * Pure builders for the Progress tab and the header ring: copy, numbers and layout decisions, so
+ * the components only render. No React, no fetching.
+ */
+import type { ProgressHousehold, ProgressMe, WeekOutcome } from "./api"
+import { ORB_PALETTES, STREAK_LADDER, type StreakOrbName } from "./orbs"
+
+// ---- Member faces --------------------------------------------------------------------------
+
+/** Face gradients for the member colour tokens (lib/household/calendar.ts MEMBER_COLORS). */
+export const MEMBER_FACES: Record<string, readonly [string, string]> = {
+  teal: ["#5FDCCF", "#1A7F86"],
+  amber: ["#F4CB82", "#B57A2A"],
+  blue: ["#A3BFF7", "#3F6CC2"],
+  coral: ["#FFA996", "#C75A43"],
+  violet: ["#CBB0F7", "#7652C4"],
+  green: ["#AEE193", "#4D963A"],
+  pink: ["#F7B0D4", "#C0548C"],
+  sand: ["#DDD0B2", "#9A875C"],
+  neutral: ["#A9C3C7", "#5B7C83"],
+}
+
+export function faceFor(colorToken: string | null | undefined): readonly [string, string] {
+  return MEMBER_FACES[colorToken ?? "neutral"] ?? MEMBER_FACES.neutral
+}
+
+export function initialOf(name: string) {
+  return (name.trim()[0] ?? "?").toUpperCase()
+}
+
+// ---- Small formatting helpers --------------------------------------------------------------
+
+function plural(count: number, one: string, many = `${one}s`) {
+  return count === 1 ? one : many
+}
+
+export function formatThousands(value: number) {
+  return new Intl.NumberFormat("en-US").format(value)
+}
+
+export function percent(rate: number | null | undefined) {
+  return rate === null || rate === undefined ? null : Math.round(rate * 100)
+}
+
+// ---- Avatar ring ---------------------------------------------------------------------------
+
+/** The weekly ring's fill: done / counted, 0 when nothing is counted. */
+export function ringProgress(counted: number, done: number) {
+  if (counted <= 0) return 0
+  return Math.min(1, Math.max(0, done / counted))
+}
+
+export function ringLabel(counted: number, done: number) {
+  return `Open profile, ${done} of ${counted} ${plural(counted, "chore")} done this week`
+}
+
+// ---- Header --------------------------------------------------------------------------------
+
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+
+/** "THE COMMON ROOM  /  WEEK OF NOV 23" (weekStart is a local ISO date). */
+export function headerEyebrow(householdName: string, weekStart: string) {
+  const [, month, day] = weekStart.split("-").map(Number)
+  return `${householdName.toUpperCase()}  /  WEEK OF ${MONTHS[month - 1]} ${day}`
+}
+
+/** "CLOSES MON 12 PM" in the household's time zone. */
+export function closesLabel(closesAt: string, timeZone: string) {
+  const date = new Date(closesAt)
+  let parts: Intl.DateTimeFormatPart[]
+  try {
+    parts = new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      hour: "numeric",
+      hour12: true,
+      timeZone,
+    }).formatToParts(date)
+  } catch {
+    parts = new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      hour: "numeric",
+      hour12: true,
+      timeZone: "UTC",
+    }).formatToParts(date)
+  }
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ""
+  return `CLOSES ${part("weekday")} ${part("hour")} ${part("dayPeriod")}`.toUpperCase()
+}
+
+// ---- Streak hero ---------------------------------------------------------------------------
+
+export type OrbCell = {
+  orb: StreakOrbName
+  label: string
+  weeks: number
+  /** Under each side orb: "Kindle · 2 weeks". */
+  caption: string
+  state: "earned" | "current" | "locked"
+}
+
+export type OrbRow = {
+  cells: OrbCell[]
+  /** The orb the row centres on: the current orb, or Spark before week 1. */
+  currentIndex: number
+  /** Streak 0: Spark is shown dimmed with a dashed outline. */
+  empty: boolean
+}
+
+/** All 10 ladder orbs: earned up to the current one, the current one, then locked. */
+export function orbRow(streak: number): OrbRow {
+  let currentIndex = -1
+  STREAK_LADDER.forEach((step, index) => {
+    if (streak >= step.weeks) currentIndex = index
+  })
+  const cells = STREAK_LADDER.map((step, index) => ({
+    orb: step.orb,
+    label: ORB_PALETTES[step.orb].label,
+    weeks: step.weeks,
+    caption: `${ORB_PALETTES[step.orb].label} · ${step.weeks} ${plural(step.weeks, "week")}`,
+    state:
+      currentIndex < 0
+        ? ("locked" as const)
+        : index < currentIndex
+          ? ("earned" as const)
+          : index === currentIndex
+            ? ("current" as const)
+            : ("locked" as const),
+  }))
+  return { cells, currentIndex: Math.max(0, currentIndex), empty: currentIndex < 0 }
+}
+
+export type HeroCopy = {
+  /** The current orb's name, uppercase; null before week 1. */
+  eyebrow: string | null
+  title: string
+  /** What's next; null once Eternal is held. */
+  next: string | null
+  shields: { count: number; label: string }
+  /** "Best: 9 weeks" (gold: earned); null until there is one. */
+  best: string | null
+}
+
+export function heroCopy(streak: ProgressMe["streak"]): HeroCopy {
+  const { current, best, shields, shieldProgress, currentOrb, nextOrb, weeksToNextOrb } = streak
+  const shieldLabel =
+    shields > 0
+      ? `${shields} ${plural(shields, "shield")} ready`
+      : `Next shield in ${4 - shieldProgress} clean ${plural(4 - shieldProgress, "week")}`
+  const bestLabel = best > 0 ? `Best: ${best} ${plural(best, "week")}` : null
+  if (current <= 0 || !currentOrb) {
+    return {
+      eyebrow: null,
+      title: "No streak yet",
+      next: "Finish this week clean to light your first orb.",
+      shields: { count: shields, label: shieldLabel },
+      best: bestLabel,
+    }
+  }
+  return {
+    eyebrow: ORB_PALETTES[currentOrb].label.toUpperCase(),
+    title: `${current}-week streak`,
+    next:
+      nextOrb && weeksToNextOrb
+        ? `${weeksToNextOrb} more clean ${plural(weeksToNextOrb, "week")} ${plural(
+            weeksToNextOrb,
+            "unlocks",
+            "unlock",
+          )} ${ORB_PALETTES[nextOrb].label}.`
+        : null,
+    shields: { count: shields, label: shieldLabel },
+    best: bestLabel,
+  }
+}
+
+// ---- Level card ----------------------------------------------------------------------------
+
+export type LevelCard = {
+  rank: string
+  level: string
+  /** "Regular at 10"; null at Mythic. */
+  nextRank: string | null
+  /** 0–1 fill of the bar. */
+  fraction: number
+  points: string
+  /** "320 to Level 13", or "Max level" at the cap. */
+  toNext: string
+  atCap: boolean
+}
+
+export function levelCard(me: ProgressMe): LevelCard {
+  const atCap = me.pointsForNextLevel === null
+  const size = me.pointsForNextLevel ?? 0
+  return {
+    rank: me.rank,
+    level: `Level ${me.level}`,
+    nextRank: me.nextRank ? `${me.nextRank.name} at ${me.nextRank.level}` : null,
+    fraction: atCap || size <= 0 ? 1 : Math.min(1, Math.max(0, me.pointsIntoLevel / size)),
+    points: `${formatThousands(me.totalPoints)} points earned`,
+    toNext: atCap
+      ? "Max level"
+      : `${formatThousands(Math.max(0, size - me.pointsIntoLevel))} to Level ${me.level + 1}`,
+    atCap,
+  }
+}
+
+// ---- House card ----------------------------------------------------------------------------
+
+export type HouseCard = {
+  hidden: boolean
+  stage: HouseStageName
+  stageLabel: string
+  title: string
+  shield: string | null
+  onTrack: boolean
+  status: string
+  percent: string
+  /** 0–1 fill of the week bar. */
+  fraction: number
+  helper: string
+}
+
+type HouseStageName = ProgressHousehold["house"]["stage"]
+
+/** How many more done chores reach the 90% goal (ceil(0.9 × due) − done, at least 0). */
+export function choresToGoal(due: number, done: number) {
+  return Math.max(0, Math.ceil((9 * due) / 10) - done)
+}
+
+export function houseCard(household: ProgressHousehold): HouseCard {
+  const { house, thisWeek } = household
+  const rate = thisWeek.rate ?? 0
+  const onTrack = thisWeek.due === 0 || rate >= thisWeek.goal
+  const need = choresToGoal(thisWeek.due, thisWeek.done)
+  return {
+    hidden: house.memberCount <= 1,
+    stage: house.stage,
+    stageLabel: house.stage.charAt(0).toUpperCase() + house.stage.slice(1),
+    title: `${house.streak} ${plural(house.streak, "week")} together`,
+    shield: house.shields > 0 ? `${house.shields} house shield` : null,
+    onTrack,
+    status: onTrack ? "On track this week" : "Behind this week",
+    percent: `${Math.round(rate * 100)}%`,
+    fraction: Math.min(1, Math.max(0, rate)),
+    helper:
+      thisWeek.due === 0
+        ? "Nothing due yet this week."
+        : need === 0
+          ? "Goal reached. Keep it going."
+          : `${need} more ${plural(need, "chore")} ${plural(need, "keeps", "keep")} the streak alive`,
+  }
+}
+
+// ---- Ranking -------------------------------------------------------------------------------
+
+export type RankedMember = {
+  userId: string
+  name: string
+  initial: string
+  points: number
+  onTime: string
+  rank: number
+  isYou: boolean
+  face: readonly [string, string]
+}
+
+export type RankingLayout =
+  | { kind: "hidden" }
+  | { kind: "rows"; rows: RankedMember[] }
+  | { kind: "podium"; podium: RankedMember[]; rows: RankedMember[] }
+
+/**
+ * Solo households show no ranking; 4+ present members get a podium for the top 3 then rows; fewer
+ * get rows only. {@code colorFor} gives each member's colour token.
+ */
+export function rankingLayout(
+  household: ProgressHousehold,
+  viewerId: string | null,
+  colorFor: (userId: string) => string,
+): RankingLayout {
+  if (household.house.memberCount <= 1) return { kind: "hidden" }
+  const members = household.ranking.map((entry) => ({
+    userId: entry.userId,
+    name: entry.displayName,
+    initial: initialOf(entry.displayName),
+    points: entry.points,
+    onTime: entry.onTimeRate === null ? "No chores yet" : `${percent(entry.onTimeRate)}% on time`,
+    rank: entry.rank,
+    isYou: entry.userId === viewerId,
+    face: faceFor(colorFor(entry.userId)),
+  }))
+  if (members.length >= 4) {
+    return { kind: "podium", podium: members.slice(0, 3), rows: members.slice(3) }
+  }
+  return { kind: "rows", rows: members }
+}
+
+// ---- History -------------------------------------------------------------------------------
+
+export type HistoryCell = {
+  weekStart: string
+  kind: "clean" | "shield" | "missed" | "away" | "empty" | "now"
+  label: string
+}
+
+const OUTCOME_CELL: Record<WeekOutcome, HistoryCell["kind"]> = {
+  CLEAN: "clean",
+  SHIELD_USED: "shield",
+  MISSED: "missed",
+  FROZEN: "away",
+}
+
+const CELL_LABEL: Record<HistoryCell["kind"], string> = {
+  clean: "Clean",
+  shield: "Shield used",
+  missed: "Missed",
+  away: "Away",
+  empty: "No result",
+  now: "This week",
+}
+
+function addWeeks(isoDate: string, weeks: number) {
+  const date = new Date(`${isoDate}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + weeks * 7)
+  return date.toISOString().slice(0, 10)
+}
+
+/**
+ * The history strip: the 11 weeks before this one (by date, so a week with no result is an empty
+ * cell) and this week at the end, 12 cells in all as in the design.
+ */
+export function historyCells(history: ProgressMe["history"], thisWeekStart: string): HistoryCell[] {
+  const byWeek = new Map(history.map((week) => [week.weekStart, week.outcome]))
+  const cells: HistoryCell[] = []
+  for (let offset = 11; offset >= 1; offset--) {
+    const weekStart = addWeeks(thisWeekStart, -offset)
+    const outcome = byWeek.get(weekStart)
+    const kind = outcome ? OUTCOME_CELL[outcome] : "empty"
+    cells.push({ weekStart, kind, label: CELL_LABEL[kind] })
+  }
+  cells.push({ weekStart: thisWeekStart, kind: "now", label: CELL_LABEL.now })
+  return cells
+}
+
+// ---- Records -------------------------------------------------------------------------------
+
+export type RecordTile = { label: string; value: string; unit: string; record?: boolean }
+
+export function recordTiles(records: ProgressMe["records"]): RecordTile[] {
+  return [
+    {
+      label: "Best week",
+      value: String(records.bestWeekChores),
+      unit: plural(records.bestWeekChores, "chore"),
+      record: records.bestWeekChores > 0,
+    },
+    {
+      label: "Longest streak",
+      value: String(records.longestStreak),
+      unit: plural(records.longestStreak, "week"),
+    },
+    { label: "Chores done", value: formatThousands(records.totalChores), unit: "total" },
+    {
+      label: "On time",
+      value: records.onTimeRate === null ? "—" : String(percent(records.onTimeRate)),
+      unit: records.onTimeRate === null ? "" : "%",
+    },
+  ]
+}

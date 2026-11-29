@@ -1,0 +1,25 @@
+.controls {
+  position: fixed;
+  z-index: 20;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--pg-line);
+  border-radius: 12px;
+  background: var(--pg-surface);
+  transform: translateX(-50%);
+}
+
+.controls select,
+.controls button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--pg-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pg-ink);
+  font: inherit;
+  font-size: 12px;
+}

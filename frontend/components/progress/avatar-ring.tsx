@@ -6,7 +6,7 @@ export type AvatarRingProps = {
   initial: string
   /** Face gradient pair. */
   colors: readonly [string, string]
-  /** 0–1. Changes animate the fill over --dur-emph. */
+  /** 0–1. Changes animate the fill over --dur-fill (instantly under reduced motion). */
   progress: number
   size?: number
   ring?: "weekly" | "rank"
@@ -35,9 +35,12 @@ export function AvatarRing({
     <div
       className={cn(styles.ring, ring === "rank" && styles.rank, className)}
       style={style}
-      role="img"
-      aria-label={label ?? `${initial}, ${Math.round(clamped * 100)}% this week`}
-      data-pg-motion=""
+      // label="" marks the ring decorative (e.g. inside a labelled button).
+      role={label === "" ? undefined : "img"}
+      aria-label={
+        label === "" ? undefined : (label ?? `${initial}, ${Math.round(clamped * 100)}% this week`)
+      }
+      aria-hidden={label === "" ? true : undefined}
       data-progress={clamped}
     >
       <span className={styles.track} />

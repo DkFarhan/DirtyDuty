@@ -50,8 +50,9 @@
   --sb-ink: #2a1e06;
 }
 
+/* White 16px text clears 4.5:1 across the whole gradient: #128279 is 4.67:1, #0d706c 5.91:1. */
 :global(html:not(.dark)) .mint {
-  --sb-top: #22a89f;
+  --sb-top: #128279;
   --sb-bottom: #0d706c;
   --sb-ink: #ffffff;
 }

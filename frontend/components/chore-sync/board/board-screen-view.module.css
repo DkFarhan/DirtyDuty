@@ -800,3 +800,13 @@
     opacity: 0.4;
   }
 }
+
+/* Progress on: the avatar ring sits in the header's top-right corner. */
+.header:has([data-progress-ring]) {
+  position: relative;
+}
+
+.header:has([data-progress-ring]) .eyebrow,
+.header:has([data-progress-ring]) h1 {
+  padding-right: 60px;
+}

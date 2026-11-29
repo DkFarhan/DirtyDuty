@@ -15,10 +15,13 @@ import type { CardFeedbackView, CardSurface } from "@/lib/household/card-feedbac
 import { CardFeedbackMessage } from "../card-feedback"
 import { OccurrenceMoreButton } from "../occurrence-action-sheet"
 import { BottomNav } from "../bottom-nav"
+import { HeaderProgressRing } from "@/components/progress/header-ring"
+import { useProgressEnabled } from "@/lib/progress/progress-context"
 import styles from "./home-screen-view.module.css"
 
 export type HomeVisualTheme = "dark" | "light"
-export type HomeNavigationDestination = "home" | "my-chores" | "board" | "household" | "profile"
+export type HomeNavigationDestination =
+  "home" | "my-chores" | "board" | "household" | "profile" | "progress"
 export type HomeViewStatus = "loading" | "loaded" | "error"
 
 export interface HomeChoreViewModel {
@@ -312,6 +315,7 @@ export function HomeScreenView({
   onAddBasics,
   onMakeOwnChore,
 }: HomeScreenViewProps) {
+  const progressEnabled = useProgressEnabled()
   const basics = viewModel.status === "loaded" ? (viewModel.basics ?? null) : null
   const householdProgress = percentage(
     viewModel.householdWeek.completedCount,
@@ -372,18 +376,22 @@ export function HomeScreenView({
                   </span>
                 )}
               </button>
-              <span
-                aria-label={`${viewModel.displayName} profile`}
-                className={styles.avatar}
-                role="img"
-              >
-                <span aria-hidden="true" className={styles.avatarGlass} />
-                <span aria-hidden="true" className={styles.avatarRim} />
-                <span aria-hidden="true" className={styles.avatarArt} />
-                <span className={styles.avatarInitial}>
-                  {viewModel.displayName.trim().slice(0, 1).toUpperCase()}
+              {progressEnabled ? (
+                <HeaderProgressRing placement="inline" />
+              ) : (
+                <span
+                  aria-label={`${viewModel.displayName} profile`}
+                  className={styles.avatar}
+                  role="img"
+                >
+                  <span aria-hidden="true" className={styles.avatarGlass} />
+                  <span aria-hidden="true" className={styles.avatarRim} />
+                  <span aria-hidden="true" className={styles.avatarArt} />
+                  <span className={styles.avatarInitial}>
+                    {viewModel.displayName.trim().slice(0, 1).toUpperCase()}
+                  </span>
                 </span>
-              </span>
+              )}
             </div>
           </div>
           <p className={styles.greeting}>{viewModel.greeting}</p>
