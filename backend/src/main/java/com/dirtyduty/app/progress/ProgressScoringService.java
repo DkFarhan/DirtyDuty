@@ -159,6 +159,36 @@ public class ProgressScoringService {
     if (!completedAt.isAfter(completion.dueAt().toInstant())) {
       return false;
     }
+    // A candidate (late, by someone not on the chore): claim it, then evaluate it, so it is
+    // evaluated once and the backfill and the weekly close never select it again. The claim comes
+    // first: a concurrent evaluation of the same completion waits on it and then skips, so only
+    // one outcome can commit. It is in the same transaction or savepoint as the evaluation, so if
+    // the evaluation throws no marker is left and it is retried.
+    int claimed =
+        jdbc.update(
+            """
+                INSERT INTO progress_clutch_evaluations (completion_id, awarded) VALUES (?, FALSE)
+                ON CONFLICT (completion_id) DO NOTHING
+                """,
+            completionId);
+    if (claimed == 0) {
+      return false;
+    }
+    boolean awarded = clutchSaveQualifiesAndIsRecorded(completionId, completion, zone, completedAt);
+    if (awarded) {
+      jdbc.update(
+          "UPDATE progress_clutch_evaluations SET awarded=TRUE WHERE completion_id=?",
+          completionId);
+    }
+    return awarded;
+  }
+
+  /**
+   * The Clutch Save rules for a candidate; inserts the CLUTCH_SAVE row when they hold. Returns
+   * whether a row was inserted.
+   */
+  private boolean clutchSaveQualifiesAndIsRecorded(
+      UUID completionId, Completion completion, ZoneId zone, Instant completedAt) {
     LocalDate dueWeek = ProgressWeeks.mondayOf(dueDate(completion, zone));
     if (completedAt.isBefore(ProgressWeeks.clutchOpensAt(dueWeek, zone))
         || !completedAt.isBefore(ProgressWeeks.closesAt(dueWeek, zone))) {

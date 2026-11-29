@@ -130,3 +130,17 @@ CREATE TABLE household_progress (
 
 COMMENT ON TABLE household_progress IS
     'The house streak and house shield, and the last week the weekly close has closed.';
+
+-- 6. Every Clutch Save evaluation, awarded or not, so each candidate is evaluated once: without it a
+--    late takeover that didn't qualify would be selected and re-checked on every run. Goes with its
+--    completion (household deletion deletes completions; a membership with completions can't be
+--    deleted on its own).
+CREATE TABLE progress_clutch_evaluations (
+    completion_id UUID PRIMARY KEY REFERENCES chore_completions(id) ON DELETE CASCADE,
+    awarded BOOLEAN NOT NULL,
+    evaluated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE progress_clutch_evaluations IS
+    'One row per Clutch Save candidate evaluated (late, by someone not on the chore), with whether '
+    'it was awarded. Candidate queries skip completions that have a row.';

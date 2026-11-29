@@ -264,6 +264,8 @@ public class WeekCloseService {
                   AND NOT EXISTS (SELECT 1 FROM progress_events e
                                   WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
                                     AND e.event_type='CLUTCH_SAVE')
+                  AND NOT EXISTS (SELECT 1 FROM progress_clutch_evaluations ev
+                                  WHERE ev.completion_id=c.id)
                 ORDER BY c.completed_at, c.id
                 """,
             UUID.class,

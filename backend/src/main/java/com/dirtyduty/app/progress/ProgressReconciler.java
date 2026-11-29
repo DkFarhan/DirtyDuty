@@ -52,9 +52,10 @@ public class ProgressReconciler {
       """;
 
   /**
-   * Clutch Save backfill: scored completions that were late, by someone not on the chore, without a
-   * CLUTCH_SAVE row. The Clutch Save window ends at most 7.5 days after the deadline, so anything
-   * later can't qualify; the rest are re-checked each run (rare: late takeovers near a deadline).
+   * Clutch Save backfill: scored completions that were late, by someone not on the chore, that have
+   * never been evaluated (no progress_clutch_evaluations row) and whose week is still open. The
+   * Clutch Save window ends at most 7.5 days after the deadline, so anything later can't qualify.
+   * Each candidate is evaluated once, awarded or not; only a failed evaluation is tried again.
    */
   private static final String CLUTCH_CANDIDATES =
       """
@@ -70,6 +71,8 @@ public class ProgressReconciler {
         AND NOT EXISTS (SELECT 1 FROM progress_events e
                         WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
                           AND e.event_type='CLUTCH_SAVE')
+        AND NOT EXISTS (SELECT 1 FROM progress_clutch_evaluations ev
+                        WHERE ev.completion_id=c.id)
         AND NOT EXISTS (SELECT 1 FROM household_weeks w
                         WHERE w.household_id=c.household_id AND w.closes_at > c.completed_at)
       """;

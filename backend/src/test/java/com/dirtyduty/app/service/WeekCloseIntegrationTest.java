@@ -5,9 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
 import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.progress.ProgressReconciler;
 import com.dirtyduty.app.progress.ProgressScoringService;
 import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.progress.WeekCloseService;
@@ -70,6 +73,7 @@ class WeekCloseIntegrationTest {
   @MockitoBean private WebPushClient webPushClient;
   @MockitoSpyBean private WeekSnapshotReader weekSnapshots;
   @MockitoSpyBean private ProgressScoringService scoringSpy;
+  @Autowired private ProgressReconciler reconciler;
 
   private final List<UUID> userIds = new ArrayList<>();
   private UUID householdId;
@@ -280,6 +284,37 @@ class WeekCloseIntegrationTest {
 
     assertThat(points(completion, "CHORE_COMPLETED")).isEqualTo(10);
     assertThat(points(completion, "CLUTCH_SAVE")).isNull();
+    // No evaluation marker either, so the backfill tries it again.
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM progress_clutch_evaluations WHERE completion_id=?",
+                Integer.class,
+                completion))
+        .isZero();
+  }
+
+  @Test
+  void aRejectedClutchCandidateIsEvaluatedOnceAndNeverSelectedAgain() {
+    LocalDate week = thisMonday.minusWeeks(2);
+    LocalDate sunday = week.plusDays(6);
+    // Nine of ten done on time already: the house is at its 90% goal, so no Clutch Save.
+    for (int i = 0; i < 9; i++) {
+      done(chore(ana, week.plusDays(i % 6), 1), ana, at(week.plusDays(i % 6), 10));
+    }
+    UUID late = done(chore(ana, at(sunday, 17), 2), ben, at(sunday, 19));
+
+    scoringSpy.scoreCompletion(late);
+    assertThat(points(late, "CLUTCH_SAVE")).isNull();
+    assertThat(
+            jdbc.queryForList(
+                "SELECT awarded FROM progress_clutch_evaluations WHERE completion_id=?",
+                Boolean.class,
+                late))
+        .containsExactly(false);
+
+    reconciler.run();
+    weekCloseService.closeDueWeeks(householdId, 100);
+    verify(scoringSpy, never()).scoreClutchSave(late);
   }
 
   @Test
