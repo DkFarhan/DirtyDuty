@@ -23,6 +23,7 @@ import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
+import com.dirtyduty.app.progress.ChoreCompletedEvent;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.UserRepository;
@@ -46,6 +47,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -69,6 +71,7 @@ public class OccurrenceService {
   private final EffortLedger effortLedger;
   private final ChoreRequestService choreRequests;
   private final ChoreStepService choreSteps;
+  private final ApplicationEventPublisher events;
   private final int horizonDays;
 
   /**
@@ -91,6 +94,7 @@ public class OccurrenceService {
       EffortLedger effortLedger,
       ChoreRequestService choreRequests,
       ChoreStepService choreSteps,
+      ApplicationEventPublisher events,
       @Value("${app.chores.occurrence-horizon-days:30}") int horizonDays) {
     if (horizonDays < 1 || horizonDays > 90) {
       throw new IllegalArgumentException("Occurrence horizon must be between 1 and 90 days.");
@@ -105,6 +109,7 @@ public class OccurrenceService {
     this.effortLedger = effortLedger;
     this.choreRequests = choreRequests;
     this.choreSteps = choreSteps;
+    this.events = events;
     this.horizonDays = horizonDays;
   }
 
@@ -2529,8 +2534,9 @@ public class OccurrenceService {
               "SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM chore_completions WHERE assignment_id=?",
               Integer.class,
               assignmentId);
-      jdbc.update(
-          """
+      List<UUID> completionIds =
+          jdbc.queryForList(
+              """
                     INSERT INTO chore_completions
                         (household_id, assignment_id, attempt_number, completed_by_user_id,
                          completed_at, effort_points)
@@ -2538,12 +2544,18 @@ public class OccurrenceService {
                     FROM chore_assignments a LEFT JOIN chores c ON c.id=a.chore_id
                     WHERE a.id=?
                     ON CONFLICT (assignment_id, attempt_number) DO NOTHING
+                    RETURNING id
                     """,
-          householdId,
-          attempt,
-          actor.getUser().getId(),
-          now,
-          assignmentId);
+              UUID.class,
+              householdId,
+              attempt,
+              actor.getUser().getId(),
+              now,
+              assignmentId);
+      // Progress points are scored after this transaction commits, in their own transaction.
+      for (UUID completionId : completionIds) {
+        events.publishEvent(new ChoreCompletedEvent(completionId));
+      }
       jdbc.update(
           "UPDATE chore_assignments SET status='COMPLETED', updated_at=NOW() "
               + "WHERE id=? AND household_id=? AND status IN ('PENDING','SUBMITTED')",
