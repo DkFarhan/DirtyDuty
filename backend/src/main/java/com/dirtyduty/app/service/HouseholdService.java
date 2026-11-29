@@ -316,8 +316,13 @@ public class HouseholdService {
     jdbc.update("DELETE FROM board_lists WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM board_list_item_names WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM chore_assignment_assignees WHERE household_id = ?", householdId);
-    // The Progress ledger references memberships and points at completions.
+    // Progress: the ledger and weekly results reference memberships; weeks and running state
+    // hang off the household.
     jdbc.update("DELETE FROM progress_events WHERE household_id = ?", householdId);
+    jdbc.update("DELETE FROM weekly_results WHERE household_id = ?", householdId);
+    jdbc.update("DELETE FROM member_progress WHERE household_id = ?", householdId);
+    jdbc.update("DELETE FROM household_weeks WHERE household_id = ?", householdId);
+    jdbc.update("DELETE FROM household_progress WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM chore_completions WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM chore_assignments WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM chore_schedules WHERE household_id = ?", householdId);

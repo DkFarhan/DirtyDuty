@@ -1,6 +1,5 @@
 package com.dirtyduty.app.progress;
 
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -11,12 +10,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -42,6 +41,38 @@ public class ProgressReconciler {
   private static final Logger log = LoggerFactory.getLogger(ProgressReconciler.class);
   static final int BATCH_SIZE = 500;
   private static final String LOCK_NAME = "dirtyduty.progress.reconcile";
+
+  /** Completions with no CHORE_COMPLETED row. */
+  private static final String UNSCORED =
+      """
+      SELECT c.id, c.household_id, c.completed_at FROM chore_completions c
+      WHERE NOT EXISTS (SELECT 1 FROM progress_events e
+                        WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
+                          AND e.event_type='CHORE_COMPLETED')
+      """;
+
+  /**
+   * Clutch Save backfill: scored completions that were late, by someone not on the chore, without a
+   * CLUTCH_SAVE row. The Clutch Save window ends at most 7.5 days after the deadline, so anything
+   * later can't qualify; the rest are re-checked each run (rare: late takeovers near a deadline).
+   */
+  private static final String CLUTCH_CANDIDATES =
+      """
+      SELECT c.id, c.household_id, c.completed_at FROM chore_completions c
+      JOIN chore_assignments a ON a.id=c.assignment_id
+      WHERE a.due_at IS NOT NULL AND c.completed_at > a.due_at
+        AND c.completed_at < a.due_at + INTERVAL '8 days'
+        AND NOT EXISTS (SELECT 1 FROM chore_assignment_assignees aa
+                        WHERE aa.assignment_id=a.id AND aa.user_id=c.completed_by_user_id)
+        AND EXISTS (SELECT 1 FROM progress_events e
+                    WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
+                      AND e.event_type='CHORE_COMPLETED')
+        AND NOT EXISTS (SELECT 1 FROM progress_events e
+                        WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
+                          AND e.event_type='CLUTCH_SAVE')
+        AND NOT EXISTS (SELECT 1 FROM household_weeks w
+                        WHERE w.household_id=c.household_id AND w.closes_at > c.completed_at)
+      """;
 
   private final JdbcTemplate jdbc;
   private final ProgressScoringService scoringService;
@@ -89,29 +120,43 @@ public class ProgressReconciler {
    * directly by tests.
    */
   public Result run() {
-    // Session-level advisory locks belong to one connection, so hold one for the whole run; the
-    // batches use their own connections through the transaction manager.
-    return jdbc.execute(
-        (ConnectionCallback<Result>)
-            connection -> {
-              if (!advisoryLock(connection, "pg_try_advisory_lock")) {
-                log.debug("Progress reconcile skipped: another instance is running it.");
-                return null;
-              }
-              try {
-                return reconcile();
-              } finally {
-                advisoryLock(connection, "pg_advisory_unlock");
-              }
-            });
+    Result result = ProgressJobLock.runExclusively(jdbc, LOCK_NAME, this::reconcile);
+    if (result == null) {
+      log.debug("Progress reconcile skipped: another instance is running it.");
+    }
+    return result;
   }
 
   private Result reconcile() {
+    Pass completions = pass(UNSCORED, scoringService::scoreCompletion);
+    Pass clutch = pass(CLUTCH_CANDIDATES, scoringService::scoreClutchSave);
+    Result result =
+        new Result(completions.scored(), completions.failed(), clutch.scored(), clutch.failed());
+    int failed = result.failed() + result.clutchFailed();
+    if (failed > 0) {
+      log.warn(
+          "Progress reconcile finished: scored={} clutchSaves={} failed={}",
+          result.scored(),
+          result.clutchSaves(),
+          failed);
+    } else if (result.scored() > 0 || result.clutchSaves() > 0) {
+      log.info(
+          "Progress reconcile finished: scored={} clutchSaves={}",
+          result.scored(),
+          result.clutchSaves());
+    } else {
+      log.debug("Progress reconcile finished: nothing to score");
+    }
+    return result;
+  }
+
+  /** One keyset pass over {@code candidates}, oldest first, at most max-batches batches. */
+  private Pass pass(String candidates, Function<UUID, Boolean> scorer) {
     int scored = 0;
     int failed = 0;
     Cursor cursor = null;
     for (int batches = 0; batches < maxBatches; batches++) {
-      List<Cursor> batch = nextBatch(cursor);
+      List<Cursor> batch = nextBatch(candidates, cursor);
       if (batch.isEmpty()) {
         break;
       }
@@ -121,14 +166,13 @@ public class ProgressReconciler {
       }
       for (List<UUID> completionIds : byHousehold.values()) {
         try {
-          scored += transactions.execute(status -> scoreAll(completionIds));
+          scored += transactions.execute(status -> scoreAll(completionIds, scorer));
         } catch (RuntimeException groupFailure) {
           // Something failed and rolled the group back: score it one by one so only the failing
           // completions are left for the next run.
           for (UUID completionId : completionIds) {
             try {
-              if (Boolean.TRUE.equals(
-                  transactions.execute(status -> scoringService.scoreCompletion(completionId)))) {
+              if (Boolean.TRUE.equals(transactions.execute(status -> scorer.apply(completionId)))) {
                 scored++;
               }
             } catch (RuntimeException exception) {
@@ -147,41 +191,27 @@ public class ProgressReconciler {
         break;
       }
     }
-    Result result = new Result(scored, failed);
-    if (failed > 0) {
-      log.warn("Progress reconcile finished: scored={} failed={}", scored, failed);
-    } else if (scored > 0) {
-      log.info("Progress reconcile finished: scored={}", scored);
-    } else {
-      log.debug("Progress reconcile finished: nothing to score");
-    }
-    return result;
+    return new Pass(scored, failed);
   }
 
-  private int scoreAll(List<UUID> completionIds) {
+  private static int scoreAll(List<UUID> completionIds, Function<UUID, Boolean> scorer) {
     int scored = 0;
     for (UUID completionId : completionIds) {
-      if (scoringService.scoreCompletion(completionId)) {
+      if (Boolean.TRUE.equals(scorer.apply(completionId))) {
         scored++;
       }
     }
     return scored;
   }
 
-  /** Unscored completions after the cursor, oldest first. */
-  private List<Cursor> nextBatch(Cursor after) {
-    String unscored =
-        """
-            SELECT c.id, c.household_id, c.completed_at FROM chore_completions c
-            WHERE NOT EXISTS (SELECT 1 FROM progress_events e
-                              WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id)
-            """;
+  /** Candidates after the cursor, oldest first. */
+  private List<Cursor> nextBatch(String candidates, Cursor after) {
     String order = " ORDER BY c.completed_at, c.id LIMIT " + BATCH_SIZE;
     if (after == null) {
-      return jdbc.query(unscored + order, (rs, row) -> cursor(rs));
+      return jdbc.query(candidates + order, (rs, row) -> cursor(rs));
     }
     return jdbc.query(
-        unscored + " AND (c.completed_at, c.id) > (?, ?)" + order,
+        candidates + " AND (c.completed_at, c.id) > (?, ?)" + order,
         (rs, row) -> cursor(rs),
         after.completedAt(),
         after.id());
@@ -192,17 +222,6 @@ public class ProgressReconciler {
         rs.getObject("id", UUID.class),
         rs.getObject("household_id", UUID.class),
         rs.getObject("completed_at", OffsetDateTime.class));
-  }
-
-  private static boolean advisoryLock(java.sql.Connection connection, String function)
-      throws SQLException {
-    try (PreparedStatement statement =
-        connection.prepareStatement("SELECT " + function + "(hashtextextended(?, 0))")) {
-      statement.setString(1, LOCK_NAME);
-      try (ResultSet rs = statement.executeQuery()) {
-        return rs.next() && rs.getBoolean(1);
-      }
-    }
   }
 
   private void runSafely() {
@@ -216,5 +235,8 @@ public class ProgressReconciler {
 
   private record Cursor(UUID id, UUID householdId, OffsetDateTime completedAt) {}
 
-  public record Result(int scored, int failed) {}
+  private record Pass(int scored, int failed) {}
+
+  /** Completions scored, Clutch Saves added, and failures in each pass. */
+  public record Result(int scored, int failed, int clutchSaves, int clutchFailed) {}
 }
