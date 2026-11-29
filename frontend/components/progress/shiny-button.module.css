@@ -1,0 +1,63 @@
+.button {
+  --sb-top: #b6fff5;
+  --sb-bottom: #76e9de;
+  --sb-ink: #061923;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--sb-top) 0%, var(--sb-bottom) 100%);
+  color: var(--sb-ink);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 8px 24px color-mix(in srgb, var(--sb-bottom) 28%, transparent);
+  transition: transform var(--dur-quick) var(--ease-settle);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--pg-ink);
+  outline-offset: 3px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+.gold {
+  --sb-top: #f6e3b0;
+  --sb-bottom: #e2bb64;
+  --sb-ink: #2a1e06;
+}
+
+:global(html:not(.dark)) .mint {
+  --sb-top: #22a89f;
+  --sb-bottom: #0d706c;
+  --sb-ink: #ffffff;
+}
+
+:global(html:not(.dark)) .gold {
+  --sb-top: #e9cb8a;
+  --sb-bottom: #c99a4a;
+  --sb-ink: #2a1e06;
+}

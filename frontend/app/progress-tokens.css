@@ -1,0 +1,43 @@
+/* Progress tab colour tokens (streak orbs, levels, medals, stickers).
+   The theme is the .dark / .light class on <html>; :root holds light, html.dark holds dark.
+
+   Gold rule: gold only ever means "earned" — medals, records, awards, rank-up, Eternal and
+   award titles. Never use the --pg-gold* tokens for decoration, links or plain emphasis. */
+
+:root {
+  --pg-bg: linear-gradient(180deg, #edf8f4 0%, #e2f1ed 55%, #f5faf6 100%);
+  --pg-surface: rgba(255, 255, 255, 0.86);
+  --pg-ink: #17383d;
+  --pg-muted: #4a6569;
+  --pg-faint: #7c9a9e;
+  --pg-line: #c7dfd8;
+  --pg-track: #dcebe6;
+  --pg-inset: #f2f8f6;
+  --pg-mint: #168d86;
+  --pg-mint-hi: #0d706c;
+  --pg-mint-ink: #0d706c;
+  --pg-gold: #c99a4a;
+  --pg-gold-hi: #b8893f;
+  --pg-gold-ink: #8f6a22;
+  --pg-coral: #9b4050;
+  --pg-card: linear-gradient(rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.86));
+}
+
+html.dark {
+  --pg-bg: #061923;
+  --pg-surface: #0d303a;
+  --pg-ink: #f7f7f0;
+  --pg-muted: #98b3b9;
+  --pg-faint: #6e939b;
+  --pg-line: #2a565e;
+  --pg-track: #1e4750;
+  --pg-inset: rgba(4, 20, 27, 0.55);
+  --pg-mint: #76e9de;
+  --pg-mint-hi: #9ff5ec;
+  --pg-mint-ink: #b6fff5;
+  --pg-gold: #e9c77b;
+  --pg-gold-hi: #f3dda4;
+  --pg-gold-ink: #f3dda4;
+  --pg-coral: #ffad99;
+  --pg-card: linear-gradient(180deg, #12404a 0%, #0a2731 100%);
+}

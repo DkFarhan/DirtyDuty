@@ -1,6 +1,6 @@
 import { Analytics } from "@vercel/analytics/next"
 import type { Viewport } from "next"
-import { Inter, Libre_Baskerville, Nunito } from "next/font/google"
+import { Inter, Libre_Baskerville } from "next/font/google"
 import "./globals.css"
 import { metadata } from "./metadata"
 
@@ -8,12 +8,6 @@ const inter = Inter({
   subsets: ["latin"],
   weight: ["300", "400", "500", "600", "800"],
   variable: "--font-inter",
-})
-
-const nunito = Nunito({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
-  variable: "--font-nunito",
 })
 
 const householdSerif = Libre_Baskerville({
@@ -44,7 +38,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${nunito.variable} ${householdSerif.variable}`}
+      className={`${inter.variable} ${householdSerif.variable}`}
       suppressHydrationWarning
     >
       <head>

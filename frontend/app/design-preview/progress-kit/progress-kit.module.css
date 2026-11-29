@@ -1,0 +1,140 @@
+.page {
+  min-height: 100dvh;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom));
+  background: var(--pg-bg);
+  color: var(--pg-ink);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+.inner {
+  display: grid;
+  gap: 20px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.section {
+  display: grid;
+  gap: 14px;
+  padding: 18px 16px;
+  border: 1px solid var(--pg-line);
+  border-radius: 20px;
+  background: var(--pg-card);
+}
+
+.section h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.hint {
+  margin: 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 16px;
+}
+
+.orbGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 18px 10px;
+}
+
+.orbCell {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.orbStates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.caption {
+  color: var(--pg-faint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.label {
+  color: var(--pg-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.toggle {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--pg-line);
+  border-radius: 999px;
+  background: var(--pg-surface);
+  color: var(--pg-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}
+
+.demo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+}
+
+.demoDot {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--pg-mint);
+}
+
+.pop {
+  animation: var(--pg-kf-pop) var(--dur-normal) var(--ease-pop) both;
+}
+
+.ripple {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--pg-mint);
+  border-radius: 50%;
+  animation: var(--pg-kf-ripple) var(--dur-cele) var(--ease-settle) both;
+}
+
+.pulse {
+  animation: var(--pg-kf-pulse) var(--dur-cele) var(--ease-settle) 2;
+}
+
+.rise {
+  animation: var(--pg-kf-rise) var(--dur-emph) var(--ease-settle) both;
+}

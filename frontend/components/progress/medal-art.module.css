@@ -1,0 +1,33 @@
+/* Medals keep their dark face in both themes. Earned medals are gold (gold means earned). */
+.medal {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--medal-size);
+  height: var(--medal-size);
+  border-radius: 50%;
+  background: conic-gradient(#f4d58d, #9c7334, #fff0c2, #b8893f, #f4d58d);
+  box-shadow: 0 0 14px rgba(233, 199, 123, 0.28);
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  width: 81%;
+  height: 81%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #16505a 0%, #082a33 100%);
+  color: #f4d58d;
+}
+
+.locked {
+  background: #1b3d45;
+  box-shadow: none;
+}
+
+.locked .face {
+  border: 1px solid #3f6a70;
+  background: radial-gradient(circle at 50% 35%, #0e2f37 0%, #081e25 100%);
+  color: #5d7c81;
+}

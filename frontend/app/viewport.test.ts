@@ -4,7 +4,7 @@ import { metadata } from "./metadata"
 
 vi.mock("next/font/google", () => {
   const font = () => ({ variable: "font-variable", className: "font-class" })
-  return { Inter: font, Nunito: font, Libre_Baskerville: font }
+  return { Inter: font, Libre_Baskerville: font }
 })
 
 const LIGHT_TOP = "#edf8f4"
