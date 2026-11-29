@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -38,6 +39,19 @@ public class WeekCloseService {
   static final String CLEAN_WEEK = "CLEAN_WEEK";
   static final String WEEKLY_RESULT = "WEEKLY_RESULT";
 
+  /**
+   * Completions whose points can land in the week being closed or an earlier one: chores due in or
+   * before it (late ones included), and anything done before the next week opens (a chore done
+   * early scores into the week it was done in). Parameters: next week's opening instant, the week's
+   * Sunday, next week's opening instant again.
+   */
+  private static final String MAY_SCORE_INTO_WEEK =
+      """
+      ((a.due_at IS NOT NULL AND a.due_at < ?)
+       OR (a.due_at IS NULL AND a.scheduled_for <= ?)
+       OR c.completed_at < ?)
+      """;
+
   /** Why closing one week stopped. */
   public enum Close {
     CLOSED,
@@ -52,32 +66,91 @@ public class WeekCloseService {
   private final WeekSnapshotReader weekSnapshots;
   private final TransactionTemplate newTransaction;
   private final Clock clock;
+  private final int maxScoring;
 
   public WeekCloseService(
       JdbcTemplate jdbc,
       ProgressScoringService scoringService,
       WeekSnapshotReader weekSnapshots,
       PlatformTransactionManager transactionManager,
-      Clock clock) {
+      Clock clock,
+      @Value("${app.progress.week-close.max-scoring:2000}") int maxScoring) {
     this.jdbc = jdbc;
     this.scoringService = scoringService;
     this.weekSnapshots = weekSnapshots;
     this.newTransaction = new TransactionTemplate(transactionManager);
     this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     this.clock = clock;
+    this.maxScoring = Math.max(1, maxScoring);
   }
 
-  /** Closes due weeks for every household, at most {@code maxWeeks} in all. Returns the count. */
+  /**
+   * One run's limits, shared by every household in it, and what the run got done. Weeks are counted
+   * as each one commits, so a household that fails later still uses up what it closed.
+   */
+  public static final class Budget {
+    private int weeksLeft;
+    private int scoringLeft;
+    private int closed;
+    private int scoringAttempts;
+    private final java.util.Set<String> attempted = new java.util.HashSet<>();
+
+    public Budget(int maxWeeks, int maxScoring) {
+      this.weeksLeft = maxWeeks;
+      this.scoringLeft = maxScoring;
+    }
+
+    public int closed() {
+      return closed;
+    }
+
+    public int scoringAttempts() {
+      return scoringAttempts;
+    }
+
+    boolean spent() {
+      return weeksLeft <= 0 || scoringLeft <= 0;
+    }
+
+    /**
+     * Whether this completion was already attempted in this run (a failure isn't retried, or
+     * charged, again for each later week).
+     */
+    boolean attempted(UUID completionId, String action) {
+      return attempted.contains(completionId + action);
+    }
+
+    /** Takes one scoring attempt, or returns false when none are left. */
+    boolean takeScoring(UUID completionId, String action) {
+      if (scoringLeft <= 0) {
+        return false;
+      }
+      scoringLeft--;
+      scoringAttempts++;
+      attempted.add(completionId + action);
+      return true;
+    }
+
+    void weekClosed() {
+      weeksLeft--;
+      closed++;
+    }
+  }
+
+  /**
+   * Closes due weeks for every household, at most {@code maxWeeks} weeks and {@code max-scoring}
+   * scoring attempts in all. Returns how many weeks it closed.
+   */
   public int closeDueWeeks(int maxWeeks) {
+    Budget budget = new Budget(maxWeeks, maxScoring);
     List<UUID> householdIds =
         jdbc.queryForList("SELECT id FROM households ORDER BY id", UUID.class);
-    int closed = 0;
     for (UUID householdId : householdIds) {
-      if (closed >= maxWeeks) {
+      if (budget.spent()) {
         break;
       }
       try {
-        closed += closeDueWeeks(householdId, maxWeeks - closed);
+        closeDueWeeks(householdId, budget);
       } catch (RuntimeException exception) {
         // Only ids and the exception type at WARN; the next run retries from the same week.
         log.warn(
@@ -87,15 +160,28 @@ public class WeekCloseService {
         log.debug("Weekly close failure for household {}", householdId, exception);
       }
     }
-    return closed;
+    return budget.closed();
+  }
+
+  /** {@link #closeDueWeeks(UUID, Budget)} with a fresh budget; returns the weeks closed. */
+  public int closeDueWeeks(UUID householdId, int maxWeeks) {
+    Budget budget = new Budget(maxWeeks, maxScoring);
+    closeDueWeeks(householdId, budget);
+    return budget.closed();
   }
 
   /**
-   * Closes every due week of one household, oldest first, at most {@code maxWeeks}: from the week
-   * after the last closed one (or, the first time, the week of its earliest counted chore) up to
-   * the latest week whose close has passed. Returns how many it closed.
+   * Closes the due weeks of one household, oldest first, within {@code budget}: from the week after
+   * the last closed one (or, the first time, the week of its earliest counted chore) up to the
+   * latest week whose close has passed.
+   *
+   * <p>Before each week it scores, in short separate transactions, the completions that week can
+   * depend on: unscored completions that may land in it or earlier (see {@link
+   * #MAY_SCORE_INTO_WEEK}), then the week's Clutch Save candidates. A failure is logged and skipped
+   * and not retried again in the same run. If the scoring budget runs out first, the week is left
+   * for the next run rather than closed with scoring not yet attempted.
    */
-  public int closeDueWeeks(UUID householdId, int maxWeeks) {
+  public void closeDueWeeks(UUID householdId, Budget budget) {
     List<Map<String, Object>> rows =
         jdbc.queryForList(
             """
@@ -105,37 +191,121 @@ public class WeekCloseService {
                 """,
             householdId);
     if (rows.isEmpty()) {
-      return 0;
+      return;
     }
     ZoneId zone = ProgressScoringService.zone((String) rows.getFirst().get("timezone"));
     LocalDate lastClosed = localDate(rows.getFirst().get("last_closed_week"));
     LocalDate next =
         lastClosed != null ? lastClosed.plusWeeks(1) : firstWeekWithChores(householdId, zone);
     if (next == null) {
-      return 0;
+      return;
     }
     LocalDate latest = ProgressWeeks.latestClosedWeek(clock.instant(), zone);
-    if (next.isAfter(latest)) {
-      return 0;
-    }
-    scoreBacklog(householdId, ProgressWeeks.closesAt(latest, zone));
-    int closed = 0;
-    while (closed < maxWeeks && !next.isAfter(latest)) {
+    while (!budget.spent() && !next.isAfter(latest)) {
       LocalDate week = next;
+      if (!scoreBeforeClose(householdId, zone, week, budget)) {
+        return;
+      }
       Close result = newTransaction.execute(status -> closeWeek(householdId, week));
       if (result != Close.CLOSED) {
-        break;
+        return;
       }
-      closed++;
+      budget.weekClosed();
       next = next.plusWeeks(1);
     }
-    return closed;
   }
 
   /**
-   * Closes one household week, in the caller's transaction. Locks the household row first, scores
-   * any completions not yet scored (so the ranking is complete), then records the week once: a
-   * second call finds the household_weeks row and changes nothing.
+   * Scores what closing {@code weekStart} can depend on, one short transaction per completion and
+   * never under the household FOR UPDATE. Returns false when the budget ran out before every
+   * completion was attempted.
+   */
+  private boolean scoreBeforeClose(
+      UUID householdId, ZoneId zone, LocalDate weekStart, Budget budget) {
+    Instant closesAt = ProgressWeeks.closesAt(weekStart, zone);
+    List<UUID> backlog =
+        jdbc.queryForList(
+            """
+                SELECT c.id FROM chore_completions c
+                JOIN chore_assignments a ON a.id=c.assignment_id
+                WHERE c.household_id=? AND c.completed_at < ?
+                  AND """
+                + MAY_SCORE_INTO_WEEK
+                + """
+                  AND NOT EXISTS (SELECT 1 FROM progress_events e
+                                  WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
+                                    AND e.event_type='CHORE_COMPLETED')
+                ORDER BY c.completed_at, c.id
+                """,
+            UUID.class,
+            householdId,
+            utc(closesAt),
+            utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
+            weekStart.plusDays(6),
+            utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)));
+    if (!attempt(backlog, budget, scoringService::scoreCompletion, "score")) {
+      return false;
+    }
+    // Clutch Saves on this week's completions that were scored before Clutch Save existed (or whose
+    // evaluation failed), so the ranking is final when the week is stored.
+    List<UUID> clutch =
+        jdbc.queryForList(
+            """
+                SELECT c.id FROM chore_completions c
+                JOIN chore_assignments a ON a.id=c.assignment_id
+                WHERE c.household_id=? AND a.due_at >= ? AND a.due_at < ?
+                  AND c.completed_at > a.due_at AND c.completed_at >= ? AND c.completed_at < ?
+                  AND NOT EXISTS (SELECT 1 FROM chore_assignment_assignees aa
+                                  WHERE aa.assignment_id=a.id
+                                    AND aa.user_id=c.completed_by_user_id)
+                  AND EXISTS (SELECT 1 FROM progress_events e
+                              WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
+                                AND e.event_type='CHORE_COMPLETED')
+                  AND NOT EXISTS (SELECT 1 FROM progress_events e
+                                  WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
+                                    AND e.event_type='CLUTCH_SAVE')
+                ORDER BY c.completed_at, c.id
+                """,
+            UUID.class,
+            householdId,
+            utc(ProgressWeeks.opensAt(weekStart, zone)),
+            utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
+            utc(ProgressWeeks.clutchOpensAt(weekStart, zone)),
+            utc(closesAt));
+    return attempt(clutch, budget, scoringService::scoreClutchSave, "evaluate Clutch Save for");
+  }
+
+  /** One short transaction per completion; failures are logged and skipped. */
+  private boolean attempt(
+      List<UUID> completionIds,
+      Budget budget,
+      java.util.function.Function<UUID, Boolean> scorer,
+      String action) {
+    for (UUID completionId : completionIds) {
+      if (budget.attempted(completionId, action)) {
+        continue;
+      }
+      if (!budget.takeScoring(completionId, action)) {
+        return false;
+      }
+      try {
+        newTransaction.execute(status -> scorer.apply(completionId));
+      } catch (RuntimeException exception) {
+        log.warn(
+            "Weekly close could not {} completion {}: {}",
+            action,
+            completionId,
+            exception.getClass().getSimpleName());
+        log.debug("Weekly close scoring failure for completion {}", completionId, exception);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Closes one household week, in the caller's transaction. Locks the household row first, then
+   * records the week once: a second call finds the household_weeks row and changes nothing. Does no
+   * scoring (see {@link #closeDueWeeks(UUID, Budget)}).
    */
   Close closeWeek(UUID householdId, LocalDate weekStart) {
     List<String> zones =
@@ -155,33 +325,33 @@ public class WeekCloseService {
     if (closesAt.isAfter(clock.instant())) {
       return Close.NOT_DUE;
     }
-    // Stragglers only: the backlog was scored before this transaction (see scoreBacklog).
-    for (UUID completionId : unscored(householdId, closesAt)) {
-      scoringService.scoreCompletion(completionId);
-    }
-    // Clutch Saves on this week's completions that were scored before Clutch Save existed, so the
-    // ranking is final when the week is stored (a closed week never gains one later).
+    // No scoring here: it all happened before this transaction (scoreBeforeClose), so a completion
+    // that can't be scored never blocks the close. Streaks and house numbers read completions
+    // directly; an unscored one only costs its member ranking points, so say so and carry on.
     for (UUID completionId :
         jdbc.queryForList(
             """
                 SELECT c.id FROM chore_completions c
                 JOIN chore_assignments a ON a.id=c.assignment_id
-                WHERE c.household_id=? AND a.due_at >= ? AND a.due_at < ?
-                  AND c.completed_at > a.due_at AND c.completed_at >= ? AND c.completed_at < ?
-                  AND NOT EXISTS (SELECT 1 FROM chore_assignment_assignees aa
-                                  WHERE aa.assignment_id=a.id
-                                    AND aa.user_id=c.completed_by_user_id)
+                WHERE c.household_id=? AND c.completed_at < ?
+                  AND """
+                + MAY_SCORE_INTO_WEEK
+                + """
                   AND NOT EXISTS (SELECT 1 FROM progress_events e
                                   WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
-                                    AND e.event_type='CLUTCH_SAVE')
+                                    AND e.event_type='CHORE_COMPLETED')
                 """,
             UUID.class,
             householdId,
-            utc(ProgressWeeks.opensAt(weekStart, zone)),
+            utc(closesAt),
             utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
-            utc(ProgressWeeks.clutchOpensAt(weekStart, zone)),
-            utc(closesAt))) {
-      scoringService.scoreClutchSave(completionId);
+            weekStart.plusDays(6),
+            utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)))) {
+      log.warn(
+          "Weekly close of {} for household {} without points for unscored completion {}",
+          weekStart,
+          householdId,
+          completionId);
     }
 
     WeekSnapshotReader.Snapshot week = weekSnapshots.read(householdId, zone, weekStart, closesAt);
@@ -331,41 +501,6 @@ public class WeekCloseService {
         after.perfectWeeks(),
         weekStart);
     return Close.CLOSED;
-  }
-
-  /**
-   * Scores the household's unscored completions before {@code before}, one short transaction each
-   * and without the household FOR UPDATE, so a first close (or a backlog the reconciler hasn't
-   * reached) never holds the household row while it works through history. A completion that fails
-   * is left for the reconciler; the close scores any straggler itself.
-   */
-  private void scoreBacklog(UUID householdId, Instant before) {
-    for (UUID completionId : unscored(householdId, before)) {
-      try {
-        newTransaction.execute(status -> scoringService.scoreCompletion(completionId));
-      } catch (RuntimeException exception) {
-        log.warn(
-            "Weekly close could not score completion {}: {}",
-            completionId,
-            exception.getClass().getSimpleName());
-        log.debug("Weekly close scoring failure for completion {}", completionId, exception);
-      }
-    }
-  }
-
-  private List<UUID> unscored(UUID householdId, Instant before) {
-    return jdbc.queryForList(
-        """
-            SELECT c.id FROM chore_completions c
-            WHERE c.household_id=? AND c.completed_at < ?
-              AND NOT EXISTS (SELECT 1 FROM progress_events e
-                              WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
-                                AND e.event_type='CHORE_COMPLETED')
-            ORDER BY c.completed_at, c.id
-            """,
-        UUID.class,
-        householdId,
-        utc(before));
   }
 
   /**

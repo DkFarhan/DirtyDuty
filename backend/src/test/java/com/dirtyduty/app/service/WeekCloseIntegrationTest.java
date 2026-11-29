@@ -1,12 +1,17 @@
 package com.dirtyduty.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
 import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.ProgressScoringService;
 import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.progress.WeekCloseService;
+import com.dirtyduty.app.progress.WeekSnapshotReader;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -29,6 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * The weekly close end to end on a UTC household, over weeks that closed in the past: member
@@ -59,10 +65,11 @@ class WeekCloseIntegrationTest {
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private WeekCloseService weekCloseService;
-  @Autowired private ProgressScoringService scoringService;
   @Autowired private HouseholdService householdService;
   @Autowired private PasswordEncoder passwordEncoder;
   @MockitoBean private WebPushClient webPushClient;
+  @MockitoSpyBean private WeekSnapshotReader weekSnapshots;
+  @MockitoSpyBean private ProgressScoringService scoringSpy;
 
   private final List<UUID> userIds = new ArrayList<>();
   private UUID householdId;
@@ -250,13 +257,76 @@ class WeekCloseIntegrationTest {
     // Ben (not on either chore) finishes both at 19:00 with the house at 0 of 2.
     UUID clutch = done(takenOver, ben, sundayEvening);
     UUID notClutch = done(handedOver, ben, sundayEvening);
-    scoringService.scoreCompletion(clutch);
-    scoringService.scoreCompletion(notClutch);
+    scoringSpy.scoreCompletion(clutch);
+    scoringSpy.scoreCompletion(notClutch);
 
     assertThat(points(clutch, "CHORE_COMPLETED")).isEqualTo(10);
     assertThat(points(clutch, "CLUTCH_SAVE")).isEqualTo(30);
     assertThat(points(notClutch, "CHORE_COMPLETED")).isEqualTo(10);
     assertThat(points(notClutch, "CLUTCH_SAVE")).isNull();
+  }
+
+  @Test
+  void aFailingClutchEvaluationKeepsTheBasePoints() {
+    LocalDate sunday = thisMonday.minusWeeks(2).plusDays(6);
+    UUID completion = done(chore(ana, at(sunday, 17), 2), ben, at(sunday, 19));
+    // A real SQL error inside the evaluation: without the savepoint it would abort the whole
+    // scoring transaction and take the CHORE_COMPLETED row with it.
+    doAnswer(invocation -> jdbc.queryForObject("SELECT 1/0", Integer.class))
+        .when(weekSnapshots)
+        .read(eq(householdId), any(), any(), any());
+
+    assertThat(scoringSpy.scoreCompletion(completion)).isTrue();
+
+    assertThat(points(completion, "CHORE_COMPLETED")).isEqualTo(10);
+    assertThat(points(completion, "CLUTCH_SAVE")).isNull();
+  }
+
+  @Test
+  void aCompletionThatCannotBeScoredDoesNotStopTheWeekClosing() {
+    LocalDate week = thisMonday.minusWeeks(2);
+    UUID unscorable = done(chore(ana, week.plusDays(1), 2), ana, at(week.plusDays(1), 10));
+    doThrow(new IllegalStateException("scoring broken"))
+        .when(scoringSpy)
+        .scoreCompletion(unscorable);
+
+    weekCloseService.closeDueWeeks(householdId, 100);
+
+    // Streaks read the completion directly; only Ana's ranking points are missing.
+    assertThat(result(ana, week))
+        .containsEntry("outcome", "CLEAN")
+        .containsEntry("done", 1)
+        .containsEntry("points", 0);
+    assertThat(points(unscorable, "CHORE_COMPLETED")).isNull();
+  }
+
+  @Test
+  void theScoringBudgetStopsBeforeClosingAndTheNextRunCarriesOn() {
+    LocalDate week = thisMonday.minusWeeks(2);
+    for (int day = 0; day < 3; day++) {
+      done(chore(ana, week.plusDays(day), 1), ana, at(week.plusDays(day), 10));
+    }
+
+    WeekCloseService.Budget first = new WeekCloseService.Budget(100, 2);
+    weekCloseService.closeDueWeeks(householdId, first);
+    assertThat(first.scoringAttempts()).isEqualTo(2);
+    assertThat(first.closed()).isZero();
+    assertThat(count("household_weeks")).isZero();
+    assertThat(scoredCompletions()).isEqualTo(2);
+
+    WeekCloseService.Budget second = new WeekCloseService.Budget(100, 2);
+    weekCloseService.closeDueWeeks(householdId, second);
+    assertThat(second.scoringAttempts()).isEqualTo(1);
+    assertThat(second.closed()).isPositive();
+    assertThat(scoredCompletions()).isEqualTo(3);
+    assertThat(result(ana, week)).containsEntry("outcome", "CLEAN").containsEntry("points", 30);
+  }
+
+  private int scoredCompletions() {
+    return jdbc.queryForObject(
+        "SELECT COUNT(*) FROM progress_events WHERE household_id=? AND event_type='CHORE_COMPLETED'",
+        Integer.class,
+        householdId);
   }
 
   private Map<String, Object> result(UUID userId, LocalDate week) {

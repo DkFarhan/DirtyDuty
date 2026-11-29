@@ -91,6 +91,9 @@ app:
       startup-delay: ${PROGRESS_WEEK_CLOSE_STARTUP_DELAY:90000}
       # Household weeks per run; a large backfill is spread over several runs.
       max-weeks: ${PROGRESS_WEEK_CLOSE_MAX_WEEKS:500}
+      # Completions scored (or checked for Clutch Save) before closing, per run; a big backlog
+      # is spread over runs and no week closes before its scoring has been attempted.
+      max-scoring: ${PROGRESS_WEEK_CLOSE_MAX_SCORING:2000}
   security:
     session-cookie-secure: ${SESSION_COOKIE_SECURE:true}
   notifications:

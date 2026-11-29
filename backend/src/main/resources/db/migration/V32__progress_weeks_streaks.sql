@@ -32,7 +32,11 @@ CREATE TABLE household_weeks (
     active_members INTEGER NOT NULL,
     closed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (household_id, week_start),
-    CONSTRAINT ck_household_weeks_monday CHECK (EXTRACT(ISODOW FROM week_start) = 1)
+    CONSTRAINT ck_household_weeks_monday CHECK (EXTRACT(ISODOW FROM week_start) = 1),
+    CONSTRAINT ck_household_weeks_counts
+        CHECK (on_time_count >= 0 AND on_time_count <= done_count AND done_count <= due_count),
+    CONSTRAINT ck_household_weeks_non_negative
+        CHECK (house_streak_after >= 0 AND active_members >= 0)
 );
 
 COMMENT ON TABLE household_weeks IS
@@ -61,6 +65,12 @@ CREATE TABLE weekly_results (
     streak_after INTEGER NOT NULL,
     shields_after INTEGER NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_weekly_results_counts
+        CHECK (on_time >= 0 AND on_time <= done AND done <= counted
+               AND unfinished = counted - done),
+    -- Points can't go negative yet; a future correction phase would relax this with the ledger.
+    CONSTRAINT ck_weekly_results_non_negative
+        CHECK (points >= 0 AND rank >= 1 AND streak_after >= 0 AND shields_after >= 0),
     CONSTRAINT uq_weekly_results_member_week UNIQUE (household_id, user_id, week_start),
     CONSTRAINT fk_weekly_results_member
         FOREIGN KEY (household_id, user_id)
@@ -90,6 +100,8 @@ CREATE TABLE member_progress (
     -- The last week a streak was broken, for the later Comeback goal.
     broken_week DATE,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_member_progress_streaks
+        CHECK (current_streak >= 0 AND best_streak >= current_streak),
     PRIMARY KEY (household_id, user_id),
     CONSTRAINT fk_member_progress_member
         FOREIGN KEY (household_id, user_id)
@@ -111,7 +123,9 @@ CREATE TABLE household_progress (
         CONSTRAINT ck_household_progress_perfect_weeks CHECK (perfect_weeks BETWEEN 0 AND 2),
     -- NULL until the first week is closed; the close continues from the week after it.
     last_closed_week DATE,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_household_progress_streaks
+        CHECK (house_streak >= 0 AND best_house_streak >= house_streak)
 );
 
 COMMENT ON TABLE household_progress IS

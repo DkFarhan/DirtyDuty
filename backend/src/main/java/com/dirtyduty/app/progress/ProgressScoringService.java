@@ -1,5 +1,7 @@
 package com.dirtyduty.app.progress;
 
+import java.sql.Connection;
+import java.sql.Savepoint;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -9,6 +11,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class ProgressScoringService {
+  private static final Logger log = LoggerFactory.getLogger(ProgressScoringService.class);
   static final String CHORE_COMPLETED = "CHORE_COMPLETED";
   static final String CLUTCH_SAVE = "CLUTCH_SAVE";
   static final String CHORE_COMPLETION = "CHORE_COMPLETION";
@@ -96,7 +102,33 @@ public class ProgressScoringService {
             completion.kind(),
             completion.wasAssigned(),
             completion.assignmentId());
-    scoreClutchSave(completionId, completion, zone);
+    // Clutch Save in a savepoint: if evaluating it fails, only the savepoint rolls back and the
+    // base points stay. The reconciler's Clutch backfill tries again while the week is open.
+    // Postgres frees the savepoint at commit, so there is no explicit release (one that failed
+    // after a successful insert would only roll the base row back with it).
+    Savepoint savepoint = jdbc.execute((ConnectionCallback<Savepoint>) Connection::setSavepoint);
+    try {
+      scoreClutchSave(completionId, completion, zone);
+    } catch (RuntimeException exception) {
+      // Back to the savepoint, so the transaction (and the base points) can still commit. If even
+      // that fails the connection is unusable: the whole scoring fails, keeping the first error.
+      try {
+        jdbc.execute(
+            (ConnectionCallback<Void>)
+                connection -> {
+                  connection.rollback(savepoint);
+                  return null;
+                });
+      } catch (RuntimeException rollbackFailure) {
+        rollbackFailure.addSuppressed(exception);
+        throw rollbackFailure;
+      }
+      log.warn(
+          "Clutch Save evaluation failed for completion {}: {}",
+          completionId,
+          exception.getClass().getSimpleName());
+      log.debug("Clutch Save evaluation failure for completion {}", completionId, exception);
+    }
     return inserted > 0;
   }
 
