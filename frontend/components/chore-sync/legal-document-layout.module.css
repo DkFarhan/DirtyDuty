@@ -184,9 +184,9 @@
 .glance h2 {
   margin: 0;
   color: var(--text-primary);
-  font-family: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-household-serif), Georgia, serif;
   font-size: 1.15rem;
-  font-weight: 850;
+  font-weight: 400;
   line-height: 1.4;
   overflow-wrap: anywhere;
   scroll-margin-top: 24px;

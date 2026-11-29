@@ -1,0 +1,118 @@
+/* Layer order follows Figma: Glow, Body, Swirl A, Swirl B, Shade, Specular, Rim.
+   Swirls, Shade and Specular sit in one clipped wrapper so their blur stays inside the circle. */
+.orb {
+  position: relative;
+  flex: none;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  border-radius: 50%;
+  isolation: isolate;
+}
+
+.layer {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.glow {
+  inset: -14%;
+  background: var(--orb-glow);
+  opacity: var(--orb-glow-opacity);
+  filter: blur(calc(var(--orb-size) * 0.12));
+  z-index: -1;
+}
+
+.body {
+  inset: 0;
+  background: radial-gradient(
+    circle at 38% 32%,
+    var(--orb-centre) 0%,
+    var(--orb-middle) 48%,
+    var(--orb-edge) 100%
+  );
+}
+
+.clip {
+  inset: 0;
+  overflow: hidden;
+}
+
+.swirlA {
+  inset: 2.5%;
+  background: conic-gradient(from 0deg, var(--orb-swirl-a));
+  filter: blur(4px);
+  opacity: 0.78;
+  animation: var(--pg-kf-swirl) 14s linear infinite;
+}
+
+.swirlB {
+  inset: 15%;
+  background: conic-gradient(from 90deg, var(--orb-swirl-b));
+  filter: blur(5px);
+  opacity: 0.6;
+  mix-blend-mode: screen;
+  animation: var(--pg-kf-swirl) 22s linear infinite reverse;
+}
+
+.shade {
+  inset: 0;
+  background: linear-gradient(180deg, transparent 60%, rgba(1, 7, 10, 0.52) 100%);
+}
+
+.specular {
+  left: 20%;
+  top: 14%;
+  width: 30%;
+  height: 30%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 70%);
+  animation: var(--pg-kf-breathe) 4s ease-in-out infinite;
+}
+
+.rim {
+  inset: 0;
+  padding: 1.3px;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0.08) 55%,
+    color-mix(in srgb, var(--orb-rim-end) 45%, transparent) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+/* The orb being worked towards: a thin mint ring just outside the rim. */
+.current::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 1.5px solid color-mix(in srgb, var(--pg-mint) 70%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.locked {
+  opacity: 0.45;
+  filter: saturate(0.5);
+}
+
+.locked .swirlA,
+.locked .swirlB,
+.locked .specular {
+  animation-play-state: paused;
+}
+
+/* Light mode: no glow, a soft drop shadow instead. */
+:global(html:not(.dark)) .glow {
+  display: none;
+}
+
+:global(html:not(.dark)) .body {
+  box-shadow: 0 12px 28px rgba(23, 56, 61, 0.16);
+}

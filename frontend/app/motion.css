@@ -1,0 +1,129 @@
+/* Progress motion spec: shared durations, easings, animatable custom properties and keyframes.
+   Hooks live in lib/progress/motion.ts. */
+
+:root {
+  --dur-quick: 160ms;
+  --dur-normal: 280ms;
+  --dur-emph: 480ms;
+  --dur-cele: 900ms;
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* CSS Modules rename keyframe names to module-local ones, so modules reach the shared keyframes
+     below through these: animation: var(--pg-kf-pop) var(--dur-normal) var(--ease-pop). */
+  --pg-kf-rise: pg-rise;
+  --pg-kf-pop: pg-pop;
+  --pg-kf-swirl: pg-swirl;
+  --pg-kf-breathe: pg-breathe;
+  --pg-kf-ripple: pg-ripple;
+  --pg-kf-pulse: pg-pulse;
+}
+
+/* Ring fill, 0–100. */
+@property --pg-p {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* Dial sweep. */
+@property --pg-d {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* Ring rotation. */
+@property --pg-a {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@keyframes pg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pg-pop {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes pg-swirl {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pg-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes pg-ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+
+@keyframes pg-pulse {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pg-mint) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 14px color-mix(in srgb, var(--pg-mint) 0%, transparent);
+  }
+}
+
+@keyframes pg-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-paused="true"],
+[data-paused="true"] * {
+  animation-play-state: paused !important;
+}
+
+/* Each animated Progress element carries data-pg-motion. Scoped so the rest of the app's
+   animations are untouched. */
+@media (prefers-reduced-motion: reduce) {
+  /* Every animation becomes a short opacity fade: no delay, no loop, no movement. */
+  [data-pg-motion] {
+    animation-name: pg-fade !important;
+    animation-duration: 150ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    animation-timing-function: linear !important;
+    transition-property: opacity !important;
+    transition-duration: 150ms !important;
+    transition-delay: 0ms !important;
+  }
+  [data-pg-motion]:active {
+    transform: none !important;
+  }
+}

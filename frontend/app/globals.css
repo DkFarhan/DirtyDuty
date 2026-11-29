@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./progress-tokens.css";
+@import "./motion.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -483,15 +485,18 @@
   html.dark body {
     background-color: #061923;
   }
+  /* Libre Baskerville ships weight 400 only; never let the browser fake a bold. */
   h1,
   h2,
   h3 {
-    font-family: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-household-serif), Georgia, serif;
+    font-synthesis-weight: none;
   }
 }
 
 .font-display {
-  font-family: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-household-serif), Georgia, serif;
+  font-synthesis-weight: none;
 }
 
 /* Where the first line of every main tab (Home, My Chores, Board, Household, Profile) sits below

@@ -1,0 +1,6 @@
+.sticker {
+  display: block;
+  flex: none;
+  overflow: visible;
+  filter: drop-shadow(0 4px 8px rgba(0, 5, 10, 0.45));
+}

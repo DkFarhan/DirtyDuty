@@ -1,0 +1,56 @@
+.ring {
+  --ar-track: #25464f;
+  --ar-arc: #76e9de;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--ar-size);
+  height: var(--ar-size);
+  border-radius: 50%;
+  transition: --pg-p var(--dur-emph) var(--ease-settle);
+}
+
+:global(html:not(.dark)) .ring {
+  --ar-track: #c7dfd8;
+  --ar-arc: #168d86;
+}
+
+.track,
+.arc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.track {
+  background: var(--ar-track);
+}
+
+.arc {
+  background: var(--ar-arc);
+  mask: conic-gradient(#000 calc(var(--pg-p) * 1%), transparent 0);
+}
+
+.rank .arc {
+  background: conic-gradient(#f3dda4, #76e9de, #e9c77b, #9ff5ec, #f3dda4);
+}
+
+.rank {
+  box-shadow: 0 0 12px rgba(233, 199, 123, 0.3);
+}
+
+.face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 88%;
+  height: 88%;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--ar-face-a), var(--ar-face-b));
+  color: #ffffff;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: calc(var(--ar-size) * 0.38);
+  font-weight: 600;
+  line-height: 1;
+}
