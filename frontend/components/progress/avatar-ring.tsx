@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react"
+import type { RankTier } from "@/lib/progress/api"
 import { cn } from "@/lib/utils"
 import styles from "./avatar-ring.module.css"
 
@@ -10,6 +11,11 @@ export type AvatarRingProps = {
   progress: number
   size?: number
   ring?: "weekly" | "rank"
+  /**
+   * The rank rim behind the arc: 0 none (Rookie–Regular), 1 gold-mint (Veteran–Elite), 2 the same
+   * with a soft gold glow (Guardian–Champion), 3 a richer gold with glow (Master–Mythic).
+   */
+  tier?: RankTier
   className?: string
   label?: string
 }
@@ -20,6 +26,7 @@ export function AvatarRing({
   progress,
   size = 48,
   ring = "weekly",
+  tier = 0,
   className,
   label,
 }: AvatarRingProps) {
@@ -42,7 +49,9 @@ export function AvatarRing({
       }
       aria-hidden={label === "" ? true : undefined}
       data-progress={clamped}
+      data-tier={tier}
     >
+      {tier > 0 && <span className={styles.rim} />}
       <span className={styles.track} />
       <span className={styles.arc} />
       <span className={styles.face} aria-hidden="true">

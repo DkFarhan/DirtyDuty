@@ -1,6 +1,15 @@
 "use client"
 
-import { type RefObject, useEffect, useState, useSyncExternalStore } from "react"
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
 
@@ -21,9 +30,27 @@ function subscribeReducedMotion(onChange: () => void) {
   return () => query.removeEventListener("change", onChange)
 }
 
+const ForcedReducedMotion = createContext<boolean | null>(null)
+
+/**
+ * Forces reduced motion (or full motion) for everything inside, whatever the system setting: the
+ * design preview's toggle. Pair it with data-pg-reduced="true" on a wrapper so CSS follows too.
+ */
+export function ReducedMotionOverride({
+  value,
+  children,
+}: {
+  value: boolean
+  children: ReactNode
+}) {
+  return createElement(ForcedReducedMotion.Provider, { value }, children)
+}
+
 /** SSR-safe: false on the server and first paint, then follows the media query live. */
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, () => false)
+  const forced = useContext(ForcedReducedMotion)
+  const media = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, () => false)
+  return forced ?? media
 }
 
 export type HapticKind = "light" | "success" | "strong"

@@ -60,6 +60,9 @@
 }
 
 .lightTheme {
+  /* The away note follows this card's own theme, not the page's (globals.css keys it on
+     html.dark), so it stays readable (>= 4.5:1) whichever theme the card is drawn in. */
+  --away-ink: #5a45a8;
   --screen-bg: #edf8f4;
   --main-text: #17383d;
   --body-text: #4a6569;
@@ -127,6 +130,9 @@
 }
 
 .darkTheme {
+  /* The away note follows this card's own theme, not the page's (globals.css keys it on
+     html.dark), so it stays readable (>= 4.5:1) whichever theme the card is drawn in. */
+  --away-ink: #c9b8ff;
   background-image: none;
 }
 

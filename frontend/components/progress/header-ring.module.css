@@ -1,4 +1,5 @@
 .button {
+  position: relative;
   display: inline-grid;
   width: 48px;
   height: 48px;
@@ -23,4 +24,14 @@
   z-index: 2;
   top: var(--tab-header-top);
   right: 20px;
+}
+
+/* One soft mint pulse when an on-time completion's "+N" reaches the ring. Re-keyed per completion,
+   so it plays once each time; under reduced motion it becomes a plain fade of nothing visible. */
+.pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: var(--pg-kf-pulse) var(--dur-emph) var(--ease-settle) 1 both;
 }

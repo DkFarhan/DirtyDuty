@@ -103,6 +103,7 @@ public class ProgressService {
         total,
         level,
         ProgressLevels.rankFor(level).displayName(),
+        ProgressLevels.ringTier(level),
         total - ProgressLevels.pointsToReach(level),
         level < ProgressLevels.MAX_LEVEL ? ProgressLevels.costOfLevel(level) : null,
         next == null
@@ -292,8 +293,12 @@ public class ProgressService {
         you.isEmpty() ? null : you.getFirst());
   }
 
-  /** The household's time zone; 404 (the usual error shape) while Progress is switched off. */
-  private String requireEnabled(UUID householdId) {
+  /**
+   * The household's time zone; 404 (the usual error shape) while Progress is switched off. Public
+   * so the moments service shares the gate (a non-public method called through this bean's proxy
+   * would not reach the target).
+   */
+  public String requireEnabled(UUID householdId) {
     List<Map<String, Object>> households =
         jdbc.queryForList(
             "SELECT progress_enabled, timezone FROM households WHERE id=?", householdId);
@@ -309,7 +314,7 @@ public class ProgressService {
   }
 
   /** The same active-member check the chore endpoints use (403 for anyone else). */
-  private UUID requireActiveMember(UUID householdId, Authentication authentication) {
+  public UUID requireActiveMember(UUID householdId, Authentication authentication) {
     if (authentication == null || authentication.getName() == null) {
       throw new HouseholdAccessDeniedException("You are not authorized to view this household.");
     }

@@ -47,6 +47,49 @@
   box-shadow: 0 0 12px rgba(233, 199, 123, 0.3);
 }
 
+/* Rank rim (rankTier 1–3): a conic ring just outside the track, under the weekly arc. Its width
+   scales with the ring (3px on the 48px header ring). */
+.rim {
+  --ar-rim-width: max(2px, calc(var(--ar-size) * 0.0625));
+  position: absolute;
+  inset: calc(var(--ar-rim-width) * -1);
+  border-radius: 50%;
+  background: conic-gradient(#f3dda4, #76e9de, #e9c77b, #9ff5ec, #f3dda4);
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--ar-rim-width)),
+    #000 calc(100% - var(--ar-rim-width) + 0.5px)
+  );
+}
+
+.ring[data-tier="2"] {
+  box-shadow: 0 0 14px rgba(233, 199, 123, 0.35);
+}
+
+.ring[data-tier="3"] .rim {
+  background: conic-gradient(#fff1cc, #e9c77b, #76e9de, #c99a4a, #f3dda4, #9ff5ec, #fff1cc);
+}
+
+.ring[data-tier="3"] {
+  box-shadow:
+    0 0 16px rgba(233, 199, 123, 0.45),
+    0 0 4px rgba(243, 221, 164, 0.5);
+}
+
+/* Light mode: the rim reads against a pale header with a deeper gold and a soft shadow, not a glow. */
+:global(html:not(.dark)) .rim {
+  background: conic-gradient(#c99a4a, #168d86, #b8893f, #3fb8b0, #c99a4a);
+}
+
+:global(html:not(.dark)) .ring[data-tier="3"] .rim {
+  background: conic-gradient(#e9cb8a, #b8893f, #168d86, #8f6a22, #c99a4a, #3fb8b0, #e9cb8a);
+}
+
+:global(html:not(.dark)) .ring[data-tier="2"],
+:global(html:not(.dark)) .ring[data-tier="3"] {
+  box-shadow: 0 3px 10px rgba(23, 56, 61, 0.18);
+}
+
 .face {
   position: relative;
   display: grid;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useChoreSync } from "@/lib/chore-sync/store"
+import { useProgressMoments } from "@/lib/progress/moments-context"
 import { ApiError } from "@/lib/auth/api"
 import { choreApi, type AssignmentDTO, type HouseholdDashboard } from "@/lib/household/chores"
 import {
@@ -53,6 +54,7 @@ import { useStartWithBasics } from "../use-start-with-basics"
 
 export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } = {}) {
   const { state, navigate, openNotifications, openBoardPost, openBoardLists } = useChoreSync()
+  const progressMoments = useProgressMoments()
   const {
     state: pushHealth,
     refresh: refreshPushHealth,
@@ -219,6 +221,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       return
     }
 
+    // Progress: "+N" rises from the button at once (nothing happens with Progress off).
+    progressMoments.completionStarted(optimistic.previous)
     pendingCompletionIds.current.add(operationKey)
     pendingCompletions.current.set(operationKey, {
       householdId: household.id,
@@ -236,6 +240,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     try {
       const confirmed = await choreApi.complete(household.id, assignmentId)
       requestSequence.current += 1
+      progressMoments.completionConfirmed(confirmed)
       if (dashboardHouseholdIdRef.current === household.id && dashboardRef.current) {
         const reconciled = updateDashboardAssignment(dashboardRef.current, confirmed)
         dashboardRef.current = reconciled
@@ -245,6 +250,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       invalidateChores()
     } catch (cause) {
       requestSequence.current += 1
+      // Rolled back: a retry may show the "+N" float again.
+      progressMoments.completionFailed(optimistic.previous)
       const pending = pendingCompletions.current.get(operationKey)
       if (
         pending &&

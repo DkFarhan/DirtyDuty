@@ -42,7 +42,9 @@ import { BoardPastScreen } from "./screens/board-past-screen"
 import { AwayModeScreen } from "./screens/away-mode-screen"
 import { CalendarScreen } from "./screens/calendar-screen"
 import { ProgressScreen } from "./screens/progress-screen"
+import { ProgressMomentsProvider } from "@/lib/progress/moments-context"
 import { ProgressProvider } from "@/lib/progress/progress-context"
+import { ProgressMomentLayer } from "@/components/progress/moments/moment-layer"
 
 const authenticationScreens = new Set<Screen>([
   "login",
@@ -351,24 +353,31 @@ export function AppShell({ initialScreen = "login" }: { initialScreen?: Screen }
           <HouseholdProvider>
             <ChoreSyncProvider initialScreen={initialScreen}>
               <ProgressProvider>
-                <PushSubscriptionHealthProvider>
-                  <BoardUnseenProvider>
-                    {/* Each screen paints its own background. The wrapper uses the theme-color canvas
-                    so any edge it shows (landscape notch insets, overscroll) matches the screens,
-                    and its side padding keeps landscape content clear of the notch now that the
-                    viewport covers the whole display. */}
-                    <div className="min-h-screen flex items-start justify-center bg-[#edf8f4] dark:bg-[#061923]">
-                      <div className="w-full min-h-screen relative overflow-hidden max-w-none shadow-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-                        <AppLaunchGate>
-                          <HouseholdRefreshNotice />
-                          <ScreenTopInset>
-                            <ScreenRouter />
-                          </ScreenTopInset>
-                        </AppLaunchGate>
+                <ProgressMomentsProvider>
+                  <PushSubscriptionHealthProvider>
+                    <BoardUnseenProvider>
+                      {/* Each screen paints its own background. The wrapper uses the theme-color
+                      canvas so any edge it shows (landscape notch insets, overscroll) matches the
+                      screens, and its side padding keeps landscape content clear of the notch now
+                      that the viewport covers the whole display. */}
+                      <div className="min-h-screen flex items-start justify-center bg-[#edf8f4] dark:bg-[#061923]">
+                        {/* data-app-root: made inert behind an open Progress moment. */}
+                        <div
+                          className="w-full min-h-screen relative overflow-hidden max-w-none shadow-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+                          data-app-root=""
+                        >
+                          <AppLaunchGate>
+                            <HouseholdRefreshNotice />
+                            <ScreenTopInset>
+                              <ScreenRouter />
+                            </ScreenTopInset>
+                          </AppLaunchGate>
+                        </div>
+                        <ProgressMomentLayer />
                       </div>
-                    </div>
-                  </BoardUnseenProvider>
-                </PushSubscriptionHealthProvider>
+                    </BoardUnseenProvider>
+                  </PushSubscriptionHealthProvider>
+                </ProgressMomentsProvider>
               </ProgressProvider>
             </ChoreSyncProvider>
           </HouseholdProvider>

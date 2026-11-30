@@ -1,0 +1,72 @@
+/* The "+N" completion float (Figma 442:38 / 446:3129). Its position is the tapped button's centre;
+   the motion is a Web Animation from completion-float.tsx. */
+
+.anchor {
+  position: fixed;
+  z-index: 70;
+  top: var(--float-y);
+  left: var(--float-x);
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+
+.pill {
+  position: relative;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #b6fff5 0%, #76e9de 100%);
+  box-shadow:
+    0 0 18px rgba(118, 233, 222, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #061923;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 20px;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+/* A short stem down to the button it rose from. */
+.pill::after {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 16px;
+  background: linear-gradient(180deg, rgba(118, 233, 222, 0.8), rgba(118, 233, 222, 0));
+  content: "";
+}
+
+/* Late: plain mist, no glow and no stem. */
+.late {
+  border: 1px solid #3f6a70;
+  background: #1a3a42;
+  box-shadow: none;
+  color: #a5bdc0;
+  font-weight: 600;
+}
+
+.late::after {
+  display: none;
+}
+
+:global(html:not(.dark)) .pill {
+  background: linear-gradient(180deg, #128279 0%, #0d706c 100%);
+  box-shadow:
+    0 6px 16px rgba(13, 112, 108, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+:global(html:not(.dark)) .pill::after {
+  background: linear-gradient(180deg, rgba(13, 112, 108, 0.8), rgba(13, 112, 108, 0));
+}
+
+:global(html:not(.dark)) .late {
+  border-color: #c7dfd8;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(23, 56, 61, 0.06);
+  color: #4a6569;
+}

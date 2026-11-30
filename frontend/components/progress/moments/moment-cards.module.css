@@ -1,0 +1,750 @@
+/* Level-up and rank-up cards over the blurred current screen (Figma 443:120 / 443:568; light
+   446:4710 / 446:5664). */
+
+.layer {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 32px max(24px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+
+/* Dim plus a 7px blur of what's behind, in 240ms. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 9, 13, 0.62);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  cursor: default;
+  animation: backdrop-in 240ms var(--ease-settle) both;
+}
+
+:global(html:not(.dark)) .backdrop {
+  background: rgba(237, 248, 244, 0.62);
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.card {
+  --cd-line: rgba(159, 245, 236, 0.75);
+  --cd-glow: rgba(118, 233, 222, 0.3);
+  /* Figma's card glow: a 102 × 108px radial centred on the dial (the rank card's is taller). */
+  --cd-glow-size: 102px 108px;
+  --cd-glow-y: 119px;
+  --cd-body: #98b3b9;
+  --cd-ink: #f7f7f0;
+  --cd-panel: rgba(4, 20, 27, 0.55);
+  --cd-panel-line: rgba(42, 86, 94, 0.8);
+  --cd-hairline: rgba(42, 86, 94, 0.7);
+  --cd-divider: #2a565e;
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 326px;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 20px 24px;
+  border: 1px solid var(--cd-line);
+  border-radius: 34px;
+  background:
+    radial-gradient(
+      var(--cd-glow-size) at 50% var(--cd-glow-y),
+      var(--cd-glow) 0%,
+      transparent 100%
+    ),
+    linear-gradient(180deg, #13424c 0%, #0b2b34 45%, #071d26 100%);
+  box-shadow:
+    0 28px 60px rgba(0, 5, 10, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  outline: none;
+  text-align: center;
+  animation: card-in var(--dur-emph) var(--ease-pop) 120ms both;
+}
+
+.gold {
+  --cd-line: rgba(233, 199, 123, 0.75);
+  --cd-glow: rgba(233, 199, 123, 0.3);
+  --cd-glow-size: 102px 125px;
+  --cd-glow-y: 138px;
+}
+
+:global(html:not(.dark)) .card {
+  --cd-line: rgba(22, 141, 134, 0.75);
+  --cd-glow: rgba(22, 141, 134, 0.3);
+  --cd-body: #4a6569;
+  --cd-ink: #17383d;
+  --cd-panel: rgba(237, 248, 244, 0.55);
+  --cd-panel-line: rgba(199, 223, 216, 0.8);
+  --cd-hairline: rgba(199, 223, 216, 0.7);
+  --cd-divider: #c7dfd8;
+  background:
+    radial-gradient(
+      var(--cd-glow-size) at 50% var(--cd-glow-y),
+      var(--cd-glow) 0%,
+      transparent 100%
+    ),
+    linear-gradient(180deg, #ffffff 0%, #ffffff 45%, #edf8f4 100%);
+  box-shadow:
+    0 28px 60px rgba(23, 56, 61, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+:global(html:not(.dark)) .gold {
+  --cd-line: rgba(201, 154, 74, 0.75);
+  --cd-glow: rgba(201, 154, 74, 0.3);
+}
+
+/* Rises from 24px and 0.94 with pop. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ---- Level dial (286 × 214) ---- */
+
+.dial {
+  position: relative;
+  width: 286px;
+  height: 214px;
+  flex: none;
+}
+
+.dial > span {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.bloom {
+  top: 8px;
+  left: 33px;
+  width: 220px;
+  height: 220px;
+  background: radial-gradient(closest-side, rgba(118, 233, 222, 0.28), rgba(118, 233, 222, 0));
+}
+
+/* Bezel ticks: 60 minor ticks around the track, every fifth longer. */
+.ticks {
+  top: 28px;
+  left: 53px;
+  width: 180px;
+  height: 180px;
+  background: repeating-conic-gradient(rgba(159, 245, 236, 0.55) 0 0.9deg, transparent 0.9deg 6deg);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+}
+
+.track,
+.sweep {
+  top: 46px;
+  left: 71px;
+  width: 144px;
+  height: 144px;
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7.5px), #000 calc(100% - 7px));
+}
+
+.track {
+  background: #1e4750;
+}
+
+/* The level ring sweeps 0→100% (900ms, from 300ms). Full at rest, so reduced motion (whose fade
+   replaces the sweep) shows it complete. */
+.sweep {
+  --pg-d: 100;
+  background: conic-gradient(#76e9de calc(var(--pg-d) * 1%), transparent 0);
+  filter: drop-shadow(0 0 8px rgba(118, 233, 222, 0.5));
+  animation: sweep 900ms var(--ease-settle) 300ms both;
+}
+
+@keyframes sweep {
+  from {
+    --pg-d: 0;
+  }
+  to {
+    --pg-d: 100;
+  }
+}
+
+.face {
+  top: 58px;
+  left: 83px;
+  display: flex;
+  width: 120px;
+  height: 120px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #13424c 0%, #082a33 100%);
+  box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.12);
+}
+
+.dialLabel {
+  margin-top: -4px;
+  color: #98b3b9;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.dialNumber {
+  background: linear-gradient(180deg, #ffffff 0%, #c9f7f1 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-libre-baskerville), Georgia, serif;
+  font-size: 52px;
+  font-variant-numeric: tabular-nums;
+  line-height: 62px;
+}
+
+/* The new level rolls up into place when the sweep finishes. */
+.rolled {
+  animation: roll var(--dur-normal) var(--ease-pop) both;
+}
+
+@keyframes roll {
+  from {
+    opacity: 0;
+    transform: translateY(60%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.upTag {
+  top: 36px;
+  left: 185px;
+  padding: 4px 10px;
+  border: 1px solid rgba(118, 233, 222, 0.7);
+  border-radius: 999px !important;
+  background: #0b2b34;
+  color: #9ff5ec;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:global(html:not(.dark)) .ticks {
+  background: repeating-conic-gradient(rgba(22, 141, 134, 0.5) 0 0.9deg, transparent 0.9deg 6deg);
+}
+
+:global(html:not(.dark)) .bloom {
+  background: radial-gradient(closest-side, rgba(22, 141, 134, 0.2), rgba(22, 141, 134, 0));
+}
+
+:global(html:not(.dark)) .track {
+  background: #dcebe6;
+}
+
+:global(html:not(.dark)) .sweep {
+  background: conic-gradient(#168d86 calc(var(--pg-d) * 1%), transparent 0);
+  filter: none;
+}
+
+:global(html:not(.dark)) .face {
+  background: radial-gradient(circle at 50% 30%, #ffffff 0%, #eef8f5 100%);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.8),
+    0 2px 8px rgba(23, 56, 61, 0.08);
+}
+
+:global(html:not(.dark)) .dialLabel {
+  color: #4a6569;
+}
+
+:global(html:not(.dark)) .dialNumber {
+  background: none;
+  color: #17383d;
+}
+
+:global(html:not(.dark)) .upTag {
+  border-color: rgba(22, 141, 134, 0.7);
+  background: #ffffff;
+  color: #0d706c;
+}
+
+/* ---- Shared text ---- */
+
+.heading {
+  margin: 6px 0 0;
+  color: var(--cd-ink);
+  font-family: var(--font-libre-baskerville), Georgia, serif;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 34px;
+}
+
+.line {
+  max-width: 256px;
+  margin: 8px 0 0;
+  color: var(--cd-body);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.panel {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--cd-panel-line);
+  border-radius: 20px;
+  background: var(--cd-panel);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Stats fade up at 800ms. */
+.stats {
+  animation: var(--pg-kf-rise) var(--dur-emph) var(--ease-settle) 800ms both;
+}
+
+.statRow {
+  display: flex;
+  align-items: center;
+}
+
+.stat {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+}
+
+.statValue {
+  color: var(--cd-ink);
+  font-family: var(--font-libre-baskerville), Georgia, serif;
+  font-size: 20px;
+}
+
+.statLabel {
+  color: var(--cd-body);
+  font-size: 12px;
+}
+
+.statDivider {
+  width: 1px;
+  height: 34px;
+  background: var(--cd-divider);
+}
+
+.hairline {
+  width: 100%;
+  height: 1px;
+  background: var(--cd-hairline);
+}
+
+.path {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pips {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 11px;
+}
+
+.pip {
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #2f5a62;
+}
+
+.done {
+  width: 9px;
+  height: 9px;
+  background: rgba(118, 233, 222, 0.75);
+}
+
+.current {
+  width: 9px;
+  height: 9px;
+  background: #9ff5ec;
+  box-shadow: 0 0 8px rgba(118, 233, 222, 0.8);
+}
+
+.next {
+  width: 11px;
+  height: 11px;
+  border: 1.5px dashed #9ff5ec;
+  background: transparent;
+}
+
+:global(html:not(.dark)) .pip {
+  background: #c7dfd8;
+}
+
+:global(html:not(.dark)) .done {
+  background: rgba(22, 141, 134, 0.75);
+}
+
+:global(html:not(.dark)) .current {
+  background: #0d706c;
+  box-shadow: 0 0 6px rgba(22, 141, 134, 0.5);
+}
+
+:global(html:not(.dark)) .next {
+  border-color: #168d86;
+  background: transparent;
+}
+
+.pathLabels {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--cd-body);
+  font-size: 12px;
+  text-align: right;
+}
+
+.pathCurrent {
+  color: #c9f7f1;
+  text-align: left;
+}
+
+:global(html:not(.dark)) .pathCurrent {
+  color: #0d706c;
+}
+
+.primary {
+  margin-top: 20px;
+}
+
+/* ---- Rank hero (286 × 236) ---- */
+
+.hero {
+  position: relative;
+  width: 286px;
+  height: 236px;
+  flex: none;
+}
+
+.hero > span {
+  position: absolute;
+}
+
+/* Fades in, then turns once every 40s while open. */
+.sunburst {
+  top: -14px;
+  left: 3px;
+  width: 280px;
+  height: 280px;
+  background: url("/progress/rank-sunburst-dark.svg") center / contain no-repeat;
+  animation:
+    sunburst-in 700ms var(--ease-settle) both,
+    var(--pg-kf-swirl) 40s linear infinite;
+}
+
+:global(html:not(.dark)) .sunburst {
+  background-image: url("/progress/rank-sunburst-light.svg");
+}
+
+@keyframes sunburst-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mintBloom {
+  top: 26px;
+  left: 43px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(118, 233, 222, 0.22), rgba(118, 233, 222, 0));
+}
+
+.goldTicks {
+  top: 46px;
+  left: 63px;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(243, 221, 164, 0.6) 0 1deg, transparent 1deg 7.5deg);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+}
+
+.goldHairline {
+  top: 56px;
+  left: 73px;
+  width: 140px;
+  height: 140px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(243, 221, 164, 0.9), rgba(233, 199, 123, 0.2));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 1px), #000 calc(100% - 0.5px));
+}
+
+:global(html:not(.dark)) .goldTicks {
+  background: repeating-conic-gradient(rgba(201, 154, 74, 0.55) 0 1deg, transparent 1deg 7.5deg);
+}
+
+:global(html:not(.dark)) .goldHairline {
+  background: linear-gradient(180deg, rgba(201, 154, 74, 0.9), rgba(201, 154, 74, 0.2));
+}
+
+:global(html:not(.dark)) .mintBloom {
+  background: radial-gradient(closest-side, rgba(22, 141, 134, 0.16), rgba(22, 141, 134, 0));
+}
+
+/* The avatar pops in at 200ms while its ring's gradient turns from -180° to 0 (1.2s). */
+.avatar {
+  top: 66px;
+  left: 83px;
+  display: grid;
+  width: 120px;
+  height: 120px;
+  place-items: center;
+  border-radius: 50%;
+  animation: var(--pg-kf-pop) var(--dur-emph) var(--ease-pop) 200ms both;
+}
+
+.avatar[data-tier="1"],
+.avatar[data-tier="2"],
+.avatar[data-tier="3"] {
+  box-shadow: 0 0 24px rgba(233, 199, 123, 0.35);
+}
+
+:global(html:not(.dark)) .avatar {
+  box-shadow: 0 6px 16px rgba(23, 56, 61, 0.18);
+}
+
+.avatarRing {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--rank-ring);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11.5px));
+  animation: ring-turn 1.2s var(--ease-settle) 200ms both;
+}
+
+@keyframes ring-turn {
+  from {
+    transform: rotate(-180deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.avatarFace {
+  position: relative;
+  display: grid;
+  width: 96px;
+  height: 96px;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--face-a), var(--face-b));
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.12);
+  color: #f7f7f0;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 36px;
+  font-weight: 600;
+}
+
+.rankChip {
+  top: 184px;
+  left: 50%;
+  padding: 5px 12px;
+  border: 1px solid rgba(233, 199, 123, 0.7);
+  border-radius: 999px;
+  background: #1c2f2a;
+  color: #f3dda4;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+:global(html:not(.dark)) .rankChip {
+  border-color: rgba(201, 154, 74, 0.7);
+  background: #fffaf0;
+  color: #8f6a22;
+}
+
+.rankName {
+  margin: 4px 0 0;
+  background: linear-gradient(180deg, #fff1cc 0%, #e9c77b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-libre-baskerville), Georgia, serif;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 42px;
+}
+
+:global(html:not(.dark)) .rankName {
+  background: none;
+  color: #8f6a22;
+}
+
+/* The name rises at 700ms. */
+.nameRise {
+  animation: var(--pg-kf-rise) var(--dur-emph) var(--ease-settle) 700ms both;
+}
+
+.beforeAfter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mini {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.miniBefore {
+  color: var(--cd-body);
+}
+
+.miniBefore > :first-child {
+  opacity: 0.6;
+}
+
+.miniAfter {
+  color: #f3dda4;
+  font-weight: 600;
+}
+
+:global(html:not(.dark)) .miniAfter {
+  color: #8f6a22;
+}
+
+/* A dotted arrow from the old ring to the new one. */
+.arrow {
+  position: relative;
+  width: 40px;
+  height: 10px;
+  margin-bottom: 18px;
+  background: radial-gradient(circle, #e9c77b 1.2px, transparent 1.6px) 0 50% / 6px 10px repeat-x;
+}
+
+.arrow::after {
+  position: absolute;
+  top: 50%;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid #e9c77b;
+  border-right: 1.5px solid #e9c77b;
+  content: "";
+  transform: translateY(-50%) rotate(45deg);
+}
+
+:global(html:not(.dark)) .arrow {
+  background-image: radial-gradient(circle, #c99a4a 1.2px, transparent 1.6px);
+}
+
+:global(html:not(.dark)) .arrow::after {
+  border-color: #c99a4a;
+}
+
+.nextRank {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--cd-body);
+  font-size: 12px;
+}
+
+.nextRankValue {
+  color: var(--cd-ink);
+  font-weight: 500;
+}
+
+/* One light sweep across the gold button at 1.2s. */
+.shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.shine::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 70%
+  );
+  content: "";
+  pointer-events: none;
+  transform: translateX(-120%);
+  animation: light-sweep 900ms var(--ease-settle) 1200ms 1 both;
+}
+
+@keyframes light-sweep {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+.secondary {
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 10px 16px 4px;
+  border: 0;
+  background: none;
+  color: var(--cd-body);
+  cursor: pointer;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.secondary:focus-visible {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}
+
+/* Reduce motion: one 150ms fade (motion.css handles [data-pg-motion]); these have no attribute
+   of their own, so stop them here. */
+@media (prefers-reduced-motion: reduce) {
+  .shine::after,
+  .avatarRing {
+    animation: none;
+  }
+}
+
+[data-pg-reduced="true"] .shine::after,
+[data-pg-reduced="true"] .avatarRing {
+  animation: none;
+}

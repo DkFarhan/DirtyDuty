@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { readSeen, writeSeen } from "@/lib/progress/last-seen"
+import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useFillFrom } from "@/lib/progress/motion"
 import { useProgress } from "@/lib/progress/progress-context"
 import { faceFor, initialOf, ringLabel, ringProgress } from "@/lib/progress/view-model"
@@ -22,6 +23,10 @@ export function HeaderProgressRing({ className }: { className?: string }) {
 
 function EnabledRing({ className }: { className?: string }) {
   const { me, viewerId, viewerName, householdId, colorFor, openProfile } = useProgress()
+  // Bumps on an on-time completion: the ring pulses once (pg-pulse) as the "+N" arrives.
+  const { pulseTick } = useProgressMoments()
+  // Only ticks that arrive while this ring is mounted pulse; an earlier completion doesn't replay.
+  const [mountedTick] = useState(pulseTick)
   const counted = me?.thisWeek.counted ?? 0
   const done = me?.thisWeek.done ?? 0
   const target = ringProgress(counted, done)
@@ -46,7 +51,11 @@ function EnabledRing({ className }: { className?: string }) {
         label=""
         progress={shown}
         size={48}
+        tier={me?.rankTier ?? 0}
       />
+      {pulseTick > mountedTick && (
+        <span aria-hidden="true" className={styles.pulse} data-pg-motion="" key={pulseTick} />
+      )}
     </button>
   )
 }

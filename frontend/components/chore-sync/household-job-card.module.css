@@ -1,6 +1,9 @@
 /* A "When needed" household job. Tokens follow the Figma "Household job card" frames. */
 
 .darkTheme {
+  /* The away note follows this card's own theme, not the page's (globals.css keys it on
+     html.dark), so it stays readable (>= 4.5:1) whichever theme the card is drawn in. */
+  --away-ink: #c9b8ff;
   --job-surface: linear-gradient(137deg, #0e2c36 0%, #0c2630 71.43%);
   --job-border: #2a5059;
   --job-title: #f7f8f1;
@@ -22,6 +25,9 @@
 }
 
 .lightTheme {
+  /* The away note follows this card's own theme, not the page's (globals.css keys it on
+     html.dark), so it stays readable (>= 4.5:1) whichever theme the card is drawn in. */
+  --away-ink: #5a45a8;
   --job-surface: linear-gradient(137deg, #ffffff 0%, #f6fcf9 71.43%);
   --job-border: #cfe4de;
   --job-title: #17383d;

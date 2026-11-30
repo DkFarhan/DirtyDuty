@@ -1,0 +1,425 @@
+/* Full-screen unlock (Figma 443:42 orb, 443:83 medal; light 446:3251, 446:3292). Measurements are
+   the 390 × 844 frame's; the column flows so shorter screens scroll instead of overlapping. */
+
+.screen {
+  /* Mint (orb) in dark mode; the light and gold blocks below override these. */
+  --un-bg: #061923;
+  --un-glow: rgba(26, 173, 176, 0.28);
+  --un-halo: #76e9de;
+  --un-accent: #76e9de;
+  --un-title-from: #ffffff;
+  --un-title-to: #c9f7f1;
+  --un-body: #98b3b9;
+  --un-ink: #f7f7f0;
+  --un-close-bg: rgba(13, 48, 58, 0.8);
+  --un-close-line: #2d5a62;
+  --un-close-ink: #d3e9e7;
+  --un-chip-line: rgba(159, 245, 236, 0.8);
+  --un-chip-bg: linear-gradient(180deg, #12404a 0%, #0b2b34 100%);
+  --un-chip-ink: #d3e9e7;
+  --un-chip-icon: #9ff5ec;
+  --un-chip-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --un-panel-bg: rgba(4, 20, 27, 0.55);
+  --un-panel-line: rgba(42, 86, 94, 0.8);
+  --un-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --un-track: #1e4750;
+  --un-fill: linear-gradient(90deg, #76e9de 0%, #9ff5ec 100%);
+  --un-count: #9ff5ec;
+  --un-ripple: rgba(118, 233, 222, 0.5);
+  --un-top: max(56px, calc(env(safe-area-inset-top) + 12px));
+
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--un-bg);
+  outline: none;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.gold {
+  --un-glow: rgba(233, 199, 123, 0.16);
+  --un-accent: #e9c77b;
+  --un-title-from: #fff1cc;
+  --un-title-to: #e9c77b;
+  --un-chip-line: rgba(243, 221, 164, 0.8);
+  --un-chip-bg: linear-gradient(180deg, #2a2a1e 0%, #1c2f2a 100%);
+  --un-chip-ink: #e9c77b;
+  --un-fill: linear-gradient(90deg, #e9c77b 0%, #f3dda4 100%);
+  --un-count: #f3dda4;
+  --un-ripple: rgba(233, 199, 123, 0.45);
+}
+
+:global(html:not(.dark)) .screen {
+  --un-bg: #edf8f4;
+  --un-glow: rgba(26, 173, 176, 0.154);
+  --un-halo: #168d86;
+  --un-accent: #0d706c;
+  --un-title-from: #17383d;
+  --un-title-to: #0d706c;
+  --un-body: #4a6569;
+  --un-ink: #17383d;
+  --un-close-bg: rgba(255, 255, 255, 0.8);
+  --un-close-line: #c7dfd8;
+  --un-close-ink: #17383d;
+  --un-chip-line: rgba(63, 184, 176, 0.8);
+  --un-chip-bg: linear-gradient(180deg, #ffffff 0%, #eef8f5 100%);
+  --un-chip-ink: #2c4c51;
+  --un-chip-icon: #0d706c;
+  --un-chip-shadow: 0 2px 6px rgba(23, 56, 61, 0.06);
+  --un-panel-bg: rgba(255, 255, 255, 0.86);
+  --un-panel-line: #c7dfd8;
+  --un-panel-shadow: 0 4px 14px rgba(23, 56, 61, 0.06);
+  --un-track: #dcebe6;
+  --un-fill: linear-gradient(90deg, #168d86 0%, #3fb8b0 100%);
+  --un-count: #0d706c;
+  --un-ripple: rgba(22, 141, 134, 0.35);
+}
+
+:global(html:not(.dark)) .gold {
+  --un-glow: rgba(201, 154, 74, 0.088);
+  --un-accent: #8f6a22;
+  --un-title-from: #a57a2c;
+  --un-title-to: #7e5c1c;
+  --un-chip-line: rgba(217, 180, 106, 0.8);
+  --un-chip-bg: linear-gradient(180deg, #ffffff 0%, #fbf4e4 100%);
+  --un-chip-ink: #8f6a22;
+  --un-fill: linear-gradient(90deg, #b8893f 0%, #d9b46a 100%);
+  --un-count: #8f6a22;
+  --un-ripple: rgba(201, 154, 74, 0.35);
+}
+
+/* Background: a soft glow behind the reward and three hairline halos (340, 460, 600px), centred on
+   the reward. */
+.glow,
+.halo {
+  position: absolute;
+  left: 50%;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.glow {
+  top: calc(var(--un-top) + 34px);
+  width: 460px;
+  height: 460px;
+  background: var(--un-glow);
+  filter: blur(60px);
+}
+
+.halo {
+  border: 1px solid var(--un-halo);
+}
+
+.haloInner {
+  top: calc(var(--un-top) + 94px);
+  width: 340px;
+  height: 340px;
+  opacity: 0.14;
+}
+
+.haloMiddle {
+  top: calc(var(--un-top) + 34px);
+  width: 460px;
+  height: 460px;
+  opacity: 0.09;
+}
+
+.haloOuter {
+  top: calc(var(--un-top) - 36px);
+  width: 600px;
+  height: 600px;
+  opacity: 0.05;
+}
+
+.close {
+  position: absolute;
+  z-index: 2;
+  top: var(--un-top);
+  right: 20px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--un-close-line);
+  border-radius: 20px;
+  background: var(--un-close-bg);
+  color: var(--un-close-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A 44px hit area around the 40px button. */
+.close::after {
+  position: absolute;
+  inset: -2px;
+  content: "";
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--un-accent);
+  outline-offset: 3px;
+}
+
+.content {
+  position: relative;
+  display: flex;
+  min-height: 100%;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--un-top) + 64px) 20px max(30px, calc(env(safe-area-inset-bottom) + 16px));
+  text-align: center;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--un-accent);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.54px;
+  line-height: 13px;
+  text-transform: uppercase;
+}
+
+/* 208px stage: the reward appears at 216px in the frame (83px under the eyebrow). */
+.stage {
+  position: relative;
+  display: grid;
+  width: 208px;
+  height: 208px;
+  flex: none;
+  place-items: center;
+  margin-top: 83px;
+}
+
+.reward {
+  position: relative;
+  display: grid;
+  place-items: center;
+  animation: reveal 700ms var(--ease-settle) both;
+}
+
+/* The reward scales up from 0.6 and sharpens from an 8px blur. */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+
+.ripple {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--un-ripple);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: var(--pg-kf-ripple) 1.4s var(--ease-settle) both;
+}
+
+.rippleOne {
+  animation-delay: 250ms;
+}
+
+.rippleTwo {
+  animation-delay: 450ms;
+}
+
+/* Medal: a soft gold sunburst behind it (330px, Figma 453:356). */
+.sunburst {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 330px;
+  height: 330px;
+  background: url("/progress/medal-sunburst-dark.svg") center / contain no-repeat;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: sunburst-in 700ms var(--ease-settle) both;
+}
+
+:global(html:not(.dark)) .sunburst {
+  background-image: url("/progress/medal-sunburst-light.svg");
+}
+
+@keyframes sunburst-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.title {
+  margin: 40px 0 0;
+  max-width: 330px;
+  background: linear-gradient(180deg, var(--un-title-from) 0%, var(--un-title-to) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-libre-baskerville), Georgia, serif;
+  font-size: 44px;
+  font-weight: 400;
+  line-height: 54px;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  max-width: 330px;
+  margin: 8px 0 0;
+  color: var(--un-body);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 18px 0 0;
+  padding: 8px 14px 8px 12px;
+  border: 1px solid var(--un-chip-line);
+  border-radius: 999px;
+  background: var(--un-chip-bg);
+  box-shadow: var(--un-chip-shadow);
+  color: var(--un-chip-ink);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+}
+
+.chip svg {
+  flex: none;
+  color: var(--un-chip-icon);
+}
+
+/* Keeps the panel where it sits with a chip, so screens with and without one line up. */
+.chipSpace {
+  height: 51px;
+}
+
+.next {
+  display: flex;
+  width: 100%;
+  max-width: 350px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 14px;
+  margin-top: 25px;
+  padding: 14px 16px;
+  border: 1px solid var(--un-panel-line);
+  border-radius: 20px;
+  background: var(--un-panel-bg);
+  box-shadow: var(--un-panel-shadow);
+  text-align: left;
+}
+
+.nextArt {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+}
+
+.nextText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+.nextLabel,
+.nextDetail {
+  color: var(--un-body);
+  font-size: 11px;
+}
+
+.nextDetail {
+  font-size: 12px;
+}
+
+.nextName {
+  overflow: hidden;
+  color: var(--un-ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar {
+  position: relative;
+  height: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--un-track);
+}
+
+/* Fills from where it was before this unlock (useFillFrom). */
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--fill) * 100%);
+  border-radius: 2px;
+  background: var(--un-fill);
+  transition: width var(--dur-fill) var(--ease-settle) 840ms;
+}
+
+.count {
+  flex: none;
+  color: var(--un-count);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.actions {
+  width: 100%;
+  max-width: 350px;
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+.actions button {
+  height: 54px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Title and line rise in at 700ms, the chip 70ms later, the panel 70ms after that. */
+.rise {
+  animation: var(--pg-kf-rise) var(--dur-emph) var(--ease-settle) 700ms both;
+}
+
+.second {
+  animation-delay: 770ms;
+}
+
+.third {
+  animation-delay: 840ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barFill {
+    transition: none;
+  }
+}

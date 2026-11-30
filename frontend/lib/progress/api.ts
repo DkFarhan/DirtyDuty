@@ -7,12 +7,17 @@ export type HouseStage =
 
 export type WeekOutcome = "CLEAN" | "SHIELD_USED" | "MISSED" | "FROZEN"
 
+/** The rank rim on the avatar ring (backend ProgressLevels.ringTier). */
+export type RankTier = 0 | 1 | 2 | 3
+
 /** GET /api/households/{id}/progress/me (backend ProgressMeResponse). */
 export type ProgressMe = {
   /** Summed over every household: the level belongs to the user. */
   totalPoints: number
   level: number
   rank: string
+  /** The avatar ring's rank rim: 0 Rookie–Regular, 1 Veteran–Elite, 2 Guardian–Champion, 3 Master–Mythic. */
+  rankTier: RankTier
   pointsIntoLevel: number
   /** The size of the current level; null at the cap (50). */
   pointsForNextLevel: number | null
@@ -85,7 +90,60 @@ export type ProgressHousehold = {
   } | null
 }
 
-function progressPath(householdId: string, resource: "me" | "household") {
+/** A new streak orb from a closed CLEAN week on the ladder (backend OrbUnlocked). */
+export type OrbUnlockedMoment = {
+  type: "ORB_UNLOCKED"
+  /** "orb:{weekStart}" */
+  key: string
+  orb: StreakOrbName
+  weeks: number
+  shieldEarned: boolean
+  /** Null once Eternal is held. */
+  nextOrb: StreakOrbName | null
+  weeksToNextOrb: number | null
+}
+
+/** A level reached since the last one seen (backend LevelUp). RANK_UP when the rank changed. */
+export type LevelMoment = {
+  type: "LEVEL_UP" | "RANK_UP"
+  /** "level:{toLevel}" */
+  key: string
+  fromLevel: number
+  toLevel: number
+  rank: string
+  previousRank: string
+  /** Null at the top rank (Mythic). */
+  nextRank: { name: string; level: number } | null
+  ringTier: RankTier
+  previousRingTier: RankTier
+  pointsThisWeek: number
+  /** Null at level 50. */
+  pointsToNext: number | null
+}
+
+/**
+ * A new medal. Reserved for Phase 5: the backend doesn't produce it yet, but the queue and the
+ * unlock screen already handle it.
+ */
+export type MedalUnlockedMoment = {
+  type: "MEDAL_UNLOCKED"
+  key: string
+  medal: string
+  name: string
+  /** "You took over 10 chores for your housemates." */
+  reason: string
+  tier: number
+  maxTier: number
+  /** Null at the top tier. */
+  next: { name: string; remaining: string; current: number; target: number } | null
+}
+
+export type ProgressMoment = OrbUnlockedMoment | MedalUnlockedMoment | LevelMoment
+
+/** GET /api/households/{id}/progress/moments */
+export type ProgressMoments = { moments: ProgressMoment[] }
+
+function progressPath(householdId: string, resource: "me" | "household" | "moments") {
   return `/api/households/${encodeURIComponent(householdId)}/progress/${resource}`
 }
 
@@ -93,4 +151,8 @@ export const progressApi = {
   me: (householdId: string) => api.get<ProgressMe>(progressPath(householdId, "me")),
   household: (householdId: string) =>
     api.get<ProgressHousehold>(progressPath(householdId, "household")),
+  moments: (householdId: string) => api.get<ProgressMoments>(progressPath(householdId, "moments")),
+  /** Marks moments as seen (204). */
+  ackMoments: (householdId: string, keys: string[]) =>
+    api.post<void>(`${progressPath(householdId, "moments")}/ack`, { keys }),
 }
