@@ -99,9 +99,18 @@ function me(over: Partial<ProgressMe> = {}): ProgressMe {
       "CLEAN",
     ]),
     records: { bestWeekChores: 14, longestStreak: 9, totalChores: 212, onTimeRate: 0.94 },
+    chosenTitle: { key: "spec:floors:2", name: "Mop Master", kind: "SPECIALITY" },
     ...over,
   }
 }
+
+const TITLES = [
+  { key: "spec:dishes:2", name: "Dish Wizard", kind: "SPECIALITY" },
+  { key: "spec:floors:2", name: "Mop Master", kind: "SPECIALITY" },
+  { key: "award:most_reliable", name: "Most Reliable", kind: "AWARD" },
+  { key: "spec:dusting:1", name: "Dust Buster", kind: "SPECIALITY" },
+  { key: "rank:recruit", name: "Recruit", kind: "RANK" },
+] as const
 
 function household(members: number, over: Partial<ProgressHousehold["house"]> = {}) {
   const points = [215, 185, 160, 120, 95]
@@ -131,6 +140,7 @@ function household(members: number, over: Partial<ProgressHousehold["house"]> = 
       points: points[index],
       onTimeRate: onTime[index],
       rank: index + 1,
+      chosenTitle: TITLES[index],
     })),
     lastWeek: null,
   } satisfies ProgressHousehold

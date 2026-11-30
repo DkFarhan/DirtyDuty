@@ -3,6 +3,8 @@ package com.dirtyduty.app.progress;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
 import com.dirtyduty.app.dto.progress.ProgressMomentsResponse;
 import com.dirtyduty.app.dto.progress.ProgressMomentsResponse.LevelUp;
+import com.dirtyduty.app.dto.progress.ProgressMomentsResponse.MedalUnlocked;
+import com.dirtyduty.app.dto.progress.ProgressMomentsResponse.NextMedal;
 import com.dirtyduty.app.dto.progress.ProgressMomentsResponse.OrbUnlocked;
 import com.dirtyduty.app.dto.progress.ProgressMomentsResponse.ProgressMoment;
 import java.time.Clock;
@@ -11,6 +13,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,30 +24,39 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Progress moments (streak orb unlocks, level-ups, rank-ups), derived from "seen" marks rather than
- * stored events. A moment is whatever the member has now that is past their seen mark; an ack moves
- * the mark forward. Marks only increase (GREATEST), and the first request sets them to the present
- * so nobody gets a backlog when Progress is switched on.
+ * Progress moments (streak orb unlocks, medal unlocks, level-ups, rank-ups), derived from "seen"
+ * marks rather than stored events. A moment is whatever the member has now that is past their seen
+ * mark; an ack moves the mark forward. Marks only increase (GREATEST), and the first request sets
+ * them to the present so nobody gets a backlog when Progress is switched on.
+ *
+ * <p>Lock order, in both the request and the ack: new badge_awards keys (the request's award sync),
+ * then progress_seen (the user's row), then progress_badge_seen (the user's rows, in badge key
+ * order), then member_progress.
  */
 @Service
 public class ProgressMomentsService {
   static final String ORB_UNLOCKED = "ORB_UNLOCKED";
   static final String LEVEL_UP = "LEVEL_UP";
   static final String RANK_UP = "RANK_UP";
+  static final String MEDAL_UNLOCKED = "MEDAL_UNLOCKED";
 
   /** More keys than any client sends in one ack; the rest are ignored. */
   static final int MAX_ACK_KEYS = 20;
 
   private static final Pattern LEVEL_KEY = Pattern.compile("level:(\\d{1,2})");
   private static final Pattern ORB_KEY = Pattern.compile("orb:(\\d{4}-\\d{2}-\\d{2})");
+  private static final Pattern MEDAL_KEY = Pattern.compile("medal:([a-z][a-z_]{0,39}):([1-5])");
 
   private final JdbcTemplate jdbc;
   private final ProgressService progressService;
+  private final BadgeService badgeService;
   private final Clock clock;
 
-  public ProgressMomentsService(JdbcTemplate jdbc, ProgressService progressService, Clock clock) {
+  public ProgressMomentsService(
+      JdbcTemplate jdbc, ProgressService progressService, BadgeService badgeService, Clock clock) {
     this.jdbc = jdbc;
     this.progressService = progressService;
+    this.badgeService = badgeService;
     this.clock = clock;
   }
 
@@ -53,13 +66,17 @@ public class ProgressMomentsService {
     ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
     LocalDate weekStart = ProgressScoringService.currentWeekStart(clock.instant(), zone);
 
-    // The same lock order as ack: progress_seen (the user's row) before member_progress.
+    // Award whatever the user has reached first, so a medal shows on the next refresh even if the
+    // completion listener's award sync failed. Then the same lock order as ack.
+    boolean synced = badgeService.syncQuietly(userId);
     LevelUp level = levelMoment(householdId, userId, weekStart);
+    List<MedalUnlocked> medals = medalMoments(userId, synced);
     OrbUnlocked orb = orbMoment(householdId, userId, weekStart);
     List<ProgressMoment> moments = new ArrayList<>();
     if (orb != null) {
       moments.add(orb);
     }
+    moments.addAll(medals);
     if (level != null) {
       moments.add(level);
     }
@@ -76,13 +93,20 @@ public class ProgressMomentsService {
     }
     Integer level = null;
     LocalDate orbWeek = null;
+    // Sorted by badge key, so concurrent acks lock the seen rows in the same order.
+    Map<String, Integer> medalTiers = new TreeMap<>();
     for (String key : keys.stream().limit(MAX_ACK_KEYS).toList()) {
       if (key == null) {
         continue;
       }
       Matcher levelKey = LEVEL_KEY.matcher(key);
       Matcher orbKey = ORB_KEY.matcher(key);
-      if (levelKey.matches()) {
+      Matcher medalKey = MEDAL_KEY.matcher(key);
+      if (medalKey.matches()) {
+        if (BadgeCatalog.family(medalKey.group(1)) != null) {
+          medalTiers.merge(medalKey.group(1), Integer.parseInt(medalKey.group(2)), Math::max);
+        }
+      } else if (levelKey.matches()) {
         int n = Integer.parseInt(levelKey.group(1));
         if (n >= 1 && n <= ProgressLevels.MAX_LEVEL) {
           level = level == null ? n : Math.max(level, n);
@@ -108,6 +132,23 @@ public class ProgressMomentsService {
               """,
           userId,
           seen);
+    }
+    for (Map.Entry<String, Integer> medal : medalTiers.entrySet()) {
+      // Never past the tier actually awarded; nothing for a medal not awarded at all.
+      jdbc.update(
+          """
+              INSERT INTO progress_badge_seen (user_id, badge_key, seen_tier)
+              SELECT ?, ?, LEAST(?, MAX(tier)) FROM badge_awards WHERE user_id=? AND badge_key=?
+              HAVING MAX(tier) IS NOT NULL
+              ON CONFLICT (user_id, badge_key) DO UPDATE
+                  SET seen_tier = GREATEST(progress_badge_seen.seen_tier, EXCLUDED.seen_tier),
+                      updated_at = NOW()
+              """,
+          userId,
+          medal.getKey(),
+          medal.getValue(),
+          userId,
+          medal.getKey());
     }
     if (orbWeek != null) {
       LocalDate latest = latestClosedWeek(householdId, userId);
@@ -208,6 +249,92 @@ public class ProgressMomentsService {
                   next == null ? null : next.weeks() - weeks);
             });
     return found.isEmpty() ? null : found.getFirst();
+  }
+
+  /**
+   * One moment per medal family whose highest awarded tier is past its seen tier, oldest award
+   * first, each showing that highest tier. The first request after this phase only records the
+   * awarded tiers as seen (the baseline) and returns none. Runs after {@link #levelMoment}, which
+   * has created the user's progress_seen row. While the award sync fails the baseline waits (a
+   * baseline missing the awards it couldn't write would show them later as a backlog), and the
+   * request returns no medal moments.
+   */
+  private List<MedalUnlocked> medalMoments(UUID userId, boolean synced) {
+    if (!synced
+        && Boolean.FALSE.equals(
+            jdbc.queryForObject(
+                "SELECT badges_baselined_at IS NOT NULL FROM progress_seen WHERE user_id=?",
+                Boolean.class,
+                userId))) {
+      return List.of();
+    }
+    // Locks the user's progress_seen row only while the baseline is unset: a concurrent first
+    // request waits here, then finds the mark set and the baseline rows committed.
+    int baselined =
+        jdbc.update(
+            """
+                UPDATE progress_seen SET badges_baselined_at = NOW()
+                WHERE user_id=? AND badges_baselined_at IS NULL
+                """,
+            userId);
+    if (baselined > 0) {
+      jdbc.update(
+          """
+              INSERT INTO progress_badge_seen (user_id, badge_key, seen_tier)
+              SELECT user_id, badge_key, MAX(tier) FROM badge_awards WHERE user_id=?
+              GROUP BY user_id, badge_key ORDER BY badge_key
+              ON CONFLICT (user_id, badge_key) DO UPDATE
+                  SET seen_tier = GREATEST(progress_badge_seen.seen_tier, EXCLUDED.seen_tier),
+                      updated_at = NOW()
+              """,
+          userId);
+      return List.of();
+    }
+    List<String> unseen =
+        jdbc.queryForList(
+            """
+                SELECT a.badge_key FROM badge_awards a
+                LEFT JOIN progress_badge_seen s ON s.user_id=a.user_id AND s.badge_key=a.badge_key
+                WHERE a.user_id=?
+                GROUP BY a.badge_key, s.seen_tier
+                HAVING MAX(a.tier) > COALESCE(s.seen_tier, 0)
+                ORDER BY MAX(a.earned_at), a.badge_key
+                """,
+            String.class,
+            userId);
+    if (unseen.isEmpty()) {
+      return List.of();
+    }
+    Map<String, BadgeService.FamilyState> states = new TreeMap<>();
+    badgeService.states(userId).forEach(state -> states.put(state.family().key(), state));
+    List<MedalUnlocked> moments = new ArrayList<>();
+    for (String key : unseen) {
+      BadgeService.FamilyState state = states.get(key);
+      if (state == null || state.tier() == 0) {
+        continue; // a key no longer in the catalog
+      }
+      BadgeCatalog.Family family = state.family();
+      BadgeCatalog.Tier next = family.next(state.tier());
+      long remaining = next == null ? 0 : Math.max(0, next.threshold() - state.count());
+      moments.add(
+          new MedalUnlocked(
+              MEDAL_UNLOCKED,
+              "medal:" + key + ":" + state.tier(),
+              key,
+              family.name(),
+              family.tier(state.tier()).name(),
+              family.reasonFor(state.tier()),
+              state.tier(),
+              family.maxTier(),
+              next == null
+                  ? null
+                  : new NextMedal(
+                      next.name(),
+                      remaining + " more " + family.unit(remaining),
+                      state.count(),
+                      next.threshold())));
+    }
+    return moments;
   }
 
   /**

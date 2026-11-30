@@ -1,0 +1,900 @@
+/* Trophy case (Figma 473:2 / 476:2 dark, 474:1222 / 476:181 light). Colours come from
+   app/progress-tokens.css; gold only marks something earned (medals, award titles). */
+
+.screen {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--pg-bg);
+  color: var(--pg-ink);
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.dark {
+  --tc-card: linear-gradient(180deg, #12404a 0%, #0a2731 100%);
+  --tc-card-border: rgba(152, 209, 206, 0.22);
+  --tc-cabinet: linear-gradient(180deg, #0f3640 0%, #0a2630 100%);
+  --tc-cabinet-border: rgba(233, 199, 123, 0.34);
+  --tc-spot: rgba(243, 221, 164, 0.22);
+  --tc-shelf: linear-gradient(90deg, transparent, rgba(233, 199, 123, 0.55), transparent);
+  --tc-shelf-glow: rgba(233, 199, 123, 0.18);
+  --tc-pedestal: radial-gradient(ellipse at 50% 40%, #1b4c55 0%, #0b2a33 70%);
+  --tc-tab-bg: rgba(4, 20, 27, 0.55);
+  --tc-tab-active: linear-gradient(180deg, #1d6a6c 0%, #134a50 100%);
+  --tc-chip-border: rgba(152, 209, 206, 0.3);
+  --tc-dashed: rgba(152, 209, 206, 0.32);
+  --tc-picked: rgba(118, 233, 222, 0.6);
+  --tc-shadow: 0 14px 34px rgba(0, 8, 12, 0.35);
+  --tc-gold-from: #f6e3b0;
+  --tc-gold-to: #e2bb64;
+  --tc-wear-bg: linear-gradient(180deg, rgba(6, 25, 35, 0) 0%, #061923 45%);
+}
+
+.light {
+  --tc-card: linear-gradient(180deg, #ffffff 0%, #f7fbf9 100%);
+  --tc-card-border: rgba(23, 56, 61, 0.1);
+  --tc-cabinet: linear-gradient(180deg, #ffffff 0%, #f3f8f5 100%);
+  --tc-cabinet-border: rgba(201, 154, 74, 0.38);
+  --tc-spot: rgba(233, 203, 138, 0.3);
+  --tc-shelf: linear-gradient(90deg, transparent, rgba(201, 154, 74, 0.5), transparent);
+  --tc-shelf-glow: rgba(201, 154, 74, 0.12);
+  --tc-pedestal: radial-gradient(ellipse at 50% 40%, #ffffff 0%, #e6efe9 75%);
+  --tc-tab-bg: rgba(255, 255, 255, 0.6);
+  --tc-tab-active: linear-gradient(180deg, #d4f1ec 0%, #b9e6df 100%);
+  --tc-chip-border: rgba(23, 56, 61, 0.16);
+  --tc-dashed: rgba(23, 56, 61, 0.2);
+  --tc-picked: rgba(22, 141, 134, 0.6);
+  --tc-shadow: 0 12px 28px rgba(23, 56, 61, 0.08);
+  --tc-gold-from: #c99a4a;
+  --tc-gold-to: #8f6a22;
+  --tc-wear-bg: linear-gradient(180deg, rgba(237, 248, 244, 0) 0%, #eef7f3 45%);
+}
+
+.scroll {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 0 20px calc(48px + env(safe-area-inset-bottom));
+  scrollbar-width: none;
+}
+
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.scroll > * {
+  position: relative;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+.atmosphere {
+  position: absolute !important;
+  top: -80px;
+  left: -60px;
+  width: 300px;
+  height: 260px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pg-mint) 14%, transparent);
+  filter: blur(60px);
+  pointer-events: none;
+}
+
+.scroll :global(button:focus-visible) {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}
+
+.muted {
+  margin: 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.faint {
+  color: var(--pg-faint) !important;
+}
+
+.mint {
+  color: var(--pg-mint-ink);
+}
+
+.gold {
+  color: var(--pg-gold-ink);
+}
+
+/* ---- Header ------------------------------------------------------------------------------ */
+
+.header {
+  padding-top: var(--tab-header-top);
+}
+
+.crumbRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.back {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--tc-card-border);
+  border-radius: 12px;
+  background: var(--tc-card);
+  color: var(--pg-ink);
+  cursor: pointer;
+}
+
+.crumb {
+  margin: 0;
+  overflow: hidden;
+  color: var(--pg-mint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  margin: 16px 0 0 -1px;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 39px;
+  font-weight: 400;
+  letter-spacing: -0.5px;
+  line-height: 1.21;
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* ---- Tabs -------------------------------------------------------------------------------- */
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 22px;
+  padding: 4px;
+  border: 1px solid var(--tc-card-border);
+  border-radius: 18px;
+  background: var(--tc-tab-bg);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--pg-muted);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tabActive {
+  border-color: color-mix(in srgb, var(--pg-mint) 40%, transparent);
+  background: var(--tc-tab-active);
+  color: var(--pg-ink);
+}
+
+.tabCount {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pg-faint) 30%, transparent);
+  color: var(--pg-muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.tabActive .tabCount {
+  background: var(--pg-mint);
+  color: var(--pg-bg);
+}
+
+.light .tabActive .tabCount {
+  color: #ffffff;
+}
+
+/* ---- Cabinet ----------------------------------------------------------------------------- */
+
+.cabinet {
+  position: relative;
+  margin-top: 20px;
+  padding: 20px 20px 24px;
+  overflow: hidden;
+  border: 1px solid var(--tc-cabinet-border);
+  border-radius: 26px;
+  background: var(--tc-cabinet);
+  box-shadow: var(--tc-shadow);
+  text-align: center;
+}
+
+.spotlight {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  width: 220px;
+  height: 240px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 0%, var(--tc-spot) 0%, transparent 70%);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+
+.pedestalWrap {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding-top: 36px;
+}
+
+.centreMedal {
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    0 0 32px rgba(233, 199, 123, 0.32),
+    0 12px 24px rgba(0, 0, 0, 0.25) !important;
+}
+
+.pedestal {
+  width: 150px;
+  height: 22px;
+  margin-top: -10px;
+  border: 1px solid var(--tc-cabinet-border);
+  border-radius: 50%;
+  background: var(--tc-pedestal);
+}
+
+.centreName {
+  margin: 22px 0 0;
+  background: linear-gradient(180deg, var(--tc-gold-from) 0%, var(--tc-gold-to) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.centreEmpty {
+  background: none;
+  color: var(--pg-muted);
+}
+
+.centreLine {
+  margin: 6px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.chips {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border: 1px solid var(--tc-chip-border);
+  border-radius: 999px;
+  color: var(--pg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.chipGold {
+  border-color: color-mix(in srgb, var(--pg-gold) 60%, transparent);
+  background: color-mix(in srgb, var(--pg-gold) 10%, transparent);
+  color: var(--pg-gold-ink);
+}
+
+.chipMint {
+  border-color: color-mix(in srgb, var(--pg-mint) 50%, transparent);
+  background: color-mix(in srgb, var(--pg-mint) 10%, transparent);
+  color: var(--pg-mint-ink);
+}
+
+.shelfLabel {
+  margin: 22px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.shelf {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+
+/* The lit glass shelf the medals stand on. */
+.shelf::before {
+  content: "";
+  position: absolute;
+  top: 60px;
+  right: -6px;
+  left: -6px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--tc-shelf);
+  box-shadow: 0 6px 16px var(--tc-shelf-glow);
+}
+
+.shelfItem {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+}
+
+.shelf + .shelf {
+  margin-top: 16px;
+}
+
+/* ---- Sections ---------------------------------------------------------------------------- */
+
+.section {
+  margin-top: 30px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.sectionHead h2 {
+  margin: 0;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 22px;
+  font-weight: 400;
+}
+
+.sectionHead span {
+  color: var(--pg-muted);
+  font-size: 12px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--tc-card-border);
+  border-radius: 20px;
+  background: var(--tc-card);
+  list-style: none;
+}
+
+.listRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.listRow + .listRow {
+  border-top: 1px solid var(--tc-card-border);
+}
+
+.listBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.listName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.listCount {
+  color: var(--pg-gold-ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.listSub {
+  margin: 6px 0 0;
+  color: var(--pg-muted);
+  font-size: 11px;
+}
+
+.dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pg-faint) 50%, transparent);
+}
+
+.dotLit {
+  background: var(--pg-gold);
+}
+
+.bar {
+  position: relative;
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--pg-track);
+}
+
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--pg-gold-hi), var(--pg-gold));
+}
+
+.barMint {
+  background: linear-gradient(90deg, var(--pg-mint), var(--pg-mint-hi));
+}
+
+.lockedGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lockedCard {
+  padding: 16px;
+  border: 1px dashed var(--tc-dashed);
+  border-radius: 18px;
+}
+
+.lockedHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.lockedCard p {
+  margin: 12px 0 0;
+  color: var(--pg-muted);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+/* ---- Titles ------------------------------------------------------------------------------ */
+
+.preview {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--tc-card-border);
+  border-radius: 24px;
+  background: var(--tc-card);
+  box-shadow: var(--tc-shadow);
+}
+
+.previewHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.previewWho {
+  flex: 1;
+  min-width: 0;
+}
+
+.previewName {
+  margin: 0 0 2px;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 22px;
+}
+
+.previewTitle {
+  margin: 18px 0 0;
+  color: var(--pg-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 32px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.goldText {
+  background: linear-gradient(180deg, var(--tc-gold-from) 0%, var(--tc-gold-to) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.previewSwap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+}
+
+.previewNote {
+  margin: 6px 0 0;
+  color: var(--pg-faint);
+  font-size: 11px;
+}
+
+.suggested {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--tc-card-border);
+  border-radius: 20px;
+  background: var(--tc-card);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.suggestedBody {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.suggestedEyebrow {
+  color: var(--pg-mint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.suggestedName {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.iconBox {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--pg-mint) 30%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pg-mint) 8%, transparent);
+  color: var(--pg-mint);
+}
+
+.iconGold {
+  border-color: color-mix(in srgb, var(--pg-gold) 45%, transparent);
+  background: color-mix(in srgb, var(--pg-gold) 10%, transparent);
+  color: var(--pg-gold);
+}
+
+.picked {
+  border-color: var(--tc-picked) !important;
+  box-shadow:
+    0 0 0 1px var(--tc-picked),
+    0 10px 26px color-mix(in srgb, var(--pg-mint) 18%, transparent);
+}
+
+.awardList,
+.titleGrid {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.titleGrid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.titleCard {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  min-height: 108px;
+  padding: 14px;
+  border: 1px solid var(--tc-card-border);
+  border-radius: 18px;
+  background: var(--tc-card);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.titleCard .iconBox {
+  margin-bottom: 8px;
+}
+
+.titleWide {
+  min-height: 0;
+}
+
+.titleGold {
+  border-color: color-mix(in srgb, var(--pg-gold) 45%, transparent);
+}
+
+.titleLocked {
+  border-style: dashed;
+  border-color: var(--tc-dashed);
+  background: transparent;
+  cursor: default;
+}
+
+.titleLocked .titleName {
+  color: var(--pg-faint);
+}
+
+.titleName {
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.titleDetail {
+  color: var(--pg-muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--pg-mint);
+  color: var(--pg-bg);
+}
+
+.light .check {
+  color: #ffffff;
+}
+
+.titleGold.picked .check {
+  background: var(--pg-gold);
+}
+
+.wearing {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  padding: 2px 8px;
+  font-size: 10px;
+}
+
+/* Rank path */
+.rankCard {
+  padding: 20px 16px 16px;
+  border: 1px solid var(--tc-card-border);
+  border-radius: 20px;
+  background: var(--tc-card);
+}
+
+/* At level 35+ all ten ranks show; on a narrow phone they scroll sideways inside the card. The
+   bleed keeps the current rank's glow and the edge steps unclipped. */
+.rankScroll {
+  margin: -14px -16px 0;
+  padding: 14px 16px 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.rankScroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rankPath {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--rank-count), minmax(52px, 1fr));
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rankPath::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10%;
+  left: 10%;
+  height: 2px;
+  background: var(--pg-track);
+}
+
+.rankStep {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.rankDot {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px dashed var(--tc-dashed);
+  border-radius: 50%;
+  background: var(--pg-bg);
+}
+
+.rankReached {
+  border: 4px solid var(--pg-mint);
+  cursor: pointer;
+}
+
+.rankCurrent {
+  width: 26px;
+  height: 26px;
+  margin-top: -2px;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--pg-mint) 45%, transparent);
+}
+
+.rankPicked {
+  outline: 2px solid var(--pg-mint-hi);
+  outline-offset: 3px;
+}
+
+.rankName {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rankLevel {
+  margin-top: -4px;
+  color: var(--pg-faint);
+  font-size: 10px;
+}
+
+.rankNote {
+  margin: 14px 0 0;
+  color: var(--pg-muted);
+  font-size: 11px;
+}
+
+.rankNote + .rankNote {
+  margin-top: 4px;
+}
+
+/* Picks wait while a save is pending. */
+.suggested:disabled,
+.titleCard:disabled,
+.rankReached:disabled {
+  cursor: progress;
+}
+
+/* Sticky "Wear …" */
+.wearBar {
+  position: sticky !important;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 24px;
+  padding: 28px 0 calc(12px + env(safe-area-inset-bottom));
+  background: var(--tc-wear-bg);
+}
+
+.saveError {
+  margin: 0 0 8px;
+  color: var(--pg-coral);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ---- Loading and error ------------------------------------------------------------------- */
+
+.skeleton {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.shimmer {
+  border-radius: 20px;
+  background: linear-gradient(
+    90deg,
+    var(--pg-track) 0%,
+    color-mix(in srgb, var(--pg-track) 50%, transparent) 50%,
+    var(--pg-track) 100%
+  );
+  background-size: 200% 100%;
+  animation: tc-shimmer 1.4s linear infinite;
+}
+
+.skeletonCabinet {
+  height: 360px;
+}
+
+.skeletonRow {
+  height: 76px;
+}
+
+@keyframes tc-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+  }
+}
+
+.errorCard {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--tc-card-border);
+  border-radius: 20px;
+  background: var(--tc-card);
+}
+
+.errorTitle {
+  margin: 0;
+  font-weight: 600;
+}

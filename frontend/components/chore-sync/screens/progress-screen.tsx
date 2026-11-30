@@ -2,18 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Theme } from "@/components/theme/theme-provider"
+import { HousemateCard } from "@/components/progress/housemate-card"
 import { ProgressScreenView } from "@/components/progress/progress-screen-view"
 import { useChoreSync } from "@/lib/chore-sync/store"
-import { progressApi, type ProgressHousehold } from "@/lib/progress/api"
+import {
+  progressApi,
+  type ProgressHousehold,
+  type ProgressHousemate,
+  type ProgressTrophyCase,
+} from "@/lib/progress/api"
 import { readSeen, writeSeen, type SeenValues } from "@/lib/progress/last-seen"
 import { useProgress } from "@/lib/progress/progress-context"
-import { houseCard, levelCard, ringProgress } from "@/lib/progress/view-model"
+import { houseCard, levelCard, ringProgress, type RankedMember } from "@/lib/progress/view-model"
 
 /** The rise-in plays on the first open of the Progress tab per app session. */
 let openedThisSession = false
 
 export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
-  const { navigate } = useChoreSync()
+  const { navigate, openTrophyCase } = useChoreSync()
   const progress = useProgress()
   const { status, me, householdId, viewerId, refresh } = progress
   // Kept with the household it was loaded for: after a switch the old standings are never shown.
@@ -29,6 +35,22 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   const seen = useMemo<SeenValues>(() => readSeen(viewerId, householdId), [viewerId, householdId])
   const [animateEntrance] = useState(() => !openedThisSession)
   const sequence = useRef(0)
+  // The trophy row: optional, so a failure just leaves it out.
+  const [trophy, setTrophy] = useState<{ householdId: string; data: ProgressTrophyCase } | null>(
+    null,
+  )
+  const [housemate, setHousemate] = useState<{
+    member: RankedMember
+    data: ProgressHousemate | null
+    failed: boolean
+  } | null>(null)
+  const housemateRequest = useRef(0)
+
+  // A household switch closes the card and drops any pending housemate response.
+  useEffect(() => {
+    housemateRequest.current += 1
+    setHousemate(null)
+  }, [householdId])
 
   useEffect(() => {
     openedThisSession = true
@@ -60,6 +82,38 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
     if (status === "enabled") loadHousehold()
   }, [loadHousehold, me, status])
 
+  useEffect(() => {
+    if (status !== "enabled" || !householdId) return
+    let current = true
+    progressApi
+      .trophyCase(householdId)
+      .then((data) => {
+        if (current) setTrophy({ householdId, data })
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [householdId, me, status])
+
+  const loadHousemate = useCallback(
+    (member: RankedMember) => {
+      if (!householdId) return
+      const request = ++housemateRequest.current
+      setHousemate({ member, data: null, failed: false })
+      progressApi
+        .housemate(householdId, member.userId)
+        .then((data) => {
+          if (request === housemateRequest.current) setHousemate({ member, data, failed: false })
+        })
+        .catch(() => {
+          if (request === housemateRequest.current)
+            setHousemate({ member, data: null, failed: true })
+        })
+    },
+    [householdId],
+  )
+
   // Remember what was shown, so next time the fills start from here.
   useEffect(() => {
     if (!me) return
@@ -79,25 +133,44 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
         : "loading"
 
   return (
-    <ProgressScreenView
-      animateEntrance={animateEntrance}
-      colorFor={progress.colorFor}
-      household={household}
-      householdName={progress.householdName}
-      me={me}
-      onNavigate={navigate}
-      onOpenProfile={progress.openProfile}
-      onRetry={() => {
-        setFailedHouseholdId(null)
-        refresh()
-        loadHousehold()
-      }}
-      seen={seen}
-      state={state}
-      theme={theme}
-      timeZone={progress.timeZone}
-      viewerId={viewerId}
-      viewerName={progress.viewerName}
-    />
+    <>
+      <ProgressScreenView
+        animateEntrance={animateEntrance}
+        colorFor={progress.colorFor}
+        household={household}
+        householdName={progress.householdName}
+        me={me}
+        onNavigate={navigate}
+        onOpenProfile={progress.openProfile}
+        onRetry={() => {
+          setFailedHouseholdId(null)
+          refresh()
+          loadHousehold()
+        }}
+        seen={seen}
+        state={state}
+        theme={theme}
+        timeZone={progress.timeZone}
+        viewerId={viewerId}
+        viewerName={progress.viewerName}
+        onOpenMember={loadHousemate}
+        onOpenTrophyCase={() => openTrophyCase("medals")}
+        trophy={trophy && trophy.householdId === householdId ? trophy.data : null}
+      />
+      {housemate && (
+        <HousemateCard
+          face={housemate.member.face}
+          housemate={housemate.data}
+          name={housemate.member.name}
+          onClose={() => {
+            housemateRequest.current++
+            setHousemate(null)
+          }}
+          onRetry={() => loadHousemate(housemate.member)}
+          state={housemate.data ? "ready" : housemate.failed ? "error" : "loading"}
+          theme={theme}
+        />
+      )}
+    </>
   )
 }

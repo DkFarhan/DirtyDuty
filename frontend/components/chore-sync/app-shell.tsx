@@ -42,6 +42,7 @@ import { BoardPastScreen } from "./screens/board-past-screen"
 import { AwayModeScreen } from "./screens/away-mode-screen"
 import { CalendarScreen } from "./screens/calendar-screen"
 import { ProgressScreen } from "./screens/progress-screen"
+import { TrophyCaseScreen } from "./screens/trophy-case-screen"
 import { ProgressMomentsProvider } from "@/lib/progress/moments-context"
 import { ProgressProvider } from "@/lib/progress/progress-context"
 import { ProgressMomentLayer } from "@/components/progress/moments/moment-layer"
@@ -269,6 +270,8 @@ function ScreenRouter() {
       return <HouseholdScreen theme={resolvedTheme} />
     case "progress":
       return <ProgressScreen theme={resolvedTheme} />
+    case "trophy-case":
+      return <TrophyCaseScreen theme={resolvedTheme} />
     case "admin":
       return <AdminScreen initialTab={adminTab} theme={resolvedTheme} />
     case "create-chore":

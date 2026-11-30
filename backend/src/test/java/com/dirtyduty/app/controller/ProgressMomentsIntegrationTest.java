@@ -103,6 +103,8 @@ class ProgressMomentsIntegrationTest {
     jdbc.update("DELETE FROM household_memberships WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM households WHERE id=?", householdId);
     jdbc.update("DELETE FROM progress_seen WHERE user_id=?", userId);
+    jdbc.update("DELETE FROM progress_badge_seen WHERE user_id=?", userId);
+    jdbc.update("DELETE FROM badge_awards WHERE user_id=?", userId);
   }
 
   @Test
@@ -206,9 +208,12 @@ class ProgressMomentsIntegrationTest {
 
     week(THIS_WEEK.minusWeeks(1), "CLEAN", 1, 0);
     moments()
-        .andExpect(jsonPath("$.moments.length()").value(1))
+        .andExpect(jsonPath("$.moments.length()").value(2))
         .andExpect(jsonPath("$.moments[0].orb").value("spark"))
-        .andExpect(jsonPath("$.moments[0].shieldEarned").value(false));
+        .andExpect(jsonPath("$.moments[0].shieldEarned").value(false))
+        // The week was also perfect (all on time): the orb comes first, then the medal.
+        .andExpect(jsonPath("$.moments[1].type").value("MEDAL_UNLOCKED"))
+        .andExpect(jsonPath("$.moments[1].key").value("medal:flawless:1"));
   }
 
   @Test

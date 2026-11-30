@@ -742,6 +742,112 @@
   justify-items: end;
 }
 
+/* A tappable row opens the housemate card; it keeps the row's layout. */
+.rowButton {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 -17px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowWho {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowWho .rowName {
+  flex: none;
+}
+
+.rowTitle {
+  overflow: hidden;
+  color: var(--pg-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.faceButton {
+  display: inline-grid;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.faint {
+  color: var(--pg-faint);
+}
+
+/* ---- Trophy case row --------------------------------------------------------------------- */
+
+.trophyRow {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trophyItem {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.trophyItem > :first-child {
+  margin-bottom: 8px;
+}
+
+.trophyLocked {
+  outline: 1px dashed color-mix(in srgb, var(--pg-faint) 60%, transparent);
+  outline-offset: 3px;
+}
+
+.trophyName {
+  color: var(--pg-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.trophyTier {
+  color: var(--pg-faint);
+  font-size: 11px;
+}
+
+.trophyLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 8px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--pg-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .rowPoints {
   font-size: 18px;
   line-height: 22px;

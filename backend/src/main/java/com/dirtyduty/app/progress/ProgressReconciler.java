@@ -40,6 +40,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ProgressReconciler {
   private static final Logger log = LoggerFactory.getLogger(ProgressReconciler.class);
   static final int BATCH_SIZE = 500;
+
+  /** Hourly runs look back a day and a bit, so a few missed runs still catch up. */
+  static final int BADGE_WINDOW_HOURS = 26;
+
   private static final String LOCK_NAME = "dirtyduty.progress.reconcile";
 
   /** Completions with no CHORE_COMPLETED row. */
@@ -79,6 +83,7 @@ public class ProgressReconciler {
 
   private final JdbcTemplate jdbc;
   private final ProgressScoringService scoringService;
+  private final BadgeService badgeService;
   private final TaskScheduler taskScheduler;
   private final TransactionTemplate transactions;
   private final boolean enabled;
@@ -88,6 +93,7 @@ public class ProgressReconciler {
   public ProgressReconciler(
       JdbcTemplate jdbc,
       ProgressScoringService scoringService,
+      BadgeService badgeService,
       TaskScheduler taskScheduler,
       PlatformTransactionManager transactionManager,
       @Value("${app.progress.reconcile.enabled:true}") boolean enabled,
@@ -95,6 +101,7 @@ public class ProgressReconciler {
       @Value("${app.progress.reconcile.max-batches:20}") int maxBatches) {
     this.jdbc = jdbc;
     this.scoringService = scoringService;
+    this.badgeService = badgeService;
     this.taskScheduler = taskScheduler;
     this.transactions = new TransactionTemplate(transactionManager);
     this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -133,20 +140,29 @@ public class ProgressReconciler {
   private Result reconcile() {
     Pass completions = pass(UNSCORED, scoringService::scoreCompletion);
     Pass clutch = pass(CLUTCH_CANDIDATES, scoringService::scoreClutchSave);
+    Pass badges = badgePass();
     Result result =
-        new Result(completions.scored(), completions.failed(), clutch.scored(), clutch.failed());
-    int failed = result.failed() + result.clutchFailed();
+        new Result(
+            completions.scored(),
+            completions.failed(),
+            clutch.scored(),
+            clutch.failed(),
+            badges.scored(),
+            badges.failed());
+    int failed = result.failed() + result.clutchFailed() + result.badgesFailed();
     if (failed > 0) {
       log.warn(
-          "Progress reconcile finished: scored={} clutchSaves={} failed={}",
+          "Progress reconcile finished: scored={} clutchSaves={} medals={} failed={}",
           result.scored(),
           result.clutchSaves(),
+          result.medals(),
           failed);
-    } else if (result.scored() > 0 || result.clutchSaves() > 0) {
+    } else if (result.scored() > 0 || result.clutchSaves() > 0 || result.medals() > 0) {
       log.info(
-          "Progress reconcile finished: scored={} clutchSaves={}",
+          "Progress reconcile finished: scored={} clutchSaves={} medals={}",
           result.scored(),
-          result.clutchSaves());
+          result.clutchSaves(),
+          result.medals());
     } else {
       log.debug("Progress reconcile finished: nothing to score");
     }
@@ -197,6 +213,57 @@ public class ProgressReconciler {
     return new Pass(scored, failed);
   }
 
+  /**
+   * Awards medals for users whose ledger or closed weeks changed in the last {@value
+   * #BADGE_WINDOW_HOURS} hours, one user per short transaction, in user id order, at most
+   * max-batches batches per run. A history backfill writes fresh ledger and weekly rows, so it is
+   * covered by the same window; anything a missed run leaves behind is awarded by the user's next
+   * moments or trophy-case request (both sync). Awarding is idempotent. Speciality and rank titles
+   * need nothing here: they are computed from the ledger when read.
+   */
+  private Pass badgePass() {
+    int awarded = 0;
+    int failed = 0;
+    UUID after = null;
+    for (int batches = 0; batches < maxBatches; batches++) {
+      List<UUID> users =
+          jdbc.queryForList(
+              """
+                  SELECT user_id FROM (
+                      SELECT user_id FROM progress_events
+                      WHERE created_at > NOW() - make_interval(hours => ?)
+                      UNION
+                      SELECT user_id FROM weekly_results
+                      WHERE created_at > NOW() - make_interval(hours => ?)) changed
+                  WHERE ?::uuid IS NULL OR user_id > ?::uuid
+                  ORDER BY user_id LIMIT ?
+                  """,
+              UUID.class,
+              BADGE_WINDOW_HOURS,
+              BADGE_WINDOW_HOURS,
+              after,
+              after,
+              BATCH_SIZE);
+      for (UUID userId : users) {
+        try {
+          Integer added = transactions.execute(status -> badgeService.sync(userId));
+          awarded += added == null ? 0 : added;
+        } catch (RuntimeException exception) {
+          failed++;
+          log.warn(
+              "Progress reconcile could not award medals for a user: {}",
+              exception.getClass().getSimpleName());
+          log.debug("Progress reconcile medal failure for user {}", userId, exception);
+        }
+      }
+      if (users.size() < BATCH_SIZE) {
+        break;
+      }
+      after = users.getLast();
+    }
+    return new Pass(awarded, failed);
+  }
+
   private static int scoreAll(List<UUID> completionIds, Function<UUID, Boolean> scorer) {
     int scored = 0;
     for (UUID completionId : completionIds) {
@@ -240,6 +307,7 @@ public class ProgressReconciler {
 
   private record Pass(int scored, int failed) {}
 
-  /** Completions scored, Clutch Saves added, and failures in each pass. */
-  public record Result(int scored, int failed, int clutchSaves, int clutchFailed) {}
+  /** Completions scored, Clutch Saves added, medal tiers awarded, and failures in each pass. */
+  public record Result(
+      int scored, int failed, int clutchSaves, int clutchFailed, int medals, int badgesFailed) {}
 }

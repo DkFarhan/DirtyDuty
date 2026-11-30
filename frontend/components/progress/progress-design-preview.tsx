@@ -5,6 +5,7 @@ import { StaticMomentsProvider } from "@/lib/progress/moments-context"
 import { ReducedMotionOverride } from "@/lib/progress/motion"
 import { StaticProgressProvider } from "@/lib/progress/progress-context"
 import { faceFor } from "@/lib/progress/view-model"
+import { HousemateCard } from "./housemate-card"
 import { MomentPreviewStage } from "./moments/moment-preview-stage"
 import {
   momentPreviewLabel,
@@ -20,10 +21,31 @@ import {
   type ProgressPreviewScenario,
 } from "./progress-preview-fixtures"
 import { ProgressScreenView } from "./progress-screen-view"
+import { type TitleSelection, TrophyCaseView } from "./trophy-case-view"
+import {
+  HOUSEMATE_PREVIEW,
+  TITLES_EARNED,
+  TITLES_LOCKED,
+  TROPHY_EARNED,
+  TROPHY_LOCKED,
+} from "./trophy-preview-fixtures"
 import styles from "./progress-design-preview.module.css"
 
 function isScenario(value: string | null): value is ProgressPreviewScenario {
   return value !== null && progressPreviewScenarios.includes(value as ProgressPreviewScenario)
+}
+
+const views = ["progress", "trophy-medals", "trophy-titles", "housemate"] as const
+type PreviewView = (typeof views)[number]
+const viewLabel: Record<PreviewView, string> = {
+  progress: "Progress tab",
+  "trophy-medals": "Trophy case: medals",
+  "trophy-titles": "Trophy case: titles",
+  housemate: "Housemate card",
+}
+
+function isView(value: string | null): value is PreviewView {
+  return value !== null && views.includes(value as PreviewView)
 }
 
 function isMoment(value: string | null): value is MomentPreview {
@@ -31,8 +53,9 @@ function isMoment(value: string | null): value is MomentPreview {
 }
 
 /**
- * Dev-only: the Progress tab from fixtures, every state, both themes, and the Phase 4 moments over
- * it (?scenario=…&theme=…&moment=…&reduced=1).
+ * Dev-only: the Progress tab from fixtures, every state, both themes, the Phase 4 moments over it,
+ * and the Phase 5 trophy case and housemate card
+ * (?scenario=…&theme=…&moment=…&reduced=1&view=trophy-medals|trophy-titles|housemate&medals=locked).
  */
 export function ProgressDesignPreview() {
   const [scenario, setScenario] = useState<ProgressPreviewScenario>("five")
@@ -43,6 +66,9 @@ export function ProgressDesignPreview() {
   // Bumped by Replay: remounts the moment so its motion runs again.
   const [replay, setReplay] = useState(0)
   const [pulseTick, setPulseTick] = useState(0)
+  const [view, setView] = useState<PreviewView>("progress")
+  const [lockedMedals, setLockedMedals] = useState(false)
+  const [selectedTitle, setSelectedTitle] = useState<TitleSelection | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -53,6 +79,9 @@ export function ProgressDesignPreview() {
     const requestedMoment = params.get("moment")
     if (isMoment(requestedMoment)) setMoment(requestedMoment)
     if (params.get("reduced") === "1") setReduced(true)
+    const requestedView = params.get("view")
+    if (isView(requestedView)) setView(requestedView)
+    if (params.get("medals") === "locked") setLockedMedals(true)
   }, [])
 
   // The app's theme is the .dark/.light class on <html>.
@@ -93,23 +122,62 @@ export function ProgressDesignPreview() {
       <div data-pg-reduced={reduced ? "true" : "false"}>
         <StaticProgressProvider value={providerValue}>
           <StaticMomentsProvider value={momentsValue}>
-            <ProgressScreenView
-              animateEntrance
-              colorFor={previewColorFor}
-              household={fixture.household}
-              householdName="The Common Room"
-              key={`${scenario}-${theme}`}
-              me={fixture.me}
-              onNavigate={() => undefined}
-              onOpenProfile={() => undefined}
-              onRetry={() => undefined}
-              seen={{}}
-              state={fixture.state}
-              theme={theme}
-              timeZone="UTC"
-              viewerId={PREVIEW_VIEWER}
-              viewerName="Alex"
-            />
+            {view === "trophy-medals" || view === "trophy-titles" ? (
+              <TrophyCaseView
+                face={faceFor(previewColorFor(PREVIEW_VIEWER))}
+                key={`${view}-${theme}-${lockedMedals}`}
+                onBack={() => setView("progress")}
+                onRetry={() => undefined}
+                onSelect={(key) => setSelectedTitle({ key })}
+                onTab={(tab) => setView(tab === "medals" ? "trophy-medals" : "trophy-titles")}
+                onWear={() => setSelectedTitle(null)}
+                rankTier={0}
+                saveError={null}
+                saving={false}
+                selection={selectedTitle}
+                state={{ medals: "ready", titles: "ready" }}
+                tab={view === "trophy-medals" ? "medals" : "titles"}
+                theme={theme}
+                titles={lockedMedals ? TITLES_LOCKED : TITLES_EARNED}
+                trophy={lockedMedals ? TROPHY_LOCKED : TROPHY_EARNED}
+                viewerName="Alex"
+              />
+            ) : (
+              <ProgressScreenView
+                animateEntrance
+                colorFor={previewColorFor}
+                household={fixture.household}
+                householdName="The Common Room"
+                key={`${scenario}-${theme}`}
+                me={fixture.me}
+                onNavigate={() => undefined}
+                onOpenProfile={() => undefined}
+                onRetry={() => undefined}
+                seen={{}}
+                state={fixture.state}
+                theme={theme}
+                timeZone="UTC"
+                viewerId={PREVIEW_VIEWER}
+                viewerName="Alex"
+                onOpenMember={() => setView("housemate")}
+                onOpenTrophyCase={() => setView("trophy-medals")}
+                trophy={
+                  fixture.state === "ready" ? (lockedMedals ? TROPHY_LOCKED : TROPHY_EARNED) : null
+                }
+              />
+            )}
+            {view === "housemate" && (
+              <HousemateCard
+                face={faceFor(previewColorFor(HOUSEMATE_PREVIEW.userId))}
+                housemate={HOUSEMATE_PREVIEW}
+                inertSelector=""
+                name={HOUSEMATE_PREVIEW.displayName}
+                onClose={() => setView("progress")}
+                onRetry={() => undefined}
+                state="ready"
+                theme={theme}
+              />
+            )}
             <MomentPreviewStage
               colors={faceFor(previewColorFor(PREVIEW_VIEWER))}
               initial="A"
@@ -144,6 +212,25 @@ export function ProgressDesignPreview() {
                     </option>
                   ))}
                 </select>
+                <select
+                  aria-label="View"
+                  onChange={(event) => setView(event.target.value as PreviewView)}
+                  value={view}
+                >
+                  {views.map((item) => (
+                    <option key={item} value={item}>
+                      {viewLabel[item]}
+                    </option>
+                  ))}
+                </select>
+                <label>
+                  <input
+                    checked={lockedMedals}
+                    onChange={(event) => setLockedMedals(event.target.checked)}
+                    type="checkbox"
+                  />{" "}
+                  Mostly locked
+                </label>
                 <button onClick={() => setReplay((count) => count + 1)} type="button">
                   Replay
                 </button>

@@ -1,8 +1,8 @@
 "use client"
 
-import { Award } from "lucide-react"
 import { useCallback } from "react"
 import type { ProgressMoment } from "@/lib/progress/api"
+import { medalIcon } from "@/lib/progress/medals"
 import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useProgress } from "@/lib/progress/progress-context"
 import { faceFor, initialOf } from "@/lib/progress/view-model"
@@ -38,10 +38,9 @@ function MomentView({
     case "ORB_UNLOCKED":
       return <OrbUnlock moment={moment} onClose={close} />
     case "MEDAL_UNLOCKED":
-      // Phase 5 maps medal ids to their icons; until then a generic award.
       return (
         <MedalUnlock
-          icon={Award}
+          icon={medalIcon(moment.medal)}
           maxTier={moment.maxTier}
           name={moment.name}
           next={
@@ -49,7 +48,7 @@ function MomentView({
               ? {
                   name: moment.next.name,
                   detail: moment.next.remaining,
-                  icon: Award,
+                  icon: medalIcon(moment.medal),
                   current: moment.next.current,
                   target: moment.next.target,
                   previous: Math.max(0, moment.next.current - 1),

@@ -1,9 +1,15 @@
 "use client"
 
-import { Crown, Shield } from "lucide-react"
+import { ChevronRight, Crown, Lock, Shield } from "lucide-react"
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react"
 import { BottomNav, type NavKey } from "@/components/chore-sync/bottom-nav"
-import type { ProgressHousehold, ProgressMe, RankTier } from "@/lib/progress/api"
+import type {
+  ProgressHousehold,
+  ProgressMe,
+  ProgressTrophyCase,
+  RankTier,
+} from "@/lib/progress/api"
+import { medalIcon, titleTone, trophyPreview } from "@/lib/progress/medals"
 import type { SeenValues } from "@/lib/progress/last-seen"
 import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useCountUp, useFillFrom } from "@/lib/progress/motion"
@@ -26,6 +32,7 @@ import {
 } from "@/lib/progress/view-model"
 import { cn } from "@/lib/utils"
 import { AvatarRing } from "./avatar-ring"
+import { MedalArt } from "./medal-art"
 import { Orb } from "./orb"
 import { ShinyButton } from "./shiny-button"
 import styles from "./progress-screen-view.module.css"
@@ -50,6 +57,11 @@ export interface ProgressScreenViewProps {
   onRetry: () => void
   onOpenProfile: () => void
   onNavigate: (destination: NavKey) => void
+  /** The viewer's medals for the trophy row; null hides it (loading, failed or older backend). */
+  trophy?: ProgressTrophyCase | null
+  onOpenTrophyCase?: () => void
+  /** Opens a housemate's card from the ranking. */
+  onOpenMember?: (member: RankedMember) => void
 }
 
 export function ProgressScreenView(props: ProgressScreenViewProps) {
@@ -184,15 +196,22 @@ function ReadyContent(
               <h2 id="progress-week-title">This week</h2>
               <span>{closesLabel(household.thisWeek.closesAt, timeZone)}</span>
             </div>
-            {ranking.kind === "podium" && <Podium members={ranking.podium} />}
+            {ranking.kind === "podium" && (
+              <Podium members={ranking.podium} onOpen={props.onOpenMember} />
+            )}
             {ranking.rows.length > 0 && (
               <ol className={styles.rows}>
                 {ranking.rows.map((member) => (
-                  <RankRow key={member.userId} member={member} />
+                  <RankRow key={member.userId} member={member} onOpen={props.onOpenMember} />
                 ))}
               </ol>
             )}
           </section>
+        </Section>
+      )}
+      {props.trophy && (
+        <Section {...rise()}>
+          <TrophyRow onOpen={props.onOpenTrophyCase} trophy={props.trophy} />
         </Section>
       )}
       <Section {...rise()}>
@@ -311,11 +330,20 @@ function LevelCardView({ me, from }: { me: ProgressMe; from: SeenValues }) {
           <p className={styles.cardEyebrow}>{card.rank}</p>
           <p className={styles.levelTitle}>{card.level}</p>
         </div>
-        {card.nextRank && (
+        {card.title ? (
           <div className={styles.nextRank}>
-            <span>Next rank</span>
-            <strong>{card.nextRank}</strong>
+            <span>Your title</span>
+            <strong className={titleTone(card.title.kind) === "gold" ? styles.gold : undefined}>
+              {card.title.name}
+            </strong>
           </div>
+        ) : (
+          card.nextRank && (
+            <div className={styles.nextRank}>
+              <span>Next rank</span>
+              <strong>{card.nextRank}</strong>
+            </div>
+          )
         )}
       </div>
       <Bar fraction={fill} label={`Level progress ${Math.round(card.fraction * 100)}%`} />
@@ -414,7 +442,13 @@ function YouChip() {
 }
 
 /** 2-1-3 with steps rising from the floor, 1st last; avatars drop on after. */
-function Podium({ members }: { members: RankedMember[] }) {
+function Podium({
+  members,
+  onOpen,
+}: {
+  members: RankedMember[]
+  onOpen?: (member: RankedMember) => void
+}) {
   const order = [members[1], members[0], members[2]].filter(Boolean) as RankedMember[]
   return (
     <ol aria-label="Top three" className={styles.podium}>
@@ -433,7 +467,18 @@ function Podium({ members }: { members: RankedMember[] }) {
               style={{ "--drop-delay": `${stepDelay + 240}ms` } as CSSProperties}
             >
               {first && <Crown aria-hidden="true" className={styles.crown} size={22} />}
-              <Face first={first} member={member} size={first ? 66 : 54} />
+              {onOpen ? (
+                <button
+                  aria-label={`Open ${member.name}'s card`}
+                  className={styles.faceButton}
+                  onClick={() => onOpen(member)}
+                  type="button"
+                >
+                  <Face first={first} member={member} size={first ? 66 : 54} />
+                </button>
+              ) : (
+                <Face first={first} member={member} size={first ? 66 : 54} />
+              )}
               <span className={styles.podiumName}>
                 {member.name}
                 {member.isYou && <YouChip />}
@@ -459,14 +504,29 @@ function Podium({ members }: { members: RankedMember[] }) {
   )
 }
 
-function RankRow({ member }: { member: RankedMember }) {
-  return (
-    <li className={styles.row}>
+function RankRow({
+  member,
+  onOpen,
+}: {
+  member: RankedMember
+  onOpen?: (member: RankedMember) => void
+}) {
+  const body = (
+    <>
       <span className={styles.rowRank}>{member.rank}</span>
       <Face member={member} size={38} />
-      <span className={styles.rowName}>
-        {member.name}
-        {member.isYou && <YouChip />}
+      <span className={styles.rowWho}>
+        <span className={styles.rowName}>
+          {member.name}
+          {member.isYou && <YouChip />}
+        </span>
+        {member.title && (
+          <span
+            className={cn(styles.rowTitle, titleTone(member.title.kind) === "gold" && styles.gold)}
+          >
+            {member.title.name}
+          </span>
+        )}
       </span>
       <span className={styles.rowScore}>
         <span className={styles.rowPoints}>
@@ -475,7 +535,62 @@ function RankRow({ member }: { member: RankedMember }) {
         </span>
         <span className={styles.onTime}>{member.onTime}</span>
       </span>
+    </>
+  )
+  return (
+    <li className={styles.row}>
+      {onOpen ? (
+        // Named by its content (rank, name, title, points, on time); it opens their card.
+        <button
+          aria-haspopup="dialog"
+          className={styles.rowButton}
+          onClick={() => onOpen(member)}
+          type="button"
+        >
+          {body}
+        </button>
+      ) : (
+        body
+      )}
     </li>
+  )
+}
+
+// ---- Trophy case row -----------------------------------------------------------------------
+
+function TrophyRow({ trophy, onOpen }: { trophy: ProgressTrophyCase; onOpen?: () => void }) {
+  const preview = trophyPreview(trophy)
+  return (
+    <section aria-labelledby="progress-trophy-title" className={styles.section}>
+      <div className={styles.sectionHead}>
+        <h2 id="progress-trophy-title">Trophy case</h2>
+        <span>{preview.countLabel}</span>
+      </div>
+      <div className={styles.card}>
+        <ul className={styles.trophyRow}>
+          {preview.earned.map((medal) => (
+            <li className={styles.trophyItem} key={medal.key}>
+              <MedalArt icon={medalIcon(medal.key)} size={56} />
+              <span className={styles.trophyName}>{medal.name}</span>
+              <span className={styles.trophyTier}>Tier {medal.tier}</span>
+            </li>
+          ))}
+          {preview.next && (
+            <li className={styles.trophyItem}>
+              <MedalArt className={styles.trophyLocked} icon={Lock} locked size={56} />
+              <span className={cn(styles.trophyName, styles.faint)}>{preview.next.name}</span>
+              <span className={styles.trophyTier}>Next</span>
+            </li>
+          )}
+        </ul>
+        {onOpen && (
+          <button className={styles.trophyLink} onClick={onOpen} type="button">
+            See all medals and titles
+            <ChevronRight aria-hidden="true" size={16} strokeWidth={2} />
+          </button>
+        )}
+      </div>
+    </section>
   )
 }
 

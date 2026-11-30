@@ -1,0 +1,304 @@
+package com.dirtyduty.app.progress;
+
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The medal engine. Counts each family's events for a user over every household they are in, and
+ * awards every tier the count has reached. Everything is derived from the ledger and the closed
+ * weeks, so {@link #sync} can run any number of times: the unique key on (user, badge, tier) makes
+ * it insert each tier once, and a tier's earned_at is the time of the event that crossed its
+ * threshold, so a recompute writes the same row. When an event scored late turns out to cross a
+ * threshold earlier than the awarded one, the award moves back to it; awards are never revoked.
+ *
+ * <p>Awards are inserted in catalog order and tier order, so two syncs of one user take the
+ * unique-key locks in the same order and can't deadlock.
+ */
+@Service
+public class BadgeService {
+  static final String PROGRESS_EVENT = "PROGRESS_EVENT";
+  static final String WEEKLY_RESULT = "WEEKLY_RESULT";
+
+  /**
+   * Each earning family's events, one row per counted event: occurred_at, source_type, source_id,
+   * household_id. One {@code ?}: the user id.
+   */
+  private static final Map<String, String> SOURCES =
+      Map.of(
+          // A chore finished by someone who wasn't on it, when somebody else was.
+          "takeovers",
+          """
+          SELECT e.occurred_at, 'PROGRESS_EVENT' AS source_type, e.id AS source_id, e.household_id
+          FROM progress_events e
+          WHERE e.user_id=? AND e.event_type='CHORE_COMPLETED'
+            AND (e.details->>'wasAssigned')::boolean IS FALSE
+            AND jsonb_array_length(COALESCE(e.details->'assigneeIds', '[]'::jsonb)) > 0
+          """,
+          "clutch_saves",
+          """
+          SELECT e.occurred_at, 'PROGRESS_EVENT' AS source_type, e.id AS source_id, e.household_id
+          FROM progress_events e
+          WHERE e.user_id=? AND e.event_type='CLUTCH_SAVE'
+          """,
+          // Done at least 12 hours before the deadline (chores with no deadline never count).
+          "early_bird",
+          """
+          SELECT e.occurred_at, 'PROGRESS_EVENT' AS source_type, e.id AS source_id, e.household_id
+          FROM progress_events e
+          WHERE e.user_id=? AND e.event_type='CHORE_COMPLETED'
+            AND e.details->>'dueAt' IS NOT NULL
+            AND e.occurred_at <= (e.details->>'dueAt')::timestamptz - INTERVAL '12 hours'
+          """,
+          // A personal perfect week: something counted, all of it done, nothing late.
+          "flawless",
+          """
+          SELECT w.closes_at AS occurred_at, 'WEEKLY_RESULT' AS source_type, r.id AS source_id,
+                 r.household_id
+          FROM weekly_results r
+          JOIN household_weeks w ON w.household_id=r.household_id AND w.week_start=r.week_start
+          WHERE r.user_id=? AND r.outcome='CLEAN' AND r.counted > 0 AND r.on_time = r.counted
+          """,
+          // A clean week that brings the streak to 3 after an earlier week broke a running streak.
+          "comeback_kid",
+          """
+          WITH results AS (
+              SELECT r.id, r.household_id, r.week_start, r.outcome, r.streak_after,
+                     LAG(r.streak_after) OVER (PARTITION BY r.household_id ORDER BY r.week_start)
+                         AS previous_streak
+              FROM weekly_results r WHERE r.user_id=?)
+          SELECT w.closes_at AS occurred_at, 'WEEKLY_RESULT' AS source_type, r.id AS source_id,
+                 r.household_id
+          FROM results r
+          JOIN household_weeks w ON w.household_id=r.household_id AND w.week_start=r.week_start
+          WHERE r.outcome='CLEAN' AND r.streak_after=3
+            AND EXISTS (SELECT 1 FROM results b
+                        WHERE b.household_id=r.household_id AND b.week_start < r.week_start
+                          AND b.outcome='MISSED' AND b.previous_streak > 0)
+          """);
+
+  static {
+    for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {
+      if (family.earnsNow() != SOURCES.containsKey(family.key())) {
+        throw new IllegalStateException("Badge family without a source: " + family.key());
+      }
+    }
+  }
+
+  private static final Logger log = LoggerFactory.getLogger(BadgeService.class);
+
+  private final JdbcTemplate jdbc;
+  private final TransactionTemplate newTransaction;
+
+  public BadgeService(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+    this.jdbc = jdbc;
+    this.newTransaction = new TransactionTemplate(transactionManager);
+    this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+  }
+
+  /**
+   * {@link #sync} in its own transaction, committed before this returns, for a request that then
+   * reads awards: a failure is logged and the request goes on with what is already awarded, and the
+   * new award keys aren't held locked for the rest of the request. Call it before the caller's
+   * transaction takes any lock, since the two transactions run side by side. Returns false when
+   * awarding failed.
+   */
+  public boolean syncQuietly(UUID userId) {
+    try {
+      newTransaction.executeWithoutResult(status -> sync(userId));
+      return true;
+    } catch (RuntimeException exception) {
+      log.warn("Medal awarding failed: {}", exception.getClass().getSimpleName());
+      log.debug("Medal awarding failure for user {}", userId, exception);
+      return false;
+    }
+  }
+
+  /** One earned tier. */
+  public record Award(String key, int tier, OffsetDateTime earnedAt) {}
+
+  /**
+   * A family's state for a user.
+   *
+   * @param count events counted so far (0 for a family that earns nothing yet)
+   * @param tier the highest tier awarded (0 for none)
+   */
+  public record FamilyState(
+      BadgeCatalog.Family family, long count, int tier, OffsetDateTime earnedAt) {}
+
+  /**
+   * Awards every tier the user has reached and not yet been awarded, and moves an award back to an
+   * earlier crossing. Returns how many were added. Joins the caller's transaction.
+   */
+  @Transactional
+  public int sync(UUID userId) {
+    int inserted = 0;
+    for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {
+      if (!family.earnsNow()) {
+        continue;
+      }
+      Integer[] thresholds =
+          family.tiers().stream().map(BadgeCatalog.Tier::threshold).toArray(Integer[]::new);
+      List<Crossing> crossings = crossings(family.key(), userId, thresholds);
+      for (BadgeCatalog.Tier tier : family.tiers()) {
+        for (Crossing crossing : crossings) {
+          if (crossing.n() == tier.threshold()) {
+            // A late-scored event can turn out to be an earlier crossing than the one awarded:
+            // move the award back to it (never forward, never revoked). xmax is 0 only on insert;
+            // a row that is already awarded and no earlier returns nothing.
+            List<Boolean> written =
+                jdbc.queryForList(
+                    """
+                            INSERT INTO badge_awards
+                                (user_id, badge_key, tier, earned_at, source_type, source_id,
+                                 household_id)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT (user_id, badge_key, tier) DO UPDATE
+                                SET earned_at=EXCLUDED.earned_at,
+                                    source_type=EXCLUDED.source_type,
+                                    source_id=EXCLUDED.source_id,
+                                    household_id=EXCLUDED.household_id
+                                WHERE badge_awards.earned_at > EXCLUDED.earned_at
+                            RETURNING xmax = 0
+                            """,
+                    Boolean.class,
+                    userId,
+                    family.key(),
+                    tier.tier(),
+                    crossing.occurredAt(),
+                    crossing.sourceType(),
+                    crossing.sourceId(),
+                    crossing.householdId());
+            if (written.contains(Boolean.TRUE)) {
+              inserted++;
+            }
+          }
+        }
+      }
+    }
+    return inserted;
+  }
+
+  /**
+   * {@link #sync} for whoever completed {@code completionId}; 0 when it is gone. Joins the caller's
+   * transaction.
+   */
+  @Transactional
+  public int syncCompleter(UUID completionId) {
+    List<UUID> users =
+        jdbc.queryForList(
+            "SELECT completed_by_user_id FROM chore_completions WHERE id=?",
+            UUID.class,
+            completionId);
+    return users.isEmpty() ? 0 : sync(users.getFirst());
+  }
+
+  /** Every family's count and highest awarded tier for the user, in catalog order. */
+  @Transactional(readOnly = true)
+  public List<FamilyState> states(UUID userId) {
+    Map<String, Award> best = new HashMap<>();
+    for (Award award : awards(userId)) {
+      best.merge(award.key(), award, (a, b) -> a.tier() >= b.tier() ? a : b);
+    }
+    List<FamilyState> states = new ArrayList<>();
+    for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {
+      long count = family.earnsNow() ? count(family.key(), userId) : 0;
+      Award award = best.get(family.key());
+      states.add(
+          new FamilyState(
+              family,
+              count,
+              award == null ? 0 : award.tier(),
+              award == null ? null : award.earnedAt()));
+    }
+    return states;
+  }
+
+  /** Every tier the user has been awarded, oldest first. Unknown keys are skipped. */
+  @Transactional(readOnly = true)
+  public List<Award> awards(UUID userId) {
+    return jdbc
+        .query(
+            """
+                SELECT badge_key, tier, earned_at FROM badge_awards
+                WHERE user_id=? ORDER BY earned_at, badge_key, tier
+                """,
+            (rs, row) ->
+                new Award(
+                    rs.getString("badge_key"),
+                    rs.getInt("tier"),
+                    rs.getObject("earned_at", OffsetDateTime.class)),
+            userId)
+        .stream()
+        .filter(
+            award -> {
+              BadgeCatalog.Family family = BadgeCatalog.family(award.key());
+              return family != null && award.tier() <= family.maxTier();
+            })
+        .toList();
+  }
+
+  /**
+   * How rare an earned tier is, higher being rarer: mostly how far up its family it is, then how
+   * slowly the family can be earned (at most one a month for wall awards, one a week for weekly
+   * medals, several a week for chore medals), then the threshold. So "Flawless ×5" outranks "Backup
+   * Hero", and any top tier outranks any middle one.
+   */
+  public static double rarity(BadgeCatalog.Family family, int tier) {
+    double pace = family.award() ? 8 : WEEKLY_FAMILIES.contains(family.key()) ? 5 : 0;
+    return 100.0 * tier / family.maxTier() + pace + Math.log10(family.tier(tier).threshold());
+  }
+
+  private static final java.util.Set<String> WEEKLY_FAMILIES =
+      java.util.Set.of("flawless", "comeback_kid");
+
+  private long count(String key, UUID userId) {
+    Long count =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM (" + SOURCES.get(key) + ") source", Long.class, userId);
+    return count == null ? 0 : count;
+  }
+
+  /** The events that are the n-th for each threshold n, oldest first. */
+  private List<Crossing> crossings(String key, UUID userId, Integer[] thresholds) {
+    return jdbc.query(
+        con -> {
+          var statement =
+              con.prepareStatement(
+                  "WITH source AS ("
+                      + SOURCES.get(key)
+                      + """
+                      ), numbered AS (
+                          SELECT occurred_at, source_type, source_id, household_id,
+                                 ROW_NUMBER() OVER (ORDER BY occurred_at, source_id) AS n
+                          FROM source)
+                      SELECT n, occurred_at, source_type, source_id, household_id FROM numbered
+                      WHERE n = ANY (?)
+                      """);
+          statement.setObject(1, userId);
+          statement.setArray(2, con.createArrayOf("integer", thresholds));
+          return statement;
+        },
+        (rs, row) ->
+            new Crossing(
+                rs.getInt("n"),
+                rs.getObject("occurred_at", OffsetDateTime.class),
+                rs.getString("source_type"),
+                rs.getObject("source_id", UUID.class),
+                rs.getObject("household_id", UUID.class)));
+  }
+
+  private record Crossing(
+      int n, OffsetDateTime occurredAt, String sourceType, UUID sourceId, UUID householdId) {}
+}

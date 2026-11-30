@@ -37,9 +37,18 @@ public record ProgressHouseholdResponse(
       BigDecimal rate,
       BigDecimal goal) {}
 
-  /** Present members ranked by this week's points, then on-time rate, then user id. */
+  /**
+   * Present members ranked by this week's points, then on-time rate, then user id.
+   *
+   * @param chosenTitle the title the member wears here
+   */
   public record RankingEntry(
-      UUID userId, String displayName, long points, BigDecimal onTimeRate, int rank) {}
+      UUID userId,
+      String displayName,
+      long points,
+      BigDecimal onTimeRate,
+      int rank,
+      ProgressTitlesResponse.WornTitle chosenTitle) {}
 
   /**
    * The most recent closed week.
