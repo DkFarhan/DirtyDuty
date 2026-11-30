@@ -193,5 +193,6 @@ describe("ThanksRow", () => {
       rejectFirst(new Error("Network error"))
     })
     expect(screen.getByText("Thanked")).toBeTruthy()
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 })

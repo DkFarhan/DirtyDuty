@@ -94,6 +94,9 @@ export function ThanksProvider({
     householdId ? householdChoreResource(householdId) : "thanks:no-household",
   )
   const closeTimer = useRef<number | null>(null)
+  // The latest override each send wrote, by scope and source: a failed send only rolls back and
+  // reports while its own write is still the latest one.
+  const latestWrite = useRef(new Map<string, ThanksSummary>())
   // The scope as of the last render, for writes that land after it changed.
   const currentScope = useRef(scope)
   useEffect(() => {
@@ -205,13 +208,23 @@ export function ThanksProvider({
     })
     // This object is the send's identity: the rollback only removes it, never a later write.
     const optimistic = withViewerThanks(summary, viewer, selected)
+    const writeId = `${sendScope}|${key}`
+    latestWrite.current.set(writeId, optimistic)
     setOverride(key, optimistic, sendScope)
     clearCloseTimer()
     closeTimer.current = window.setTimeout(close, prefersReducedMotion() ? FADE_MS : POP_MS)
     thanksApi
       .send(householdId, summary, selected)
-      .then((confirmed) => setOverride(key, confirmed, sendScope))
+      .then((confirmed) => {
+        if (latestWrite.current.get(writeId) === optimistic) {
+          latestWrite.current.set(writeId, confirmed)
+        }
+        setOverride(key, confirmed, sendScope)
+      })
       .catch((error: unknown) => {
+        // Superseded by a newer send for the same source: no rollback and no error beside it.
+        if (latestWrite.current.get(writeId) !== optimistic) return
+        latestWrite.current.delete(writeId)
         rollbackOverride(key, optimistic, sendScope)
         setErrors((previous) =>
           new Map(previous).set(
