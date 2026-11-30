@@ -1,9 +1,14 @@
 package com.dirtyduty.app.controller;
 
+import com.dirtyduty.app.dto.progress.ProgressChooseTitleRequest;
 import com.dirtyduty.app.dto.progress.ProgressHouseholdResponse;
+import com.dirtyduty.app.dto.progress.ProgressHousemateResponse;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
 import com.dirtyduty.app.dto.progress.ProgressMomentsAckRequest;
 import com.dirtyduty.app.dto.progress.ProgressMomentsResponse;
+import com.dirtyduty.app.dto.progress.ProgressTitlesResponse;
+import com.dirtyduty.app.dto.progress.ProgressTrophyCaseResponse;
+import com.dirtyduty.app.progress.ProgressDetailsService;
 import com.dirtyduty.app.progress.ProgressMomentsService;
 import com.dirtyduty.app.progress.ProgressService;
 import java.util.UUID;
@@ -12,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,11 +28,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProgressController {
   private final ProgressService progressService;
   private final ProgressMomentsService momentsService;
+  private final ProgressDetailsService detailsService;
 
   public ProgressController(
-      ProgressService progressService, ProgressMomentsService momentsService) {
+      ProgressService progressService,
+      ProgressMomentsService momentsService,
+      ProgressDetailsService detailsService) {
     this.progressService = progressService;
     this.momentsService = momentsService;
+    this.detailsService = detailsService;
   }
 
   @GetMapping("/me")
@@ -55,5 +65,36 @@ public class ProgressController {
       Authentication authentication) {
     momentsService.ack(householdId, authentication, request == null ? null : request.keys());
     return ResponseEntity.noContent().build();
+  }
+
+  /** The viewer's medals: centrepiece, shelves, closest to next and still to earn. */
+  @GetMapping("/trophy-case")
+  public ProgressTrophyCaseResponse trophyCase(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return detailsService.trophyCase(householdId, authentication);
+  }
+
+  /** The title picker. */
+  @GetMapping("/titles")
+  public ProgressTitlesResponse titles(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return detailsService.titles(householdId, authentication);
+  }
+
+  /** Wears an unlocked title (400 if it isn't); a null or blank key wears the suggested one. */
+  @PutMapping("/titles/chosen")
+  public ProgressTitlesResponse chooseTitle(
+      @PathVariable UUID householdId,
+      @RequestBody(required = false) ProgressChooseTitleRequest request,
+      Authentication authentication) {
+    return detailsService.chooseTitle(
+        householdId, authentication, request == null ? null : request.key());
+  }
+
+  /** A housemate's public card; 404 when they aren't an active member here. */
+  @GetMapping("/housemate/{memberId}")
+  public ProgressHousemateResponse housemate(
+      @PathVariable UUID householdId, @PathVariable UUID memberId, Authentication authentication) {
+    return detailsService.housemate(householdId, memberId, authentication);
   }
 }

@@ -4,12 +4,13 @@ import java.util.List;
 
 /**
  * The viewer's unseen Progress moments, in the order they should be shown: a streak orb unlock
- * first, then a level-up or rank-up. Each has a {@code key} the client acks once it was shown.
+ * first, then medal unlocks (oldest first), then a level-up or rank-up. Each has a {@code key} the
+ * client acks once it was shown.
  */
 public record ProgressMomentsResponse(List<ProgressMoment> moments) {
 
   /** One moment. Serialised with its runtime type's fields; {@code type} tells them apart. */
-  public sealed interface ProgressMoment permits OrbUnlocked, LevelUp {
+  public sealed interface ProgressMoment permits OrbUnlocked, MedalUnlocked, LevelUp {
     String type();
 
     String key();
@@ -58,4 +59,33 @@ public record ProgressMomentsResponse(List<ProgressMoment> moments) {
       long pointsThisWeek,
       Long pointsToNext)
       implements ProgressMoment {}
+
+  /**
+   * A medal tier earned since the last one seen in its family.
+   *
+   * @param key {@code medal:{badgeKey}:{tier}}
+   * @param medal the family key (the frontend picks the icon from it)
+   * @param family the family's name
+   * @param name the tier's name
+   * @param reason what earned it ("You took over 10 chores for your housemates.")
+   * @param next the next tier and progress towards it; null at the top tier
+   */
+  public record MedalUnlocked(
+      String type,
+      String key,
+      String medal,
+      String family,
+      String name,
+      String reason,
+      int tier,
+      int maxTier,
+      NextMedal next)
+      implements ProgressMoment {}
+
+  /**
+   * @param remaining "15 more takeovers"
+   * @param current events counted so far
+   * @param target the next tier's threshold
+   */
+  public record NextMedal(String name, String remaining, long current, int target) {}
 }

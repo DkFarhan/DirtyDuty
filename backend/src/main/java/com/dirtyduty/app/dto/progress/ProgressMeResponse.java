@@ -18,6 +18,7 @@ import java.util.List;
  * @param history the viewer's last 12 closed weeks in this household, oldest first; weeks with no
  *     result are absent
  * @param records the viewer's personal records in this household
+ * @param chosenTitle the title the viewer wears here (chosen, else suggested)
  */
 public record ProgressMeResponse(
     long totalPoints,
@@ -30,7 +31,8 @@ public record ProgressMeResponse(
     ThisWeek thisWeek,
     Streak streak,
     List<HistoryWeek> history,
-    Records records) {
+    Records records,
+    ProgressTitlesResponse.WornTitle chosenTitle) {
 
   public record NextRank(String name, int level) {}
 

@@ -2,6 +2,7 @@ package com.dirtyduty.app.progress;
 
 import com.dirtyduty.app.dto.progress.ProgressHouseholdResponse;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
+import com.dirtyduty.app.dto.progress.ProgressTitlesResponse;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.entity.enums.MembershipStatus;
@@ -35,6 +36,7 @@ public class ProgressService {
   private final HouseholdMembershipRepository membershipRepository;
   private final ProgressScoringService scoringService;
   private final WeekSnapshotReader weekSnapshots;
+  private final TitleService titleService;
   private final Clock clock;
 
   public ProgressService(
@@ -43,12 +45,14 @@ public class ProgressService {
       HouseholdMembershipRepository membershipRepository,
       ProgressScoringService scoringService,
       WeekSnapshotReader weekSnapshots,
+      TitleService titleService,
       Clock clock) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.membershipRepository = membershipRepository;
     this.scoringService = scoringService;
     this.weekSnapshots = weekSnapshots;
+    this.titleService = titleService;
     this.clock = clock;
   }
 
@@ -112,7 +116,8 @@ public class ProgressService {
         thisWeek,
         streak,
         history(householdId, userId),
-        records(householdId, userId, streak.best()));
+        records(householdId, userId, streak.best()),
+        wornTitle(householdId, userId));
   }
 
   /** The viewer's last 12 closed weeks here, oldest first. */
@@ -244,6 +249,7 @@ public class ProgressService {
                             member.points(),
                             WeekRules.rate(member.onTime(), member.done())))
                 .toList());
+    // One title read per member: households are small (the ranking is a handful of rows).
     List<ProgressHouseholdResponse.RankingEntry> ranking = new ArrayList<>();
     for (int i = 0; i < ranked.size(); i++) {
       WeekRules.RankEntry entry = ranked.get(i);
@@ -253,7 +259,8 @@ public class ProgressService {
               members.get(entry.userId()).displayName(),
               entry.points(),
               entry.onTimeRate(),
-              i + 1));
+              i + 1,
+              wornTitle(householdId, entry.userId())));
     }
 
     return new ProgressHouseholdResponse(house, thisWeek, ranking, lastWeek(householdId, viewerId));
@@ -291,6 +298,11 @@ public class ProgressService {
         (BigDecimal) week.get("completion_rate"),
         WeekRules.HouseOutcome.SHIELD_USED.name().equals(outcome),
         you.isEmpty() ? null : you.getFirst());
+  }
+
+  private ProgressTitlesResponse.WornTitle wornTitle(UUID householdId, UUID userId) {
+    TitleService.Worn worn = titleService.worn(householdId, userId);
+    return new ProgressTitlesResponse.WornTitle(worn.key(), worn.name(), worn.kind());
   }
 
   /**

@@ -24,11 +24,15 @@ public class ProgressCompletionListener {
   private static final Logger log = LoggerFactory.getLogger(ProgressCompletionListener.class);
 
   private final ProgressScoringService scoringService;
+  private final BadgeService badgeService;
   private final TransactionTemplate newTransaction;
 
   public ProgressCompletionListener(
-      ProgressScoringService scoringService, PlatformTransactionManager transactionManager) {
+      ProgressScoringService scoringService,
+      BadgeService badgeService,
+      PlatformTransactionManager transactionManager) {
     this.scoringService = scoringService;
+    this.badgeService = badgeService;
     this.newTransaction = new TransactionTemplate(transactionManager);
     this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
@@ -45,6 +49,19 @@ public class ProgressCompletionListener {
           event.completionId(),
           exception.getClass().getSimpleName());
       log.debug("Progress scoring failure for completion {}", event.completionId(), exception);
+      return;
+    }
+    // Medals in their own transaction after the points have committed, so a failure here never
+    // loses the points. Missed awards are made by the next moments request or the reconciler.
+    try {
+      newTransaction.executeWithoutResult(
+          status -> badgeService.syncCompleter(event.completionId()));
+    } catch (Exception exception) {
+      log.warn(
+          "Medal awarding failed for completion {}: {}",
+          event.completionId(),
+          exception.getClass().getSimpleName());
+      log.debug("Medal awarding failure for completion {}", event.completionId(), exception);
     }
   }
 }
