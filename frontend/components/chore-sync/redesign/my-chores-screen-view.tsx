@@ -128,13 +128,14 @@ function UpcomingCard({
   onCancelRequest?: (requestId: string, choreId: string) => void
 }) {
   const cancelRequestId = onCancelRequest ? (chore.request?.cancelRequestId ?? null) : null
+  const withRequest = Boolean(chore.request)
   const canComplete =
     chore.canComplete !== false && chore.status !== "COMPLETED" && chore.status !== "CANCELLED"
   const showActions = Boolean(chore.hasActions && onOpenActions)
   return (
     <>
       <article
-        className={`${styles.upcomingCard} ${index % 2 === 1 ? styles.alternateUpcomingCard : ""} ${showActions ? styles.upcomingCardWithActions : ""} ${cancelRequestId ? styles.upcomingCardWithCancel : ""}`}
+        className={`${styles.upcomingCard} ${index % 2 === 1 ? styles.alternateUpcomingCard : ""} ${showActions ? styles.upcomingCardWithActions : ""} ${withRequest ? styles.upcomingCardWithRequest : ""} ${cancelRequestId ? styles.upcomingCardWithCancel : ""}`}
         data-chore-id={chore.id}
         data-occurrence-card={chore.id}
         id={`assignment-${chore.id}`}
@@ -259,7 +260,7 @@ function AttentionCard({
   return (
     <>
       <article
-        className={`${styles.attentionCard} ${showActions ? styles.attentionCardWithActions : ""} ${cancelRequestId ? styles.attentionCardWithCancel : ""}`}
+        className={`${styles.attentionCard} ${showActions ? styles.attentionCardWithActions : ""} ${chore.request ? styles.attentionCardWithRequest : ""} ${cancelRequestId ? styles.attentionCardWithCancel : ""}`}
         data-chore-id={chore.id}
         data-occurrence-card={chore.id}
         id={`assignment-${chore.id}`}

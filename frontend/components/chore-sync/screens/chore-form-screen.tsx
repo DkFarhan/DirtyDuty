@@ -435,6 +435,25 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const named = title.trim() !== ""
   const matches = !isEditing && suggesting && named ? matchSuggestions(title) : []
   const showSuggestions = matches.length > 0
+  // When the press ends anywhere but on the suggestion (dragged off, released elsewhere or
+  // cancelled), no click follows to clear the flag, so clear it here; otherwise the next real blur
+  // would be ignored and the list would stay open. A release on the suggestion leaves it to the
+  // click, so a blur that iOS sends after pointerup is still ignored.
+  const endPickOnGestureEnd = (button: HTMLElement) => {
+    const end = (event: PointerEvent) => {
+      document.removeEventListener("pointerup", end)
+      document.removeEventListener("pointercancel", end)
+      const at =
+        event.type === "pointerup" && typeof document.elementFromPoint === "function"
+          ? document.elementFromPoint(event.clientX, event.clientY)
+          : event.target
+      if (event.type === "pointercancel" || !(at instanceof Node) || !button.contains(at)) {
+        pickingRef.current = false
+      }
+    }
+    document.addEventListener("pointerup", end)
+    document.addEventListener("pointercancel", end)
+  }
   const pick = (suggestion: ChoreSuggestion) => {
     pickingRef.current = false
     update(applySuggestion(values, suggestion, categories, context))
@@ -522,9 +541,6 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
                   aria-label={`Use ${suggestion.title}: ${describeSuggestion(suggestion)}`}
                   className={styles.suggestion}
                   onClick={() => pick(suggestion)}
-                  onPointerCancel={() => {
-                    pickingRef.current = false
-                  }}
                   // iOS Safari doesn't focus a tapped button, so the input's blur sees no
                   // relatedTarget and hides the list before the click lands. Keeping focus in the
                   // input means no blur (and a blur that still comes is ignored once); keyboard
@@ -532,6 +548,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
                   onPointerDown={(event) => {
                     event.preventDefault()
                     pickingRef.current = true
+                    endPickOnGestureEnd(event.currentTarget)
                   }}
                   type="button"
                 >

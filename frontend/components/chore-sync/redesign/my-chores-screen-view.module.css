@@ -1534,17 +1534,37 @@
    the date (and chips), everything below moves down, and Cancel request gets a full-width row at
    the bottom. The chip may hang a little below its line, as before. */
 .upcomingRequest {
-  height: 28px;
+  min-height: 28px;
 }
 
 .attentionRequest {
-  height: 24px;
+  min-height: 24px;
   margin: 4px 0 0 -1px;
 }
 
 .upcomingRequest > p,
 .attentionRequest > p {
   margin: 0;
+}
+
+/* A card with a request. The request block is a flex column: the note's top margin stays inside
+   it (as when the block was absolutely placed) instead of collapsing through it and moving
+   everything under it by 4px, and the inline chip gets no line box below it. The last item may
+   hang below the line by as much as before (2px, 6px); when the note and the Waiting chip are
+   both shown the block grows, so the chip no longer covers the divider, duration and Complete. */
+.upcomingCardWithRequest .upcomingRequest,
+.attentionCardWithRequest .attentionRequest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.upcomingCardWithRequest .upcomingRequest > :last-child {
+  margin-bottom: -2px;
+}
+
+.attentionCardWithRequest .attentionRequest > :last-child {
+  margin-bottom: -6px;
 }
 
 .upcomingCardWithCancel .upcomingFooter {
