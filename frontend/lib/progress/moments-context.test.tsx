@@ -186,6 +186,20 @@ describe("ProgressMomentsProvider", () => {
     expect(screen.getByText("+30")).toBeTruthy()
   })
 
+  it("pulses the ring once when a failed on-time completion is retried before the pulse", async () => {
+    vi.useFakeTimers()
+    vi.mocked(progressApi.moments).mockResolvedValue({ moments: [] })
+    render(tree(baseMe))
+
+    fireEvent.click(screen.getByText("Complete on time"))
+    await act(async () => vi.advanceTimersByTime(100))
+    fireEvent.click(screen.getByText("Roll back"))
+    fireEvent.click(screen.getByText("Complete on time"))
+    await act(async () => vi.advanceTimersByTime(2000))
+
+    expect(screen.getByTestId("pulse").textContent).toBe("1")
+  })
+
   it("keeps shown keys per household, and each household's history when switching back", async () => {
     vi.mocked(progressApi.moments).mockResolvedValue({ moments: [level] })
     const { rerender } = render(tree(baseMe))

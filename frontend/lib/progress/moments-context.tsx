@@ -136,6 +136,8 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
   const lastTap = useRef<{ element: Element; at: number } | null>(null)
   const floatSequence = useRef(0)
   const timers = useRef(new Set<number>())
+  // Each occurrence's pending ring pulse, so a failed attempt's pulse can be cancelled.
+  const pulseTimers = useRef(new Map<string, number>())
   const scope = enabled && householdId && viewerId ? `${viewerId}:${householdId}` : null
   // The scope now, for confirmations that resolve after the household changed.
   const liveScope = useRef(scope)
@@ -249,9 +251,11 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
     if (!earned.late) {
       const timer = window.setTimeout(() => {
         timers.current.delete(timer)
+        pulseTimers.current.delete(occurrence.id)
         setPulseTick((tick) => tick + 1)
       }, RING_PULSE_DELAY_MS)
       timers.current.add(timer)
+      pulseTimers.current.set(occurrence.id, timer)
     }
     return true
   }, [])
@@ -273,6 +277,13 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
   )
 
   const completionFailed = useCallback((occurrence: Pick<CompletedOccurrence, "id">) => {
+    // A pulse still pending from the failed attempt would add to the retry's own.
+    const pulse = pulseTimers.current.get(occurrence.id)
+    if (pulse !== undefined) {
+      window.clearTimeout(pulse)
+      timers.current.delete(pulse)
+      pulseTimers.current.delete(occurrence.id)
+    }
     floated.current.delete(occurrence.id)
   }, [])
 
