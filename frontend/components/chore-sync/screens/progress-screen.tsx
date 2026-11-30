@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Theme } from "@/components/theme/theme-provider"
 import { ProgressScreenView } from "@/components/progress/progress-screen-view"
 import { useChoreSync } from "@/lib/chore-sync/store"
@@ -16,9 +16,17 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   const { navigate } = useChoreSync()
   const progress = useProgress()
   const { status, me, householdId, viewerId, refresh } = progress
-  const [household, setHousehold] = useState<ProgressHousehold | null>(null)
-  const [householdError, setHouseholdError] = useState(false)
-  const [seen] = useState<SeenValues>(() => readSeen(viewerId, householdId))
+  // Kept with the household it was loaded for: after a switch the old standings are never shown.
+  const [loadedHousehold, setLoadedHousehold] = useState<{
+    householdId: string
+    data: ProgressHousehold
+  } | null>(null)
+  const [failedHouseholdId, setFailedHouseholdId] = useState<string | null>(null)
+  const household =
+    loadedHousehold && loadedHousehold.householdId === householdId ? loadedHousehold.data : null
+  const householdError = failedHouseholdId !== null && failedHouseholdId === householdId
+  // Last-seen values for this user and household (re-read when either changes).
+  const seen = useMemo<SeenValues>(() => readSeen(viewerId, householdId), [viewerId, householdId])
   const [animateEntrance] = useState(() => !openedThisSession)
   const sequence = useRef(0)
 
@@ -38,12 +46,12 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
       .household(householdId)
       .then((result) => {
         if (request !== sequence.current) return
-        setHousehold(result)
-        setHouseholdError(false)
+        setLoadedHousehold({ householdId, data: result })
+        setFailedHouseholdId(null)
       })
       .catch(() => {
         if (request !== sequence.current) return
-        setHouseholdError(true)
+        setFailedHouseholdId(householdId)
       })
   }, [householdId])
 
@@ -80,7 +88,7 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
       onNavigate={navigate}
       onOpenProfile={progress.openProfile}
       onRetry={() => {
-        setHouseholdError(false)
+        setFailedHouseholdId(null)
         refresh()
         loadHousehold()
       }}

@@ -111,11 +111,22 @@ export function ChoreSyncProvider({
   )
   const [lastMainTab, setLastMainTab] = useState<MainTab>("dashboard")
 
-  const navigate = useCallback((next: Screen, nextAdminTab?: "members" | "chores") => {
-    if (nextAdminTab) setAdminTab(nextAdminTab)
+  /**
+   * Every screen change goes through here, so landing on a main tab by any route (navigate, the
+   * Board's Lists, back from Notifications) is remembered for Profile's Back.
+   */
+  const show = useCallback((next: Screen) => {
     if (mainTabs.has(next)) setLastMainTab(next as MainTab)
     setScreen(next)
   }, [])
+
+  const navigate = useCallback(
+    (next: Screen, nextAdminTab?: "members" | "chores") => {
+      if (nextAdminTab) setAdminTab(nextAdminTab)
+      show(next)
+    },
+    [show],
+  )
 
   const beginAccountDeletion = useCallback((userId: string) => {
     setPendingAccountDeletionUserId(userId)
@@ -125,10 +136,13 @@ export function ChoreSyncProvider({
     setPendingAccountDeletionUserId(null)
   }, [])
 
-  const openNotifications = useCallback((returnTo: Screen) => {
-    setNotificationReturnScreen(validReturnScreens.has(returnTo) ? returnTo : null)
-    setScreen("notifications")
-  }, [])
+  const openNotifications = useCallback(
+    (returnTo: Screen) => {
+      setNotificationReturnScreen(validReturnScreens.has(returnTo) ? returnTo : null)
+      show("notifications")
+    },
+    [show],
+  )
 
   const returnFromNotifications = useCallback(() => {
     const target =
@@ -136,7 +150,7 @@ export function ChoreSyncProvider({
         ? notificationReturnScreen
         : "dashboard"
     setNotificationReturnScreen(null)
-    setScreen(target)
+    show(target)
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search)
       params.delete("screen")
@@ -148,41 +162,59 @@ export function ChoreSyncProvider({
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
     }
-  }, [notificationReturnScreen])
+  }, [notificationReturnScreen, show])
 
-  const editChore = useCallback((choreId: string) => {
-    setEditingChoreId(choreId)
-    setChoreDraft(null)
-    setScreen("edit-chore")
-  }, [])
+  const editChore = useCallback(
+    (choreId: string) => {
+      setEditingChoreId(choreId)
+      setChoreDraft(null)
+      show("edit-chore")
+    },
+    [show],
+  )
 
-  const openBoardPost = useCallback((postId: string, returnTo: Screen = "board") => {
-    setBoardPostId(postId)
-    setBoardPostReturn(returnTo)
-    setScreen("board-post")
-  }, [])
+  const openBoardPost = useCallback(
+    (postId: string, returnTo: Screen = "board") => {
+      setBoardPostId(postId)
+      setBoardPostReturn(returnTo)
+      show("board-post")
+    },
+    [show],
+  )
 
-  const openBoardPostForm = useCallback((postId: string | null) => {
-    setEditingBoardPostId(postId)
-    setScreen("board-post-form")
-  }, [])
+  const openBoardPostForm = useCallback(
+    (postId: string | null) => {
+      setEditingBoardPostId(postId)
+      show("board-post-form")
+    },
+    [show],
+  )
 
-  const openBoardLists = useCallback((listId: string | null = null) => {
-    setBoardTab("lists")
-    setRequestedBoardListId(listId)
-    setScreen("board")
-  }, [])
+  const openBoardLists = useCallback(
+    (listId: string | null = null) => {
+      setBoardTab("lists")
+      setRequestedBoardListId(listId)
+      show("board")
+    },
+    [show],
+  )
 
-  const openAwayMode = useCallback((target: AwayTarget, returnTo: Screen) => {
-    setAwayTarget(target)
-    setAwayReturn(returnTo)
-    setScreen("away-mode")
-  }, [])
+  const openAwayMode = useCallback(
+    (target: AwayTarget, returnTo: Screen) => {
+      setAwayTarget(target)
+      setAwayReturn(returnTo)
+      show("away-mode")
+    },
+    [show],
+  )
 
-  const startChoreDraft = useCallback((draft: ChoreDraft) => {
-    setChoreDraft(draft)
-    setScreen("create-chore")
-  }, [])
+  const startChoreDraft = useCallback(
+    (draft: ChoreDraft) => {
+      setChoreDraft(draft)
+      show("create-chore")
+    },
+    [show],
+  )
 
   const clearChoreDraft = useCallback(() => setChoreDraft(null), [])
 

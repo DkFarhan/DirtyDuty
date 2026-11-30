@@ -352,6 +352,8 @@ export function HomeScreenView({
         <span aria-hidden="true" className={styles.backgroundAtmosphereCyan} />
         <span aria-hidden="true" className={styles.backgroundAtmosphereTwilight} />
         <header className={styles.header}>
+          {/* Progress on: the avatar ring takes the corner it has on every main tab. */}
+          <HeaderProgressRing />
           <div className={styles.topBar}>
             <p className={styles.dateLabel}>{viewModel.dateLabel}</p>
             <div className={styles.headerActions}>
@@ -376,9 +378,7 @@ export function HomeScreenView({
                   </span>
                 )}
               </button>
-              {progressEnabled ? (
-                <HeaderProgressRing placement="inline" />
-              ) : (
+              {progressEnabled ? null : (
                 <span
                   aria-label={`${viewModel.displayName} profile`}
                   className={styles.avatar}

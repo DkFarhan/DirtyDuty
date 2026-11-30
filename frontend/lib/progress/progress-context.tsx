@@ -80,11 +80,11 @@ export function StaticProgressProvider({
   return <ProgressContext.Provider value={merged}>{children}</ProgressContext.Provider>
 }
 
-type Loaded = {
-  householdId: string
-  status: ProgressStatus
-  me: ProgressMe | null
-  colors: Map<string, string>
+/** Data is kept with the user and household it was loaded for, and only shown for that pair. */
+type Keyed<T> = { key: string } & T
+
+function keyOf(userId: string | null | undefined, householdId: string | null) {
+  return userId && householdId ? `${userId}:${householdId}` : null
 }
 
 export function ProgressProvider({ children }: { children: React.ReactNode }) {
@@ -92,10 +92,16 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   const { activeHousehold } = useHouseholds()
   const { screen, navigate } = useChoreSync()
   const householdId = activeHousehold?.id ?? null
+  const userId = user?.userId ?? null
+  const key = keyOf(userId, householdId)
   const { revision: choreRevision } = useDataSync(
     householdId ? householdChoreResource(householdId) : "progress:no-household",
   )
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [loaded, setLoaded] = useState<Keyed<{
+    status: ProgressStatus
+    me: ProgressMe | null
+  }> | null>(null)
+  const [colors, setColors] = useState<Keyed<{ byUser: Map<string, string> }> | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
   const sequence = useRef(0)
   const refresh = useCallback(() => setRefreshTick((tick) => tick + 1), [])
@@ -112,55 +118,76 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("focus", onFocus)
   }, [refresh])
 
+  // A different user or household: drop what was loaded for the previous one at once. (The value
+  // below already ignores data for another key; this also frees it.)
   useEffect(() => {
-    if (!householdId || !user) return
+    setLoaded((previous) => (previous && previous.key !== key ? null : previous))
+    setColors((previous) => (previous && previous.key !== key ? null : previous))
+  }, [key])
+
+  // /me: published as soon as it answers.
+  useEffect(() => {
+    if (!householdId || !key) return
     const request = ++sequence.current
     let live = true
     progressApi
       .me(householdId)
-      .then(async (me) => {
-        let colors = new Map<string, string>()
-        try {
-          const members = await householdApi.members(householdId)
-          // Join order, as the household calendar colours members.
-          const ordered = [...members].sort(
-            (a, b) =>
-              (a.joinedAt ?? "").localeCompare(b.joinedAt ?? "") ||
-              a.userId.localeCompare(b.userId),
-          )
-          colors = new Map(
-            ordered.map((member, index) => [
-              member.userId,
-              MEMBER_COLORS[index % MEMBER_COLORS.length],
-            ]),
-          )
-        } catch {
-          // Faces fall back to the neutral colour; the rest still works.
-        }
+      .then((me) => {
         if (!live || request !== sequence.current) return
-        setLoaded({ householdId, status: "enabled", me, colors })
+        setLoaded({ key, status: "enabled", me })
       })
       .catch((cause: unknown) => {
         if (!live || request !== sequence.current) return
         const notEnabled = cause instanceof ApiError && cause.status === 404
         setLoaded((previous) => {
-          if (notEnabled) return { householdId, status: "disabled", me: null, colors: new Map() }
-          // A failed refresh keeps what we knew for this household.
-          if (previous?.householdId === householdId && previous.status === "enabled") {
-            return previous
-          }
-          return { householdId, status: "error", me: null, colors: new Map() }
+          if (notEnabled) return { key, status: "disabled", me: null }
+          // A failed refresh keeps what we knew for this user and household.
+          if (previous?.key === key && previous.status === "enabled") return previous
+          return { key, status: "error", me: null }
         })
       })
     return () => {
       live = false
     }
-  }, [householdId, user, refreshTick, choreRevision])
+  }, [householdId, key, refreshTick, choreRevision])
+
+  // Member colours: separate and best-effort. Faces stay neutral until they arrive (or if this
+  // fails); it never holds Progress back.
+  const enabledHere = loaded?.key === key && loaded.status === "enabled"
+  useEffect(() => {
+    if (!householdId || !key || !enabledHere) return
+    let live = true
+    householdApi
+      .members(householdId)
+      .then((members) => {
+        if (!live) return
+        // Join order, as the household calendar colours members.
+        const ordered = [...members].sort(
+          (a, b) =>
+            (a.joinedAt ?? "").localeCompare(b.joinedAt ?? "") || a.userId.localeCompare(b.userId),
+        )
+        setColors({
+          key,
+          byUser: new Map(
+            ordered.map((member, index) => [
+              member.userId,
+              MEMBER_COLORS[index % MEMBER_COLORS.length],
+            ]),
+          ),
+        })
+      })
+      .catch(() => {
+        // Neutral faces; everything else still works.
+      })
+    return () => {
+      live = false
+    }
+  }, [enabledHere, householdId, key])
 
   const value = useMemo<ProgressContextValue>(() => {
-    const current = loaded && loaded.householdId === householdId ? loaded : null
+    const current = loaded && loaded.key === key ? loaded : null
     const status: ProgressStatus = !householdId ? "disabled" : current ? current.status : "loading"
-    const colors = current?.colors ?? new Map<string, string>()
+    const byUser = colors && colors.key === key ? colors.byUser : null
     return {
       status,
       enabled: status === "enabled",
@@ -168,13 +195,13 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       householdId,
       householdName: activeHousehold?.name ?? "",
       timeZone: activeHousehold?.timezone ?? "UTC",
-      viewerId: user?.userId ?? null,
+      viewerId: userId,
       viewerName: user?.displayName ?? "",
-      colorFor: (userId: string) => colors.get(userId) ?? "neutral",
+      colorFor: (id: string) => byUser?.get(id) ?? "neutral",
       refresh,
       openProfile: () => navigate("profile"),
     }
-  }, [activeHousehold, householdId, loaded, navigate, refresh, user])
+  }, [activeHousehold, colors, householdId, key, loaded, navigate, refresh, user, userId])
 
   return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>
 }

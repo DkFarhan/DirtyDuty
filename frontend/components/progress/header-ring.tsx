@@ -11,28 +11,16 @@ import styles from "./header-ring.module.css"
 
 /**
  * The avatar ring on a main tab's header: this week's done / counted, and the way into Profile.
- * Renders nothing unless Progress is on for the household, so tabs look exactly as before.
- * "corner" sits 20px from the right edge, level with the eyebrow; "inline" sits in a header row.
+ * Renders nothing unless Progress is on for the household, so tabs look exactly as before. It
+ * sits 20px from the right screen edge, on the tab line (level with the eyebrow), on every tab.
  */
-export function HeaderProgressRing({
-  placement = "corner",
-  className,
-}: {
-  placement?: "corner" | "inline"
-  className?: string
-}) {
+export function HeaderProgressRing({ className }: { className?: string }) {
   const progress = useProgress()
   if (!progress.enabled || !progress.me) return null
-  return <EnabledRing className={className} placement={placement} />
+  return <EnabledRing className={className} />
 }
 
-function EnabledRing({
-  placement,
-  className,
-}: {
-  placement: "corner" | "inline"
-  className?: string
-}) {
+function EnabledRing({ className }: { className?: string }) {
   const { me, viewerId, viewerName, householdId, colorFor, openProfile } = useProgress()
   const counted = me?.thisWeek.counted ?? 0
   const done = me?.thisWeek.done ?? 0
@@ -47,7 +35,7 @@ function EnabledRing({
   return (
     <button
       aria-label={ringLabel(counted, done)}
-      className={cn(styles.button, styles[placement], className)}
+      className={cn(styles.button, styles.corner, className)}
       data-progress-ring=""
       onClick={openProfile}
       type="button"

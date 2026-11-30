@@ -41,9 +41,17 @@ export function ProgressDesignPreview() {
   }, [theme])
 
   const fixture = createProgressPreviewFixture(scenario)
+  // Loading and error carry no /me and their real status, so the nav shows today's tabs, as the
+  // app does until /me answers.
   const providerValue = useMemo(
     () => ({
-      me: fixture.me ?? ({} as never),
+      status:
+        fixture.state === "ready"
+          ? ("enabled" as const)
+          : fixture.state === "loading"
+            ? ("loading" as const)
+            : ("error" as const),
+      me: fixture.me,
       viewerId: PREVIEW_VIEWER,
       viewerName: "Alex",
       householdId: "preview-household",
@@ -51,7 +59,7 @@ export function ProgressDesignPreview() {
       timeZone: "UTC",
       colorFor: previewColorFor,
     }),
-    [fixture.me],
+    [fixture.me, fixture.state],
   )
 
   return (

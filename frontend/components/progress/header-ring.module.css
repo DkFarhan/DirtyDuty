@@ -24,7 +24,3 @@
   top: var(--tab-header-top);
   right: 20px;
 }
-
-.inline {
-  position: relative;
-}

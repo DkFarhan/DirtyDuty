@@ -1282,3 +1282,13 @@
 .scrollContent .myWeeks {
   margin: 24px 16px 0;
 }
+
+/* Progress on: the avatar ring sits in the same corner as on every main tab (48px, 20px from the
+   right edge, on the tab line); the bell's row ends 8px to its left. */
+.header:has([data-progress-ring]) {
+  position: relative;
+}
+
+.header:has([data-progress-ring]) .headerActions {
+  margin-right: calc(20px + 48px + 8px - 25px);
+}
