@@ -405,6 +405,17 @@
   gap: 4px;
 }
 
+/* An earlier winner's first name, under their face. */
+.winnerFirst {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--pg-muted);
+  font-size: 10px;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ringed {
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--pg-gold) 70%, transparent);
 }

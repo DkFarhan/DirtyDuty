@@ -197,12 +197,18 @@ function EarlierMonth({
             >
               <Icon aria-hidden="true" className={styles.goldIcon} size={13} />
               {card.winner ? (
-                <WallFace
-                  className={styles.ringed}
-                  colorFor={colorFor}
-                  member={card.winner.member}
-                  size={30}
-                />
+                <>
+                  <WallFace
+                    className={styles.ringed}
+                    colorFor={colorFor}
+                    member={card.winner.member}
+                    size={30}
+                  />
+                  {/* The row's aria-label already names them. */}
+                  <span aria-hidden="true" className={styles.winnerFirst}>
+                    {firstName(card.winner.member.displayName)}
+                  </span>
+                </>
               ) : (
                 <span aria-hidden="true" className={styles.faceEmptySmall} />
               )}
@@ -212,4 +218,9 @@ function EarlierMonth({
       </ul>
     </li>
   )
+}
+
+/** "Maya" from "Maya Chen"; the whole name when it is one word. */
+function firstName(displayName: string) {
+  return displayName.trim().split(/\s+/)[0] || displayName
 }

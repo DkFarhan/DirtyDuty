@@ -91,7 +91,8 @@ public class MonthCloseService {
     List<UUID> householdIds =
         jdbc.queryForList("SELECT id FROM households ORDER BY id", UUID.class);
     for (UUID householdId : householdIds) {
-      if (budget.spent()) {
+      // Not spent(): with no scoring left, months past their grace can still close.
+      if (!budget.closesLeft()) {
         break;
       }
       try {
@@ -151,7 +152,7 @@ public class MonthCloseService {
     // Sorted: syncs take the users' badge keys in the same order whoever runs them.
     TreeSet<UUID> winners = new TreeSet<>();
     try {
-      while (!budget.spent() && !next.isAfter(latest)) {
+      while (budget.closesLeft() && !next.isAfter(latest)) {
         LocalDate month = next;
         if (!weeksClosedThrough(householdId, zone, month, firstChoreDay)) {
           return;
@@ -194,11 +195,11 @@ public class MonthCloseService {
 
   /**
    * Scores, one short transaction each and never under the household lock, the month's completions
-   * not yet in the ledger (the completion listener or the reconciler normally has). Returns false
-   * when the budget ran out first, or when a completion still isn't scored (a failure is logged)
-   * and the month is less than {@link #SCORING_GRACE} past its close: the month waits for the next
-   * run rather than freezing awards without those points. After the grace it closes anyway, so one
-   * completion that can't be scored never holds a month back for good.
+   * not yet in the ledger (the completion listener or the reconciler normally has). Before the
+   * month is {@link #SCORING_GRACE} past its close, returns false when the budget ran out first or
+   * a completion still isn't scored (a failure is logged): the month waits for the next run rather
+   * than freezing awards without those points. After the grace it always returns true, budget or
+   * not, so completions that can't be scored never hold a month back for good.
    */
   private boolean scoreBeforeClose(
       UUID householdId, ZoneId zone, LocalDate month, WeekCloseService.Budget budget) {
@@ -216,11 +217,18 @@ public class MonthCloseService {
             householdId,
             utc(MonthRules.opensAt(month, zone)),
             utc(MonthRules.opensAt(month.plusMonths(1), zone)));
+    // Past the grace the month closes with whatever is scored: scoring is still tried while budget
+    // lasts, but neither the attempts nor the budget can hold it any longer.
+    boolean pastGrace =
+        clock.instant().isAfter(MonthRules.closesAt(month, zone).plus(SCORING_GRACE));
     for (UUID completionId : backlog) {
       if (budget.attempted(completionId, "score")) {
         continue;
       }
       if (!budget.takeScoring(completionId, "score")) {
+        if (pastGrace) {
+          break;
+        }
         return false;
       }
       try {
@@ -233,7 +241,7 @@ public class MonthCloseService {
         log.debug("Monthly close scoring failure for completion {}", completionId, exception);
       }
     }
-    if (clock.instant().isAfter(MonthRules.closesAt(month, zone).plus(SCORING_GRACE))) {
+    if (pastGrace) {
       return true;
     }
     Integer unscored =

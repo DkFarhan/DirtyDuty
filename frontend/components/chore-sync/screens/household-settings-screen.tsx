@@ -296,6 +296,9 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     setWallError("")
     try {
       const updated = await householdApi.updateWallOfShame(savedHouseholdId, enabled)
+      // A settings load still in flight was read before this save: drop it, so it can't revert
+      // the switch.
+      settingsRequestSequence.current += 1
       setSettings((current) =>
         current && current.id === savedHouseholdId
           ? { ...current, wallOfShameEnabled: updated.wallOfShameEnabled }

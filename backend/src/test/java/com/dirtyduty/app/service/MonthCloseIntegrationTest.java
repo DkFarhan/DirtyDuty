@@ -2,6 +2,8 @@ package com.dirtyduty.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 
 import com.dirtyduty.app.dto.household.WallOfShameRequest;
 import com.dirtyduty.app.dto.progress.ProgressHallOfFameResponse;
@@ -13,6 +15,7 @@ import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.MonthCloseService;
 import com.dirtyduty.app.progress.ProgressDetailsService;
 import com.dirtyduty.app.progress.ProgressMomentsService;
+import com.dirtyduty.app.progress.ProgressScoringService;
 import com.dirtyduty.app.progress.ProgressWallsService;
 import com.dirtyduty.app.progress.WeekCloseService;
 import java.time.Clock;
@@ -38,6 +41,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * Phase 6: the monthly close end to end on a UTC household over months that closed in the past
@@ -69,6 +73,7 @@ class MonthCloseIntegrationTest {
   @Autowired private HouseholdSettingsService settingsService;
   @Autowired private PasswordEncoder passwordEncoder;
   @MockitoBean private WebPushClient webPushClient;
+  @MockitoSpyBean private ProgressScoringService scoringSpy;
 
   private final List<UUID> userIds = new ArrayList<>();
   private UUID householdId;
@@ -248,6 +253,27 @@ class MonthCloseIntegrationTest {
                 .wallOfShameEnabled())
         .isTrue();
     assertThat(wallsService.walls(householdId, auth(cal)).shame().state()).isEqualTo("pending");
+  }
+
+  @Test
+  void pastItsGraceAMonthClosesEvenWhenScoringFailsAndTheBudgetIsSmaller() {
+    // Six completions that can't be scored, and a scoring budget of two.
+    for (int day = 2; day <= 4; day++) {
+      done(chore(ana, OCTOBER.plusDays(day)), ana, at(OCTOBER.plusDays(day), 10));
+      done(chore(ben, OCTOBER.plusDays(day)), ben, at(OCTOBER.plusDays(day), 10));
+    }
+    doThrow(new IllegalStateException("scoring down")).when(scoringSpy).scoreCompletion(any());
+    weekCloseService.closeDueWeeks(householdId, 500);
+
+    WeekCloseService.Budget budget = new WeekCloseService.Budget(10, 2);
+    monthCloseService.closeDueMonths(householdId, budget);
+
+    // October is long past November 1 + the grace: it closes with what is scored (nothing).
+    assertThat(budget.closed()).isEqualTo(1);
+    assertThat(budget.scoringAttempts()).isEqualTo(2);
+    assertThat(month(OCTOBER)).containsEntry("members_qualified", 2);
+    assertThat(award(OCTOBER, "mvp")).as("no points scored, no MVP").isNull();
+    assertThat(winner(OCTOBER, "most_reliable")).isNotNull();
   }
 
   @Test

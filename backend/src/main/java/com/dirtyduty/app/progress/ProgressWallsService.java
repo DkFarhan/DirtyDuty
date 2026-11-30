@@ -18,6 +18,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -122,8 +123,12 @@ public class ProgressWallsService {
         shame);
   }
 
-  /** Every awarded month newest first, and all-time wins here per person. Never the shame. */
-  @Transactional(readOnly = true)
+  /**
+   * Every awarded month newest first, and all-time wins here per person. Never the shame. One
+   * REPEATABLE READ snapshot, so a month closing between the two reads can't make the months and
+   * the all-time wins disagree.
+   */
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ProgressHallOfFameResponse hallOfFame(UUID householdId, Authentication authentication) {
     progressService.requireActiveMember(householdId, authentication);
     progressService.requireEnabled(householdId);

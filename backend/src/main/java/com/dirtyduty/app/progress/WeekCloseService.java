@@ -113,6 +113,14 @@ public class WeekCloseService {
     }
 
     /**
+     * Whether closes are left, whatever the scoring budget says: the monthly close can still close
+     * a month past its scoring grace with no scoring left.
+     */
+    boolean closesLeft() {
+      return weeksLeft > 0;
+    }
+
+    /**
      * Whether this completion was already attempted in this run (a failure isn't retried, or
      * charged, again for each later week).
      */
