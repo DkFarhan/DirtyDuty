@@ -2,75 +2,95 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { Theme } from "@/components/theme/theme-provider"
-import { TrophyCaseView } from "@/components/progress/trophy-case-view"
+import {
+  type LoadState,
+  type TitleSelection,
+  TrophyCaseView,
+} from "@/components/progress/trophy-case-view"
 import { useChoreSync } from "@/lib/chore-sync/store"
-import { progressApi, type ProgressTitles, type ProgressTrophyCase } from "@/lib/progress/api"
+import { progressApi } from "@/lib/progress/api"
 import { useProgress } from "@/lib/progress/progress-context"
 import { faceFor } from "@/lib/progress/view-model"
 
-type Loaded = { householdId: string; trophy: ProgressTrophyCase; titles: ProgressTitles }
+/** One household's payload, loaded on its own with its own error and retry. */
+function useHouseholdLoad<T>(
+  householdId: string | null,
+  enabled: boolean,
+  fetch: (householdId: string) => Promise<T>,
+) {
+  const [loaded, setLoaded] = useState<{ householdId: string; data: T } | null>(null)
+  const [failed, setFailed] = useState(false)
+  const sequence = useRef(0)
+
+  const load = useCallback(() => {
+    if (!householdId) return
+    const request = ++sequence.current
+    setFailed(false)
+    fetch(householdId)
+      .then((data) => {
+        if (request === sequence.current) setLoaded({ householdId, data })
+      })
+      .catch(() => {
+        if (request === sequence.current) setFailed(true)
+      })
+  }, [fetch, householdId])
+
+  useEffect(() => {
+    if (enabled) load()
+  }, [enabled, load])
+
+  /** Replaces the data (a save's response), dropping any load still in flight. */
+  const replace = useCallback((forHousehold: string, data: T) => {
+    sequence.current++
+    setFailed(false)
+    setLoaded({ householdId: forHousehold, data })
+  }, [])
+
+  const data = loaded && loaded.householdId === householdId ? loaded.data : null
+  const state: LoadState = data ? "ready" : failed ? "error" : "loading"
+  return { data, state, load, replace }
+}
 
 /** The trophy case: medals and the title picker, loaded for the current household. */
 export function TrophyCaseScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
   const { navigate, trophyTab, openTrophyCase } = useChoreSync()
   const progress = useProgress()
   const { status, householdId, viewerId, refresh } = progress
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const enabled = status === "enabled"
+  const trophy = useHouseholdLoad(householdId, enabled, progressApi.trophyCase)
+  const titles = useHouseholdLoad(householdId, enabled, progressApi.titles)
+  const [selection, setSelection] = useState<TitleSelection | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const sequence = useRef(0)
 
   useEffect(() => {
     if (status === "disabled") navigate("dashboard")
   }, [navigate, status])
 
-  const load = useCallback(() => {
-    if (!householdId) return
-    const request = ++sequence.current
-    setFailed(false)
-    Promise.all([progressApi.trophyCase(householdId), progressApi.titles(householdId)])
-      .then(([trophy, titles]) => {
-        if (request === sequence.current) setLoaded({ householdId, trophy, titles })
-      })
-      .catch(() => {
-        if (request === sequence.current) setFailed(true)
-      })
-  }, [householdId])
-
-  useEffect(() => {
-    if (status === "enabled") load()
-  }, [load, status])
-
-  const data = loaded && loaded.householdId === householdId ? loaded : null
-
+  const { replace: replaceTitles } = titles
   const wear = useCallback(() => {
-    if (!householdId || !data || !selectedKey) return
-    // Wearing the suggested title follows the suggestion as it changes.
-    const key = selectedKey === data.titles.suggested.key ? null : selectedKey
+    if (!householdId || !selection) return
     setSaving(true)
     setSaveError(null)
+    // A null key wears the suggested title and follows the suggestion as it changes.
     progressApi
-      .chooseTitle(householdId, key)
-      .then((titles) => {
-        setLoaded((current) =>
-          current && current.householdId === householdId ? { ...current, titles } : current,
-        )
-        setSelectedKey(null)
+      .chooseTitle(householdId, selection.key)
+      .then((saved) => {
+        replaceTitles(householdId, saved)
+        setSelection(null)
         refresh()
       })
       .catch(() => setSaveError("We couldn’t save your title. Try again."))
       .finally(() => setSaving(false))
-  }, [data, householdId, refresh, selectedKey])
+  }, [householdId, refresh, replaceTitles, selection])
 
   return (
     <TrophyCaseView
       face={faceFor(viewerId ? progress.colorFor(viewerId) : null)}
       onBack={() => navigate("progress")}
-      onRetry={load}
+      onRetry={(tab) => (tab === "medals" ? trophy.load() : titles.load())}
       onSelect={(key) => {
-        setSelectedKey(key)
+        setSelection({ key })
         setSaveError(null)
       }}
       onTab={(tab) => openTrophyCase(tab)}
@@ -78,12 +98,12 @@ export function TrophyCaseScreen({ theme = "light" }: { theme?: Exclude<Theme, "
       rankTier={progress.me?.rankTier ?? 0}
       saveError={saveError}
       saving={saving}
-      selectedKey={selectedKey}
-      state={failed && !data ? "error" : data ? "ready" : "loading"}
+      selection={selection}
+      state={{ medals: trophy.state, titles: titles.state }}
       tab={trophyTab}
       theme={theme}
-      titles={data?.titles ?? null}
-      trophy={data?.trophy ?? null}
+      titles={titles.data}
+      trophy={trophy.data}
       viewerName={progress.viewerName}
     />
   )

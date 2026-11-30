@@ -21,7 +21,7 @@ import {
   type ProgressPreviewScenario,
 } from "./progress-preview-fixtures"
 import { ProgressScreenView } from "./progress-screen-view"
-import { TrophyCaseView } from "./trophy-case-view"
+import { type TitleSelection, TrophyCaseView } from "./trophy-case-view"
 import {
   HOUSEMATE_PREVIEW,
   TITLES_EARNED,
@@ -68,7 +68,7 @@ export function ProgressDesignPreview() {
   const [pulseTick, setPulseTick] = useState(0)
   const [view, setView] = useState<PreviewView>("progress")
   const [lockedMedals, setLockedMedals] = useState(false)
-  const [selectedTitle, setSelectedTitle] = useState<string | null>(null)
+  const [selectedTitle, setSelectedTitle] = useState<TitleSelection | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -128,14 +128,14 @@ export function ProgressDesignPreview() {
                 key={`${view}-${theme}-${lockedMedals}`}
                 onBack={() => setView("progress")}
                 onRetry={() => undefined}
-                onSelect={setSelectedTitle}
+                onSelect={(key) => setSelectedTitle({ key })}
                 onTab={(tab) => setView(tab === "medals" ? "trophy-medals" : "trophy-titles")}
                 onWear={() => setSelectedTitle(null)}
                 rankTier={0}
                 saveError={null}
                 saving={false}
-                selectedKey={selectedTitle}
-                state="ready"
+                selection={selectedTitle}
+                state={{ medals: "ready", titles: "ready" }}
                 tab={view === "trophy-medals" ? "medals" : "titles"}
                 theme={theme}
                 titles={lockedMedals ? TITLES_LOCKED : TITLES_EARNED}

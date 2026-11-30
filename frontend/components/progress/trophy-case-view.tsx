@@ -1,7 +1,7 @@
 "use client"
 
 import { Check, ChevronLeft, ListChecks, Lock } from "lucide-react"
-import { type CSSProperties, useId } from "react"
+import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef } from "react"
 import type {
   ProgressTitles,
   ProgressTrophyCase,
@@ -25,6 +25,16 @@ import styles from "./trophy-case-view.module.css"
 
 export type TrophyTab = "medals" | "titles"
 
+const TABS: readonly TrophyTab[] = ["medals", "titles"]
+
+export type LoadState = "loading" | "error" | "ready"
+
+/**
+ * A title picked in the picker (not yet worn). A null key is "Suggested for you": wear whatever is
+ * suggested, following it as it changes.
+ */
+export type TitleSelection = { key: string | null }
+
 export type TrophyCaseViewProps = {
   theme: "light" | "dark"
   tab: TrophyTab
@@ -36,11 +46,13 @@ export type TrophyCaseViewProps = {
   rankTier: RankTier
   trophy: ProgressTrophyCase | null
   titles: ProgressTitles | null
-  state: "loading" | "error" | "ready"
-  onRetry: () => void
-  /** The title picked in the picker (not yet worn); null shows what is worn. */
-  selectedKey: string | null
-  onSelect: (key: string) => void
+  /** Each tab loads on its own, so one failing leaves the other usable. */
+  state: Record<TrophyTab, LoadState>
+  onRetry: (tab: TrophyTab) => void
+  /** Null shows what is worn. */
+  selection: TitleSelection | null
+  /** A title key, or null for "Suggested for you". */
+  onSelect: (key: string | null) => void
   /** Wears the selected title. */
   onWear: () => void
   saving: boolean
@@ -50,6 +62,27 @@ export type TrophyCaseViewProps = {
 /** Trophy case (Figma 473:2 / 476:2): a back-button screen with Medals and Titles tabs. */
 export function TrophyCaseView(props: TrophyCaseViewProps) {
   const { theme, tab, onTab, onBack, viewerName, trophy, titles, state } = props
+  const baseId = useId()
+  const tabRefs = useRef<Partial<Record<TrophyTab, HTMLButtonElement | null>>>({})
+  const tabId = (key: TrophyTab) => `${baseId}-tab-${key}`
+  const panelId = (key: TrophyTab) => `${baseId}-panel-${key}`
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = TABS.indexOf(tab)
+    const next =
+      event.key === "ArrowRight"
+        ? TABS[(index + 1) % TABS.length]
+        : event.key === "ArrowLeft"
+          ? TABS[(index - 1 + TABS.length) % TABS.length]
+          : event.key === "Home"
+            ? TABS[0]
+            : event.key === "End"
+              ? TABS[TABS.length - 1]
+              : null
+    if (!next) return
+    event.preventDefault()
+    onTab(next)
+    tabRefs.current[next]?.focus()
+  }
   const unlockedTitles = titles
     ? new Set(
         titles.groups.flatMap((group) =>
@@ -59,7 +92,7 @@ export function TrophyCaseView(props: TrophyCaseViewProps) {
     : null
   return (
     <div className={cn(styles.screen, theme === "dark" ? styles.dark : styles.light)}>
-      <main aria-busy={state === "loading"} className={styles.scroll} data-scroll-container>
+      <main aria-busy={state[tab] === "loading"} className={styles.scroll} data-scroll-container>
         <span aria-hidden="true" className={styles.atmosphere} />
         <header className={styles.header}>
           <div className={styles.crumbRow}>
@@ -77,42 +110,54 @@ export function TrophyCaseView(props: TrophyCaseViewProps) {
           <p className={styles.subtitle}>Medals you’ve earned and titles you can wear.</p>
         </header>
 
-        <div aria-label="Trophy case" className={styles.tabs} role="tablist">
-          <TabButton
-            active={tab === "medals"}
-            count={trophy?.earnedCount ?? null}
-            label="Medals"
-            onClick={() => onTab("medals")}
-          />
-          <TabButton
-            active={tab === "titles"}
-            count={unlockedTitles}
-            label="Titles"
-            onClick={() => onTab("titles")}
-          />
+        <div aria-label="Trophy case" className={styles.tabs} onKeyDown={onTabKey} role="tablist">
+          {TABS.map((key) => (
+            <TabButton
+              active={tab === key}
+              controls={panelId(key)}
+              count={key === "medals" ? (trophy?.earnedCount ?? null) : unlockedTitles}
+              id={tabId(key)}
+              key={key}
+              label={key === "medals" ? "Medals" : "Titles"}
+              onClick={() => onTab(key)}
+              ref={(button) => {
+                tabRefs.current[key] = button
+              }}
+            />
+          ))}
         </div>
 
-        {state === "error" ? (
-          <section className={styles.errorCard} role="alert">
-            <p className={styles.errorTitle}>We couldn’t load your trophy case.</p>
-            <p className={styles.muted}>Check your connection and try again.</p>
-            <ShinyButton onClick={props.onRetry}>Try again</ShinyButton>
-          </section>
-        ) : state === "loading" || (tab === "medals" ? !trophy : !titles) ? (
-          <div aria-label="Loading trophy case" className={styles.skeleton} role="status">
-            <div className={cn(styles.shimmer, styles.skeletonCabinet)} />
-            <div className={cn(styles.shimmer, styles.skeletonRow)} />
-            <div className={cn(styles.shimmer, styles.skeletonRow)} />
+        {TABS.map((key) => (
+          <div
+            aria-labelledby={tabId(key)}
+            hidden={tab !== key}
+            id={panelId(key)}
+            key={key}
+            role="tabpanel"
+          >
+            {tab !== key ? null : state[key] === "error" ? (
+              <section className={styles.errorCard} role="alert">
+                <p className={styles.errorTitle}>
+                  {key === "medals"
+                    ? "We couldn’t load your medals."
+                    : "We couldn’t load your titles."}
+                </p>
+                <p className={styles.muted}>Check your connection and try again.</p>
+                <ShinyButton onClick={() => props.onRetry(key)}>Try again</ShinyButton>
+              </section>
+            ) : key === "medals" && state.medals === "ready" && trophy ? (
+              <MedalsTab trophy={trophy} />
+            ) : key === "titles" && state.titles === "ready" && titles ? (
+              <TitlesTab {...props} titles={titles} />
+            ) : (
+              <div aria-label="Loading trophy case" className={styles.skeleton} role="status">
+                <div className={cn(styles.shimmer, styles.skeletonCabinet)} />
+                <div className={cn(styles.shimmer, styles.skeletonRow)} />
+                <div className={cn(styles.shimmer, styles.skeletonRow)} />
+              </div>
+            )}
           </div>
-        ) : tab === "medals" && trophy ? (
-          <div role="tabpanel">
-            <MedalsTab trophy={trophy} />
-          </div>
-        ) : titles ? (
-          <div role="tabpanel">
-            <TitlesTab {...props} titles={titles} />
-          </div>
-        ) : null}
+        ))}
       </main>
     </div>
   )
@@ -120,21 +165,31 @@ export function TrophyCaseView(props: TrophyCaseViewProps) {
 
 function TabButton({
   active,
+  id,
+  controls,
   label,
   count,
   onClick,
+  ref,
 }: {
   active: boolean
+  id: string
+  controls: string
   label: string
   count: number | null
   onClick: () => void
+  ref: (button: HTMLButtonElement | null) => void
 }) {
   return (
     <button
+      aria-controls={controls}
       aria-selected={active}
       className={cn(styles.tab, active && styles.tabActive)}
+      id={id}
       onClick={onClick}
+      ref={ref}
       role="tab"
+      tabIndex={active ? 0 : -1}
       type="button"
     >
       {label}
@@ -293,31 +348,30 @@ function findTitle(titles: ProgressTitles, key: string): TitleOption | null {
   return null
 }
 
-/** The key the picker shows as worn: the suggested one while nothing is chosen. */
-function wornKey(titles: ProgressTitles) {
-  return titles.chosenKey ?? titles.suggested.key
-}
-
 function TitlesTab({
   titles,
   viewerName,
   face,
   rankTier,
-  selectedKey,
+  selection,
   onSelect,
   onWear,
   saving,
   saveError,
 }: TrophyCaseViewProps & { titles: ProgressTitles }) {
-  const current = wornKey(titles)
-  const selected: WornTitle =
-    selectedKey && selectedKey !== current
-      ? ((): WornTitle => {
-          const option = findTitle(titles, selectedKey)
-          return option ? { key: option.key, name: option.name, kind: option.kind } : titles.worn
-        })()
-      : titles.worn
-  const previewing = selected.key !== titles.worn.key
+  // The pick, or what is worn: a title key, or null while wearing the suggestion automatically.
+  const option = selection?.key ? findTitle(titles, selection.key) : null
+  const pickedKey =
+    selection && (selection.key === null || option) ? selection.key : titles.chosenKey
+  // Switching between the suggestion and an explicit pick is a change even when the title is the
+  // same one: it decides whether the title follows the suggestion.
+  const previewing = pickedKey !== titles.chosenKey
+  const selected: WornTitle = !previewing
+    ? titles.worn
+    : pickedKey === null || !option
+      ? titles.suggested
+      : { key: option.key, name: option.name, kind: option.kind }
+  const sameTitle = selected.key === titles.worn.key
   const tone = titleTone(selected.kind)
   const [suggestedGroup, ...groups] = titles.groups
   const suggested = suggestedGroup?.titles[0]
@@ -350,7 +404,7 @@ function TitlesTab({
         >
           {selected.name}
         </p>
-        {previewing ? (
+        {previewing && !sameTitle ? (
           <p className={styles.previewSwap}>
             <span>{titles.worn.name}</span>
             <span aria-hidden="true">→</span>
@@ -358,17 +412,21 @@ function TitlesTab({
           </p>
         ) : null}
         <p className={styles.previewNote}>
-          {previewing
-            ? "Everyone in the house sees it once you save."
-            : "How your housemates see you."}
+          {!previewing
+            ? "How your housemates see you."
+            : !sameTitle
+              ? "Everyone in the house sees it once you save."
+              : pickedKey === null
+                ? "Your title will follow the suggestion as it changes."
+                : "Your title will stay put when the suggestion changes."}
         </p>
       </section>
 
       {suggested && (
         <button
-          aria-pressed={selected.key === suggested.key}
-          className={cn(styles.suggested, selected.key === suggested.key && styles.picked)}
-          onClick={() => onSelect(suggested.key)}
+          aria-pressed={pickedKey === null}
+          className={cn(styles.suggested, pickedKey === null && styles.picked)}
+          onClick={() => onSelect(null)}
           type="button"
         >
           <span aria-hidden="true" className={styles.iconBox}>
@@ -392,7 +450,7 @@ function TitlesTab({
           key={group.key}
           level={titles.level}
           onSelect={onSelect}
-          selectedKey={selected.key}
+          selectedKey={pickedKey}
         />
       ))}
 
@@ -422,7 +480,7 @@ function TitleGroup({
   onSelect,
 }: {
   group: ProgressTitles["groups"][number]
-  selectedKey: string
+  selectedKey: string | null
   current: string | null
   level: number
   onSelect: (key: string) => void
@@ -526,10 +584,19 @@ function RankGroup({
 }: {
   group: ProgressTitles["groups"][number]
   level: number
-  selectedKey: string
+  selectedKey: string | null
   onSelect: (key: string) => void
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null)
   const reached = group.titles.filter((title) => title.unlocked)
+  // When the path scrolls (all ten ranks on a narrow phone), start with the current rank in view.
+  useEffect(() => {
+    const scroller = scrollRef.current
+    const current = scroller?.querySelector<HTMLElement>("[data-current]")
+    if (!scroller || !current || scroller.scrollWidth <= scroller.clientWidth) return
+    const offset = current.getBoundingClientRect().left - scroller.getBoundingClientRect().left
+    scroller.scrollLeft += offset - (scroller.clientWidth - current.offsetWidth) / 2
+  }, [])
   // The ranks reached and the next two; the rest are summed up below.
   const shown = group.titles.slice(0, reached.length + 2)
   const hidden = group.titles.length - shown.length
@@ -541,35 +608,41 @@ function RankGroup({
         <span>Level {level}</span>
       </div>
       <div className={styles.rankCard}>
-        <ol className={styles.rankPath} style={{ "--rank-count": shown.length } as CSSProperties}>
-          {shown.map((title, index) => {
-            const isCurrent = index === reached.length - 1
-            return (
-              <li className={styles.rankStep} key={title.key}>
-                {title.unlocked ? (
-                  <button
-                    aria-label={`Wear ${title.name}`}
-                    aria-pressed={selectedKey === title.key}
-                    className={cn(
-                      styles.rankDot,
-                      styles.rankReached,
-                      isCurrent && styles.rankCurrent,
-                      selectedKey === title.key && styles.rankPicked,
-                    )}
-                    onClick={() => onSelect(title.key)}
-                    type="button"
-                  />
-                ) : (
-                  <span aria-hidden="true" className={styles.rankDot} />
-                )}
-                <span className={cn(styles.rankName, !title.unlocked && styles.faint)}>
-                  {title.name}
-                </span>
-                {!title.unlocked && <span className={styles.rankLevel}>{title.detail}</span>}
-              </li>
-            )
-          })}
-        </ol>
+        <div className={styles.rankScroll} ref={scrollRef}>
+          <ol className={styles.rankPath} style={{ "--rank-count": shown.length } as CSSProperties}>
+            {shown.map((title, index) => {
+              const isCurrent = index === reached.length - 1
+              return (
+                <li
+                  className={styles.rankStep}
+                  data-current={isCurrent || undefined}
+                  key={title.key}
+                >
+                  {title.unlocked ? (
+                    <button
+                      aria-label={`Wear ${title.name}`}
+                      aria-pressed={selectedKey === title.key}
+                      className={cn(
+                        styles.rankDot,
+                        styles.rankReached,
+                        isCurrent && styles.rankCurrent,
+                        selectedKey === title.key && styles.rankPicked,
+                      )}
+                      onClick={() => onSelect(title.key)}
+                      type="button"
+                    />
+                  ) : (
+                    <span aria-hidden="true" className={styles.rankDot} />
+                  )}
+                  <span className={cn(styles.rankName, !title.unlocked && styles.faint)}>
+                    {title.name}
+                  </span>
+                  {!title.unlocked && <span className={styles.rankLevel}>{title.detail}</span>}
+                </li>
+              )
+            })}
+          </ol>
+        </div>
         <p className={styles.rankNote}>Earned ranks are titles too. Tap one to wear it.</p>
         {hidden > 0 && last && (
           <p className={styles.rankNote}>

@@ -729,10 +729,26 @@
   background: var(--tc-card);
 }
 
+/* At level 35+ all ten ranks show; on a narrow phone they scroll sideways inside the card. The
+   bleed keeps the current rank's glow and the edge steps unclipped. */
+.rankScroll {
+  margin: -14px -16px 0;
+  padding: 14px 16px 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.rankScroll::-webkit-scrollbar {
+  display: none;
+}
+
 .rankPath {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(var(--rank-count), 1fr);
+  grid-template-columns: repeat(var(--rank-count), minmax(52px, 1fr));
+  width: max-content;
+  min-width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;

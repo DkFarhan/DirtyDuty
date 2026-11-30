@@ -20,7 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * awards every tier the count has reached. Everything is derived from the ledger and the closed
  * weeks, so {@link #sync} can run any number of times: the unique key on (user, badge, tier) makes
  * it insert each tier once, and a tier's earned_at is the time of the event that crossed its
- * threshold, so a recompute writes the same row.
+ * threshold, so a recompute writes the same row. When an event scored late turns out to cross a
+ * threshold earlier than the awarded one, the award moves back to it; awards are never revoked.
  *
  * <p>Awards are inserted in catalog order and tier order, so two syncs of one user take the
  * unique-key locks in the same order and can't deadlock.
@@ -134,8 +135,8 @@ public class BadgeService {
       BadgeCatalog.Family family, long count, int tier, OffsetDateTime earnedAt) {}
 
   /**
-   * Awards every tier the user has reached and not yet been awarded. Returns how many were added.
-   * Joins the caller's transaction.
+   * Awards every tier the user has reached and not yet been awarded, and moves an award back to an
+   * earlier crossing. Returns how many were added. Joins the caller's transaction.
    */
   @Transactional
   public int sync(UUID userId) {
@@ -150,22 +151,35 @@ public class BadgeService {
       for (BadgeCatalog.Tier tier : family.tiers()) {
         for (Crossing crossing : crossings) {
           if (crossing.n() == tier.threshold()) {
+            // A late-scored event can turn out to be an earlier crossing than the one awarded:
+            // move the award back to it (never forward, never revoked). xmax is 0 only on insert.
             inserted +=
-                jdbc.update(
-                    """
-                        INSERT INTO badge_awards
-                            (user_id, badge_key, tier, earned_at, source_type, source_id,
-                             household_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
-                        ON CONFLICT (user_id, badge_key, tier) DO NOTHING
-                        """,
-                    userId,
-                    family.key(),
-                    tier.tier(),
-                    crossing.occurredAt(),
-                    crossing.sourceType(),
-                    crossing.sourceId(),
-                    crossing.householdId());
+                jdbc
+                    .queryForList(
+                        """
+                            INSERT INTO badge_awards
+                                (user_id, badge_key, tier, earned_at, source_type, source_id,
+                                 household_id)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT (user_id, badge_key, tier) DO UPDATE
+                                SET earned_at=EXCLUDED.earned_at,
+                                    source_type=EXCLUDED.source_type,
+                                    source_id=EXCLUDED.source_id,
+                                    household_id=EXCLUDED.household_id
+                                WHERE badge_awards.earned_at > EXCLUDED.earned_at
+                            RETURNING xmax = 0
+                            """,
+                        Boolean.class,
+                        userId,
+                        family.key(),
+                        tier.tier(),
+                        crossing.occurredAt(),
+                        crossing.sourceType(),
+                        crossing.sourceId(),
+                        crossing.householdId())
+                    .stream()
+                    .filter(Boolean::booleanValue)
+                    .count();
           }
         }
       }

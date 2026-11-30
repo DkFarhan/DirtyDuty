@@ -127,6 +127,33 @@ class ProgressMedalsTitlesIntegrationTest {
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM badge_awards WHERE user_id=?", Integer.class, userId))
         .isEqualTo(2);
+
+    // A takeover scored late that happened before the awarded crossing moves the award back.
+    Instant earlier = NOW.minusSeconds(3600L * 30);
+    completion(10, true, null, earlier);
+    assertThat(badgeService.sync(userId)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT earned_at FROM badge_awards WHERE user_id=? AND badge_key='takeovers' "
+                    + "AND tier=1",
+                OffsetDateTime.class,
+                userId))
+        .isEqualTo(earlier.atOffset(ZoneOffset.UTC));
+  }
+
+  @Test
+  void toUnlockCountsEveryEarnableFamilyWithNoTierIncludingOnesUnderway() throws Exception {
+    // One early completion: Early Bird is 1 of 10, so it is under way, not still to earn.
+    completion(10, false, NOW.plusSeconds(3600L * 48), NOW.minusSeconds(60));
+
+    mockMvc
+        .perform(get(base + "/trophy-case").cookie(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.earnedCount").value(0))
+        .andExpect(jsonPath("$.closestToNext.length()").value(1))
+        .andExpect(jsonPath("$.closestToNext[0].key").value("early_bird"))
+        .andExpect(jsonPath("$.stillToEarn.length()").value(4))
+        .andExpect(jsonPath("$.toUnlockCount").value(5));
   }
 
   @Test

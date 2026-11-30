@@ -16,7 +16,10 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The Progress detail screens: trophy case, title picker and a housemate's card. */
 @Service
@@ -27,6 +30,7 @@ public class ProgressDetailsService {
   private final TitleService titleService;
   private final WeekSnapshotReader weekSnapshots;
   private final Clock clock;
+  private final TransactionTemplate snapshot;
 
   public ProgressDetailsService(
       JdbcTemplate jdbc,
@@ -34,32 +38,38 @@ public class ProgressDetailsService {
       BadgeService badgeService,
       TitleService titleService,
       WeekSnapshotReader weekSnapshots,
-      Clock clock) {
+      Clock clock,
+      PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
     this.progressService = progressService;
     this.badgeService = badgeService;
     this.titleService = titleService;
     this.weekSnapshots = weekSnapshots;
     this.clock = clock;
+    this.snapshot = new TransactionTemplate(transactionManager);
+    this.snapshot.setReadOnly(true);
+    this.snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
   }
 
   /**
    * The viewer's medals. Awards anything the viewer has reached first (idempotent, and the only
    * lock it takes is on the new award keys), so the case never shows a count past a tier that isn't
-   * on the shelf.
+   * on the shelf. Not transactional itself: the award sync commits in its own transaction, then the
+   * awards and the counts are read from one REPEATABLE READ snapshot, so a completion committing
+   * between the two reads can't tear them apart.
    */
-  @Transactional
   public ProgressTrophyCaseResponse trophyCase(UUID householdId, Authentication authentication) {
     UUID userId = progressService.requireActiveMember(householdId, authentication);
     progressService.requireEnabled(householdId);
     badgeService.syncQuietly(userId);
-    List<BadgeService.FamilyState> states = badgeService.states(userId);
+    List<BadgeService.FamilyState> states = snapshot.execute(status -> badgeService.states(userId));
 
     List<ProgressTrophyCaseResponse.Medal> earned = new ArrayList<>();
     ProgressTrophyCaseResponse.Medal centrepiece = null;
     double rarest = -1;
     List<ProgressTrophyCaseResponse.NextTier> closest = new ArrayList<>();
     List<ProgressTrophyCaseResponse.Locked> locked = new ArrayList<>();
+    int toUnlock = 0;
     for (BadgeService.FamilyState state : states) {
       BadgeCatalog.Family family = state.family();
       if (state.tier() > 0) {
@@ -83,6 +93,9 @@ public class ProgressDetailsService {
       }
       if (!family.earnsNow()) {
         continue;
+      }
+      if (state.tier() == 0) {
+        toUnlock++; // whether it shows under closest to next or still to earn
       }
       BadgeCatalog.Tier next = family.next(state.tier());
       if (next != null && (state.tier() > 0 || state.count() > 0)) {
@@ -113,7 +126,7 @@ public class ProgressDetailsService {
             (ProgressTrophyCaseResponse.NextTier next) ->
                 -(double) Math.min(next.current(), next.target()) / next.target()));
     return new ProgressTrophyCaseResponse(
-        earned.size(), locked.size(), centrepiece, earned, closest, locked);
+        earned.size(), toUnlock, centrepiece, earned, closest, locked);
   }
 
   @Transactional(readOnly = true)
