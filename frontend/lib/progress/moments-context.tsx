@@ -41,6 +41,8 @@ type MomentsContextValue = {
   completionStarted: (occurrence: CompletedOccurrence) => void
   /** The server confirmed it: shows the float now if the card couldn't. */
   completionConfirmed: (occurrence: CompletedOccurrence) => void
+  /** The request failed and the card rolled back: a retry may show the float again. */
+  completionFailed: (occurrence: Pick<CompletedOccurrence, "id">) => void
 }
 
 const noop = () => {}
@@ -54,6 +56,7 @@ const OFF: MomentsContextValue = {
   pulseTick: 0,
   completionStarted: noop,
   completionConfirmed: noop,
+  completionFailed: noop,
 }
 
 const MomentsContext = createContext<MomentsContextValue>(OFF)
@@ -126,12 +129,27 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
   const [current, setCurrent] = useState<ProgressMoment | null>(null)
   const [float, setFloat] = useState<CompletionFloat | null>(null)
   const [pulseTick, setPulseTick] = useState(0)
-  const shown = useRef(new Set<string>())
+  // Keys shown this session, per viewer and household: another scope can have the same key
+  // (level:13, orb:{week}), and going back to a scope doesn't repeat its moments.
+  const shownByScope = useRef(new Map<string, Set<string>>())
   const floated = useRef(new Set<string>())
   const lastTap = useRef<{ element: Element; at: number } | null>(null)
   const floatSequence = useRef(0)
   const timers = useRef(new Set<number>())
   const scope = enabled && householdId && viewerId ? `${viewerId}:${householdId}` : null
+  // The scope now, for confirmations that resolve after the household changed.
+  const liveScope = useRef(scope)
+  useEffect(() => {
+    liveScope.current = scope
+  }, [scope])
+  const shownFor = useCallback((key: string) => {
+    let shown = shownByScope.current.get(key)
+    if (!shown) {
+      shown = new Set()
+      shownByScope.current.set(key, shown)
+    }
+    return shown
+  }, [])
 
   // Another user or household: nothing queued for the last one carries over.
   useEffect(() => {
@@ -167,7 +185,7 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
       .moments(householdId)
       .then(({ moments }) => {
         if (!live) return
-        setQueue((queued) => mergeMoments(queued, moments, shown.current))
+        setQueue((queued) => mergeMoments(queued, moments, shownFor(scope)))
       })
       .catch(() => {
         // Moments are a bonus; the next refresh tries again.
@@ -175,19 +193,19 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
     return () => {
       live = false
     }
-  }, [householdId, me, scope])
+  }, [householdId, me, scope, shownFor])
 
   const onMainTab = (MAIN_TABS as readonly string[]).includes(screen)
   const otherModalOpen = useOtherModalOpen(Boolean(scope))
   const canShow = Boolean(scope) && onMainTab && !otherModalOpen && !float && !current
 
   useEffect(() => {
-    if (!canShow || queue.length === 0) return
+    if (!canShow || !scope || queue.length === 0) return
     const [next, ...rest] = queue
-    shown.current.add(next.key)
+    shownFor(scope).add(next.key)
     setQueue(rest)
     setCurrent(next)
-  }, [canShow, queue])
+  }, [canShow, queue, scope, shownFor])
 
   const dismiss = useCallback(
     (then?: "progress") => {
@@ -248,11 +266,15 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
 
   const completionConfirmed = useCallback(
     (occurrence: CompletedOccurrence) => {
-      if (!scope || floated.current.has(occurrence.id)) return
+      if (!scope || liveScope.current !== scope || floated.current.has(occurrence.id)) return
       showFloat(occurrence, occurrence.completedAt ?? new Date())
     },
     [scope, showFloat],
   )
+
+  const completionFailed = useCallback((occurrence: Pick<CompletedOccurrence, "id">) => {
+    floated.current.delete(occurrence.id)
+  }, [])
 
   const endFloat = useCallback((id: number) => {
     setFloat((shownFloat) => (shownFloat?.id === id ? null : shownFloat))
@@ -270,9 +292,20 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
             pulseTick,
             completionStarted,
             completionConfirmed,
+            completionFailed,
           }
         : OFF,
-    [completionConfirmed, completionStarted, current, dismiss, endFloat, float, pulseTick, scope],
+    [
+      completionConfirmed,
+      completionFailed,
+      completionStarted,
+      current,
+      dismiss,
+      endFloat,
+      float,
+      pulseTick,
+      scope,
+    ],
   )
 
   return <MomentsContext.Provider value={value}>{children}</MomentsContext.Provider>

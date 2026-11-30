@@ -16,8 +16,6 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  padding: 0;
-  border: 0;
   background: rgba(2, 9, 13, 0.62);
   backdrop-filter: blur(7px);
   -webkit-backdrop-filter: blur(7px);
@@ -732,8 +730,7 @@
   font-weight: 500;
 }
 
-.secondary:focus-visible,
-.backdrop:focus-visible {
+.secondary:focus-visible {
   outline: 2px solid var(--pg-mint);
   outline-offset: 2px;
 }

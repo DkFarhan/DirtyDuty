@@ -1,7 +1,7 @@
 "use client"
 
 import { Crown, Shield } from "lucide-react"
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react"
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react"
 import { BottomNav, type NavKey } from "@/components/chore-sync/bottom-nav"
 import type { ProgressHousehold, ProgressMe, RankTier } from "@/lib/progress/api"
 import type { SeenValues } from "@/lib/progress/last-seen"
@@ -127,6 +127,8 @@ function HeaderRing({
   const shown = useFillFrom(ringProgress(counted, done), from)
   // Pulses once when an on-time completion's "+N" arrives (Phase 4).
   const { pulseTick } = useProgressMoments()
+  // Only ticks that arrive while this ring is mounted pulse; an earlier completion doesn't replay.
+  const [mountedTick] = useState(pulseTick)
   return (
     <button
       aria-label={ringLabel(counted, done)}
@@ -136,7 +138,7 @@ function HeaderRing({
       type="button"
     >
       <AvatarRing colors={face} initial={initial} label="" progress={shown} size={48} tier={tier} />
-      {pulseTick > 0 && (
+      {pulseTick > mountedTick && (
         <span aria-hidden="true" className={styles.ringPulse} data-pg-motion="" key={pulseTick} />
       )}
     </button>

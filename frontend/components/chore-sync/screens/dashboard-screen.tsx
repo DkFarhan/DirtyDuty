@@ -250,6 +250,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       invalidateChores()
     } catch (cause) {
       requestSequence.current += 1
+      // Rolled back: a retry may show the "+N" float again.
+      progressMoments.completionFailed(optimistic.previous)
       const pending = pendingCompletions.current.get(operationKey)
       if (
         pending &&

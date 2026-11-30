@@ -25,6 +25,8 @@ function EnabledRing({ className }: { className?: string }) {
   const { me, viewerId, viewerName, householdId, colorFor, openProfile } = useProgress()
   // Bumps on an on-time completion: the ring pulses once (pg-pulse) as the "+N" arrives.
   const { pulseTick } = useProgressMoments()
+  // Only ticks that arrive while this ring is mounted pulse; an earlier completion doesn't replay.
+  const [mountedTick] = useState(pulseTick)
   const counted = me?.thisWeek.counted ?? 0
   const done = me?.thisWeek.done ?? 0
   const target = ringProgress(counted, done)
@@ -51,7 +53,7 @@ function EnabledRing({ className }: { className?: string }) {
         size={48}
         tier={me?.rankTier ?? 0}
       />
-      {pulseTick > 0 && (
+      {pulseTick > mountedTick && (
         <span aria-hidden="true" className={styles.pulse} data-pg-motion="" key={pulseTick} />
       )}
     </button>

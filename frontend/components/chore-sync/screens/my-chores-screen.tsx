@@ -221,6 +221,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       invalidate()
     } catch (cause) {
       requestSequence.current += 1
+      // Rolled back: a retry may show the "+N" float again.
+      progressMoments.completionFailed(previous)
       const pending = pendingCompletions.current.get(operationKey)
       if (pending && !pending.serverConfirmed && loadedHouseholdId.current === household.id) {
         const rolledBackUpcoming = [

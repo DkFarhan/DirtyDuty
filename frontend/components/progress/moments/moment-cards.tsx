@@ -28,14 +28,9 @@ function CardShell({ tone, titleId, onClose, inertSelector, children }: CardShel
   useMomentDialog(ref, onClose, { inertSelector })
   return (
     <div className={styles.layer} data-pg-moment="">
-      <button
-        aria-label="Close"
-        className={styles.backdrop}
-        data-pg-motion=""
-        onClick={onClose}
-        tabIndex={-1}
-        type="button"
-      />
+      {/* Presentational: tapping it dismisses, but Close, Nice and Not now inside the dialog are
+          the accessible controls. */}
+      <div aria-hidden="true" className={styles.backdrop} data-pg-motion="" onClick={onClose} />
       <div
         aria-labelledby={titleId}
         aria-modal="true"

@@ -3,9 +3,15 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createProgressPreviewFixture } from "@/components/progress/progress-preview-fixtures"
+import { HeaderProgressRing } from "@/components/progress/header-ring"
 import { CompletionFloatLayer } from "@/components/progress/moments/completion-float"
 import { progressApi, type LevelMoment, type OrbUnlockedMoment, type ProgressMe } from "./api"
-import { ProgressMomentsProvider, useProgressMoments } from "./moments-context"
+import {
+  ProgressMomentsProvider,
+  StaticMomentsProvider,
+  useProgressMoments,
+  type CompletedOccurrence,
+} from "./moments-context"
 import { StaticProgressProvider } from "./progress-context"
 
 const nav = vi.hoisted(() => ({ screen: "dashboard", navigate: vi.fn() }))
@@ -37,8 +43,12 @@ const level: LevelMoment = {
   pointsToNext: 580,
 }
 
+/** The confirm callback from the latest render, so a test can call one from an earlier scope. */
+const captured: { confirm: ((occurrence: CompletedOccurrence) => void) | null } = { confirm: null }
+
 function Probe() {
-  const { current, dismiss, completionStarted, pulseTick } = useProgressMoments()
+  const { current, dismiss, completionStarted, completionConfirmed, completionFailed, pulseTick } =
+    useProgressMoments()
   return (
     <>
       <p data-testid="current">{current ? current.key : "none"}</p>
@@ -60,14 +70,24 @@ function Probe() {
       >
         Complete on time
       </button>
+      <button onClick={() => completionFailed({ id: "on-time-1" })} type="button">
+        Roll back
+      </button>
+      <button onClick={() => (captured.confirm = completionConfirmed)} type="button">
+        Capture confirm
+      </button>
     </>
   )
 }
 
-function tree(me: ProgressMe | null, status: "enabled" | "disabled" = "enabled") {
+function tree(
+  me: ProgressMe | null,
+  status: "enabled" | "disabled" = "enabled",
+  householdId = "house-1",
+) {
   return (
     <StaticProgressProvider
-      value={{ status, me, householdId: "house-1", viewerId: "user-a", viewerName: "Ana" }}
+      value={{ status, me, householdId, viewerId: "user-a", viewerName: "Ana" }}
     >
       <ProgressMomentsProvider>
         <Probe />
@@ -146,5 +166,71 @@ describe("ProgressMomentsProvider", () => {
 
     expect(screen.queryByText("+30")).toBeNull()
     expect(progressApi.moments).not.toHaveBeenCalled()
+  })
+
+  it("shows the float again on a retry after a failed completion", async () => {
+    vi.useFakeTimers()
+    vi.mocked(progressApi.moments).mockResolvedValue({ moments: [] })
+    render(tree(baseMe))
+
+    fireEvent.click(screen.getByText("Complete on time"))
+    expect(screen.getByText("+30")).toBeTruthy()
+    await act(async () => vi.advanceTimersByTime(1000))
+    expect(screen.queryByText("+30")).toBeNull()
+
+    // Without the rollback a second tap is ignored; after it, the retry floats again.
+    fireEvent.click(screen.getByText("Complete on time"))
+    expect(screen.queryByText("+30")).toBeNull()
+    fireEvent.click(screen.getByText("Roll back"))
+    fireEvent.click(screen.getByText("Complete on time"))
+    expect(screen.getByText("+30")).toBeTruthy()
+  })
+
+  it("keeps shown keys per household, and each household's history when switching back", async () => {
+    vi.mocked(progressApi.moments).mockResolvedValue({ moments: [level] })
+    const { rerender } = render(tree(baseMe))
+    expect(await screen.findByText("level:13")).toBeTruthy()
+    fireEvent.click(screen.getByText("Dismiss"))
+
+    // Another household with its own unseen level:13 still shows it.
+    await act(async () => rerender(tree({ ...baseMe }, "enabled", "house-2")))
+    expect(await screen.findByText("level:13")).toBeTruthy()
+    fireEvent.click(screen.getByText("Dismiss"))
+
+    // Back in the first household, its moment doesn't repeat.
+    await act(async () => rerender(tree({ ...baseMe }, "enabled", "house-1")))
+    expect(screen.getByTestId("current").textContent).toBe("none")
+  })
+
+  it("ignores a confirmation that resolves after the household changed", async () => {
+    vi.mocked(progressApi.moments).mockResolvedValue({ moments: [] })
+    const { rerender } = render(tree(baseMe))
+    fireEvent.click(screen.getByText("Capture confirm"))
+    await act(async () => rerender(tree({ ...baseMe }, "enabled", "house-2")))
+
+    act(() => captured.confirm?.({ id: "late-confirm", difficulty: 3, dueAt: null }))
+    expect(screen.queryByText("+30")).toBeNull()
+  })
+})
+
+describe("HeaderProgressRing pulse", () => {
+  function ring(pulseTick: number) {
+    return (
+      <StaticProgressProvider value={{ status: "enabled", me: baseMe, viewerId: "user-a" }}>
+        <StaticMomentsProvider value={{ pulseTick }}>
+          <HeaderProgressRing />
+        </StaticMomentsProvider>
+      </StaticProgressProvider>
+    )
+  }
+  const pulse = () => document.querySelector("[data-progress-ring] span[data-pg-motion]")
+
+  it("pulses only for a completion that lands while the ring is mounted", () => {
+    // A tick from an earlier completion (another screen) doesn't replay on mount.
+    const { rerender } = render(ring(1))
+    expect(pulse()).toBeNull()
+
+    rerender(ring(2))
+    expect(pulse()).not.toBeNull()
   })
 })
