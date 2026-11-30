@@ -83,7 +83,10 @@ export function ThanksProvider({
     byKey: Map<string, ThanksSummary>
   }>({ scope: null, byKey: new Map() })
   const [errors, setErrors] = useState<Map<string, string>>(new Map())
-  const [target, setTarget] = useState<ThanksTarget | null>(null)
+  // The open sheet, with the scope it was opened in: a different scope (another household, or
+  // Progress switched off, which makes it null) invalidates it, so it closes and can't send.
+  const [opened, setOpened] = useState<{ scope: string; target: ThanksTarget } | null>(null)
+  const target = scope && opened?.scope === scope ? opened.target : null
   const [selected, setSelected] = useState<string>("")
   const [sent, setSent] = useState(false)
   const [today, setToday] = useState<{ scope: string; value: ThanksToday } | null>(null)
@@ -91,6 +94,16 @@ export function ThanksProvider({
     householdId ? householdChoreResource(householdId) : "thanks:no-household",
   )
   const closeTimer = useRef<number | null>(null)
+  // The scope as of the last render, for writes that land after it changed.
+  const currentScope = useRef(scope)
+  useEffect(() => {
+    currentScope.current = scope
+  }, [scope])
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+    closeTimer.current = null
+  }, [])
 
   useEffect(() => {
     if (!scope || !householdId) return
@@ -108,12 +121,7 @@ export function ThanksProvider({
     }
   }, [scope, householdId, revision])
 
-  useEffect(
-    () => () => {
-      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
-    },
-    [],
-  )
+  useEffect(() => clearCloseTimer, [clearCloseTimer])
 
   const byKey = overrides.scope === scope ? overrides.byKey : null
   const resolve = useCallback(
@@ -127,31 +135,46 @@ export function ThanksProvider({
     [byKey],
   )
 
+  /**
+   * Writes one override for {@code writeScope} (the scope the send started in). A write that lands
+   * after the scope changed to another one is dropped, so a late response can't wipe the current
+   * scope's overrides.
+   */
   const setOverride = useCallback(
-    (key: string, value: ThanksSummary | null) => {
+    (key: string, value: ThanksSummary | null, writeScope: string | null) => {
       setOverrides((previous) => {
-        const next = new Map(previous.scope === scope ? previous.byKey : [])
+        const now = currentScope.current
+        if (writeScope && now && writeScope !== now) return previous
+        const next = new Map(previous.scope === writeScope ? previous.byKey : [])
         if (value) next.set(key, value)
         else next.delete(key)
-        return { scope, byKey: next }
+        return { scope: writeScope, byKey: next }
       })
     },
-    [scope],
+    [],
   )
 
-  const open = useCallback((next: ThanksTarget) => {
-    setTarget(next)
-    setSelected(next.summary.stickers[0] ?? "")
-    setSent(false)
-  }, [])
+  const open = useCallback(
+    (next: ThanksTarget) => {
+      if (!scope) return
+      // A previous sheet's close timer must not dismiss this one.
+      clearCloseTimer()
+      setOpened({ scope, target: next })
+      setSelected(next.summary.stickers[0] ?? "")
+      setSent(false)
+    },
+    [clearCloseTimer, scope],
+  )
 
   const close = useCallback(() => {
-    setTarget(null)
+    clearCloseTimer()
+    setOpened(null)
     setSent(false)
-  }, [])
+  }, [clearCloseTimer])
 
   const send = useCallback(() => {
-    if (!target || !householdId || !viewerId || !selected || sent) return
+    if (!scope || !target || !householdId || !viewerId || !selected || sent) return
+    const sendScope = scope
     const summary = target.summary
     const key = keyOf(summary)
     const viewer: ThanksPerson = { userId: viewerId, displayName: viewerName, avatarUrl: null }
@@ -162,13 +185,14 @@ export function ThanksProvider({
       next.delete(key)
       return next
     })
-    setOverride(key, withViewerThanks(summary, viewer, selected))
+    setOverride(key, withViewerThanks(summary, viewer, selected), sendScope)
+    clearCloseTimer()
     closeTimer.current = window.setTimeout(close, prefersReducedMotion() ? FADE_MS : POP_MS)
     thanksApi
       .send(householdId, summary, selected)
-      .then((confirmed) => setOverride(key, confirmed))
+      .then((confirmed) => setOverride(key, confirmed, sendScope))
       .catch((error: unknown) => {
-        setOverride(key, null)
+        setOverride(key, null, sendScope)
         setErrors((previous) =>
           new Map(previous).set(
             key,
@@ -178,7 +202,18 @@ export function ThanksProvider({
           ),
         )
       })
-  }, [close, householdId, selected, sent, setOverride, target, viewerId, viewerName])
+  }, [
+    clearCloseTimer,
+    close,
+    householdId,
+    scope,
+    selected,
+    sent,
+    setOverride,
+    target,
+    viewerId,
+    viewerName,
+  ])
 
   const value = useMemo<ThanksContextValue>(
     () => ({

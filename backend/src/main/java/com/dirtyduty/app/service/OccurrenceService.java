@@ -2138,7 +2138,13 @@ public class OccurrenceService {
             "notification_message",
             occurrence.title() + " needs doing. It's your turn."),
         context.assignees().stream().filter(userId -> !userId.equals(context.actorId())).toList());
-    return assignmentResponse(occurrence.id(), context.actorId());
+    // Same enrichment as the other reads, so the job's lastDone keeps its thanks.
+    return withThanks(
+            householdId,
+            context.actorId(),
+            List.of(List.of(assignmentResponse(occurrence.id(), context.actorId()))))
+        .getFirst()
+        .getFirst();
   }
 
   @Transactional

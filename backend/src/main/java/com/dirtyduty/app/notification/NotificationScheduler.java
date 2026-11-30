@@ -821,34 +821,9 @@ public class NotificationScheduler {
       if (!cooldownService.isAvailable(message, now)) {
         continue;
       }
-      if (ThanksPushService.TYPE.equals(item.type())) {
-        // The grouped Thanks push counts the day's senders now, at send time.
-        java.util.Optional<ThanksPushService.Composed> composed =
-            item.referenceId() == null
-                ? java.util.Optional.empty()
-                : thanksPush.compose(item.referenceId());
-        if (composed.isEmpty()) {
-          cancelNotification(item.id());
-          continue;
-        }
-        jdbc.update(
-            "UPDATE notifications SET title=?, message=? WHERE id=? AND status='PENDING'",
-            composed.get().title(),
-            composed.get().message(),
-            item.id());
-        message =
-            new NotificationMessage(
-                message.recipientUserId(),
-                message.type(),
-                message.category(),
-                message.priority(),
-                composed.get().title(),
-                composed.get().message(),
-                message.referenceType(),
-                message.referenceId(),
-                message.scheduledAt(),
-                message.expiresAt(),
-                message.deduplicationKey());
+      message = composeThanks(item, message);
+      if (message == null) {
+        continue;
       }
       int sent =
           jdbc.update(
@@ -970,10 +945,52 @@ public class NotificationScheduler {
         cancelNotification(item.id());
         continue;
       }
+      // A retried Thanks push is gated and counted again, like its first try.
+      NotificationMessage retry = composeThanks(item, message);
+      if (retry == null) {
+        continue;
+      }
       providers.stream()
           .filter(provider -> "WEB_PUSH".equals(provider.channel()))
-          .forEach(provider -> provider.deliver(message, item.eventId()));
+          .forEach(provider -> provider.deliver(retry, item.eventId()));
     }
+  }
+
+  /**
+   * The grouped Thanks push counts the day's senders when it goes (first try or retry). Returns the
+   * message with that text, or null after cancelling it (Progress off, the day gone, or every
+   * thanks that day removed). Any other type is returned as it is.
+   */
+  private NotificationMessage composeThanks(PendingNotification item, NotificationMessage message) {
+    if (!ThanksPushService.TYPE.equals(item.type())) {
+      return message;
+    }
+    java.util.Optional<ThanksPushService.Composed> composed =
+        item.referenceId() == null
+            ? java.util.Optional.empty()
+            : thanksPush.compose(item.referenceId());
+    if (composed.isEmpty()) {
+      cancelNotification(item.id());
+      return null;
+    }
+    // The in-app entry keeps the same count as the push.
+    jdbc.update(
+        "UPDATE notifications SET title=?, message=? WHERE id=?",
+        composed.get().title(),
+        composed.get().message(),
+        item.id());
+    return new NotificationMessage(
+        message.recipientUserId(),
+        message.type(),
+        message.category(),
+        message.priority(),
+        composed.get().title(),
+        composed.get().message(),
+        message.referenceType(),
+        message.referenceId(),
+        message.scheduledAt(),
+        message.expiresAt(),
+        message.deduplicationKey());
   }
 
   private boolean isEnabled(PendingNotification item) {

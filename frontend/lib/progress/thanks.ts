@@ -131,7 +131,11 @@ export function finishedLine(
   }
   const done = new Date(finishedAt)
   const today = dayKey(now)
-  const yesterday = dayKey(new Date(now.getTime() - 86_400_000))
+  // The calendar date before today in the household's zone (not now minus 24 hours, which
+  // lands two days back just after midnight following a 23-hour DST-start day).
+  const previous = new Date(`${today}T00:00:00Z`)
+  previous.setUTCDate(previous.getUTCDate() - 1)
+  const yesterday = previous.toISOString().slice(0, 10)
   const day =
     dayKey(done) === today
       ? "today"

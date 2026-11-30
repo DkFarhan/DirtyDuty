@@ -37,16 +37,29 @@ const progress = {
   householdId: "household-1",
 }
 
-function renderRow(value: ThanksSummary) {
-  return render(
-    <StaticProgressProvider value={progress}>
+function tree(value: ThanksSummary, householdId = "household-1") {
+  return (
+    <StaticProgressProvider value={{ ...progress, householdId }}>
       <ThanksProvider theme="dark">
         <div data-app-root="">
           <ThanksRow detail="Washroom, done today on time" summary={value} />
         </div>
       </ThanksProvider>
-    </StaticProgressProvider>,
+    </StaticProgressProvider>
   )
+}
+
+function renderRow(value: ThanksSummary) {
+  return render(tree(value))
+}
+
+async function sendLifesaver() {
+  fireEvent.click(screen.getByRole("button", { name: "Thank Sam" }))
+  fireEvent.click(screen.getByRole("radio", { name: "Lifesaver" }))
+  fireEvent.click(screen.getByRole("button", { name: "Send Lifesaver" }))
+  await act(async () => {
+    vi.advanceTimersByTime(500)
+  })
 }
 
 describe("ThanksRow", () => {
@@ -113,5 +126,36 @@ describe("ThanksRow", () => {
     })
     expect(screen.getByRole("button", { name: "Thank Sam" })).toBeTruthy()
     expect(screen.getByRole("alert").textContent).toContain("already thanked")
+  })
+
+  it("ignores a late response from a household the viewer has since left", async () => {
+    let rejectFirst: (error: Error) => void = () => {}
+    vi.spyOn(thanksApi, "send")
+      .mockReturnValueOnce(
+        new Promise((_, fail) => {
+          rejectFirst = fail
+        }),
+      )
+      .mockImplementationOnce(async (_householdId, sent, sticker) => ({
+        ...sent,
+        count: 1,
+        senders: [ALEX],
+        viewerThanked: true,
+        viewerSticker: sticker,
+        canThank: false,
+      }))
+    const { rerender } = render(tree(summary()))
+    await sendLifesaver()
+
+    // Another household: thank someone there, and it sticks.
+    rerender(tree(summary({ sourceId: "completion-2" }), "household-2"))
+    await sendLifesaver()
+    expect(screen.getByText("Thanked")).toBeTruthy()
+
+    // The first household's send fails late; its rollback must not touch household-2.
+    await act(async () => {
+      rejectFirst(new Error("Network error"))
+    })
+    expect(screen.getByText("Thanked")).toBeTruthy()
   })
 })

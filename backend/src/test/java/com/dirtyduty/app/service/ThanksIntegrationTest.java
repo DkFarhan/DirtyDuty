@@ -253,6 +253,34 @@ class ThanksIntegrationTest {
   }
 
   @Test
+  void aRetriedPushIsCountedAgainAndGatedByProgress() {
+    UUID washroom = completion("Washroom", ben, NOW.minus(Duration.ofHours(1)));
+    send(ana, "COMPLETION", washroom, "sparkling");
+    fireThanksPushes();
+    assertThat(thanksPushes(ben).getFirst().get("title")).isEqualTo("Ana thanked you for Washroom");
+
+    // A later sender is counted when the push is retried.
+    send(cal, "COMPLETION", washroom, "lifesaver");
+    failThanksPush(ben);
+    scheduler.run();
+    assertThat(thanksPushes(ben).getFirst().get("title")).isEqualTo("2 people thanked you today");
+
+    // With Progress off, the retry is cancelled before any provider sees it.
+    failThanksPush(ben);
+    jdbc.update("UPDATE households SET progress_enabled=FALSE WHERE id=?", householdId);
+    scheduler.run();
+    Map<String, Object> push =
+        jdbc.queryForMap(
+            """
+                SELECT d.status, d.last_error FROM notification_deliveries d
+                JOIN notifications n ON n.id=d.notification_id
+                WHERE n.recipient_user_id=? AND n.type='THANKS_RECEIVED' AND d.channel='WEB_PUSH'
+                """,
+            ben);
+    assertThat(push).containsEntry("status", "CANCELLED").containsEntry("last_error", "retry");
+  }
+
+  @Test
   void fiveThanksReceivedUnlockAppreciatedAsAMedalMoment() {
     momentsService.moments(householdId, auth(ben)); // baseline
     for (int i = 0; i < 5; i++) {
@@ -293,6 +321,20 @@ class ThanksIntegrationTest {
     return jdbc.queryForList(
         "SELECT status, title, scheduled_at FROM notifications "
             + "WHERE recipient_user_id=? AND type='THANKS_RECEIVED'",
+        recipient);
+  }
+
+  /** Puts the recipient's Thanks push back up for a Web Push retry. */
+  private void failThanksPush(UUID recipient) {
+    jdbc.update(
+        """
+            UPDATE notification_deliveries d
+            SET status='FAILED', next_attempt_at=NULL, quiet_held_until=NULL,
+                push_targets_snapshotted_at=NULL, last_error='retry'
+            FROM notifications n
+            WHERE n.id=d.notification_id AND d.channel='WEB_PUSH'
+              AND n.recipient_user_id=? AND n.type='THANKS_RECEIVED'
+            """,
         recipient);
   }
 
