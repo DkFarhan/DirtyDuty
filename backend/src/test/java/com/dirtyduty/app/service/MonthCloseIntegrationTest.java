@@ -205,9 +205,17 @@ class MonthCloseIntegrationTest {
       UUID third = chore(ben, month.plusDays(4));
       if (month.equals(OCTOBER)) {
         done(third, ben, at(month.plusDays(4), 10));
+        // Without this Ana and Ben tie on every stat in October and the MVP falls to the user-id
+        // tie-break (random ids), so Ben could win it. Ana leads every month: Ben wins no fame.
+        done(chore(ana, month.plusDays(5)), ana, at(month.plusDays(5), 10));
       }
     }
     closeAll();
+
+    for (LocalDate month : List.of(august, SEPTEMBER, OCTOBER)) {
+      assertThat(winner(month, "mvp")).isEqualTo(ana);
+      assertThat(winner(month, "most_reliable")).isEqualTo(ana);
+    }
 
     assertThat(winner(august, "wall_of_shame")).isEqualTo(ben);
     assertThat(winner(SEPTEMBER, "wall_of_shame")).isEqualTo(ben);
@@ -218,13 +226,18 @@ class MonthCloseIntegrationTest {
     // October: a row with nobody, the clean month.
     assertThat(award(OCTOBER, "wall_of_shame")).containsEntry("user_id", null);
     assertThat(wallsService.walls(householdId, auth(cal)).shame().state()).isEqualTo("clean");
-    // Shame never earns a medal and never shows in the Hall of Fame.
+    // Shame never earns a medal: Ben, who won only shame, has no monthly-award medal. Users are
+    // created fresh per test, so nothing from another test method can count here.
     assertThat(
             jdbc.queryForObject(
-                "SELECT COUNT(*) FROM badge_awards WHERE user_id=? AND badge_key='mvp'",
+                "SELECT COUNT(*) FROM badge_awards WHERE user_id=? AND source_type='MONTHLY_AWARD'",
                 Integer.class,
                 ben))
         .isZero();
+    // ...and never shows in the Hall of Fame.
+    assertThat(wallsService.hallOfFame(householdId, auth(cal)).allTime())
+        .extracting(entry -> entry.member().userId())
+        .containsExactly(ana);
 
     // Switched off: hidden at once.
     settingsService.updateWallOfShame(householdId, new WallOfShameRequest(false), auth(ana));

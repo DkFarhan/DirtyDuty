@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
@@ -330,6 +330,44 @@ describe("household settings screen", () => {
 
     expect(mocks.updateWallOfShame).toHaveBeenCalledWith("home-a", true)
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
+  })
+
+  it("never sticks on loading or mixes households when switching during a Wall of Shame save", async () => {
+    const homeA = { ...homeASettings, progressEnabled: true, wallOfShameEnabled: false }
+    const homeB = { ...homeBSettings, progressEnabled: true, wallOfShameEnabled: false }
+    let resolveReturnLoad: (value: typeof homeA) => void = () => undefined
+    let resolveSave: (value: typeof homeA) => void = () => undefined
+    mocks.settings
+      .mockResolvedValueOnce(homeA) // first open of A
+      .mockResolvedValueOnce(homeB) // switched to B
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveReturnLoad = resolve))) // back
+      .mockResolvedValueOnce({ ...homeA, wallOfShameEnabled: true }) // fresh load after the save
+    mocks.updateWallOfShame.mockImplementation(
+      () => new Promise((resolve) => (resolveSave = resolve)),
+    )
+    const view = render(<HouseholdSettingsScreen />)
+    fireEvent.click(await screen.findByRole("switch", { name: "Show the Wall of Shame" }))
+    expect(mocks.updateWallOfShame).toHaveBeenCalledWith("home-a", true)
+
+    // While A's save is pending: switch to B, which shows only B's settings.
+    mocks.activeHousehold = { ...mocks.activeHousehold, id: "home-b", name: "Home B" }
+    view.rerender(<HouseholdSettingsScreen />)
+    expect(await screen.findByRole("heading", { name: "Home B" })).toBeTruthy()
+
+    // Back to A while its load is pending, then A's save lands: it starts a fresh load.
+    mocks.activeHousehold = { ...mocks.activeHousehold, id: "home-a", name: "Home A" }
+    view.rerender(<HouseholdSettingsScreen />)
+    await screen.findByLabelText("Loading household settings")
+    await act(async () => resolveSave({ ...homeA, wallOfShameEnabled: true }))
+    const toggle = await screen.findByRole("switch", { name: "Show the Wall of Shame" })
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
+    expect(screen.getByRole("heading", { name: "Home A" })).toBeTruthy()
+
+    // The load read before the save arrives last and changes nothing.
+    await act(async () => resolveReturnLoad(homeA))
+    expect(
+      screen.getByRole("switch", { name: "Show the Wall of Shame" }).getAttribute("aria-checked"),
+    ).toBe("true")
   })
 
   it("never shows members the Wall of Shame toggle", async () => {
