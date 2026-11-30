@@ -109,6 +109,8 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [invitationErrorHouseholdId, setInvitationErrorHouseholdId] = useState<string | null>(null)
   const settingsHouseholdIdRef = useRef<string | null>(null)
   const settingsRequestSequence = useRef(0)
+  // The household on screen now, for saves that finish after a switch (see saveWallOfShame).
+  const activeHouseholdIdRef = useRef(householdId)
   const notificationStyleDrafts = useRef(new Map<string, NotificationStyle>())
   const invitationHouseholdIdRef = useRef<string | null>(null)
   const invitationRequestSequence = useRef(0)
@@ -225,6 +227,10 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   }, [householdId])
 
   useEffect(() => {
+    activeHouseholdIdRef.current = householdId
+  }, [householdId])
+
+  useEffect(() => {
     void loadSettings()
     return () => {
       settingsRequestSequence.current += 1
@@ -275,8 +281,12 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       await notificationApi.setHouseholdStyle(savedHouseholdId, styleToSave)
       notificationStyleDrafts.current.delete(savedHouseholdId)
       setStyleSaved(true)
-      settingsRequestSequence.current += 1
-      await loadSettings()
+      // Only while the saved household is still on screen: after a switch, bumping the sequence
+      // would drop the new household's load, and this reload is for the old one.
+      if (activeHouseholdIdRef.current === savedHouseholdId) {
+        settingsRequestSequence.current += 1
+        await loadSettings()
+      }
     } catch (cause) {
       setStyleError(
         cause instanceof ApiError
@@ -297,8 +307,10 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     try {
       const updated = await householdApi.updateWallOfShame(savedHouseholdId, enabled)
       // A settings load still in flight was read before this save: drop it, so it can't revert
-      // the switch.
-      settingsRequestSequence.current += 1
+      // the switch. Not after a household switch: that load is the new household's.
+      if (activeHouseholdIdRef.current === savedHouseholdId) {
+        settingsRequestSequence.current += 1
+      }
       setSettings((current) =>
         current && current.id === savedHouseholdId
           ? { ...current, wallOfShameEnabled: updated.wallOfShameEnabled }
