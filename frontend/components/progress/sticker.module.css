@@ -2,5 +2,12 @@
   display: block;
   flex: none;
   overflow: visible;
-  filter: drop-shadow(0 4px 8px rgba(0, 5, 10, 0.45));
+  /* Light: a soft drop shadow, no halo. */
+  filter: drop-shadow(0 4px 7px rgba(23, 56, 61, 0.2));
+}
+
+/* Dark: a soft glow in the sticker's own colour, over the same lift. */
+:global(html.dark) .sticker {
+  filter: drop-shadow(0 0 9px var(--pg-sticker-glow, rgba(118, 233, 222, 0.5)))
+    drop-shadow(0 4px 8px rgba(0, 5, 10, 0.45));
 }

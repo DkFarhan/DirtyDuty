@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.progress.ThanksPushService;
 import com.dirtyduty.app.service.AwayPeriods;
 import com.dirtyduty.app.service.BoardListService;
 import com.dirtyduty.app.service.BoardPostService;
@@ -77,6 +78,7 @@ public class NotificationScheduler {
   private final AwayPeriods awayPeriods;
   private final com.dirtyduty.app.service.ChoreRequestService choreRequests;
   private final QuietHoursService quietHours;
+  private final ThanksPushService thanksPush;
 
   /** Unlocked reads (finding work, planning reminders). */
   private final TransactionTemplate reads;
@@ -97,6 +99,7 @@ public class NotificationScheduler {
       AwayPeriods awayPeriods,
       com.dirtyduty.app.service.ChoreRequestService choreRequests,
       QuietHoursService quietHours,
+      ThanksPushService thanksPush,
       PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
     this.eventService = eventService;
@@ -110,6 +113,7 @@ public class NotificationScheduler {
     this.awayPeriods = awayPeriods;
     this.choreRequests = choreRequests;
     this.quietHours = quietHours;
+    this.thanksPush = thanksPush;
     this.reads = new TransactionTemplate(transactionManager);
     this.reads.setReadOnly(true);
     this.writes = new TransactionTemplate(transactionManager);
@@ -817,6 +821,10 @@ public class NotificationScheduler {
       if (!cooldownService.isAvailable(message, now)) {
         continue;
       }
+      message = composeThanks(item, message);
+      if (message == null) {
+        continue;
+      }
       int sent =
           jdbc.update(
               """
@@ -937,10 +945,52 @@ public class NotificationScheduler {
         cancelNotification(item.id());
         continue;
       }
+      // A retried Thanks push is gated and counted again, like its first try.
+      NotificationMessage retry = composeThanks(item, message);
+      if (retry == null) {
+        continue;
+      }
       providers.stream()
           .filter(provider -> "WEB_PUSH".equals(provider.channel()))
-          .forEach(provider -> provider.deliver(message, item.eventId()));
+          .forEach(provider -> provider.deliver(retry, item.eventId()));
     }
+  }
+
+  /**
+   * The grouped Thanks push counts the day's senders when it goes (first try or retry). Returns the
+   * message with that text, or null after cancelling it (Progress off, the day gone, or every
+   * thanks that day removed). Any other type is returned as it is.
+   */
+  private NotificationMessage composeThanks(PendingNotification item, NotificationMessage message) {
+    if (!ThanksPushService.TYPE.equals(item.type())) {
+      return message;
+    }
+    java.util.Optional<ThanksPushService.Composed> composed =
+        item.referenceId() == null
+            ? java.util.Optional.empty()
+            : thanksPush.compose(item.referenceId());
+    if (composed.isEmpty()) {
+      cancelNotification(item.id());
+      return null;
+    }
+    // The in-app entry keeps the same count as the push.
+    jdbc.update(
+        "UPDATE notifications SET title=?, message=? WHERE id=?",
+        composed.get().title(),
+        composed.get().message(),
+        item.id());
+    return new NotificationMessage(
+        message.recipientUserId(),
+        message.type(),
+        message.category(),
+        message.priority(),
+        composed.get().title(),
+        composed.get().message(),
+        message.referenceType(),
+        message.referenceId(),
+        message.scheduledAt(),
+        message.expiresAt(),
+        message.deduplicationKey());
   }
 
   private boolean isEnabled(PendingNotification item) {
@@ -959,6 +1009,7 @@ public class NotificationScheduler {
                         THEN COALESCE(p.chore_reminders_enabled, TRUE)
                              AND COALESCE(p.overdue_enabled, TRUE)
                     WHEN ?='CHORE_COMPLETED' THEN COALESCE(p.chore_completion_enabled, TRUE)
+                    WHEN ?='THANKS_RECEIVED' THEN COALESCE(p.thanks_enabled, TRUE)
                     WHEN ?='COMPETITIVE' THEN COALESCE(p.competitive_notifications_enabled, TRUE)
                     ELSE COALESCE(p.household_updates_enabled, TRUE)
                 END
@@ -966,6 +1017,7 @@ public class NotificationScheduler {
                 WHERE u.id=?
                 """,
             Boolean.class,
+            item.type(),
             item.type(),
             item.type(),
             item.type(),

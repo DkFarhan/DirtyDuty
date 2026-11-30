@@ -27,6 +27,8 @@ import { TYPE_LABELS } from "@/lib/board/post-suggestions"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { householdBoardResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { timeAgo } from "@/lib/household/household-jobs"
+import { finishedLine } from "@/lib/progress/thanks"
+import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import { useHouseholds } from "@/lib/household/household-context"
 import { TYPE_ICONS } from "../board/post-sheets"
 import {
@@ -252,6 +254,16 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         title={post.title}
       />
       <main className={`${designStyles.liveContent} ${formStyles.main}`}>
+        {problem && post.fixedAt && (
+          <ThanksRow
+            className={styles.thanksRow}
+            detail={finishedLine(post.title, post.fixedAt, timeZone, null).replace(
+              ", done",
+              ", fixed",
+            )}
+            summary={post.thanks}
+          />
+        )}
         {post.details && (
           <section aria-label="Details" className={formStyles.card}>
             <p className={styles.cardLabel}>Details</p>

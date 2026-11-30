@@ -1,5 +1,6 @@
 package com.dirtyduty.app.dto.board;
 
+import com.dirtyduty.app.dto.progress.ThanksSummary;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -9,7 +10,8 @@ import java.util.UUID;
 /**
  * A board post as one viewer sees it. {@code authorDisplayName} is "Former member" once the author
  * has left or deleted their account. Seen counts leave the author out: {@code audienceCount} is the
- * active members other than the author.
+ * active members other than the author. {@code thanks} (Progress phase 7) is set on a fixed problem
+ * while the household has Progress on.
  */
 public record BoardPostResponse(
     UUID id,
@@ -37,7 +39,8 @@ public record BoardPostResponse(
     int gotItCount,
     int audienceCount,
     List<BoardReaderResponse> readers,
-    Viewer viewer) {
+    Viewer viewer,
+    ThanksSummary thanks) {
 
   /**
    * What the viewer has done and may do. {@code remindAgainAt} is set while Remind is cooling down.

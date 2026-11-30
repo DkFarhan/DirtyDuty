@@ -1,4 +1,5 @@
 import type { AssignmentDTO, HouseholdDashboard } from "@/lib/household/chores"
+import { finishedLine } from "@/lib/progress/thanks"
 import { cardRequestView } from "@/lib/household/requests"
 import {
   feedbackFor,
@@ -141,7 +142,20 @@ function mapChore(
       assignment.assignees.some((assignee) => assignee.userId === input.currentUserId),
     completing: input.completingIds.has(operationKey),
     feedback: feedbackFor(assignment, input.cardFeedback ?? null, "card"),
+    thanks: assignment.thanks ?? null,
+    thanksDetail: thanksDetailFor(assignment, input.householdTimezone, input.now),
   }
+}
+
+/** "Washroom, done today on time" for the Thanks sheet. */
+export function thanksDetailFor(assignment: AssignmentDTO, timeZone: string, now?: Date) {
+  const late =
+    assignment.dueAt && assignment.completedAt
+      ? new Date(assignment.completedAt).getTime() > new Date(assignment.dueAt).getTime()
+      : assignment.completedAt
+        ? false
+        : null
+  return finishedLine(assignment.title, assignment.completedAt, timeZone, late, now)
 }
 
 export function createHomeApplicationViewModel(

@@ -16,6 +16,8 @@ import { CardFeedbackMessage } from "../card-feedback"
 import { HouseholdJobCard } from "../household-job-card"
 import { OccurrenceMoreButton } from "../occurrence-action-sheet"
 import { HeaderProgressRing } from "@/components/progress/header-ring"
+import type { ThanksSummary } from "@/lib/progress/thanks"
+import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import styles from "./my-chores-screen-view.module.css"
 
 export type MyChoresTab = "upcoming" | "completed"
@@ -61,6 +63,9 @@ export interface MyChoreCompletedViewModel {
   completing?: boolean
   /** "4 of 5 steps" when the chore had a checklist (E12). */
   stepsLabel?: string | null
+  /** Thanks on it (Progress phase 7): who thanked you and the sticker sent most. */
+  thanks?: ThanksSummary | null
+  thanksDetail?: string
 }
 
 export interface MyChoresViewModel {
@@ -378,6 +383,11 @@ function CompletedCard({
         {!chore.completing && <span aria-hidden="true">✓</span>}
         {chore.completing ? "Completing..." : `Completed by ${chore.completedBy}`}
       </span>
+      <ThanksRow
+        className={styles.completedThanks}
+        detail={chore.thanksDetail ?? chore.title}
+        summary={chore.thanks}
+      />
     </article>
   )
 }

@@ -345,6 +345,39 @@ class MonthCloseIntegrationTest {
   }
 
   @Test
+  void bestTeammateCountsThanksReceivedThatMonth() {
+    // October: both 3 on time; Ben takes over one of Ana's (1 help), Ana gets 2 thanks (2 helps).
+    for (int day = 6; day <= 8; day++) {
+      done(chore(ana, OCTOBER.plusDays(day)), ana, at(OCTOBER.plusDays(day), 10));
+      done(chore(ben, OCTOBER.plusDays(day)), ben, at(OCTOBER.plusDays(day), 9));
+    }
+    done(chore(ana, OCTOBER.plusDays(9)), ben, at(OCTOBER.plusDays(9), 9));
+    thanks(ben, ana, at(OCTOBER.plusDays(10), 12));
+    thanks(cal, ana, at(OCTOBER.plusDays(11), 12));
+    thanks(cal, ana, at(SEPTEMBER.plusDays(11), 12)); // another month: not counted
+
+    closeAll();
+
+    assertThat(winner(OCTOBER, "best_teammate")).isEqualTo(ana);
+    assertThat(award(OCTOBER, "best_teammate")).containsEntry("helps", 2);
+  }
+
+  /** A thanks row sent at {@code at} (the send rules are ThanksIntegrationTest's). */
+  private void thanks(UUID from, UUID to, OffsetDateTime at) {
+    jdbc.update(
+        """
+            INSERT INTO thanks (household_id, sender_user_id, recipient_user_id, source_type,
+                                source_id, sticker_key, created_at)
+            VALUES (?, ?, ?, 'COMPLETION', ?, 'sparkling', ?)
+            """,
+        householdId,
+        from,
+        to,
+        UUID.randomUUID(),
+        at);
+  }
+
+  @Test
   void everythingIs404WhileProgressIsOff() {
     jdbc.update("UPDATE households SET progress_enabled=FALSE WHERE id=?", householdId);
     assertThatThrownBy(() -> wallsService.walls(householdId, auth(ana)))

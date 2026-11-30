@@ -15,4 +15,5 @@ public record NotificationPreferencesResponse(
     String householdNotificationStyle,
     boolean funnyNotificationsEnabled,
     boolean competitiveNotificationsEnabled,
-    boolean pushEnabled) {}
+    boolean pushEnabled,
+    boolean thanksEnabled) {}

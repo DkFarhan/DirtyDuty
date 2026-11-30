@@ -1,0 +1,106 @@
+/* The Thanks row on a finished chore card (Figma 486:166 dark, 493:479 light). */
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pg-line);
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--pg-mint) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pg-mint) 10%, transparent);
+  color: var(--pg-mint-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--dur-quick, 160ms) var(--ease-settle, ease-out);
+}
+
+.button:active {
+  transform: scale(0.97);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}
+
+.heart {
+  flex: none;
+}
+
+.thanked {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--pg-muted);
+  animation: var(--pg-kf-pop) var(--dur-normal, 280ms) var(--ease-pop, ease-out) both;
+}
+
+.faces {
+  display: inline-flex;
+}
+
+.face {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 2px solid var(--pg-surface);
+  border-radius: 50%;
+  color: #1c1405;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.face + .face {
+  margin-left: -8px;
+}
+
+.names {
+  min-width: 0;
+  flex: 1;
+  color: var(--pg-ink);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid var(--pg-line);
+  border-radius: 999px;
+  background: var(--pg-inset);
+  color: var(--pg-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.error {
+  width: 100%;
+  margin: 0;
+  color: var(--pg-coral);
+  font-size: 12px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -33,7 +33,7 @@ public record ProgressWallsResponse(
    * A winner and the stats it was won on.
    *
    * @param onTimeRate on time ÷ counted, 0–1
-   * @param helps takeovers plus Clutch Saves that month
+   * @param helps takeovers, Clutch Saves and thanks received that month
    */
   public record Winner(
       Member member, int points, BigDecimal onTimeRate, int helps, int counted, int done) {}

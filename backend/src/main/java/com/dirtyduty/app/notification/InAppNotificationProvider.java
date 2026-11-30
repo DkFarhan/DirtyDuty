@@ -40,6 +40,7 @@ public class InAppNotificationProvider implements NotificationDeliveryProvider {
                         THEN COALESCE(p.chore_reminders_enabled, TRUE)
                              AND COALESCE(p.overdue_enabled, TRUE)
                     WHEN ?='CHORE_COMPLETED' THEN COALESCE(p.chore_completion_enabled, TRUE)
+                    WHEN ?='THANKS_RECEIVED' THEN COALESCE(p.thanks_enabled, TRUE)
                     WHEN ?='COMPETITIVE' THEN COALESCE(p.competitive_notifications_enabled, TRUE)
                     ELSE COALESCE(p.household_updates_enabled, TRUE)
                 END
@@ -48,6 +49,7 @@ public class InAppNotificationProvider implements NotificationDeliveryProvider {
                 WHERE u.id=?
                 """,
             Boolean.class,
+            notification.type(),
             notification.type(),
             notification.type(),
             notification.type(),

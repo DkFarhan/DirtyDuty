@@ -5,6 +5,7 @@ import com.dirtyduty.app.dto.board.BoardPostRequest;
 import com.dirtyduty.app.dto.board.BoardPostResponse;
 import com.dirtyduty.app.dto.board.BoardReaderResponse;
 import com.dirtyduty.app.dto.board.BoardResponse;
+import com.dirtyduty.app.dto.progress.ThanksSummary;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.exception.DuplicateResourceException;
@@ -14,6 +15,7 @@ import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.notification.DefaultNotificationGenerator;
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
+import com.dirtyduty.app.progress.ThanksService;
 import com.dirtyduty.app.repository.UserRepository;
 import java.sql.Array;
 import java.time.Clock;
@@ -101,6 +103,7 @@ public class BoardPostService {
   private final MembershipExitCleanupService membershipLocks;
   private final NotificationEventService notificationEventService;
   private final BoardListService boardListService;
+  private final ThanksService thanks;
   private Clock clock = Clock.systemUTC();
 
   public BoardPostService(
@@ -108,12 +111,14 @@ public class BoardPostService {
       UserRepository userRepository,
       MembershipExitCleanupService membershipLocks,
       NotificationEventService notificationEventService,
-      BoardListService boardListService) {
+      BoardListService boardListService,
+      ThanksService thanks) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.membershipLocks = membershipLocks;
     this.notificationEventService = notificationEventService;
     this.boardListService = boardListService;
+    this.thanks = thanks;
   }
 
   /** Tests pin the clock; {@code null} restores the system clock. */
@@ -1063,6 +1068,16 @@ public class BoardPostService {
                       rs.getObject("seen_at", OffsetDateTime.class),
                       rs.getObject("got_it_at", OffsetDateTime.class)));
         });
+    // Thanks on fixed problems (Progress phase 7), one batch; none while Progress is off.
+    List<UUID> fixed =
+        posts.stream()
+            .filter(post -> "PROBLEM".equals(post.type()) && post.fixedAt() != null)
+            .map(PostRow::id)
+            .toList();
+    Map<UUID, ThanksSummary> thanksByPost =
+        fixed.isEmpty()
+            ? Map.of()
+            : thanks.forBoardPosts(posts.getFirst().householdId(), actor.userId(), fixed);
     OffsetDateTime now = now();
     return posts.stream()
         .map(
@@ -1072,12 +1087,18 @@ public class BoardPostService {
                     actor,
                     recipients.getOrDefault(post.id(), List.of()),
                     reads.getOrDefault(post.id(), Map.of()),
-                    now))
+                    now,
+                    thanksByPost.get(post.id())))
         .toList();
   }
 
   private BoardPostResponse toResponse(
-      PostRow post, Actor actor, List<UUID> recipients, Map<UUID, Read> reads, OffsetDateTime now) {
+      PostRow post,
+      Actor actor,
+      List<UUID> recipients,
+      Map<UUID, Read> reads,
+      OffsetDateTime now,
+      ThanksSummary thanksSummary) {
     Map<UUID, Member> members = actor.members();
     List<BoardReaderResponse> readers = new ArrayList<>();
     int seenCount = 0;
@@ -1150,7 +1171,8 @@ public class BoardPostService {
             manage,
             manage && active,
             post.lastRemindedAt(),
-            remindAgainAt));
+            remindAgainAt),
+        thanksSummary);
   }
 
   private PostRow postRow(java.sql.ResultSet rs, int row) throws java.sql.SQLException {

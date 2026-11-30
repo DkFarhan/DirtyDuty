@@ -393,3 +393,11 @@ h2.sheetTitle {
 .singleFooter {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Progress phase 7: Thanks on a fixed problem, above the details. */
+.thanksRow {
+  margin: 0 0 4px;
+  padding: 0 0 14px;
+  border-top: 0;
+  border-bottom: 1px solid var(--pg-line);
+}

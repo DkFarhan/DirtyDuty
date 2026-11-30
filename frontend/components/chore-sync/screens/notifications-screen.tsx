@@ -1,5 +1,6 @@
 "use client"
 
+import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { focusRequestOnHome } from "@/lib/household/requests"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
@@ -36,6 +37,7 @@ const preferenceLabels: Array<
       | "householdUpdatesEnabled"
       | "funnyNotificationsEnabled"
       | "competitiveNotificationsEnabled"
+      | "thanksEnabled"
     >,
     string,
     string,
@@ -46,6 +48,8 @@ const preferenceLabels: Array<
   ["overdueEnabled", "Overdue reminders", "Reminders for chores past their due time."],
   ["choreCompletionEnabled", "Chore updates", "Updates when household chores are completed."],
   ["householdUpdatesEnabled", "Household updates", "Invitations and other household activity."],
+  // Progress phase 7; shown only while the household has Progress on.
+  ["thanksEnabled", "Thanks", "One notification a day when housemates thank you."],
   ["funnyNotificationsEnabled", "Funny messages", "Add a lighthearted tone to notifications."],
   [
     "competitiveNotificationsEnabled",
@@ -67,6 +71,7 @@ const DEFAULT_QUIET_END = "08:00"
 
 export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
   const { returnFromNotifications, openBoardPost, openBoardLists, navigate } = useChoreSync()
+  const progressEnabled = useProgressEnabled()
   const {
     state: pushHealth,
     refresh: refreshPushHealth,
@@ -610,21 +615,24 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
               <p className="pb-1 pt-4 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
                 Household activity
               </p>
-              {preferenceLabels.slice(0, 5).map(([key, label, detail]) => (
-                <SettingsRow description={detail} key={key} label={label}>
-                  <input
-                    aria-label={label}
-                    checked={preferences[key]}
-                    className="h-5 w-5 shrink-0 accent-teal-600"
-                    onChange={(event) => updatePreference(key, event.target.checked)}
-                    type="checkbox"
-                  />
-                </SettingsRow>
-              ))}
+              {preferenceLabels
+                .slice(0, 6)
+                .filter(([key]) => key !== "thanksEnabled" || progressEnabled)
+                .map(([key, label, detail]) => (
+                  <SettingsRow description={detail} key={key} label={label}>
+                    <input
+                      aria-label={label}
+                      checked={preferences[key]}
+                      className="h-5 w-5 shrink-0 accent-teal-600"
+                      onChange={(event) => updatePreference(key, event.target.checked)}
+                      type="checkbox"
+                    />
+                  </SettingsRow>
+                ))}
               <p className="pb-1 pt-4 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
                 Message preferences
               </p>
-              {preferenceLabels.slice(5).map(([key, label, detail]) => (
+              {preferenceLabels.slice(6).map(([key, label, detail]) => (
                 <SettingsRow description={detail} key={key} label={label}>
                   <input
                     aria-label={label}

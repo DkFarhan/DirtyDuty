@@ -152,8 +152,8 @@ class ProgressMedalsTitlesIntegrationTest {
         .andExpect(jsonPath("$.earnedCount").value(0))
         .andExpect(jsonPath("$.closestToNext.length()").value(1))
         .andExpect(jsonPath("$.closestToNext[0].key").value("early_bird"))
-        .andExpect(jsonPath("$.stillToEarn.length()").value(7))
-        .andExpect(jsonPath("$.toUnlockCount").value(8));
+        .andExpect(jsonPath("$.stillToEarn.length()").value(9))
+        .andExpect(jsonPath("$.toUnlockCount").value(10));
   }
 
   @Test
@@ -178,9 +178,9 @@ class ProgressMedalsTitlesIntegrationTest {
         .andExpect(jsonPath("$.closestToNext[0].name").value("Flawless ×5"))
         .andExpect(jsonPath("$.closestToNext[0].current").value(4))
         .andExpect(jsonPath("$.closestToNext[0].target").value(5))
-        // Families that earn nothing yet (Thanks, Needs doing) are never offered; the walls are.
-        .andExpect(jsonPath("$.stillToEarn.length()").value(6))
-        .andExpect(jsonPath("$.toUnlockCount").value(6));
+        // Families that earn nothing yet (Needs doing) are never offered; Thanks and the walls are.
+        .andExpect(jsonPath("$.stillToEarn.length()").value(8))
+        .andExpect(jsonPath("$.toUnlockCount").value(8));
   }
 
   @Test

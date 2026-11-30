@@ -104,6 +104,21 @@ public class BadgeService {
                         WHERE b.household_id=r.household_id AND b.week_start < r.week_start
                           AND b.outcome='MISSED' AND b.previous_streak > 0)
           """),
+          // Thanks (phase 7): every sticker received, and every sticker sent.
+          Map.entry(
+              "thanks_received",
+              """
+          SELECT t.created_at AS occurred_at, 'THANKS' AS source_type, t.id AS source_id,
+                 t.household_id
+          FROM thanks t WHERE t.recipient_user_id=?
+          """),
+          Map.entry(
+              "thanks_given",
+              """
+          SELECT t.created_at AS occurred_at, 'THANKS' AS source_type, t.id AS source_id,
+                 t.household_id
+          FROM thanks t WHERE t.sender_user_id=?
+          """),
           // Monthly wall wins (MonthCloseService): one row per month won.
           Map.entry(MonthRules.MVP, monthlyWins(MonthRules.MVP)),
           Map.entry(MonthRules.MOST_RELIABLE, monthlyWins(MonthRules.MOST_RELIABLE)),

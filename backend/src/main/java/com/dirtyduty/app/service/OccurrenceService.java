@@ -5,6 +5,7 @@ import com.dirtyduty.app.dto.chore.AssignmentResponse;
 import com.dirtyduty.app.dto.chore.ChoreStatusResponse;
 import com.dirtyduty.app.dto.chore.DashboardResponse;
 import com.dirtyduty.app.dto.chore.HouseholdMemberStatsResponse;
+import com.dirtyduty.app.dto.progress.ThanksSummary;
 import com.dirtyduty.app.entity.Chore;
 import com.dirtyduty.app.entity.ChoreSchedule;
 import com.dirtyduty.app.entity.Household;
@@ -24,6 +25,7 @@ import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
 import com.dirtyduty.app.progress.ChoreCompletedEvent;
+import com.dirtyduty.app.progress.ThanksService;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.UserRepository;
@@ -72,6 +74,7 @@ public class OccurrenceService {
   private final ChoreRequestService choreRequests;
   private final ChoreStepService choreSteps;
   private final ApplicationEventPublisher events;
+  private final ThanksService thanks;
   private final int horizonDays;
 
   /**
@@ -95,6 +98,7 @@ public class OccurrenceService {
       ChoreRequestService choreRequests,
       ChoreStepService choreSteps,
       ApplicationEventPublisher events,
+      ThanksService thanks,
       @Value("${app.chores.occurrence-horizon-days:30}") int horizonDays) {
     if (horizonDays < 1 || horizonDays > 90) {
       throw new IllegalArgumentException("Occurrence horizon must be between 1 and 90 days.");
@@ -110,6 +114,7 @@ public class OccurrenceService {
     this.choreRequests = choreRequests;
     this.choreSteps = choreSteps;
     this.events = events;
+    this.thanks = thanks;
     this.horizonDays = horizonDays;
   }
 
@@ -2133,7 +2138,13 @@ public class OccurrenceService {
             "notification_message",
             occurrence.title() + " needs doing. It's your turn."),
         context.assignees().stream().filter(userId -> !userId.equals(context.actorId())).toList());
-    return assignmentResponse(occurrence.id(), context.actorId());
+    // Same enrichment as the other reads, so the job's lastDone keeps its thanks.
+    return withThanks(
+            householdId,
+            context.actorId(),
+            List.of(List.of(assignmentResponse(occurrence.id(), context.actorId()))))
+        .getFirst()
+        .getFirst();
   }
 
   @Transactional
@@ -2165,17 +2176,66 @@ public class OccurrenceService {
           default -> throw new InvalidHouseholdException("Status must be UPCOMING or COMPLETED.");
         };
     UUID viewerId = actor.getUser().getId();
-    return jdbc.query(
-        """
+    List<AssignmentResponse> chores =
+        jdbc.query(
+            """
                 SELECT a.id FROM chore_assignments a
                 WHERE a.household_id=? AND %s
                 ORDER BY a.scheduled_for, a.due_at NULLS LAST, a.id
                 """
-            .formatted(predicate),
-        (rs, row) -> assignmentResponse(rs.getObject("id", UUID.class), viewerId),
-        "COMPLETED".equals(status)
-            ? new Object[] {householdId, viewerId.toString()}
-            : new Object[] {householdId, viewerId, viewerId.toString()});
+                .formatted(predicate),
+            (rs, row) -> assignmentResponse(rs.getObject("id", UUID.class), viewerId),
+            "COMPLETED".equals(status)
+                ? new Object[] {householdId, viewerId.toString()}
+                : new Object[] {householdId, viewerId, viewerId.toString()});
+    return withThanks(householdId, viewerId, List.of(chores)).getFirst();
+  }
+
+  /**
+   * The lists with each COMPLETED occurrence's thanks summary attached (Progress phase 7), all
+   * looked up in one batch; unchanged while Progress is off.
+   */
+  private List<List<AssignmentResponse>> withThanks(
+      UUID householdId, UUID viewerId, List<List<AssignmentResponse>> lists) {
+    Set<UUID> completed = new java.util.LinkedHashSet<>();
+    lists.forEach(
+        list ->
+            list.stream()
+                .filter(item -> "COMPLETED".equals(item.status()))
+                .forEach(item -> completed.add(item.id())));
+    // Household jobs (open copies) carry their last completion's thanks on lastDone.
+    Set<UUID> lastDone = new java.util.LinkedHashSet<>();
+    lists.forEach(
+        list ->
+            list.stream()
+                .filter(item -> !"COMPLETED".equals(item.status()) && item.lastDone() != null)
+                .map(item -> item.lastDone().completionId())
+                .filter(java.util.Objects::nonNull)
+                .forEach(lastDone::add));
+    Map<UUID, ThanksSummary> summaries = thanks.forOccurrences(householdId, viewerId, completed);
+    Map<UUID, ThanksSummary> byCompletion = thanks.forCompletions(householdId, viewerId, lastDone);
+    if (summaries.isEmpty() && byCompletion.isEmpty()) {
+      return lists;
+    }
+    return lists.stream()
+        .map(
+            list ->
+                list.stream()
+                    .map(
+                        item -> {
+                          if (summaries.containsKey(item.id())) {
+                            return item.withThanks(summaries.get(item.id()));
+                          }
+                          if (item.lastDone() != null
+                              && !"COMPLETED".equals(item.status())
+                              && byCompletion.containsKey(item.lastDone().completionId())) {
+                            return item.withLastDoneThanks(
+                                byCompletion.get(item.lastDone().completionId()));
+                          }
+                          return item;
+                        })
+                    .toList())
+        .toList();
   }
 
   @Transactional
@@ -2223,15 +2283,20 @@ public class OccurrenceService {
                           SELECT assignment_id FROM done_this_week WHERE completed_by_user_id=?) w) assigned
                 """,
             week.parameters(householdId, viewerId, viewerId, viewerId));
+    List<List<AssignmentResponse>> lists =
+        withThanks(
+            householdId,
+            viewerId,
+            List.of(todayAssignments, weekAssignments, overdueAssignments, householdJobs));
     return new DashboardResponse(
         new DashboardResponse.WeekSummary(completed, total, percentage),
         new DashboardResponse.PersonalWeek(
             ((Number) personal.get("assigned")).longValue(),
             ((Number) personal.get("completed")).longValue()),
-        todayAssignments,
-        weekAssignments,
-        overdueAssignments,
-        householdJobs,
+        lists.get(0),
+        lists.get(1),
+        lists.get(2),
+        lists.get(3),
         myWeeks(householdId, viewerId, today),
         hasChores(householdId));
   }
@@ -2686,7 +2751,11 @@ public class OccurrenceService {
     if (!Boolean.TRUE.equals(exists)) {
       throw new ResourceNotFoundException("Assignment was not found in this household.");
     }
-    return assignmentResponse(assignmentId, viewer.getUser().getId());
+    UUID viewerId = viewer.getUser().getId();
+    return withThanks(
+            householdId, viewerId, List.of(List.of(assignmentResponse(assignmentId, viewerId))))
+        .getFirst()
+        .getFirst();
   }
 
   /** Moves one pending occurrence to another day, optionally with a new due time. */
@@ -3683,7 +3752,7 @@ public class OccurrenceService {
                        COALESCE(jsonb_exists(s.strategy_config->'participantUserIds', ?::text), FALSE)
                            viewer_participant,
                        ld.completed_at last_done_at, ld.completed_by_user_id last_done_by_id,
-                       ld.display_name last_done_by,
+                       ld.display_name last_done_by, ld.completion_id last_done_completion_id,
                        a.away_from_user_id, au.display_name away_from_name,
                        a.metadata->'requestNote'->>'type' request_note_type,
                        a.metadata->'requestNote'->>'userId' request_note_user,
@@ -3707,7 +3776,8 @@ public class OccurrenceService {
                 LEFT JOIN users cu ON cu.id=cc.completed_by_user_id
                 LEFT JOIN users fu ON fu.id=a.flagged_by_user_id
                 LEFT JOIN LATERAL (
-                    SELECT c2.completed_at, c2.completed_by_user_id, u2.display_name
+                    SELECT c2.completed_at, c2.completed_by_user_id, u2.display_name,
+                           c2.id completion_id
                     FROM chore_assignments a2
                     JOIN chore_completions c2 ON c2.assignment_id=a2.id
                     JOIN users u2 ON u2.id=c2.completed_by_user_id
@@ -3781,7 +3851,9 @@ public class OccurrenceService {
             ? new AssignmentResponse.LastDone(
                 rs.getObject("last_done_at", OffsetDateTime.class),
                 rs.getObject("last_done_by_id", UUID.class),
-                rs.getString("last_done_by"))
+                rs.getString("last_done_by"),
+                rs.getObject("last_done_completion_id", UUID.class),
+                null)
             : null;
     AssignmentResponse.Flag flag =
         pending && rs.getObject("flagged_at") != null
@@ -3858,7 +3930,8 @@ public class OccurrenceService {
             canComplete,
             (Integer) rs.getObject("steps_total"),
             (Integer) rs.getObject("steps_ticked")),
-        rs.getString("reminder_mode"));
+        rs.getString("reminder_mode"),
+        null);
   }
 
   /** Week by week: whose period this occurrence is in, and its last day; null otherwise. */

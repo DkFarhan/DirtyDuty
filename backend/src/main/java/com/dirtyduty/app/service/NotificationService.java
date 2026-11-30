@@ -119,7 +119,8 @@ public class NotificationService {
                        COALESCE(household_default.notification_style, 'NORMAL') AS household_notification_style,
                        COALESCE(funny_notifications_enabled, FALSE) AS funny_notifications_enabled,
                        COALESCE(competitive_notifications_enabled, TRUE) AS competitive_notifications_enabled,
-                       COALESCE(push_enabled, FALSE) AS push_enabled
+                       COALESCE(push_enabled, FALSE) AS push_enabled,
+                       COALESCE(thanks_enabled, TRUE) AS thanks_enabled
                 FROM users LEFT JOIN notification_preferences ON users.id=notification_preferences.user_id
                 LEFT JOIN LATERAL (
                     SELECT h.notification_style
@@ -145,7 +146,8 @@ public class NotificationService {
                 rs.getString("household_notification_style"),
                 rs.getBoolean("funny_notifications_enabled"),
                 rs.getBoolean("competitive_notifications_enabled"),
-                rs.getBoolean("push_enabled")),
+                rs.getBoolean("push_enabled"),
+                rs.getBoolean("thanks_enabled")),
         userId);
   }
 
@@ -174,8 +176,8 @@ public class NotificationService {
                     (user_id, chore_assigned_enabled, chore_reminders_enabled, overdue_enabled,
                      chore_completion_enabled, household_updates_enabled, quiet_hours_start, quiet_hours_end,
                      quiet_hours_enabled, notification_style_override, funny_notifications_enabled,
-                     competitive_notifications_enabled, push_enabled, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                     competitive_notifications_enabled, push_enabled, thanks_enabled, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(CAST(? AS boolean), TRUE), NOW())
                 ON CONFLICT (user_id) DO UPDATE SET
                     chore_assigned_enabled=EXCLUDED.chore_assigned_enabled,
                     chore_reminders_enabled=EXCLUDED.chore_reminders_enabled,
@@ -189,6 +191,8 @@ public class NotificationService {
                     funny_notifications_enabled=EXCLUDED.funny_notifications_enabled,
                     competitive_notifications_enabled=EXCLUDED.competitive_notifications_enabled,
                     push_enabled=EXCLUDED.push_enabled,
+                    thanks_enabled=CASE WHEN CAST(? AS boolean) IS NULL THEN notification_preferences.thanks_enabled
+                                        ELSE EXCLUDED.thanks_enabled END,
                     updated_at=NOW()
                 """,
         userId,
@@ -203,7 +207,9 @@ public class NotificationService {
         request.notificationStyleOverride(),
         request.funnyNotificationsEnabled(),
         request.competitiveNotificationsEnabled(),
-        request.pushEnabled());
+        request.pushEnabled(),
+        request.thanksEnabled(),
+        request.thanksEnabled());
     if (!quietEnabled) {
       // Turned off overnight: what was held goes now, cleaned up and grouped as in the morning.
       jdbc.update(

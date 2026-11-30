@@ -82,6 +82,7 @@ const preferences: NotificationPreferences = {
   funnyNotificationsEnabled: false,
   competitiveNotificationsEnabled: true,
   pushEnabled: false,
+  thanksEnabled: true,
 }
 let currentPreferences = { ...preferences }
 let currentNotifications: Notification[] = [...notifications]
