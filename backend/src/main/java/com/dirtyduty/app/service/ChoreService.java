@@ -443,9 +443,13 @@ public class ChoreService {
         && strategy != AssignmentStrategy.RANDOM) {
       throw new InvalidHouseholdException(EVERYONE_NEEDS_ROTATION);
     }
+    // Only a rotation (Take turns, Week by week) has an order to keep. Random and Balanced use join
+    // order, so reordering the same people is not a change and doesn't redraw anything.
     List<UUID> participantIds =
         everyone
-            ? everyoneInOrder(householdId, request.participantUserIds())
+            ? strategy == AssignmentStrategy.ROUND_ROBIN
+                ? everyoneInOrder(householdId, request.participantUserIds())
+                : activeMembersInJoinOrder(householdId)
             : request.participantUserIds() == null ? List.of() : request.participantUserIds();
     int peopleNeeded = request.peopleNeeded() == null ? 1 : request.peopleNeeded();
     Integer rotationWeeks = request.rotationWeeks();
@@ -585,9 +589,9 @@ public class ChoreService {
   }
 
   /**
-   * The people for "everyone": the active members the client listed, in its order (the rotation
-   * order picked in the form), then any other active member in join order. Unknown or departed ids
-   * in the list are dropped, as are repeats.
+   * The people for an "everyone" rotation: the active members the client listed, in its order (the
+   * rotation order picked in the form), then any other active member in join order. Unknown or
+   * departed ids in the list are dropped, as are repeats.
    */
   private List<UUID> everyoneInOrder(UUID householdId, List<UUID> requested) {
     List<UUID> members = activeMembersInJoinOrder(householdId);

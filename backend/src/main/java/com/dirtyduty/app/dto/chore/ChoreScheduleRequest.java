@@ -19,9 +19,9 @@ import java.util.UUID;
  * (default 2). Range checks live in ChoreService so the messages are specific.
  *
  * <p>{@code everyone} (Take turns, Week by week, Balanced or Mix it up) makes the people every
- * active member, now and later; {@code participantUserIds} then only sets the order (listed active
- * members first, the rest after in join order). {@code rotationWeeks} (1 to 8) makes a calendar
- * Take turns chore "Week by week".
+ * active member, now and later; {@code participantUserIds} then only sets a rotation's order
+ * (listed active members first, the rest after in join order) and is ignored for Balanced and Mix
+ * it up. {@code rotationWeeks} (1 to 8) makes a calendar Take turns chore "Week by week".
  */
 public record ChoreScheduleRequest(
     String recurrenceRule,

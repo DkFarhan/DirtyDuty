@@ -200,6 +200,42 @@ class WeekByWeekAndEveryoneIntegrationTest {
     assertThat(participants(weeks)).containsExactly(ana, owner, ben, cy);
   }
 
+  @Test
+  void aRandomEveryoneChoreIgnoresTheOrderSoAReorderRedrawsNothing() {
+    UUID random =
+        choreService
+            .createChore(
+                householdId,
+                request(
+                    "Dishes",
+                    schedule(
+                        "FREQ=DAILY",
+                        AssignmentStrategy.RANDOM,
+                        List.of(ben, owner),
+                        1,
+                        true,
+                        null)),
+                auth(owner))
+            .id();
+    // Join order, whatever was sent.
+    assertThat(participants(random)).containsExactly(owner, ana, ben);
+    List<String> drawn = pending(random);
+    assertThat(drawn).isNotEmpty();
+
+    choreService.updateChore(
+        householdId,
+        random,
+        request(
+            "Dishes",
+            schedule(
+                "FREQ=DAILY", AssignmentStrategy.RANDOM, List.of(ben, ana, owner), 1, true, null)),
+        auth(owner));
+
+    assertThat(participants(random)).containsExactly(owner, ana, ben);
+    // Same occurrences with the same people: nothing was redrawn or cancelled.
+    assertThat(pending(random)).isEqualTo(drawn);
+  }
+
   // ---- Week by week
   // -----------------------------------------------------------------------------
 
@@ -444,13 +480,23 @@ class WeekByWeekAndEveryoneIntegrationTest {
 
   private static ChoreScheduleRequest schedule(
       String rule, List<UUID> people, int needed, boolean everyone, Integer weeks) {
+    return schedule(rule, AssignmentStrategy.ROUND_ROBIN, people, needed, everyone, weeks);
+  }
+
+  private static ChoreScheduleRequest schedule(
+      String rule,
+      AssignmentStrategy strategy,
+      List<UUID> people,
+      int needed,
+      boolean everyone,
+      Integer weeks) {
     return new ChoreScheduleRequest(
         rule,
         null,
         WED,
         null,
         NINE_PM,
-        AssignmentStrategy.ROUND_ROBIN,
+        strategy,
         null,
         people,
         needed,
@@ -482,6 +528,21 @@ class WeekByWeekAndEveryoneIntegrationTest {
             WHERE s.chore_id=? ORDER BY position
             """,
         UUID.class,
+        chore);
+  }
+
+  /** Each pending occurrence as "id day people", in day order. */
+  private List<String> pending(UUID chore) {
+    return jdbc.queryForList(
+        """
+            SELECT a.id || ' ' || a.planned_for || ' '
+                   || string_agg(aa.user_id::text, ',' ORDER BY aa.user_id)
+            FROM chore_assignments a
+            JOIN chore_assignment_assignees aa ON aa.assignment_id=a.id
+            WHERE a.chore_id=? AND a.status='PENDING'
+            GROUP BY a.id, a.planned_for ORDER BY a.planned_for
+            """,
+        String.class,
         chore);
   }
 
