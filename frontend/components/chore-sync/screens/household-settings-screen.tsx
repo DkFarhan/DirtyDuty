@@ -256,7 +256,8 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   }, [loadInvitations])
 
   /**
-   * Applies a save's result for {@code savedHouseholdId}. Nothing happens when another household is
+   * Applies a save's result for {@code savedHouseholdId}; {@code update} merges only the fields
+   * that save owns. Nothing happens when another household is
    * on screen now: a save never installs, or invalidates, across households. Otherwise older loads
    * for it are dropped (they were read before the save), and the result is merged into its
    * installed settings, or, when they aren't installed (that dropped load was the only one), a
@@ -292,7 +293,14 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
         timezone: settings?.timezone ?? "",
       })
       if (activeHouseholdIdRef.current === savedHouseholdId) {
-        applySaved(savedHouseholdId, () => updated)
+        // Only the fields this save owns: a Wall of Shame or reminder save that finished while
+        // this one was in flight keeps its value, whatever this response says about it.
+        applySaved(savedHouseholdId, (current) => ({
+          ...current,
+          name: updated.name,
+          description: updated.description,
+          timezone: updated.timezone,
+        }))
         setName(updated.name)
         setDescription(updated.description ?? "")
       }

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   settings: vi.fn(),
   updateReminders: vi.fn(),
   updateWallOfShame: vi.fn(),
+  updateSettings: vi.fn(),
   listInvitations: vi.fn(),
   revokeInvitation: vi.fn(),
   setHouseholdStyle: vi.fn(),
@@ -60,7 +61,7 @@ vi.mock("@/lib/household/api", () => ({
     settings: mocks.settings,
     listInvitations: mocks.listInvitations,
     revokeInvitation: mocks.revokeInvitation,
-    updateSettings: vi.fn(),
+    updateSettings: mocks.updateSettings,
     updateReminders: mocks.updateReminders,
     updateWallOfShame: mocks.updateWallOfShame,
     deleteHousehold: mocks.deleteHousehold,
@@ -125,6 +126,7 @@ describe("household settings screen", () => {
     mocks.listInvitations.mockReset().mockResolvedValue([])
     mocks.updateReminders.mockReset()
     mocks.updateWallOfShame.mockReset()
+    mocks.updateSettings.mockReset()
     mocks.revokeInvitation.mockReset()
     mocks.setHouseholdStyle.mockReset()
     mocks.navigate.mockReset()
@@ -365,6 +367,32 @@ describe("household settings screen", () => {
 
     // The load read before the save arrives last and changes nothing.
     await act(async () => resolveReturnLoad(homeA))
+    expect(
+      screen.getByRole("switch", { name: "Show the Wall of Shame" }).getAttribute("aria-checked"),
+    ).toBe("true")
+  })
+
+  it("keeps a Wall of Shame toggle when an older details save lands after it", async () => {
+    const homeA = { ...homeASettings, progressEnabled: true, wallOfShameEnabled: false }
+    mocks.settings.mockResolvedValue(homeA)
+    let resolveDetails: (value: typeof homeA) => void = () => undefined
+    mocks.updateSettings.mockImplementation(
+      () => new Promise((resolve) => (resolveDetails = resolve)),
+    )
+    mocks.updateWallOfShame.mockResolvedValue({ ...homeA, wallOfShameEnabled: true })
+    render(<HouseholdSettingsScreen />)
+    const toggle = await screen.findByRole("switch", { name: "Show the Wall of Shame" })
+
+    // The details save is in flight while the Wall of Shame is switched on and saved.
+    fireEvent.click(screen.getByRole("button", { name: "Save household details" }))
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
+
+    // Its response still says the wall is off: only name, description and timezone merge back.
+    await act(async () =>
+      resolveDetails({ ...homeA, name: "Home A renamed", wallOfShameEnabled: false }),
+    )
+    expect(await screen.findByRole("heading", { name: "Home A renamed" })).toBeTruthy()
     expect(
       screen.getByRole("switch", { name: "Show the Wall of Shame" }).getAttribute("aria-checked"),
     ).toBe("true")
