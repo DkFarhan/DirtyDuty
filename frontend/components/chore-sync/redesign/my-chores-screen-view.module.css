@@ -1591,3 +1591,8 @@
 .header:has([data-progress-ring]) .eyebrow {
   padding-right: calc(48px + 44px + 12px);
 }
+
+/* Centre the 44px calendar button on the 48px ring (both start on the tab line). */
+.header:has([data-progress-ring]) .calendarButton {
+  top: calc(var(--tab-header-top) + (48px - 44px) / 2);
+}

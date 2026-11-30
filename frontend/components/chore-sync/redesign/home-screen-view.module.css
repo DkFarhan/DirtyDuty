@@ -1292,3 +1292,13 @@
 .header:has([data-progress-ring]) .headerActions {
   margin-right: calc(20px + 48px + 8px - 25px);
 }
+
+/* Centre the date-and-bell row on the ring (48px tall, top on the tab line), and take the extra
+   height back from the greeting's top margin so nothing below moves. */
+.header:has([data-progress-ring]) .topBar {
+  height: 48px;
+}
+
+.header:has([data-progress-ring]) .greeting {
+  margin-top: calc(13px - (48px - 43px));
+}
