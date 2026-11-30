@@ -10,10 +10,12 @@ import { awayApi, awayRowValue, type AwayPeriod } from "@/lib/household/away"
 import { useHouseholds } from "@/lib/household/household-context"
 import { notificationResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import type { Theme } from "@/components/theme/theme-provider"
+import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ProfileScreenView } from "./profile-screen-view"
 
 export function ProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
-  const { state, navigate, openNotifications, openAwayMode } = useChoreSync()
+  const { state, navigate, openNotifications, openAwayMode, lastMainTab } = useChoreSync()
+  const progressEnabled = useProgressEnabled()
   const { activeHousehold } = useHouseholds()
   const [away, setAway] = useState<{ period: AwayPeriod | null } | null>(null)
   const { logout } = useAuth()
@@ -117,6 +119,7 @@ export function ProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, "sys
       awayOn={Boolean(away?.period)}
       awayValue={activeHousehold ? (away ? awayRowValue(away.period) : "") : null}
       onAway={() => openAwayMode(null, "profile")}
+      onBack={progressEnabled ? () => navigate(lastMainTab) : undefined}
     />
   )
 }

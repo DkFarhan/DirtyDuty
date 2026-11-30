@@ -1,6 +1,6 @@
 "use client"
 
-import { type RefObject, useEffect, useSyncExternalStore } from "react"
+import { type RefObject, useEffect, useState, useSyncExternalStore } from "react"
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
 
@@ -76,4 +76,56 @@ export function usePauseWhenHidden(ref: RefObject<HTMLElement | null>): void {
       document.removeEventListener("visibilitychange", update)
     }
   }, [ref])
+}
+
+/** Must match --dur-fill in app/motion.css (JS-driven count-ups can't read a CSS token per frame). */
+export const FILL_DURATION_MS = 600
+
+/** --ease-settle, cubic-bezier(0.2, 0.8, 0.2, 1), for JS-driven values. */
+function settle(t: number) {
+  // A close, monotonic approximation of the CSS curve.
+  return 1 - Math.pow(1 - t, 3.2)
+}
+
+/**
+ * A number that counts from {@code from} to {@code to} over --dur-fill, and jumps straight to
+ * {@code to} under reduced motion (or when they're equal).
+ */
+export function useCountUp(to: number, from: number | null): number {
+  const reduced = useReducedMotion()
+  const [value, setValue] = useState(() => (from === null || reduced ? to : from))
+  useEffect(() => {
+    if (reduced || from === null || from === to || typeof requestAnimationFrame !== "function") {
+      setValue(to)
+      return
+    }
+    let frame = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / FILL_DURATION_MS)
+      setValue(from + (to - from) * settle(t))
+      if (t < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [from, to, reduced])
+  return value
+}
+
+/**
+ * For CSS-transitioned fills: renders {@code from} first, then {@code to} on the next frame so the
+ * transition runs from the last value seen. Under reduced motion it renders {@code to} at once.
+ */
+export function useFillFrom(to: number, from: number | null): number {
+  const reduced = useReducedMotion()
+  const [value, setValue] = useState(() => (from === null || reduced ? to : from))
+  useEffect(() => {
+    if (reduced || typeof requestAnimationFrame !== "function") {
+      setValue(to)
+      return
+    }
+    const frame = requestAnimationFrame(() => setValue(to))
+    return () => cancelAnimationFrame(frame)
+  }, [to, reduced])
+  return value
 }

@@ -16,6 +16,7 @@ export type Screen =
   | "board-post-form"
   | "board-past"
   | "household"
+  | "progress"
   | "admin"
   | "create-chore"
   | "edit-chore"

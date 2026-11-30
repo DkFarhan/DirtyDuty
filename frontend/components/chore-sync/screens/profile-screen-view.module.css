@@ -3337,3 +3337,21 @@
     margin-bottom: 12px;
   }
 }
+
+/* Progress on: Back and the eyebrow share the header's first row. */
+.profileBackRow {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+
+.profileHeader .profileBackRow .accountEyebrow {
+  margin: 0;
+}
+
+.profile:has(.profileBackRow) .profileHeader {
+  flex-basis: calc(178px + var(--tab-header-top));
+}

@@ -1,6 +1,8 @@
 package com.dirtyduty.app.dto.progress;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * The viewer's Progress summary. Points, level and rank belong to the user (summed over every
@@ -11,6 +13,9 @@ import java.time.LocalDate;
  *     cap, where {@code pointsIntoLevel} keeps counting
  * @param nextRank the next rank up and the level it starts at; null at the top rank
  * @param streak the member's weekly streak in this household, as of its last closed week
+ * @param history the viewer's last 12 closed weeks in this household, oldest first; weeks with no
+ *     result are absent
+ * @param records the viewer's personal records in this household
  */
 public record ProgressMeResponse(
     long totalPoints,
@@ -20,7 +25,9 @@ public record ProgressMeResponse(
     Long pointsForNextLevel,
     NextRank nextRank,
     ThisWeek thisWeek,
-    Streak streak) {
+    Streak streak,
+    List<HistoryWeek> history,
+    Records records) {
 
   public record NextRank(String name, int level) {}
 
@@ -42,6 +49,24 @@ public record ProgressMeResponse(
       Integer weeksToNextOrb,
       LocalDate brokenWeek) {}
 
-  /** The household-local calendar week containing today, named by its Monday. */
-  public record ThisWeek(LocalDate weekStart, long points, long onTimeCount, long lateCount) {}
+  /**
+   * The household-local calendar week containing today, named by its Monday.
+   *
+   * @param counted the viewer's counted chores this week (the weekly close's rules)
+   * @param done how many of those are done so far
+   */
+  public record ThisWeek(
+      LocalDate weekStart, long points, long onTimeCount, long lateCount, int counted, int done) {}
+
+  /** One closed week: CLEAN, SHIELD_USED, MISSED or FROZEN. */
+  public record HistoryWeek(LocalDate weekStart, String outcome) {}
+
+  /**
+   * @param bestWeekChores the most chores done in one closed week
+   * @param longestStreak the best weekly streak
+   * @param totalChores chores the viewer completed in this household
+   * @param onTimeRate on-time share of those (0–1), null before any
+   */
+  public record Records(
+      int bestWeekChores, int longestStreak, long totalChores, BigDecimal onTimeRate) {}
 }

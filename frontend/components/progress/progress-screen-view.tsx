@@ -1,0 +1,555 @@
+"use client"
+
+import { Crown, Shield } from "lucide-react"
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react"
+import { BottomNav, type NavKey } from "@/components/chore-sync/bottom-nav"
+import type { ProgressHousehold, ProgressMe } from "@/lib/progress/api"
+import type { SeenValues } from "@/lib/progress/last-seen"
+import { useCountUp, useFillFrom } from "@/lib/progress/motion"
+import {
+  closesLabel,
+  faceFor,
+  formatThousands,
+  headerEyebrow,
+  heroCopy,
+  historyCells,
+  houseCard,
+  initialOf,
+  levelCard,
+  orbRow,
+  rankingLayout,
+  recordTiles,
+  ringLabel,
+  ringProgress,
+  type RankedMember,
+} from "@/lib/progress/view-model"
+import { cn } from "@/lib/utils"
+import { AvatarRing } from "./avatar-ring"
+import { Orb } from "./orb"
+import { ShinyButton } from "./shiny-button"
+import styles from "./progress-screen-view.module.css"
+
+export type ProgressScreenState = "loading" | "error" | "ready"
+
+export interface ProgressScreenViewProps {
+  theme: "light" | "dark"
+  state: ProgressScreenState
+  householdName: string
+  timeZone: string
+  viewerId: string | null
+  viewerName: string
+  me: ProgressMe | null
+  household: ProgressHousehold | null
+  /** A member's colour token (calendar colours by join order). */
+  colorFor: (userId: string) => string
+  /** The values last seen, so fills animate from there (empty: from 0). */
+  seen: SeenValues
+  /** First open this session: sections rise in. */
+  animateEntrance: boolean
+  onRetry: () => void
+  onOpenProfile: () => void
+  onNavigate: (destination: NavKey) => void
+}
+
+export function ProgressScreenView(props: ProgressScreenViewProps) {
+  const { theme, state, me, household } = props
+  return (
+    <div className={cn(styles.screen, theme === "dark" ? styles.dark : styles.light)}>
+      <main aria-busy={state === "loading"} className={styles.scroll} data-scroll-container>
+        <span aria-hidden="true" className={styles.atmosphereCyan} />
+        <span aria-hidden="true" className={styles.atmosphereOrb} />
+        {state === "ready" && me && household ? (
+          <ReadyContent {...props} household={household} me={me} />
+        ) : (
+          <>
+            <Header {...props} me={me} />
+            {state === "error" ? <ErrorCard onRetry={props.onRetry} /> : <Skeleton />}
+          </>
+        )}
+      </main>
+      <BottomNav active="progress" navigate={props.onNavigate} theme={theme} />
+    </div>
+  )
+}
+
+// ---- Header --------------------------------------------------------------------------------
+
+function Header({
+  householdName,
+  me,
+  viewerId,
+  viewerName,
+  colorFor,
+  seen,
+  onOpenProfile,
+}: ProgressScreenViewProps) {
+  const weekStart = me?.thisWeek.weekStart
+  return (
+    <header className={styles.header}>
+      <p className={styles.eyebrow}>
+        {weekStart ? headerEyebrow(householdName, weekStart) : householdName.toUpperCase()}
+      </p>
+      <h1 className={styles.title}>Progress.</h1>
+      <p className={styles.subtitle}>This week closes Monday at noon.</p>
+      {me && (
+        <HeaderRing
+          counted={me.thisWeek.counted}
+          done={me.thisWeek.done}
+          face={faceFor(viewerId ? colorFor(viewerId) : null)}
+          from={seen.ring ?? 0}
+          initial={initialOf(viewerName || "?")}
+          onOpen={onOpenProfile}
+        />
+      )}
+    </header>
+  )
+}
+
+function HeaderRing({
+  counted,
+  done,
+  face,
+  from,
+  initial,
+  onOpen,
+}: {
+  counted: number
+  done: number
+  face: readonly [string, string]
+  from: number
+  initial: string
+  onOpen: () => void
+}) {
+  const shown = useFillFrom(ringProgress(counted, done), from)
+  return (
+    <button
+      aria-label={ringLabel(counted, done)}
+      className={styles.headerRing}
+      data-progress-ring=""
+      onClick={onOpen}
+      type="button"
+    >
+      <AvatarRing colors={face} initial={initial} label="" progress={shown} size={48} />
+    </button>
+  )
+}
+
+// ---- Ready ---------------------------------------------------------------------------------
+
+function ReadyContent(
+  props: ProgressScreenViewProps & { me: ProgressMe; household: ProgressHousehold },
+) {
+  const { me, household, viewerId, colorFor, seen, timeZone, animateEntrance } = props
+  const house = houseCard(household)
+  const ranking = rankingLayout(household, viewerId, colorFor)
+  let index = 0
+  const rise = () => ({
+    className: animateEntrance ? styles.rise : undefined,
+    style: animateEntrance ? ({ "--rise-delay": `${index++ * 50}ms` } as CSSProperties) : undefined,
+  })
+
+  return (
+    <>
+      <Section {...rise()}>
+        <Header {...props} />
+      </Section>
+      <Section {...rise()}>
+        <StreakHero streak={me.streak} />
+      </Section>
+      <div className={styles.cards}>
+        <Section {...rise()}>
+          <LevelCardView from={seen} me={me} />
+        </Section>
+        {!house.hidden && (
+          <Section {...rise()}>
+            <HouseCardView from={seen.house ?? 0} household={household} />
+          </Section>
+        )}
+      </div>
+      {ranking.kind !== "hidden" && (
+        <Section {...rise()}>
+          <section aria-labelledby="progress-week-title" className={styles.section}>
+            <div className={styles.sectionHead}>
+              <h2 id="progress-week-title">This week</h2>
+              <span>{closesLabel(household.thisWeek.closesAt, timeZone)}</span>
+            </div>
+            {ranking.kind === "podium" && <Podium members={ranking.podium} />}
+            {ranking.rows.length > 0 && (
+              <ol className={styles.rows}>
+                {ranking.rows.map((member) => (
+                  <RankRow key={member.userId} member={member} />
+                ))}
+              </ol>
+            )}
+          </section>
+        </Section>
+      )}
+      <Section {...rise()}>
+        <History me={me} />
+      </Section>
+    </>
+  )
+}
+
+function Section({
+  className,
+  style,
+  children,
+}: {
+  className?: string
+  style?: CSSProperties
+  children: ReactNode
+}) {
+  return (
+    <div className={className} style={style}>
+      {children}
+    </div>
+  )
+}
+
+// ---- Streak hero ---------------------------------------------------------------------------
+
+function StreakHero({ streak }: { streak: ProgressMe["streak"] }) {
+  const row = orbRow(streak.current)
+  const copy = heroCopy(streak)
+  const scroller = useRef<HTMLDivElement>(null)
+  const currentRef = useRef<HTMLDivElement>(null)
+
+  // Centre the current orb before first paint; the row then scroll-snaps by hand.
+  useLayoutEffect(() => {
+    const container = scroller.current
+    const current = currentRef.current
+    if (!container || !current) return
+    container.scrollLeft = current.offsetLeft - (container.clientWidth - current.offsetWidth) / 2
+  }, [row.currentIndex])
+
+  return (
+    <section aria-label="Your streak" className={styles.hero}>
+      <div className={styles.orbRow} ref={scroller}>
+        {row.cells.map((cell, index) => {
+          const isCurrent = index === row.currentIndex
+          return (
+            <div
+              aria-label={`${cell.label}, ${cell.weeks} ${cell.weeks === 1 ? "week" : "weeks"}, ${
+                row.empty && isCurrent ? "not lit yet" : cell.state
+              }`}
+              className={cn(
+                styles.orbCell,
+                isCurrent && styles.orbCellCurrent,
+                row.empty && isCurrent && styles.orbCellEmpty,
+              )}
+              key={cell.orb}
+              ref={isCurrent ? currentRef : undefined}
+              role="img"
+            >
+              <Orb
+                label=""
+                name={cell.orb}
+                size={isCurrent ? 188 : 108}
+                state={row.empty ? "locked" : cell.state}
+              />
+              {!isCurrent && (
+                <span className={styles.orbCaption}>
+                  <span>{cell.label}</span>
+                  <span>
+                    {cell.weeks} {cell.weeks === 1 ? "week" : "weeks"}
+                  </span>
+                </span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {copy.eyebrow && <p className={styles.heroEyebrow}>{copy.eyebrow}</p>}
+      <h2 className={styles.heroTitle}>{copy.title}</h2>
+      {copy.next && <p className={styles.heroNext}>{copy.next}</p>}
+      <div className={styles.pills}>
+        <span className={styles.pill}>
+          {copy.shields.count > 0 ? (
+            <span aria-hidden="true" className={styles.shieldIcons}>
+              {Array.from({ length: copy.shields.count }, (_, i) => (
+                <Shield key={i} size={15} strokeWidth={1.75} />
+              ))}
+            </span>
+          ) : (
+            <Shield aria-hidden="true" size={15} strokeWidth={1.75} />
+          )}
+          {copy.shields.label}
+        </span>
+        {copy.best && (
+          <span className={cn(styles.pill, styles.goldPill)}>
+            <Crown aria-hidden="true" size={15} strokeWidth={1.75} />
+            {copy.best}
+          </span>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// ---- Level card ----------------------------------------------------------------------------
+
+function LevelCardView({ me, from }: { me: ProgressMe; from: SeenValues }) {
+  const card = levelCard(me)
+  const fill = useFillFrom(card.fraction, from.level ?? 0)
+  const points = useCountUp(me.totalPoints, from.points ?? null)
+  return (
+    <section aria-label="Level" className={styles.card}>
+      <div className={styles.levelRow}>
+        <div>
+          <p className={styles.cardEyebrow}>{card.rank}</p>
+          <p className={styles.levelTitle}>{card.level}</p>
+        </div>
+        {card.nextRank && (
+          <div className={styles.nextRank}>
+            <span>Next rank</span>
+            <strong>{card.nextRank}</strong>
+          </div>
+        )}
+      </div>
+      <Bar fraction={fill} label={`Level progress ${Math.round(card.fraction * 100)}%`} />
+      <div className={styles.cardMeta}>
+        <span>{formatThousands(Math.round(points))} points earned</span>
+        <span className={styles.mint}>{card.toNext}</span>
+      </div>
+    </section>
+  )
+}
+
+function Bar({ fraction, label, goal }: { fraction: number; label: string; goal?: number }) {
+  return (
+    <div
+      aria-label={label}
+      aria-valuemax={100}
+      aria-valuemin={0}
+      aria-valuenow={Math.round(fraction * 100)}
+      className={styles.bar}
+      role="progressbar"
+    >
+      <span className={styles.barFill} style={{ width: `${fraction * 100}%` }} />
+      {goal !== undefined && (
+        <span aria-hidden="true" className={styles.goalMarker} style={{ left: `${goal * 100}%` }} />
+      )}
+    </div>
+  )
+}
+
+// ---- House card ----------------------------------------------------------------------------
+
+function HouseCardView({ household, from }: { household: ProgressHousehold; from: number }) {
+  const card = houseCard(household)
+  const fill = useFillFrom(card.fraction, from)
+  return (
+    <section aria-label="House streak" className={styles.card}>
+      <div className={styles.houseRow}>
+        <Orb label="" name="house" size={76} state={card.stage === "seed" ? "locked" : "earned"} />
+        <div className={styles.houseText}>
+          <p className={cn(styles.cardEyebrow, styles.gold)}>HOUSE STREAK</p>
+          <p className={styles.houseTitle}>{card.title}</p>
+          <p className={styles.houseMeta}>
+            <span>{card.stageLabel}</span>
+            {card.shield && (
+              <>
+                <span aria-hidden="true" className={styles.dot} />
+                <span>{card.shield}</span>
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+      <hr className={styles.divider} />
+      <div className={styles.weekHead}>
+        <span className={cn(styles.status, !card.onTrack && styles.behind)}>
+          <span aria-hidden="true" className={styles.statusDot} />
+          {card.status}
+        </span>
+        <span className={styles.mint}>{card.percent}</span>
+      </div>
+      <Bar
+        fraction={fill}
+        goal={household.thisWeek.goal}
+        label={`House this week ${card.percent}`}
+      />
+      <div className={styles.cardMeta}>
+        <span>{card.helper}</span>
+        <span className={styles.gold}>Goal {Math.round(household.thisWeek.goal * 100)}%</span>
+      </div>
+    </section>
+  )
+}
+
+// ---- Ranking -------------------------------------------------------------------------------
+
+function Face({ member, size, first }: { member: RankedMember; size: number; first?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(styles.face, first && styles.faceFirst)}
+      style={
+        {
+          "--face-size": `${size}px`,
+          "--face-a": member.face[0],
+          "--face-b": member.face[1],
+        } as CSSProperties
+      }
+    >
+      {member.initial}
+    </span>
+  )
+}
+
+function YouChip() {
+  return <span className={styles.you}>You</span>
+}
+
+/** 2-1-3 with steps rising from the floor, 1st last; avatars drop on after. */
+function Podium({ members }: { members: RankedMember[] }) {
+  const order = [members[1], members[0], members[2]].filter(Boolean) as RankedMember[]
+  return (
+    <ol aria-label="Top three" className={styles.podium}>
+      {order.map((member) => {
+        const place = member.rank
+        const first = place === 1
+        const stepDelay = ({ 1: 160, 2: 80, 3: 0 } as Record<number, number>)[place] ?? 0
+        return (
+          <li
+            className={cn(styles.podiumSpot, styles[`place${place}` as keyof typeof styles])}
+            key={member.userId}
+          >
+            <div
+              className={styles.podiumMember}
+
+              style={{ "--drop-delay": `${stepDelay + 240}ms` } as CSSProperties}
+            >
+              {first && <Crown aria-hidden="true" className={styles.crown} size={22} />}
+              <Face first={first} member={member} size={first ? 66 : 54} />
+              <span className={styles.podiumName}>
+                {member.name}
+                {member.isYou && <YouChip />}
+              </span>
+              <span className={cn(styles.podiumPoints, first && styles.gold)}>
+                {member.points}
+                <small>pts</small>
+              </span>
+              <span className={styles.onTime}>{member.onTime}</span>
+            </div>
+            <div
+              aria-label={`Place ${place}`}
+              className={cn(styles.step, first && styles.stepFirst)}
+
+              style={{ "--step-delay": `${stepDelay}ms` } as CSSProperties}
+            >
+              {place}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function RankRow({ member }: { member: RankedMember }) {
+  return (
+    <li className={styles.row}>
+      <span className={styles.rowRank}>{member.rank}</span>
+      <Face member={member} size={38} />
+      <span className={styles.rowName}>
+        {member.name}
+        {member.isYou && <YouChip />}
+      </span>
+      <span className={styles.rowScore}>
+        <span className={styles.rowPoints}>
+          {member.points}
+          <small>pts</small>
+        </span>
+        <span className={styles.onTime}>{member.onTime}</span>
+      </span>
+    </li>
+  )
+}
+
+// ---- History -------------------------------------------------------------------------------
+
+function History({ me }: { me: ProgressMe }) {
+  const cells = historyCells(me.history, me.thisWeek.weekStart)
+  return (
+    <section aria-labelledby="progress-history-title" className={styles.section}>
+      <div className={styles.sectionHead}>
+        <h2 id="progress-history-title">Your history</h2>
+        <span>LAST 12 WEEKS</span>
+      </div>
+      <div className={styles.card}>
+        <ol aria-label="Last 12 weeks" className={styles.weeks}>
+          {cells.map((cell) => (
+            <li
+              aria-label={`Week of ${cell.weekStart}: ${cell.label}`}
+              className={cn(styles.week, styles[`week_${cell.kind}` as keyof typeof styles])}
+              key={cell.weekStart}
+            >
+              {cell.kind === "shield" && <Shield aria-hidden="true" size={12} strokeWidth={2} />}
+            </li>
+          ))}
+        </ol>
+        <ul aria-label="Legend" className={styles.legend}>
+          <li>
+            <span className={cn(styles.key, styles.week_clean)} />
+            Clean
+          </li>
+          <li>
+            <span className={cn(styles.key, styles.week_shield)} />
+            Shield used
+          </li>
+          <li>
+            <span className={cn(styles.key, styles.week_missed)} />
+            Missed
+          </li>
+          <li>
+            <span className={cn(styles.key, styles.week_away)} />
+            Away
+          </li>
+        </ul>
+        <hr className={styles.divider} />
+        <dl className={styles.records}>
+          {recordTiles(me.records).map((tile) => (
+            <div key={tile.label}>
+              <dt>
+                {tile.label}
+                {tile.record && <span className={styles.recordTag}>Record</span>}
+              </dt>
+              <dd>
+                <span className={cn(styles.recordValue, tile.record && styles.gold)}>
+                  {tile.value}
+                </span>
+                {tile.unit && <span className={styles.recordUnit}>{tile.unit}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  )
+}
+
+// ---- Loading and error ---------------------------------------------------------------------
+
+function Skeleton() {
+  return (
+    <div aria-label="Loading progress" className={styles.skeleton} role="status">
+      <div className={cn(styles.shimmer, styles.skeletonOrb)} />
+      <div className={cn(styles.shimmer, styles.skeletonLine)} />
+      <div className={cn(styles.shimmer, styles.skeletonLineShort)} />
+      <div className={cn(styles.shimmer, styles.skeletonCard)} />
+      <div className={cn(styles.shimmer, styles.skeletonCard)} />
+    </div>
+  )
+}
+
+function ErrorCard({ onRetry }: { onRetry: () => void }) {
+  return (
+    <section className={cn(styles.card, styles.errorCard)} role="alert">
+      <p className={styles.errorTitle}>We couldn’t load your progress.</p>
+      <p className={styles.errorBody}>Check your connection and try again.</p>
+      <ShinyButton onClick={onRetry}>Try again</ShinyButton>
+    </section>
+  )
+}

@@ -22,13 +22,18 @@ export type OrbPalette = {
   body: readonly [centre: string, middle: string, edge: string]
   /** Swirl A conic stops: c1, c2 (body middle), c3 (body centre), c4, c2, c1. */
   swirlA: readonly string[]
-  /** Swirl B conic stops. */
+  /** Swirl B conic stops: #FFFFFF, swirl at .6, centre at .9, #FFFFFF. */
   swirlB: readonly string[]
   /** Dark-mode glow colour and its opacity. */
   glow: string
   glowOpacity: number
   /** Last stop of the rim gradient, drawn at .45 opacity. */
   rimEnd: string
+}
+
+/** Swirl B as in Figma: a white highlight through the swirl colour (60%) and the centre (90%). */
+function swirlHighlight(swirl: string, centre: string) {
+  return ["#FFFFFF", `${swirl}99`, `${centre}E6`, "#FFFFFF"]
 }
 
 function streakPalette(
@@ -44,7 +49,7 @@ function streakPalette(
     label,
     body,
     swirlA: [swirl, middle, centre, c4, middle, swirl],
-    swirlB: [swirlB, "transparent", swirlB, "transparent", swirlB],
+    swirlB: swirlHighlight(swirlB, centre),
     glow: middle,
     glowOpacity: 0.32,
     rimEnd: swirl,
@@ -69,7 +74,7 @@ export const ORB_PALETTES: Record<OrbName, OrbPalette> = {
     label: "House",
     body: ["#FFF7E3", "#B9E9D2", "#0C4652"],
     swirlA: ["#F4D58D", "#76E9DE", "#FFF7E3", "#E9A85F", "#9FF5EC"],
-    swirlB: ["#9FF5EC", "transparent", "#F4D58D", "transparent", "#9FF5EC"],
+    swirlB: swirlHighlight("#F4D58D", "#FFF7E3"),
     glow: "#E9C77B",
     glowOpacity: 0.42,
     rimEnd: "#E9C77B",

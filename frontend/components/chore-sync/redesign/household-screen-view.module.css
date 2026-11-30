@@ -1483,3 +1483,15 @@
     animation: none;
   }
 }
+
+/* Progress on: the avatar ring sits in the header's top-right corner; the title leaves room, so a
+   long name may take two lines and the header grows to fit it. */
+.householdHeader:has([data-progress-ring]) {
+  height: auto;
+  min-height: calc(101px + var(--tab-header-top));
+}
+
+.householdHeader:has([data-progress-ring]) .householdEyebrow,
+.householdHeader:has([data-progress-ring]) .householdTitle {
+  padding-right: 60px;
+}

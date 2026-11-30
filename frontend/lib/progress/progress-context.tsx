@@ -1,0 +1,207 @@
+"use client"
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { ApiError } from "@/lib/auth/api"
+import { useAuth } from "@/lib/auth/auth-context"
+import { useChoreSync } from "@/lib/chore-sync/store"
+import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
+import { householdApi } from "@/lib/household/api"
+import { MEMBER_COLORS } from "@/lib/household/calendar"
+import { useHouseholds } from "@/lib/household/household-context"
+import { progressApi, type ProgressMe } from "./api"
+
+/**
+ * "enabled": /progress/me answered 200 for the current household. "disabled": 404 (the household's
+ * progress_enabled flag is off). "error": the first load failed; navigation treats it as disabled
+ * so nothing breaks. A failed refresh keeps the last known state rather than flipping the tabs.
+ */
+export type ProgressStatus = "loading" | "enabled" | "disabled" | "error"
+
+export const MAIN_TABS = ["dashboard", "my-chores", "board", "household", "progress"] as const
+
+type ProgressContextValue = {
+  status: ProgressStatus
+  /** True only while status is "enabled". */
+  enabled: boolean
+  me: ProgressMe | null
+  householdId: string | null
+  householdName: string
+  timeZone: string
+  viewerId: string | null
+  viewerName: string
+  /** The member's colour token by join order (calendar colours); "neutral" when unknown. */
+  colorFor: (userId: string) => string
+  refresh: () => void
+  /** Opens Profile (the avatar ring is the way in while Progress is on). */
+  openProfile: () => void
+}
+
+const DISABLED: ProgressContextValue = {
+  status: "disabled",
+  enabled: false,
+  me: null,
+  householdId: null,
+  householdName: "",
+  timeZone: "UTC",
+  viewerId: null,
+  viewerName: "",
+  colorFor: () => "neutral",
+  refresh: () => {},
+  openProfile: () => {},
+}
+
+const ProgressContext = createContext<ProgressContextValue>(DISABLED)
+
+/** The Progress state; without a provider (tests, previews) Progress is simply off. */
+export function useProgress() {
+  return useContext(ProgressContext)
+}
+
+/** Whether the bottom nav shows Progress (and Profile moves behind the avatar ring). */
+export function useProgressEnabled() {
+  return useContext(ProgressContext).enabled
+}
+
+/**
+ * A fixed Progress state, for design previews and tests (no fetching). Anything not given is the
+ * "off" default.
+ */
+export function StaticProgressProvider({
+  value,
+  children,
+}: {
+  value: Partial<ProgressContextValue>
+  children: React.ReactNode
+}) {
+  const merged = useMemo<ProgressContextValue>(() => {
+    const status = value.status ?? (value.me ? "enabled" : "disabled")
+    return { ...DISABLED, ...value, status, enabled: status === "enabled" }
+  }, [value])
+  return <ProgressContext.Provider value={merged}>{children}</ProgressContext.Provider>
+}
+
+/** Data is kept with the user and household it was loaded for, and only shown for that pair. */
+type Keyed<T> = { key: string } & T
+
+function keyOf(userId: string | null | undefined, householdId: string | null) {
+  return userId && householdId ? `${userId}:${householdId}` : null
+}
+
+export function ProgressProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth()
+  const { activeHousehold } = useHouseholds()
+  const { screen, navigate } = useChoreSync()
+  const householdId = activeHousehold?.id ?? null
+  const userId = user?.userId ?? null
+  const key = keyOf(userId, householdId)
+  const { revision: choreRevision } = useDataSync(
+    householdId ? householdChoreResource(householdId) : "progress:no-household",
+  )
+  const [loaded, setLoaded] = useState<Keyed<{
+    status: ProgressStatus
+    me: ProgressMe | null
+  }> | null>(null)
+  const [colors, setColors] = useState<Keyed<{ byUser: Map<string, string> }> | null>(null)
+  const [refreshTick, setRefreshTick] = useState(0)
+  const sequence = useRef(0)
+  const refresh = useCallback(() => setRefreshTick((tick) => tick + 1), [])
+
+  // Main tabs refetch when they open, so the ring and the tab are current.
+  const onMainTab = (MAIN_TABS as readonly string[]).includes(screen)
+  useEffect(() => {
+    if (onMainTab) refresh()
+  }, [onMainTab, screen, refresh])
+
+  useEffect(() => {
+    const onFocus = () => refresh()
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
+  }, [refresh])
+
+  // A different user or household: drop what was loaded for the previous one at once. (The value
+  // below already ignores data for another key; this also frees it.)
+  useEffect(() => {
+    setLoaded((previous) => (previous && previous.key !== key ? null : previous))
+    setColors((previous) => (previous && previous.key !== key ? null : previous))
+  }, [key])
+
+  // /me: published as soon as it answers.
+  useEffect(() => {
+    if (!householdId || !key) return
+    const request = ++sequence.current
+    let live = true
+    progressApi
+      .me(householdId)
+      .then((me) => {
+        if (!live || request !== sequence.current) return
+        setLoaded({ key, status: "enabled", me })
+      })
+      .catch((cause: unknown) => {
+        if (!live || request !== sequence.current) return
+        const notEnabled = cause instanceof ApiError && cause.status === 404
+        setLoaded((previous) => {
+          if (notEnabled) return { key, status: "disabled", me: null }
+          // A failed refresh keeps what we knew for this user and household.
+          if (previous?.key === key && previous.status === "enabled") return previous
+          return { key, status: "error", me: null }
+        })
+      })
+    return () => {
+      live = false
+    }
+  }, [householdId, key, refreshTick, choreRevision])
+
+  // Member colours: separate and best-effort. Faces stay neutral until they arrive (or if this
+  // fails); it never holds Progress back.
+  const enabledHere = loaded?.key === key && loaded.status === "enabled"
+  useEffect(() => {
+    if (!householdId || !key || !enabledHere) return
+    let live = true
+    householdApi
+      .members(householdId)
+      .then((members) => {
+        if (!live) return
+        // Join order, as the household calendar colours members.
+        const ordered = [...members].sort(
+          (a, b) =>
+            (a.joinedAt ?? "").localeCompare(b.joinedAt ?? "") || a.userId.localeCompare(b.userId),
+        )
+        setColors({
+          key,
+          byUser: new Map(
+            ordered.map((member, index) => [
+              member.userId,
+              MEMBER_COLORS[index % MEMBER_COLORS.length],
+            ]),
+          ),
+        })
+      })
+      .catch(() => {
+        // Neutral faces; everything else still works.
+      })
+    return () => {
+      live = false
+    }
+  }, [enabledHere, householdId, key])
+
+  const value = useMemo<ProgressContextValue>(() => {
+    const current = loaded && loaded.key === key ? loaded : null
+    const status: ProgressStatus = !householdId ? "disabled" : current ? current.status : "loading"
+    const byUser = colors && colors.key === key ? colors.byUser : null
+    return {
+      status,
+      enabled: status === "enabled",
+      me: current?.me ?? null,
+      householdId,
+      householdName: activeHousehold?.name ?? "",
+      timeZone: activeHousehold?.timezone ?? "UTC",
+      viewerId: userId,
+      viewerName: user?.displayName ?? "",
+      colorFor: (id: string) => byUser?.get(id) ?? "neutral",
+      refresh,
+      openProfile: () => navigate("profile"),
+    }
+  }, [activeHousehold, colors, householdId, key, loaded, navigate, refresh, user, userId])
+
+  return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>
+}

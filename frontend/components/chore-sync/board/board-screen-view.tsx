@@ -33,6 +33,7 @@ import type { CardFeedbackView } from "@/lib/household/card-feedback"
 import { BottomNav, type NavKey } from "../bottom-nav"
 import { CardFeedbackMessage } from "../card-feedback"
 import { OccurrenceMoreButton } from "../occurrence-action-sheet"
+import { HeaderProgressRing } from "@/components/progress/header-ring"
 import styles from "./board-screen-view.module.css"
 
 export type BoardTheme = "light" | "dark"
@@ -420,6 +421,7 @@ export function BoardScreenView(props: BoardScreenViewProps) {
       <main aria-busy={status === "loading"} className={styles.scrollContent} data-scroll-container>
         <div className={styles.content}>
           <header className={styles.header}>
+            <HeaderProgressRing />
             <p className={styles.eyebrow}>Your house&nbsp;/&nbsp;{householdName}</p>
             <h1>Board.</h1>
             <p className={styles.subtitle}>What the house needs to know.</p>

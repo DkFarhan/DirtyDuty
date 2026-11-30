@@ -8,7 +8,14 @@
   width: var(--ar-size);
   height: var(--ar-size);
   border-radius: 50%;
-  transition: --pg-p var(--dur-emph) var(--ease-settle);
+  transition: --pg-p var(--dur-fill) var(--ease-settle);
+}
+
+/* Only progress changes animate, and never under reduced motion: a static ring renders as is. */
+@media (prefers-reduced-motion: reduce) {
+  .ring {
+    transition: none;
+  }
 }
 
 :global(html:not(.dark)) .ring {
