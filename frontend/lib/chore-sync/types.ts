@@ -17,6 +17,7 @@ export type Screen =
   | "board-past"
   | "household"
   | "progress"
+  | "trophy-case"
   | "admin"
   | "create-chore"
   | "edit-chore"

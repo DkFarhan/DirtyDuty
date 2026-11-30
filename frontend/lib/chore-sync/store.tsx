@@ -62,6 +62,10 @@ interface ChoreSyncContextValue {
   awayReturn: Screen
   openAwayMode: (target: AwayTarget, returnTo: Screen) => void
   pendingAccountDeletionUserId: string | null
+  /** The trophy case's open tab. */
+  trophyTab: "medals" | "titles"
+  /** Opens the trophy case (a back-button screen over Progress) on {@link tab}. */
+  openTrophyCase: (tab?: "medals" | "titles") => void
   /** The main tab the user was last on (default Home). */
   lastMainTab: MainTab
   navigate: (screen: Screen, adminTab?: "members" | "chores") => void
@@ -110,6 +114,7 @@ export function ChoreSyncProvider({
     null,
   )
   const [lastMainTab, setLastMainTab] = useState<MainTab>("dashboard")
+  const [trophyTab, setTrophyTab] = useState<"medals" | "titles">("medals")
 
   /**
    * Every screen change goes through here, so landing on a main tab by any route (navigate, the
@@ -124,6 +129,14 @@ export function ChoreSyncProvider({
     (next: Screen, nextAdminTab?: "members" | "chores") => {
       if (nextAdminTab) setAdminTab(nextAdminTab)
       show(next)
+    },
+    [show],
+  )
+
+  const openTrophyCase = useCallback(
+    (tab: "medals" | "titles" = "medals") => {
+      setTrophyTab(tab)
+      show("trophy-case")
     },
     [show],
   )
@@ -266,6 +279,8 @@ export function ChoreSyncProvider({
       openAwayMode,
       pendingAccountDeletionUserId,
       lastMainTab,
+      trophyTab,
+      openTrophyCase,
       navigate,
       beginAccountDeletion,
       clearAccountDeletion,
@@ -300,6 +315,8 @@ export function ChoreSyncProvider({
       openAwayMode,
       pendingAccountDeletionUserId,
       lastMainTab,
+      trophyTab,
+      openTrophyCase,
       navigate,
       beginAccountDeletion,
       clearAccountDeletion,

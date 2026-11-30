@@ -10,6 +10,17 @@ export type WeekOutcome = "CLEAN" | "SHIELD_USED" | "MISSED" | "FROZEN"
 /** The rank rim on the avatar ring (backend ProgressLevels.ringTier). */
 export type RankTier = 0 | 1 | 2 | 3
 
+/** Award titles are gold (earned); speciality and rank titles are mint. */
+export type TitleKind = "SPECIALITY" | "AWARD" | "RANK"
+
+/** A title as worn (backend ProgressTitlesResponse.WornTitle). */
+export type WornTitle = {
+  /** "spec:floors:2", "award:most_reliable", "rank:regular" */
+  key: string
+  name: string
+  kind: TitleKind
+}
+
 /** GET /api/households/{id}/progress/me (backend ProgressMeResponse). */
 export type ProgressMe = {
   /** Summed over every household: the level belongs to the user. */
@@ -52,6 +63,8 @@ export type ProgressMe = {
     /** 0–1, null before any chore. */
     onTimeRate: number | null
   }
+  /** The title the viewer wears here (chosen, else suggested). Absent from an older backend. */
+  chosenTitle?: WornTitle | null
 }
 
 /** GET /api/households/{id}/progress/household (backend ProgressHouseholdResponse). */
@@ -80,6 +93,8 @@ export type ProgressHousehold = {
     points: number
     onTimeRate: number | null
     rank: number
+    /** The title the member wears here. Absent from an older backend. */
+    chosenTitle?: WornTitle | null
   }[]
   lastWeek: {
     weekStart: string
@@ -121,14 +136,16 @@ export type LevelMoment = {
   pointsToNext: number | null
 }
 
-/**
- * A new medal. Reserved for Phase 5: the backend doesn't produce it yet, but the queue and the
- * unlock screen already handle it.
- */
+/** A medal tier earned since the last one seen in its family (backend MedalUnlocked). */
 export type MedalUnlockedMoment = {
   type: "MEDAL_UNLOCKED"
+  /** "medal:{family}:{tier}" */
   key: string
+  /** The family key; the icon comes from it (lib/progress/medals.ts). */
   medal: string
+  /** The family's name ("Takeovers"). */
+  family?: string
+  /** The tier's name ("Backup Hero"). */
   name: string
   /** "You took over 10 chores for your housemates." */
   reason: string
@@ -140,10 +157,96 @@ export type MedalUnlockedMoment = {
 
 export type ProgressMoment = OrbUnlockedMoment | MedalUnlockedMoment | LevelMoment
 
+/** One earned medal family at its highest tier (backend ProgressTrophyCaseResponse.Medal). */
+export type EarnedMedal = {
+  key: string
+  family: string
+  tier: number
+  maxTier: number
+  name: string
+  earnedAt: string
+  /** Events counted so far, with their unit: "7 perfect weeks". */
+  count: number
+  unit: string
+}
+
+/** GET /api/households/{id}/progress/trophy-case */
+export type ProgressTrophyCase = {
+  earnedCount: number
+  toUnlockCount: number
+  /** The rarest earned medal; null before the first. */
+  centrepiece: EarnedMedal | null
+  /** Oldest first. */
+  earned: EarnedMedal[]
+  /** Closest first. */
+  closestToNext: {
+    key: string
+    family: string
+    /** Tier earned so far (0 for none). */
+    tier: number
+    maxTier: number
+    /** The next tier's name. */
+    name: string
+    previousName: string | null
+    current: number
+    target: number
+  }[]
+  stillToEarn: { key: string; family: string; name: string; howToEarn: string; target: number }[]
+}
+
+export type TitleOption = {
+  key: string
+  name: string
+  kind: TitleKind
+  unlocked: boolean
+  /** Progress toward a locked title; null when unlocked. */
+  current: number | null
+  target: number | null
+  /** "25 floor chores", "Won October 2026", "Level 15", or how to earn it. */
+  detail: string
+}
+
+/** GET /api/households/{id}/progress/titles (and the PUT's response). */
+export type ProgressTitles = {
+  /** Null wears the suggested title. */
+  chosenKey: string | null
+  worn: WornTitle
+  suggested: WornTitle
+  level: number
+  rank: string
+  groups: {
+    key: "suggested" | "awards" | "specialities" | "rank"
+    name: string
+    titles: TitleOption[]
+  }[]
+}
+
+/** GET /api/households/{id}/progress/housemate/{userId}: a public card, no points history. */
+export type ProgressHousemate = {
+  userId: string
+  displayName: string
+  level: number
+  rank: string
+  rankTier: RankTier
+  title: WornTitle
+  stats: {
+    streak: number
+    streakOrb: StreakOrbName | null
+    weekDone: number
+    weekCounted: number
+    weekPoints: number
+    /** This calendar month, 0–1; null before any chore. */
+    onTimeRate: number | null
+  }
+  /** Rarest first. */
+  medals: { key: string; tier: number; name: string }[]
+  monthlyAwards: { key: string; name: string; count: number }[]
+}
+
 /** GET /api/households/{id}/progress/moments */
 export type ProgressMoments = { moments: ProgressMoment[] }
 
-function progressPath(householdId: string, resource: "me" | "household" | "moments") {
+function progressPath(householdId: string, resource: string) {
   return `/api/households/${encodeURIComponent(householdId)}/progress/${resource}`
 }
 
@@ -155,4 +258,14 @@ export const progressApi = {
   /** Marks moments as seen (204). */
   ackMoments: (householdId: string, keys: string[]) =>
     api.post<void>(`${progressPath(householdId, "moments")}/ack`, { keys }),
+  trophyCase: (householdId: string) =>
+    api.get<ProgressTrophyCase>(progressPath(householdId, "trophy-case")),
+  titles: (householdId: string) => api.get<ProgressTitles>(progressPath(householdId, "titles")),
+  /** Wears an unlocked title (400 if it isn't); null wears the suggested one. */
+  chooseTitle: (householdId: string, key: string | null) =>
+    api.put<ProgressTitles>(progressPath(householdId, "titles/chosen"), { key }),
+  housemate: (householdId: string, userId: string) =>
+    api.get<ProgressHousemate>(
+      progressPath(householdId, `housemate/${encodeURIComponent(userId)}`),
+    ),
 }

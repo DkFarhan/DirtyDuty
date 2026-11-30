@@ -2,7 +2,7 @@
  * Pure builders for the Progress tab and the header ring: copy, numbers and layout decisions, so
  * the components only render. No React, no fetching.
  */
-import type { ProgressHousehold, ProgressMe, WeekOutcome } from "./api"
+import type { ProgressHousehold, ProgressMe, TitleKind, WeekOutcome } from "./api"
 import { ORB_PALETTES, STREAK_LADDER, type StreakOrbName } from "./orbs"
 
 // ---- Member faces --------------------------------------------------------------------------
@@ -185,6 +185,8 @@ export type LevelCard = {
   /** "320 to Level 13", or "Max level" at the cap. */
   toNext: string
   atCap: boolean
+  /** The worn title ("Your title"); null from an older backend. */
+  title: { name: string; kind: TitleKind } | null
 }
 
 export function levelCard(me: ProgressMe): LevelCard {
@@ -200,6 +202,7 @@ export function levelCard(me: ProgressMe): LevelCard {
       ? "Max level"
       : `${formatThousands(Math.max(0, size - me.pointsIntoLevel))} to Level ${me.level + 1}`,
     atCap,
+    title: me.chosenTitle ? { name: me.chosenTitle.name, kind: me.chosenTitle.kind } : null,
   }
 }
 
@@ -255,6 +258,8 @@ export function houseCard(household: ProgressHousehold): HouseCard {
 export type RankedMember = {
   userId: string
   name: string
+  /** The title they wear; null from an older backend. */
+  title: { name: string; kind: TitleKind } | null
   initial: string
   points: number
   onTime: string
@@ -281,6 +286,9 @@ export function rankingLayout(
   const members = household.ranking.map((entry) => ({
     userId: entry.userId,
     name: entry.displayName,
+    title: entry.chosenTitle
+      ? { name: entry.chosenTitle.name, kind: entry.chosenTitle.kind }
+      : null,
     initial: initialOf(entry.displayName),
     points: entry.points,
     onTime: entry.onTimeRate === null ? "No chores yet" : `${percent(entry.onTimeRate)}% on time`,

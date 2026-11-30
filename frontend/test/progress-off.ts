@@ -15,6 +15,10 @@ vi.mock("@/lib/progress/api", async (importOriginal) => {
       household: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
       moments: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
       ackMoments: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      trophyCase: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      titles: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      chooseTitle: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      housemate: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
     },
   }
 })
