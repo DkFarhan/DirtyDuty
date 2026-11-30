@@ -46,6 +46,7 @@ import { HallOfFameScreen } from "./screens/hall-of-fame-screen"
 import { TrophyCaseScreen } from "./screens/trophy-case-screen"
 import { ProgressMomentsProvider } from "@/lib/progress/moments-context"
 import { ProgressProvider } from "@/lib/progress/progress-context"
+import { ThanksProvider } from "@/lib/progress/thanks-context"
 import { ProgressMomentLayer } from "@/components/progress/moments/moment-layer"
 
 const authenticationScreens = new Set<Screen>([
@@ -351,6 +352,12 @@ export function ScreenTopInset({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Thanks (Progress phase 7): the sticker sheet follows the app's theme. */
+function ThemedThanksProvider({ children }: { children: React.ReactNode }) {
+  const { resolvedTheme } = useTheme()
+  return <ThanksProvider theme={resolvedTheme}>{children}</ThanksProvider>
+}
+
 export function AppShell({ initialScreen = "login" }: { initialScreen?: Screen }) {
   return (
     <ThemeProvider>
@@ -360,29 +367,31 @@ export function AppShell({ initialScreen = "login" }: { initialScreen?: Screen }
             <ChoreSyncProvider initialScreen={initialScreen}>
               <ProgressProvider>
                 <ProgressMomentsProvider>
-                  <PushSubscriptionHealthProvider>
-                    <BoardUnseenProvider>
-                      {/* Each screen paints its own background. The wrapper uses the theme-color
+                  <ThemedThanksProvider>
+                    <PushSubscriptionHealthProvider>
+                      <BoardUnseenProvider>
+                        {/* Each screen paints its own background. The wrapper uses the theme-color
                       canvas so any edge it shows (landscape notch insets, overscroll) matches the
                       screens, and its side padding keeps landscape content clear of the notch now
                       that the viewport covers the whole display. */}
-                      <div className="min-h-screen flex items-start justify-center bg-[#edf8f4] dark:bg-[#061923]">
-                        {/* data-app-root: made inert behind an open Progress moment. */}
-                        <div
-                          className="w-full min-h-screen relative overflow-hidden max-w-none shadow-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-                          data-app-root=""
-                        >
-                          <AppLaunchGate>
-                            <HouseholdRefreshNotice />
-                            <ScreenTopInset>
-                              <ScreenRouter />
-                            </ScreenTopInset>
-                          </AppLaunchGate>
+                        <div className="min-h-screen flex items-start justify-center bg-[#edf8f4] dark:bg-[#061923]">
+                          {/* data-app-root: made inert behind an open Progress moment. */}
+                          <div
+                            className="w-full min-h-screen relative overflow-hidden max-w-none shadow-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+                            data-app-root=""
+                          >
+                            <AppLaunchGate>
+                              <HouseholdRefreshNotice />
+                              <ScreenTopInset>
+                                <ScreenRouter />
+                              </ScreenTopInset>
+                            </AppLaunchGate>
+                          </div>
+                          <ProgressMomentLayer />
                         </div>
-                        <ProgressMomentLayer />
-                      </div>
-                    </BoardUnseenProvider>
-                  </PushSubscriptionHealthProvider>
+                      </BoardUnseenProvider>
+                    </PushSubscriptionHealthProvider>
+                  </ThemedThanksProvider>
                 </ProgressMomentsProvider>
               </ProgressProvider>
             </ChoreSyncProvider>

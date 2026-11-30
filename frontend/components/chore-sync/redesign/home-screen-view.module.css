@@ -1318,3 +1318,17 @@
 .header:has([data-progress-ring]) .greeting {
   margin-top: calc(13px - (48px - 43px));
 }
+
+/* Progress phase 7: "N people thanked you today" at the top of Today. */
+.thanksToday {
+  margin: 0 0 14px;
+}
+
+.thanksTodayLabel {
+  margin: 0 0 8px;
+  color: var(--pg-mint-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

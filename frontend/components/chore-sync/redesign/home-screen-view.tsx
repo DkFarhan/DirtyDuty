@@ -16,6 +16,10 @@ import { OccurrenceMoreButton } from "../occurrence-action-sheet"
 import { BottomNav } from "../bottom-nav"
 import { HeaderProgressRing } from "@/components/progress/header-ring"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
+import { useThanks } from "@/lib/progress/thanks-context"
+import type { ThanksSummary } from "@/lib/progress/thanks"
+import { ThanksRow } from "@/components/progress/thanks/thanks-row"
+import { ThanksTodayCard } from "@/components/progress/thanks/thanks-today-card"
 import styles from "./home-screen-view.module.css"
 
 export type HomeVisualTheme = "dark" | "light"
@@ -49,6 +53,10 @@ export interface HomeChoreViewModel {
   completing?: boolean
   /** The result of the last action taken from this card, shown under it. */
   feedback?: CardFeedbackView
+  /** Thanks on a completed occurrence (Progress phase 7). */
+  thanks?: ThanksSummary | null
+  /** "Washroom, done today on time", for the sticker sheet. */
+  thanksDetail?: string
 }
 
 export interface HomeUpcomingChoreViewModel {
@@ -244,6 +252,9 @@ function ChoreCard({
             Completed{chore.completedBy ? ` by ${chore.completedBy}` : ""}
           </p>
         )}
+        {chore.status === "COMPLETED" && (
+          <ThanksRow detail={chore.thanksDetail ?? chore.title} summary={chore.thanks} />
+        )}
         {chore.status === "CANCELLED" && <p className={styles.choreStatus}>Cancelled</p>}
         {chore.status === "SKIPPED" && <p className={styles.choreStatus}>Skipped</p>}
         {(canComplete || cancelRequestId) && (
@@ -272,6 +283,18 @@ function ChoreCard({
       </article>
       <CardFeedbackMessage feedback={chore.feedback} theme={theme} />
     </>
+  )
+}
+
+/** "2 people thanked you today" (Progress phase 7), at the top of Today when there are any. */
+function ThanksToday() {
+  const { today } = useThanks()
+  if (!today || today.count === 0) return null
+  return (
+    <div className={styles.thanksToday}>
+      <p className={styles.thanksTodayLabel}>Done today</p>
+      <ThanksTodayCard today={today} />
+    </div>
   )
 }
 
@@ -594,6 +617,7 @@ export function HomeScreenView({
                 <h2 id="today-title">Today</h2>
                 <span>{viewModel.todayChores.length} DUE TODAY</span>
               </div>
+              <ThanksToday />
               {viewModel.todayChores.length === 0 ? (
                 <div className={styles.todayEmpty}>
                   <span aria-hidden="true" className={styles.todayCheck}>

@@ -32,6 +32,8 @@ export type NotificationPreferences = {
   funnyNotificationsEnabled: boolean
   competitiveNotificationsEnabled: boolean
   pushEnabled: boolean
+  /** The daily grouped Thanks push and its in-app entry (Progress phase 7). */
+  thanksEnabled: boolean
 }
 
 export type NotificationStyle = "NORMAL" | "FUNNY" | "MOTIVATIONAL" | "COMPETITIVE" | "MINIMAL"
@@ -105,6 +107,7 @@ function normalizePreferences(preferences: NotificationPreferences): Notificatio
     funnyNotificationsEnabled: preferences.funnyNotificationsEnabled ?? false,
     competitiveNotificationsEnabled: preferences.competitiveNotificationsEnabled ?? true,
     pushEnabled: preferences.pushEnabled ?? false,
+    thanksEnabled: preferences.thanksEnabled ?? true,
     quietHoursStart: preferences.quietHoursStart?.slice(0, 5) ?? null,
     quietHoursEnd: preferences.quietHoursEnd?.slice(0, 5) ?? null,
     quietHoursEnabled: preferences.quietHoursEnabled ?? false,
@@ -133,5 +136,6 @@ function serializePreferences(
     funnyNotificationsEnabled: preferences.funnyNotificationsEnabled,
     competitiveNotificationsEnabled: preferences.competitiveNotificationsEnabled,
     pushEnabled: preferences.pushEnabled,
+    thanksEnabled: preferences.thanksEnabled,
   }
 }

@@ -1,3 +1,4 @@
+import { thanksDetailFor } from "./home-application-adapter"
 import { categoryIcon as categoryEmoji, type AssignmentDTO } from "@/lib/household/chores"
 import { cardRequestView } from "@/lib/household/requests"
 import {
@@ -124,6 +125,8 @@ function mapCompleted(
     completedBy: assignment.completedByDisplayName ?? (completing ? "You" : "Household member"),
     completing,
     stepsLabel: stepsChip(assignment)?.text ?? null,
+    thanks: assignment.thanks ?? null,
+    thanksDetail: thanksDetailFor(assignment, input.householdTimezone),
   }
 }
 

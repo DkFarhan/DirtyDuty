@@ -24,6 +24,7 @@ import { ProgressScreenView } from "./progress-screen-view"
 import { HallOfFameView } from "./hall-of-fame-view"
 import { type TitleSelection, TrophyCaseView } from "./trophy-case-view"
 import { WallOfShameSetting } from "./wall-of-shame-setting"
+import { ThanksPreview, previewSets, type PreviewSet } from "./thanks/thanks-preview"
 import {
   HALL_PREVIEW,
   wallsPreview,
@@ -51,6 +52,8 @@ const views = [
   "housemate",
   "hall",
   "setting",
+  "thanks",
+  "sticker-sheet",
 ] as const
 type PreviewView = (typeof views)[number]
 const viewLabel: Record<PreviewView, string> = {
@@ -60,6 +63,8 @@ const viewLabel: Record<PreviewView, string> = {
   housemate: "Housemate card",
   hall: "Hall of Fame",
   setting: "Wall of Shame setting",
+  thanks: "Thanks: cards",
+  "sticker-sheet": "Thanks: sticker sheet",
 }
 
 function isWalls(value: string | null): value is WallsPreview {
@@ -78,7 +83,8 @@ function isMoment(value: string | null): value is MomentPreview {
  * Dev-only: the Progress tab from fixtures, every state, both themes, the Phase 4 moments over it,
  * the Phase 5 trophy case and housemate card, and the Phase 6 walls, Hall of Fame and setting
  * (?scenario=…&theme=…&moment=…&reduced=1&medals=locked&walls=awarded|not_enough_members|none_yet|
- * shame_winner|shame_clean&view=trophy-medals|trophy-titles|housemate|hall|setting&shame=on).
+ * shame_winner|shame_clean&view=trophy-medals|trophy-titles|housemate|hall|setting|thanks|
+ * sticker-sheet&set=bathroom|kitchen|laundry|outdoor|house&shame=on).
  */
 export function ProgressDesignPreview() {
   const [scenario, setScenario] = useState<ProgressPreviewScenario>("five")
@@ -94,6 +100,7 @@ export function ProgressDesignPreview() {
   const [selectedTitle, setSelectedTitle] = useState<TitleSelection | null>(null)
   const [walls, setWalls] = useState<WallsPreview>("awarded")
   const [shameOn, setShameOn] = useState(false)
+  const [stickerSet, setStickerSet] = useState<PreviewSet>("bathroom")
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -110,6 +117,10 @@ export function ProgressDesignPreview() {
     const requestedWalls = params.get("walls")
     if (isWalls(requestedWalls)) setWalls(requestedWalls)
     if (params.get("shame") === "on") setShameOn(true)
+    const requestedSet = params.get("set")
+    if (requestedSet && (previewSets as string[]).includes(requestedSet)) {
+      setStickerSet(requestedSet as PreviewSet)
+    }
   }, [])
 
   // The app's theme is the .dark/.light class on <html>.
@@ -150,7 +161,13 @@ export function ProgressDesignPreview() {
       <div data-pg-reduced={reduced ? "true" : "false"}>
         <StaticProgressProvider value={providerValue}>
           <StaticMomentsProvider value={momentsValue}>
-            {view === "hall" ? (
+            {view === "thanks" || view === "sticker-sheet" ? (
+              <ThanksPreview
+                key={`${view}-${stickerSet}-${theme}-${replay}`}
+                sheet={view === "sticker-sheet" ? stickerSet : null}
+                theme={theme}
+              />
+            ) : view === "hall" ? (
               <HallOfFameView
                 colorFor={previewColorFor}
                 hall={HALL_PREVIEW}
@@ -285,6 +302,17 @@ export function ProgressDesignPreview() {
                   {wallsPreviews.map((item) => (
                     <option key={item} value={item}>
                       {wallsPreviewLabel[item]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Sticker set"
+                  onChange={(event) => setStickerSet(event.target.value as PreviewSet)}
+                  value={stickerSet}
+                >
+                  {previewSets.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
                     </option>
                   ))}
                 </select>

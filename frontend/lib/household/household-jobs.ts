@@ -1,3 +1,4 @@
+import { finishedLine, type ThanksSummary } from "@/lib/progress/thanks"
 import type { CardFeedbackView } from "./card-feedback"
 import { stepsChip, type StepsChipView } from "./steps"
 import { cardRequestView, type CardRequestView } from "./requests"
@@ -48,6 +49,10 @@ export type HouseholdJobViewModel = {
   hasActions: boolean
   /** The result of the last action taken from this card. */
   feedback?: CardFeedbackView
+  /** Thanks on the last completion (Progress phase 7). */
+  thanks?: ThanksSummary | null
+  /** "Bins, done yesterday", for the sticker sheet. */
+  thanksDetail?: string
 }
 
 /**
@@ -226,6 +231,10 @@ export function householdJobView(
     // Whoever's turn it is never asks themselves; the backend allows one flag per window.
     reminder: canFlag && !yourTurn ? jobReminder(flag?.at ?? null, timeZone, now) : null,
     hasActions: open && Boolean(assignment.actions?.canReassign),
+    thanks: lastDone?.thanks ?? null,
+    thanksDetail: lastDone
+      ? finishedLine(assignment.title, lastDone.at, timeZone, null, new Date(now))
+      : undefined,
   }
 }
 

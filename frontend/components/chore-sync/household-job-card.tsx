@@ -7,6 +7,7 @@ import { Bell, BellCheck, Calendar, Check, CircleAlert, Clock } from "lucide-rea
 import type { HouseholdJobViewModel } from "@/lib/household/household-jobs"
 import { CardFeedbackMessage } from "./card-feedback"
 import { OccurrenceMoreButton } from "./occurrence-action-sheet"
+import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import styles from "./household-job-card.module.css"
 
 export type HouseholdJobCardProps = {
@@ -170,6 +171,7 @@ export function HouseholdJobCard({
             {reminder.remindAgainLabel}
           </p>
         )}
+        <ThanksRow detail={job.thanksDetail ?? job.title} summary={job.thanks} />
       </article>
       <CardFeedbackMessage feedback={job.feedback} theme={theme} />
     </>

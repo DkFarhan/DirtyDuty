@@ -8,9 +8,9 @@ import java.util.Map;
  * The medal families (system plan §5), with fixed keys. Adding a family later is one entry here
  * plus, when it earns from an existing source, its query in {@link BadgeService}. Pure; no Spring.
  *
- * <p>A family whose events don't exist yet ({@link Family#earnsNow()} false: Thanks, Needs doing
- * answered) is defined so the catalog and the keys are final, but nothing awards it and the trophy
- * case doesn't offer it as something to earn.
+ * <p>A family whose events don't exist yet ({@link Family#earnsNow()} false: Needs doing answered)
+ * is defined so the catalog and the keys are final, but nothing awards it and the trophy case
+ * doesn't offer it as something to earn.
  */
 public final class BadgeCatalog {
   public record Tier(int tier, String name, int threshold) {}
@@ -121,7 +121,7 @@ public final class BadgeCatalog {
               "You rebuilt a lost streak to 3 weeks.",
               true,
               false),
-          // Phase 7 (Thanks): defined, earning nothing yet.
+          // Phase 7 (Thanks): counted from the thanks table.
           new Family(
               "thanks_received",
               "Thanks received",
@@ -133,7 +133,7 @@ public final class BadgeCatalog {
               "thanks",
               "thanks",
               "Your housemates sent you %d %s.",
-              false,
+              true,
               false),
           new Family(
               "thanks_given",
@@ -143,7 +143,7 @@ public final class BadgeCatalog {
               "thanks",
               "thanks",
               "You sent your housemates %d %s.",
-              false,
+              true,
               false),
           // No "Needs doing answered" event exists yet (the flag is state on the occurrence, not
           // a ledger row): defined, earning nothing.
@@ -183,7 +183,7 @@ public final class BadgeCatalog {
               "best_teammate",
               "Best Teammate",
               List.of(new Tier(1, "Best Teammate", 1)),
-              "Take over the most chores for your housemates in a month.",
+              "Help your housemates the most in a month: takeovers, Clutch Saves and thanks count (3+ chores to qualify).",
               "win",
               "wins",
               "You were the best teammate in the house.",

@@ -1,5 +1,6 @@
 package com.dirtyduty.app.dto.chore;
 
+import com.dirtyduty.app.dto.progress.ThanksSummary;
 import com.dirtyduty.app.entity.enums.ChorePriority;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -29,6 +30,9 @@ import java.util.UUID;
  *
  * <p>{@code reminderMode} is the chore's reminder level (E13): OFF, FRIENDLY, STANDARD, AGGRESSIVE
  * or INTENSE.
+ *
+ * <p>{@code thanks} (Progress phase 7) is set on a COMPLETED occurrence while the household has
+ * Progress on, and null otherwise.
  */
 public record AssignmentResponse(
     UUID id,
@@ -61,7 +65,45 @@ public record AssignmentResponse(
     Requests requests,
     Week week,
     Steps steps,
-    String reminderMode) {
+    String reminderMode,
+    ThanksSummary thanks) {
+
+  /** This occurrence with its thanks summary (null leaves it without one). */
+  public AssignmentResponse withThanks(ThanksSummary summary) {
+    return new AssignmentResponse(
+        id,
+        householdId,
+        choreId,
+        categoryName,
+        categoryIcon,
+        title,
+        scheduledFor,
+        dueAt,
+        status,
+        priority,
+        difficulty,
+        estimatedMinutes,
+        assignees,
+        canComplete,
+        overdue,
+        completedAt,
+        completedByDisplayName,
+        originalDate,
+        moved,
+        reassigned,
+        actions,
+        kind,
+        turn,
+        lastDone,
+        flag,
+        repeat,
+        awayFrom,
+        requests,
+        week,
+        steps,
+        reminderMode,
+        summary);
+  }
 
   /**
    * The chore's checklist on this occurrence (E12), or null when it has none. While it is to do,
@@ -103,7 +145,57 @@ public record AssignmentResponse(
 
   public record Person(UUID userId, String displayName) {}
 
-  public record LastDone(OffsetDateTime at, UUID byUserId, String byDisplayName) {}
+  /**
+   * @param completionId that completion, for Thanks
+   * @param thanks its thanks summary while Progress is on (the household job card's Thanks)
+   */
+  public record LastDone(
+      OffsetDateTime at,
+      UUID byUserId,
+      String byDisplayName,
+      UUID completionId,
+      ThanksSummary thanks) {
+    public LastDone withThanks(ThanksSummary summary) {
+      return new LastDone(at, byUserId, byDisplayName, completionId, summary);
+    }
+  }
+
+  /** This occurrence with its last completion's thanks summary. */
+  public AssignmentResponse withLastDoneThanks(ThanksSummary summary) {
+    return new AssignmentResponse(
+        id,
+        householdId,
+        choreId,
+        categoryName,
+        categoryIcon,
+        title,
+        scheduledFor,
+        dueAt,
+        status,
+        priority,
+        difficulty,
+        estimatedMinutes,
+        assignees,
+        canComplete,
+        overdue,
+        completedAt,
+        completedByDisplayName,
+        originalDate,
+        moved,
+        reassigned,
+        actions,
+        kind,
+        turn,
+        lastDone == null ? null : lastDone.withThanks(summary),
+        flag,
+        repeat,
+        awayFrom,
+        requests,
+        week,
+        steps,
+        reminderMode,
+        thanks);
+  }
 
   public record Flag(OffsetDateTime at, UUID byUserId, String byDisplayName) {}
 

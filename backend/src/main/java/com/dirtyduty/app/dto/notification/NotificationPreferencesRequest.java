@@ -19,4 +19,6 @@ public record NotificationPreferencesRequest(
         String notificationStyleOverride,
     boolean funnyNotificationsEnabled,
     boolean competitiveNotificationsEnabled,
-    boolean pushEnabled) {}
+    boolean pushEnabled,
+    /* Null (older clients): left as it is. */
+    Boolean thanksEnabled) {}

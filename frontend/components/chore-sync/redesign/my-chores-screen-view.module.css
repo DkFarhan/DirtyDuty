@@ -1624,3 +1624,14 @@
 .header:has([data-progress-ring]) .calendarButton {
   top: calc(var(--tab-header-top) + (48px - 44px) / 2);
 }
+
+/* Progress phase 7: who thanked you, under the completed card's footer. */
+.completedCard:has(.completedThanks) {
+  height: auto;
+  min-height: 163px;
+}
+
+/* The card's other parts are placed absolutely; the row flows below them. */
+.completedThanks {
+  margin: 140px 18px 14px;
+}

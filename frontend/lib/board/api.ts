@@ -1,3 +1,4 @@
+import type { ThanksSummary } from "@/lib/progress/thanks"
 import { api } from "@/lib/auth/api"
 
 export type BoardPostType = "EVENT" | "PROBLEM" | "HEADS_UP"
@@ -56,6 +57,8 @@ export type BoardPost = {
   audienceCount: number
   readers: BoardReader[]
   viewer: BoardViewer
+  /** Thanks on a fixed problem while Progress is on (phase 7). */
+  thanks?: ThanksSummary | null
 }
 
 export type BoardMember = { userId: string; displayName: string; role: string }

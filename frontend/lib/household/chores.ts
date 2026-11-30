@@ -1,3 +1,4 @@
+import type { ThanksSummary } from "@/lib/progress/thanks"
 import { api } from "@/lib/auth/api"
 
 export type ChorePriority = "LOW" | "NORMAL" | "HIGH" | "URGENT"
@@ -163,7 +164,14 @@ export type AssignmentDTO = {
   /** Week by week: whose period this is in, and its last day (YYYY-MM-DD). */
   week?: { owner: { userId: string; displayName: string }; until: string } | null
   /** The latest completion before this one. */
-  lastDone?: { at: string; byUserId: string; byDisplayName: string } | null
+  lastDone?: {
+    at: string
+    byUserId: string
+    byDisplayName: string
+    completionId?: string | null
+    /** That completion's thanks while Progress is on (the household job card). */
+    thanks?: ThanksSummary | null
+  } | null
   /** "Needs doing" flag on an open "When needed" occurrence. */
   flag?: { at: string; byUserId: string; byDisplayName: string } | null
   repeat?: {
@@ -177,6 +185,8 @@ export type AssignmentDTO = {
   steps?: AssignmentSteps | null
   /** The chore's reminder level (E13). */
   reminderMode?: ReminderMode
+  /** Thanks on a COMPLETED occurrence while Progress is on (phase 7). */
+  thanks?: ThanksSummary | null
 }
 
 /**

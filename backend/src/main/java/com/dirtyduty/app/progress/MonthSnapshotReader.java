@@ -202,23 +202,33 @@ public class MonthSnapshotReader {
 
   /**
    * Best Teammate: takeovers (a chore finished by someone who wasn't on it, when somebody else was;
-   * the takeovers medal's rule) plus Clutch Saves, in the month.
+   * the takeovers medal's rule) plus Clutch Saves plus thanks received here, in the month (thanks
+   * by when they were sent). Closed months are stored, so this only ever reads the month being
+   * closed.
    */
   private Map<UUID, Integer> helps(UUID householdId, Instant opens, Instant nextOpens) {
     Map<UUID, Integer> helps = new HashMap<>();
     jdbc.query(
         """
-            SELECT user_id, COUNT(*) AS helps FROM progress_events e
-            WHERE household_id=? AND occurred_at >= ? AND occurred_at < ?
-              AND (event_type='CLUTCH_SAVE'
-                   OR (event_type='CHORE_COMPLETED'
-                       AND (details->>'wasAssigned')::boolean IS FALSE
-                       AND jsonb_array_length(COALESCE(details->'assigneeIds', '[]'::jsonb)) > 0))
+            SELECT user_id, COUNT(*) AS helps FROM (
+                SELECT e.user_id FROM progress_events e
+                WHERE e.household_id=? AND e.occurred_at >= ? AND e.occurred_at < ?
+                  AND (e.event_type='CLUTCH_SAVE'
+                       OR (e.event_type='CHORE_COMPLETED'
+                           AND (e.details->>'wasAssigned')::boolean IS FALSE
+                           AND jsonb_array_length(COALESCE(e.details->'assigneeIds', '[]'::jsonb))
+                               > 0))
+                UNION ALL
+                SELECT t.recipient_user_id FROM thanks t
+                WHERE t.household_id=? AND t.created_at >= ? AND t.created_at < ?) help
             GROUP BY user_id
             """,
         rs -> {
           helps.put(rs.getObject("user_id", UUID.class), rs.getInt("helps"));
         },
+        householdId,
+        utc(opens),
+        utc(nextOpens),
         householdId,
         utc(opens),
         utc(nextOpens));

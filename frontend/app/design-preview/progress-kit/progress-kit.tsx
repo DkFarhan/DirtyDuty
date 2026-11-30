@@ -6,14 +6,14 @@ import { AvatarRing } from "@/components/progress/avatar-ring"
 import { MedalArt } from "@/components/progress/medal-art"
 import { Orb, type OrbState } from "@/components/progress/orb"
 import { ShinyButton } from "@/components/progress/shiny-button"
-import { Sticker, type StickerKind } from "@/components/progress/sticker"
+import { STICKER_KINDS, Sticker } from "@/components/progress/sticker"
 import { haptic } from "@/lib/progress/motion"
 import { ORB_PALETTES, type OrbName, STREAK_LADDER } from "@/lib/progress/orbs"
 import styles from "./progress-kit.module.css"
 
 const ORBS: OrbName[] = [...STREAK_LADDER.map((step) => step.orb), "house"]
 const ORB_STATES: OrbState[] = ["earned", "current", "locked"]
-const STICKERS: StickerKind[] = ["sparkling", "lifesaver", "squeaky-clean", "appreciated"]
+const STICKERS = STICKER_KINDS
 const FACE: readonly [string, string] = ["#4FD3C8", "#1A6F8A"]
 const PROGRESS_STEPS = [0, 0.33, 0.66, 1]
 
