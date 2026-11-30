@@ -493,7 +493,6 @@
 .attentionCard {
   position: relative;
   box-sizing: border-box;
-  height: 228px;
   margin: 0 16px 0 17px;
   overflow: hidden;
   border: 1px solid var(--attention-border);
@@ -559,12 +558,16 @@
   background-image: url("./assets/my-chores/light-attention-bath.svg");
 }
 
+/* The text column flows: without chips or a request it ends where the footer used to start
+   (104px), so the card is 228px as before; a chip row makes it taller. */
+.attentionText {
+  padding: 50px 15px 0 17px;
+}
+
+/* Widths as before, when they were measured from the card's edges (90px and 40px). */
 .attentionCard h3 {
-  position: absolute;
-  top: 50px;
-  left: 17px;
   overflow: hidden;
-  width: calc(100% - 90px);
+  width: calc(100% - 58px);
   margin: 0;
   color: var(--attention-heading);
   font-size: 24px;
@@ -575,12 +578,9 @@
 }
 
 .attentionMeta {
-  position: absolute;
-  top: 88px;
-  left: 17px;
   overflow: hidden;
-  width: calc(100% - 40px);
-  margin: 0;
+  width: calc(100% - 8px);
+  margin: 8px 0 0;
   color: var(--attention-body);
   font-size: 12px;
   line-height: 16px;
@@ -588,9 +588,26 @@
   white-space: nowrap;
 }
 
+/* Clock, duration, Assigned to and Mark complete, at their old offsets. */
+.attentionFooter {
+  position: relative;
+  height: 122px;
+}
+
+/* The attention card is dark in both themes, so its chips take the card's colours (as the More
+   button does); the away note takes the dark theme's ink. Dark mode is unchanged. */
+.attentionChips {
+  --secondary-text: var(--attention-body);
+  --main-text: var(--attention-heading);
+  --accent: var(--attention-accent);
+  --away-ink: #c9b8ff;
+
+  margin-top: 8px;
+}
+
 .attentionClock {
   position: absolute;
-  top: 116px;
+  top: 12px;
   left: 17px;
   display: block;
   width: 14px;
@@ -604,7 +621,7 @@
 
 .attentionDuration {
   position: absolute;
-  top: 115px;
+  top: 11px;
   left: 38px;
   margin: 0;
   color: var(--attention-body);
@@ -614,7 +631,7 @@
 
 .attentionAssignees {
   position: absolute;
-  top: 143px;
+  top: 39px;
   left: 17px;
   overflow: hidden;
   width: calc(100% - 34px);
@@ -628,7 +645,7 @@
 
 .attentionCompleteButton {
   position: absolute;
-  top: 168px;
+  top: 64px;
   right: 16px;
   left: 16px;
   display: flex;
@@ -710,7 +727,6 @@
 .upcomingCard {
   position: relative;
   box-sizing: border-box;
-  height: 140px;
   margin-right: 16px;
   margin-left: 17px;
   overflow: hidden;
@@ -791,12 +807,14 @@
   background-image: url("./assets/my-chores/light-category-6.svg");
 }
 
+/* The text column, beside the icon. It flows: without chips or a request it ends at the divider's
+   old fixed spot (87px), so the card is 140px as before; a chip row makes it taller. */
+.upcomingText {
+  padding: 13px 15px 9px 63px;
+}
+
 /* Title row: title, then the status badge or priority dot at the right end. */
 .upcomingHeading {
-  position: absolute;
-  top: 13px;
-  right: 15px;
-  left: 63px;
   display: flex;
   min-width: 0;
   align-items: flex-start;
@@ -854,25 +872,24 @@
 
 .upcomingCategory,
 .upcomingDate {
-  position: absolute;
-  left: 63px;
   overflow: hidden;
   margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Widths as before, when they were measured from the card's edges (112px and 84px). */
 .upcomingCategory {
-  top: 40px;
-  max-width: calc(100% - 112px);
+  margin-top: 5px;
+  max-width: calc(100% - 34px);
   color: var(--body-text);
   font-size: 12px;
   line-height: 16px;
 }
 
 .upcomingDate {
-  top: 62px;
-  max-width: calc(100% - 84px);
+  margin-top: 6px;
+  max-width: calc(100% - 6px);
   color: var(--body-text);
   font-size: 12px;
   line-height: 16px;
@@ -888,9 +905,19 @@
   white-space: nowrap;
 }
 
+/* Divider, Assigned to, duration and Complete, at their old offsets from the divider. */
+.upcomingFooter {
+  position: relative;
+  height: 51px;
+}
+
+.upcomingChips {
+  margin-top: 6px;
+}
+
 .upcomingDivider {
   position: absolute;
-  top: 87px;
+  top: 0;
   right: 14px;
   left: 13px;
   height: 1px;
@@ -902,7 +929,7 @@
 }
 
 .upcomingAssignees {
-  top: 101px;
+  top: 14px;
   max-width: calc(100% - 136px);
   color: var(--upcoming-title);
   font-size: 12px;
@@ -911,7 +938,7 @@
 }
 
 .upcomingDuration {
-  top: 121px;
+  top: 34px;
   max-width: 180px;
   color: var(--muted-text);
   font-size: 10px;
@@ -920,7 +947,7 @@
 
 .inlineCompleteButton {
   position: absolute;
-  top: 89px;
+  top: 2px;
   right: 15px;
   display: flex;
   width: 104px;
@@ -1447,9 +1474,9 @@
   right: 3px;
 }
 
-/* The heading row stops 4px short of the button's 44px hit area. */
+/* The heading row stops 4px short of the button's 44px hit area (51px from the edge). */
 .upcomingCardWithActions .upcomingHeading {
-  right: 51px;
+  margin-right: 36px;
 }
 
 .upcomingCardWithActions .upcomingTitle {
@@ -1503,23 +1530,16 @@
   margin: -4px 0 0;
 }
 
-/* Hand-off and swap requests (E11): the note or "Waiting for…" chip gets its own line under the
-   date, everything below moves down, and Cancel request gets a full-width row at the bottom. */
-.upcomingRequest,
-.attentionRequest {
-  position: absolute;
-  right: 15px;
-  overflow: hidden;
-}
-
+/* Hand-off and swap requests (E11): the note or "Waiting for…" chip gets its own 28px line under
+   the date (and chips), everything below moves down, and Cancel request gets a full-width row at
+   the bottom. The chip may hang a little below its line, as before. */
 .upcomingRequest {
-  top: 78px;
-  left: 63px;
+  height: 28px;
 }
 
 .attentionRequest {
-  top: 108px;
-  left: 16px;
+  height: 24px;
+  margin: 4px 0 0 -1px;
 }
 
 .upcomingRequest > p,
@@ -1527,17 +1547,8 @@
   margin: 0;
 }
 
-.upcomingCardWithRequest {
-  height: 168px;
-}
-
-.upcomingCardWithRequest
-  :is(.upcomingDivider, .upcomingAssignees, .upcomingDuration, .inlineCompleteButton) {
-  transform: translateY(28px);
-}
-
-.upcomingCardWithCancel {
-  height: 222px;
+.upcomingCardWithCancel .upcomingFooter {
+  height: 105px;
 }
 
 .upcomingCancelRequest,
@@ -1551,17 +1562,8 @@
   left: 13px;
 }
 
-.attentionCardWithRequest {
-  height: 256px;
-}
-
-.attentionCardWithRequest
-  :is(.attentionClock, .attentionDuration, .attentionAssignees, .attentionCompleteButton) {
-  transform: translateY(28px);
-}
-
-.attentionCardWithCancel {
-  height: 310px;
+.attentionCardWithCancel .attentionFooter {
+  height: 176px;
 }
 
 .attentionCancelRequest {

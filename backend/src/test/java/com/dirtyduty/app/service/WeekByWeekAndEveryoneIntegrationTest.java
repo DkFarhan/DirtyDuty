@@ -170,6 +170,36 @@ class WeekByWeekAndEveryoneIntegrationTest {
     assertThat(participants(fixedList)).containsExactly(owner, ana);
   }
 
+  @Test
+  void everyoneKeepsTheChosenOrderOnCreateAndEditAndAppendsAJoinerAtTheEnd() {
+    // Ben first, then Oli; Ana isn't listed and a stranger's id is dropped.
+    UUID shared =
+        daily(
+            "Dishes",
+            AssignmentStrategy.ROUND_ROBIN,
+            List.of(ben, UUID.randomUUID(), owner),
+            true,
+            null);
+    assertThat(participants(shared)).containsExactly(ben, owner, ana);
+    assertThat(people(shared, WED)).containsExactly(ben);
+    // Week by week too: Ana has the first week.
+    UUID weeks = daily("Bins", AssignmentStrategy.ROUND_ROBIN, List.of(ana), true, 1);
+    assertThat(participants(weeks)).containsExactly(ana, owner, ben);
+    assertThat(people(weeks, WED)).containsExactly(ana);
+
+    choreService.updateChore(
+        householdId,
+        shared,
+        request("Dishes", schedule("FREQ=DAILY", List.of(ana, ben, owner), 1, true, null)),
+        auth(owner));
+    assertThat(participants(shared)).containsExactly(ana, ben, owner);
+
+    addMember(cy, "MEMBER");
+    occurrenceService.generateHousehold(householdId);
+    assertThat(participants(shared)).containsExactly(ana, ben, owner, cy);
+    assertThat(participants(weeks)).containsExactly(ana, owner, ben, cy);
+  }
+
   // ---- Week by week
   // -----------------------------------------------------------------------------
 

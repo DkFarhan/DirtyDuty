@@ -1,9 +1,8 @@
 "use client"
 
 import type { CardRequestView } from "@/lib/household/requests"
-import { AwayNote } from "../away-note"
-import { MyWeeksRow, WeekChip } from "../week-chip"
-import { StepsChip } from "../steps-sheet"
+import { CardChips } from "../card-chips"
+import { MyWeeksRow } from "../week-chip"
 import type { StepsChipView } from "@/lib/household/steps"
 import { StartWithBasics } from "../start-with-basics"
 import type { MyWeeksLine, WeekChipView } from "@/lib/household/week-by-week"
@@ -216,12 +215,13 @@ function ChoreCard({
             </>
           )}
         </p>
-        <AwayNote note={chore.awayNote} />
-        <WeekChip chip={chore.weekChip} />
-        <StepsChip
-          chip={chore.steps}
-          onOpen={onOpenSteps && (() => onOpenSteps(chore.id))}
+        <CardChips
+          awayNote={chore.awayNote}
+          className={styles.cardChips}
+          onOpenSteps={onOpenSteps && (() => onOpenSteps(chore.id))}
+          steps={chore.steps}
           title={chore.title}
+          weekChip={chore.weekChip}
         />
         <RequestNote kind={chore.request?.noteKind} label={chore.request?.noteLabel} />
         <WaitingChip label={chore.request?.waitingLabel} />
@@ -686,12 +686,13 @@ export function HomeScreenView({
                                   </>
                                 )}
                               </p>
-                              <AwayNote note={chore.awayNote} />
-                              <WeekChip chip={chore.weekChip} />
-                              <StepsChip
-                                chip={chore.steps}
-                                onOpen={onOpenSteps && (() => onOpenSteps(chore.id))}
+                              <CardChips
+                                awayNote={chore.awayNote}
+                                className={styles.upcomingChips}
+                                onOpenSteps={onOpenSteps && (() => onOpenSteps(chore.id))}
+                                steps={chore.steps}
                                 title={chore.title}
+                                weekChip={chore.weekChip}
                               />
                               <RequestNote
                                 kind={chore.request?.noteKind}

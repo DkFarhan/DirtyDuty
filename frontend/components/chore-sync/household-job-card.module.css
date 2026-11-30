@@ -128,6 +128,11 @@
   list-style: none;
 }
 
+/* Away note and steps chip, under the last-done and deadline line. */
+.chips {
+  margin-top: 10px;
+}
+
 .meta li {
   display: inline-flex;
   min-width: 0;

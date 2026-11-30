@@ -1,0 +1,18 @@
+/* Chips keep their own styles; the row owns the spacing. The doubled class outranks the chips'
+   own margins. */
+.row.row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.row.row > * {
+  margin: 0;
+}
+
+.wide {
+  flex: 1 1 100%;
+  min-width: 0;
+}

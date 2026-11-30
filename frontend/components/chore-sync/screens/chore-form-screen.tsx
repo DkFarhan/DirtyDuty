@@ -138,6 +138,8 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [archiveError, setArchiveError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement | null>(null)
   const suggestionsRef = useRef<HTMLUListElement | null>(null)
+  // A pointer went down on a suggestion: the next blur is the tap, not leaving the field.
+  const pickingRef = useRef(false)
   const discardDialogRef = useRef<HTMLElement | null>(null)
   const archiveDialogRef = useRef<HTMLElement | null>(null)
   const { invalidate: invalidateChores } = useDataSync(
@@ -434,6 +436,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const matches = !isEditing && suggesting && named ? matchSuggestions(title) : []
   const showSuggestions = matches.length > 0
   const pick = (suggestion: ChoreSuggestion) => {
+    pickingRef.current = false
     update(applySuggestion(values, suggestion, categories, context))
     setSuggesting(false)
     nameRef.current?.focus()
@@ -453,6 +456,10 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         id="chore-name"
         maxLength={MAX_TITLE_LENGTH}
         onBlur={(event) => {
+          if (pickingRef.current) {
+            pickingRef.current = false
+            return
+          }
           const next = event.relatedTarget
           if (!(next instanceof Node) || !suggestionsRef.current?.contains(next)) {
             setSuggesting(false)
@@ -515,6 +522,17 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
                   aria-label={`Use ${suggestion.title}: ${describeSuggestion(suggestion)}`}
                   className={styles.suggestion}
                   onClick={() => pick(suggestion)}
+                  onPointerCancel={() => {
+                    pickingRef.current = false
+                  }}
+                  // iOS Safari doesn't focus a tapped button, so the input's blur sees no
+                  // relatedTarget and hides the list before the click lands. Keeping focus in the
+                  // input means no blur (and a blur that still comes is ignored once); keyboard
+                  // and screen readers still use onClick.
+                  onPointerDown={(event) => {
+                    event.preventDefault()
+                    pickingRef.current = true
+                  }}
                   type="button"
                 >
                   <span aria-hidden="true" className={styles.tile}>
