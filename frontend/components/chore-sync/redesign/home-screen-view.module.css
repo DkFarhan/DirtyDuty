@@ -845,6 +845,15 @@
   line-height: 15px;
 }
 
+/* Away note, week and steps chips, under the category and date line. */
+.cardChips {
+  margin-top: 8px;
+}
+
+.upcomingChips {
+  margin-top: 6px;
+}
+
 .duration {
   display: flex;
   align-items: center;
@@ -1122,7 +1131,8 @@
   white-space: nowrap;
 }
 
-.upcomingCopy p {
+/* Direct children only, so the chip row's chips keep their own colours. */
+.upcomingCopy > p {
   margin: 2px 0 0;
   color: var(--secondary-text);
   font-size: 12px;

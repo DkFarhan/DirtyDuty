@@ -1,7 +1,6 @@
 "use client"
 
-import { AwayNote } from "./away-note"
-import { StepsChip } from "./steps-sheet"
+import { CardChips } from "./card-chips"
 import { RequestNote, WaitingChip } from "./requests/request-card-status"
 import { useEffect, useId, useState } from "react"
 import { Bell, BellCheck, Calendar, Check, CircleAlert, Clock } from "lucide-react"
@@ -86,15 +85,9 @@ export function HouseholdJobCard({
             />
           )}
         </div>
-        <AwayNote note={job.awayNote} />
         <RequestNote kind={job.request?.noteKind} label={job.request?.noteLabel} />
         <WaitingChip label={job.request?.waitingLabel} />
         <h3 className={styles.title}>{job.title}</h3>
-        <StepsChip
-          chip={job.steps}
-          onOpen={onOpenSteps && (() => onOpenSteps(job.id))}
-          title={job.title}
-        />
         <ul className={styles.meta}>
           <li>
             <Clock aria-hidden="true" size={13} strokeWidth={2.2} />
@@ -111,6 +104,13 @@ export function HouseholdJobCard({
             </li>
           )}
         </ul>
+        <CardChips
+          awayNote={job.awayNote}
+          className={styles.chips}
+          onOpenSteps={onOpenSteps && (() => onOpenSteps(job.id))}
+          steps={job.steps}
+          title={job.title}
+        />
         {job.flagLabel && (
           <p className={styles.flag}>
             <Bell aria-hidden="true" size={14} strokeWidth={2.2} />

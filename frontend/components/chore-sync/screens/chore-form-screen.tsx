@@ -138,6 +138,8 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [archiveError, setArchiveError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement | null>(null)
   const suggestionsRef = useRef<HTMLUListElement | null>(null)
+  // A pointer went down on a suggestion: the next blur is the tap, not leaving the field.
+  const pickingRef = useRef(false)
   const discardDialogRef = useRef<HTMLElement | null>(null)
   const archiveDialogRef = useRef<HTMLElement | null>(null)
   const { invalidate: invalidateChores } = useDataSync(
@@ -433,7 +435,27 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const named = title.trim() !== ""
   const matches = !isEditing && suggesting && named ? matchSuggestions(title) : []
   const showSuggestions = matches.length > 0
+  // When the press ends anywhere but on the suggestion (dragged off, released elsewhere or
+  // cancelled), no click follows to clear the flag, so clear it here; otherwise the next real blur
+  // would be ignored and the list would stay open. A release on the suggestion leaves it to the
+  // click, so a blur that iOS sends after pointerup is still ignored.
+  const endPickOnGestureEnd = (button: HTMLElement) => {
+    const end = (event: PointerEvent) => {
+      document.removeEventListener("pointerup", end)
+      document.removeEventListener("pointercancel", end)
+      const at =
+        event.type === "pointerup" && typeof document.elementFromPoint === "function"
+          ? document.elementFromPoint(event.clientX, event.clientY)
+          : event.target
+      if (event.type === "pointercancel" || !(at instanceof Node) || !button.contains(at)) {
+        pickingRef.current = false
+      }
+    }
+    document.addEventListener("pointerup", end)
+    document.addEventListener("pointercancel", end)
+  }
   const pick = (suggestion: ChoreSuggestion) => {
+    pickingRef.current = false
     update(applySuggestion(values, suggestion, categories, context))
     setSuggesting(false)
     nameRef.current?.focus()
@@ -453,6 +475,10 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         id="chore-name"
         maxLength={MAX_TITLE_LENGTH}
         onBlur={(event) => {
+          if (pickingRef.current) {
+            pickingRef.current = false
+            return
+          }
           const next = event.relatedTarget
           if (!(next instanceof Node) || !suggestionsRef.current?.contains(next)) {
             setSuggesting(false)
@@ -515,6 +541,15 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
                   aria-label={`Use ${suggestion.title}: ${describeSuggestion(suggestion)}`}
                   className={styles.suggestion}
                   onClick={() => pick(suggestion)}
+                  // iOS Safari doesn't focus a tapped button, so the input's blur sees no
+                  // relatedTarget and hides the list before the click lands. Keeping focus in the
+                  // input means no blur (and a blur that still comes is ignored once); keyboard
+                  // and screen readers still use onClick.
+                  onPointerDown={(event) => {
+                    event.preventDefault()
+                    pickingRef.current = true
+                    endPickOnGestureEnd(event.currentTarget)
+                  }}
                   type="button"
                 >
                   <span aria-hidden="true" className={styles.tile}>

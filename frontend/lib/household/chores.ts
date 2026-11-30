@@ -115,7 +115,7 @@ export type ChoreRequest = {
   difficulty: number
   estimatedMinutes: number | null
   requiresVerification: boolean
-  /** {@link ChoreSchedule.everyone}: every member, now and later (participantUserIds is ignored). */
+  /** {@link ChoreSchedule.everyone}: every member, now and later (participantUserIds sets a rotation's order). */
   schedule: Omit<ChoreSchedule, "active"> & { backstopEnabled?: boolean | null }
   /**
    * The whole checklist in order; an existing step keeps its id (and its ticks). Leaving it out

@@ -1,9 +1,7 @@
 "use client"
 
 import type { CardRequestView } from "@/lib/household/requests"
-import { AwayNote } from "../away-note"
-import { WeekChip } from "../week-chip"
-import { StepsChip } from "../steps-sheet"
+import { CardChips } from "../card-chips"
 import type { StepsChipView } from "@/lib/household/steps"
 import { StartWithBasics } from "../start-with-basics"
 import type { WeekChipView } from "@/lib/household/week-by-week"
@@ -148,46 +146,54 @@ function UpcomingCard({
           className={`${styles.categoryGlyph} ${styles[`category${chore.categoryIcon}`]}`}
           data-theme={theme}
         />
-        {/* The title shrinks first, so it truncates before the status badge and the More button. */}
-        <div className={styles.upcomingHeading}>
-          <h3 className={styles.upcomingTitle}>{chore.title}</h3>
-          {chore.overdue && <span className={styles.upcomingStatus}>Overdue</span>}
-          {chore.status === "CANCELLED" && (
-            <span className={`${styles.upcomingStatus} ${styles.cancelledStatus}`}>Cancelled</span>
-          )}
-          {chore.status === "COMPLETED" && (
-            <span className={`${styles.upcomingStatus} ${styles.cancelledStatus}`}>Completed</span>
-          )}
-          {chore.priority &&
-            !chore.overdue &&
-            chore.status !== "CANCELLED" &&
-            chore.status !== "COMPLETED" && (
-              <span aria-hidden="true" className={styles.priorityIndicator} />
+        {/* The text column flows, so a chip row makes the card taller and moves the footer down. */}
+        <div className={styles.upcomingText}>
+          {/* The title shrinks first, so it truncates before the status badge and the More button. */}
+          <div className={styles.upcomingHeading}>
+            <h3 className={styles.upcomingTitle}>{chore.title}</h3>
+            {chore.overdue && <span className={styles.upcomingStatus}>Overdue</span>}
+            {chore.status === "CANCELLED" && (
+              <span className={`${styles.upcomingStatus} ${styles.cancelledStatus}`}>
+                Cancelled
+              </span>
             )}
-        </div>
-        <p className={styles.upcomingCategory}>{chore.category}</p>
-        <p className={styles.upcomingDate}>
-          {chore.dateLabel}
-          {chore.movedFrom && (
-            <>
-              <span aria-hidden="true"> · </span>
-              <span className={styles.movedHint}>{chore.movedFrom}</span>
-            </>
-          )}
-        </p>
-        <AwayNote note={chore.awayNote} />
-        <WeekChip chip={chore.weekChip} />
-        <StepsChip
-          chip={chore.steps}
-          onOpen={onOpenSteps && (() => onOpenSteps(chore.id))}
-          title={chore.title}
-        />
-        {chore.request && (
-          <div className={styles.upcomingRequest}>
-            <RequestNote kind={chore.request.noteKind} label={chore.request.noteLabel} />
-            <WaitingChip label={chore.request.waitingLabel} />
+            {chore.status === "COMPLETED" && (
+              <span className={`${styles.upcomingStatus} ${styles.cancelledStatus}`}>
+                Completed
+              </span>
+            )}
+            {chore.priority &&
+              !chore.overdue &&
+              chore.status !== "CANCELLED" &&
+              chore.status !== "COMPLETED" && (
+                <span aria-hidden="true" className={styles.priorityIndicator} />
+              )}
           </div>
-        )}
+          <p className={styles.upcomingCategory}>{chore.category}</p>
+          <p className={styles.upcomingDate}>
+            {chore.dateLabel}
+            {chore.movedFrom && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className={styles.movedHint}>{chore.movedFrom}</span>
+              </>
+            )}
+          </p>
+          <CardChips
+            awayNote={chore.awayNote}
+            className={styles.upcomingChips}
+            onOpenSteps={onOpenSteps && (() => onOpenSteps(chore.id))}
+            steps={chore.steps}
+            title={chore.title}
+            weekChip={chore.weekChip}
+          />
+          {chore.request && (
+            <div className={styles.upcomingRequest}>
+              <RequestNote kind={chore.request.noteKind} label={chore.request.noteLabel} />
+              <WaitingChip label={chore.request.waitingLabel} />
+            </div>
+          )}
+        </div>
         {showActions && (
           <OccurrenceMoreButton
             className={styles.upcomingMoreButton}
@@ -195,24 +201,26 @@ function UpcomingCard({
             title={chore.title}
           />
         )}
-        <span aria-hidden="true" className={styles.upcomingDivider} />
-        <p className={styles.upcomingAssignees}>Assigned to {chore.assignedTo}</p>
-        {chore.durationLabel && <p className={styles.upcomingDuration}>{chore.durationLabel}</p>}
-        {canComplete && (
-          <button
-            aria-busy={completing}
-            aria-label={`${completing ? "Completing" : "Complete"} ${chore.title}`}
-            className={styles.inlineCompleteButton}
-            disabled={completing}
-            onClick={() => onComplete(chore.id)}
-            type="button"
-          >
-            {!completing && (
-              <span aria-hidden="true" className={styles.listCheck} data-theme={theme} />
-            )}
-            {completing ? "Completing..." : "Complete"}
-          </button>
-        )}
+        <div className={styles.upcomingFooter}>
+          <span aria-hidden="true" className={styles.upcomingDivider} />
+          <p className={styles.upcomingAssignees}>Assigned to {chore.assignedTo}</p>
+          {chore.durationLabel && <p className={styles.upcomingDuration}>{chore.durationLabel}</p>}
+          {canComplete && (
+            <button
+              aria-busy={completing}
+              aria-label={`${completing ? "Completing" : "Complete"} ${chore.title}`}
+              className={styles.inlineCompleteButton}
+              disabled={completing}
+              onClick={() => onComplete(chore.id)}
+              type="button"
+            >
+              {!completing && (
+                <span aria-hidden="true" className={styles.listCheck} data-theme={theme} />
+              )}
+              {completing ? "Completing..." : "Complete"}
+            </button>
+          )}
+        </div>
         {cancelRequestId && (
           <CancelRequestButton
             className={styles.upcomingCancelRequest}
@@ -261,31 +269,34 @@ function AttentionCard({
         <span className={styles.overdueBadge}>OVERDUE</span>
         <span className={styles.attentionIconGlass} />
         <span aria-hidden="true" className={styles.attentionBath} data-theme={theme} />
-        <h3>{chore.title}</h3>
-        <p className={styles.attentionMeta}>
-          {chore.category}
-          <span aria-hidden="true"> · </span>
-          {chore.dateLabel}
-          {chore.movedFrom && (
-            <>
-              <span aria-hidden="true"> · </span>
-              <span className={styles.movedHint}>{chore.movedFrom}</span>
-            </>
+        <div className={styles.attentionText}>
+          <h3>{chore.title}</h3>
+          <p className={styles.attentionMeta}>
+            {chore.category}
+            <span aria-hidden="true"> · </span>
+            {chore.dateLabel}
+            {chore.movedFrom && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className={styles.movedHint}>{chore.movedFrom}</span>
+              </>
+            )}
+          </p>
+          <CardChips
+            awayNote={chore.awayNote}
+            className={styles.attentionChips}
+            onOpenSteps={onOpenSteps && (() => onOpenSteps(chore.id))}
+            steps={chore.steps}
+            title={chore.title}
+            weekChip={chore.weekChip}
+          />
+          {chore.request && (
+            <div className={styles.attentionRequest}>
+              <RequestNote kind={chore.request.noteKind} label={chore.request.noteLabel} />
+              <WaitingChip label={chore.request.waitingLabel} />
+            </div>
           )}
-        </p>
-        <AwayNote note={chore.awayNote} />
-        <WeekChip chip={chore.weekChip} />
-        <StepsChip
-          chip={chore.steps}
-          onOpen={onOpenSteps && (() => onOpenSteps(chore.id))}
-          title={chore.title}
-        />
-        {chore.request && (
-          <div className={styles.attentionRequest}>
-            <RequestNote kind={chore.request.noteKind} label={chore.request.noteLabel} />
-            <WaitingChip label={chore.request.waitingLabel} />
-          </div>
-        )}
+        </div>
         {cancelRequestId && (
           <CancelRequestButton
             className={styles.attentionCancelRequest}
@@ -300,25 +311,27 @@ function AttentionCard({
             title={chore.title}
           />
         )}
-        <span aria-hidden="true" className={styles.attentionClock} data-theme={theme} />
-        {chore.durationLabel && <p className={styles.attentionDuration}>{chore.durationLabel}</p>}
-        <p className={styles.attentionAssignees}>Assigned to {chore.assignedTo}</p>
-        {chore.canComplete !== false &&
-          chore.status !== "COMPLETED" &&
-          chore.status !== "CANCELLED" && (
-            <button
-              aria-busy={completing}
-              className={styles.attentionCompleteButton}
-              disabled={completing}
-              onClick={() => onComplete(chore.id)}
-              type="button"
-            >
-              {!completing && (
-                <span aria-hidden="true" className={styles.attentionCheck} data-theme={theme} />
-              )}
-              {completing ? "Completing..." : "Mark complete"}
-            </button>
-          )}
+        <div className={styles.attentionFooter}>
+          <span aria-hidden="true" className={styles.attentionClock} data-theme={theme} />
+          {chore.durationLabel && <p className={styles.attentionDuration}>{chore.durationLabel}</p>}
+          <p className={styles.attentionAssignees}>Assigned to {chore.assignedTo}</p>
+          {chore.canComplete !== false &&
+            chore.status !== "COMPLETED" &&
+            chore.status !== "CANCELLED" && (
+              <button
+                aria-busy={completing}
+                className={styles.attentionCompleteButton}
+                disabled={completing}
+                onClick={() => onComplete(chore.id)}
+                type="button"
+              >
+                {!completing && (
+                  <span aria-hidden="true" className={styles.attentionCheck} data-theme={theme} />
+                )}
+                {completing ? "Completing..." : "Mark complete"}
+              </button>
+            )}
+        </div>
       </article>
       <CardFeedbackMessage
         className={styles.cardFeedback}

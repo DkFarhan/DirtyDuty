@@ -443,9 +443,13 @@ public class ChoreService {
         && strategy != AssignmentStrategy.RANDOM) {
       throw new InvalidHouseholdException(EVERYONE_NEEDS_ROTATION);
     }
+    // Only a rotation (Take turns, Week by week) has an order to keep. Random and Balanced use join
+    // order, so reordering the same people is not a change and doesn't redraw anything.
     List<UUID> participantIds =
         everyone
-            ? activeMembersInJoinOrder(householdId)
+            ? strategy == AssignmentStrategy.ROUND_ROBIN
+                ? everyoneInOrder(householdId, request.participantUserIds())
+                : activeMembersInJoinOrder(householdId)
             : request.participantUserIds() == null ? List.of() : request.participantUserIds();
     int peopleNeeded = request.peopleNeeded() == null ? 1 : request.peopleNeeded();
     Integer rotationWeeks = request.rotationWeeks();
@@ -582,6 +586,21 @@ public class ChoreService {
     }
     choreScheduleRepository.saveAndFlush(schedule);
     occurrenceService.synchronizeSchedule(schedule, assignmentConfigChanged, true, repickFrom);
+  }
+
+  /**
+   * The people for an "everyone" rotation: the active members the client listed, in its order (the
+   * rotation order picked in the form), then any other active member in join order. Unknown or
+   * departed ids in the list are dropped, as are repeats.
+   */
+  private List<UUID> everyoneInOrder(UUID householdId, List<UUID> requested) {
+    List<UUID> members = activeMembersInJoinOrder(householdId);
+    java.util.LinkedHashSet<UUID> ordered = new java.util.LinkedHashSet<>();
+    if (requested != null) {
+      requested.stream().filter(members::contains).forEach(ordered::add);
+    }
+    ordered.addAll(members);
+    return List.copyOf(ordered);
   }
 
   /** Active members, earliest to join first: the rotation order for "everyone". */

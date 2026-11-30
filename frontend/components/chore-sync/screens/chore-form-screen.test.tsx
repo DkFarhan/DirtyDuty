@@ -234,6 +234,38 @@ describe("ChoreFormScreen · quick create", () => {
     })
   })
 
+  it("applies a tapped suggestion when the tap blurs the name with no relatedTarget (iOS)", async () => {
+    await renderForm()
+    fireEvent.change(nameInput(), { target: { value: "garbage" } })
+    const list = screen.getByRole("list", { name: "Suggestions" })
+    const option = within(list).getByRole("button", { name: /^Use Clean garbage bin/ })
+
+    // Prevented, so a real browser keeps focus in the input.
+    expect(fireEvent.pointerDown(option)).toBe(false)
+    fireEvent.blur(nameInput(), { relatedTarget: null })
+    expect(screen.getByRole("list", { name: "Suggestions" })).toBeTruthy()
+    fireEvent.click(option)
+
+    expect(nameInput().value).toBe("Clean garbage bin")
+    expect(row("How often").textContent).toContain("Every month · 14th")
+    expect(screen.queryByRole("list", { name: "Suggestions" })).toBeNull()
+  })
+
+  it("closes the list on the next blur after a press on a suggestion is released off it", async () => {
+    await renderForm()
+    fireEvent.change(nameInput(), { target: { value: "garbage" } })
+    const list = screen.getByRole("list", { name: "Suggestions" })
+    const option = within(list).getByRole("button", { name: /^Use Clean garbage bin/ })
+
+    // Pressed on the suggestion, released elsewhere: no click, so nothing is picked.
+    fireEvent.pointerDown(option)
+    fireEvent.pointerUp(document.body)
+    fireEvent.blur(nameInput(), { relatedTarget: null })
+
+    expect(screen.queryByRole("list", { name: "Suggestions" })).toBeNull()
+    expect(nameInput().value).toBe("garbage")
+  })
+
   it("keeps Create disabled for a name of only spaces and sends one request on a double tap", async () => {
     let resolve: (value: unknown) => void = () => {}
     mocks.create.mockReturnValue(new Promise((done) => (resolve = done)))
