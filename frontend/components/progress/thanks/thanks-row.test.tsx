@@ -158,4 +158,40 @@ describe("ThanksRow", () => {
     })
     expect(screen.getByText("Thanked")).toBeTruthy()
   })
+
+  it("keeps a later confirmed thanks when an earlier send for the same chore fails", async () => {
+    let rejectFirst: (error: Error) => void = () => {}
+    const confirm = async (_householdId: string, sent: ThanksSummary, sticker: string) => ({
+      ...sent,
+      count: 1,
+      senders: [ALEX],
+      viewerThanked: true,
+      viewerSticker: sticker,
+      canThank: false,
+    })
+    vi.spyOn(thanksApi, "send")
+      .mockReturnValueOnce(
+        new Promise((_, fail) => {
+          rejectFirst = fail
+        }),
+      )
+      .mockImplementationOnce(confirm)
+      .mockImplementationOnce(confirm)
+    const chore = summary()
+    const { rerender } = render(tree(chore))
+    await sendLifesaver() // A1, still on its way
+
+    // Over to household B (a send there replaces the stored overrides), then back to A.
+    rerender(tree(summary({ sourceId: "completion-b" }), "household-2"))
+    await sendLifesaver()
+    rerender(tree(chore))
+    await sendLifesaver() // A2, confirmed
+    expect(screen.getByText("Thanked")).toBeTruthy()
+
+    // A1 fails late: its rollback must not remove A2's confirmed thanks.
+    await act(async () => {
+      rejectFirst(new Error("Network error"))
+    })
+    expect(screen.getByText("Thanked")).toBeTruthy()
+  })
 })

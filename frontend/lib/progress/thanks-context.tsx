@@ -154,6 +154,24 @@ export function ThanksProvider({
     [],
   )
 
+  /**
+   * Undoes a failed send's optimistic write, only while that exact write is still the stored
+   * value: a newer optimistic or confirmed override for the same source stays.
+   */
+  const rollbackOverride = useCallback(
+    (key: string, optimistic: ThanksSummary, writeScope: string | null) => {
+      setOverrides((previous) => {
+        if (previous.scope !== writeScope || previous.byKey.get(key) !== optimistic) {
+          return previous
+        }
+        const next = new Map(previous.byKey)
+        next.delete(key)
+        return { scope: previous.scope, byKey: next }
+      })
+    },
+    [],
+  )
+
   const open = useCallback(
     (next: ThanksTarget) => {
       if (!scope) return
@@ -185,14 +203,16 @@ export function ThanksProvider({
       next.delete(key)
       return next
     })
-    setOverride(key, withViewerThanks(summary, viewer, selected), sendScope)
+    // This object is the send's identity: the rollback only removes it, never a later write.
+    const optimistic = withViewerThanks(summary, viewer, selected)
+    setOverride(key, optimistic, sendScope)
     clearCloseTimer()
     closeTimer.current = window.setTimeout(close, prefersReducedMotion() ? FADE_MS : POP_MS)
     thanksApi
       .send(householdId, summary, selected)
       .then((confirmed) => setOverride(key, confirmed, sendScope))
       .catch((error: unknown) => {
-        setOverride(key, null, sendScope)
+        rollbackOverride(key, optimistic, sendScope)
         setErrors((previous) =>
           new Map(previous).set(
             key,
@@ -206,6 +226,7 @@ export function ThanksProvider({
     clearCloseTimer,
     close,
     householdId,
+    rollbackOverride,
     scope,
     selected,
     sent,
