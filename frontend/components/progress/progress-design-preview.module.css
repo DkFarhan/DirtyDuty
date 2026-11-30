@@ -27,3 +27,16 @@
   font: inherit;
   font-size: 12px;
 }
+
+/* The Wall of Shame setting on its own, as it sits in Household settings. */
+.settingPage {
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: 72px 20px 40px;
+  background: var(--pg-bg);
+}
+
+.settingPage > * {
+  max-width: 520px;
+  margin-inline: auto;
+}

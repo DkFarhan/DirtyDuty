@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   },
   settings: vi.fn(),
   updateReminders: vi.fn(),
+  updateWallOfShame: vi.fn(),
   listInvitations: vi.fn(),
   revokeInvitation: vi.fn(),
   setHouseholdStyle: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock("@/lib/household/api", () => ({
     revokeInvitation: mocks.revokeInvitation,
     updateSettings: vi.fn(),
     updateReminders: mocks.updateReminders,
+    updateWallOfShame: mocks.updateWallOfShame,
     deleteHousehold: mocks.deleteHousehold,
   },
 }))
@@ -122,6 +124,7 @@ describe("household settings screen", () => {
       .mockImplementation(async (id: string) => (id === "home-a" ? homeASettings : homeBSettings))
     mocks.listInvitations.mockReset().mockResolvedValue([])
     mocks.updateReminders.mockReset()
+    mocks.updateWallOfShame.mockReset()
     mocks.revokeInvitation.mockReset()
     mocks.setHouseholdStyle.mockReset()
     mocks.navigate.mockReset()
@@ -306,6 +309,41 @@ describe("household settings screen", () => {
     render(<HouseholdSettingsScreen />)
     const choice = await screen.findByRole("button", { name: "Reminders for new chores: Intense" })
     expect(choice).toHaveProperty("disabled", true)
+  })
+
+  it("lets owners and admins switch the Wall of Shame on", async () => {
+    mocks.settings.mockResolvedValue({
+      ...homeASettings,
+      progressEnabled: true,
+      wallOfShameEnabled: false,
+    })
+    mocks.updateWallOfShame.mockResolvedValue({
+      ...homeASettings,
+      progressEnabled: true,
+      wallOfShameEnabled: true,
+    })
+    render(<HouseholdSettingsScreen />)
+    const toggle = await screen.findByRole("switch", { name: "Show the Wall of Shame" })
+    expect(toggle.getAttribute("aria-checked")).toBe("false")
+
+    fireEvent.click(toggle)
+
+    expect(mocks.updateWallOfShame).toHaveBeenCalledWith("home-a", true)
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
+  })
+
+  it("never shows members the Wall of Shame toggle", async () => {
+    mocks.activeHousehold = { ...mocks.activeHousehold, currentUserRole: "MEMBER" }
+    mocks.settings.mockResolvedValue({
+      ...homeASettings,
+      currentUserRole: "MEMBER",
+      progressEnabled: true,
+      wallOfShameEnabled: true,
+    })
+    render(<HouseholdSettingsScreen />)
+    await screen.findByRole("button", { name: /Reminders for new chores/ })
+    expect(screen.queryByRole("switch", { name: "Show the Wall of Shame" })).toBeNull()
+    expect(screen.queryByText("Wall of Shame")).toBeNull()
   })
 
   it("returns to account deletion after household deletion when that flow is pending", async () => {

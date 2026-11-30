@@ -1,6 +1,7 @@
 package com.dirtyduty.app.controller;
 
 import com.dirtyduty.app.dto.progress.ProgressChooseTitleRequest;
+import com.dirtyduty.app.dto.progress.ProgressHallOfFameResponse;
 import com.dirtyduty.app.dto.progress.ProgressHouseholdResponse;
 import com.dirtyduty.app.dto.progress.ProgressHousemateResponse;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
@@ -8,9 +9,11 @@ import com.dirtyduty.app.dto.progress.ProgressMomentsAckRequest;
 import com.dirtyduty.app.dto.progress.ProgressMomentsResponse;
 import com.dirtyduty.app.dto.progress.ProgressTitlesResponse;
 import com.dirtyduty.app.dto.progress.ProgressTrophyCaseResponse;
+import com.dirtyduty.app.dto.progress.ProgressWallsResponse;
 import com.dirtyduty.app.progress.ProgressDetailsService;
 import com.dirtyduty.app.progress.ProgressMomentsService;
 import com.dirtyduty.app.progress.ProgressService;
+import com.dirtyduty.app.progress.ProgressWallsService;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -29,14 +32,17 @@ public class ProgressController {
   private final ProgressService progressService;
   private final ProgressMomentsService momentsService;
   private final ProgressDetailsService detailsService;
+  private final ProgressWallsService wallsService;
 
   public ProgressController(
       ProgressService progressService,
       ProgressMomentsService momentsService,
-      ProgressDetailsService detailsService) {
+      ProgressDetailsService detailsService,
+      ProgressWallsService wallsService) {
     this.progressService = progressService;
     this.momentsService = momentsService;
     this.detailsService = detailsService;
+    this.wallsService = wallsService;
   }
 
   @GetMapping("/me")
@@ -89,6 +95,20 @@ public class ProgressController {
       Authentication authentication) {
     return detailsService.chooseTitle(
         householdId, authentication, request == null ? null : request.key());
+  }
+
+  /** Last month's Wall of Fame, and the Wall of Shame while the household has it on. */
+  @GetMapping("/walls")
+  public ProgressWallsResponse walls(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return wallsService.walls(householdId, authentication);
+  }
+
+  /** Every month's winners and all-time wins per person. */
+  @GetMapping("/hall-of-fame")
+  public ProgressHallOfFameResponse hallOfFame(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return wallsService.hallOfFame(householdId, authentication);
   }
 
   /** A housemate's public card; 404 when they aren't an active member here. */

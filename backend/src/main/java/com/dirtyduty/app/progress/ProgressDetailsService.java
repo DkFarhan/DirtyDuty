@@ -241,14 +241,30 @@ public class ProgressDetailsService {
                         state.tier(),
                         state.family().tier(state.tier()).name()))
             .toList();
-    // Each monthly wall win will be its own award in Phase 6; today a won award has one row.
+    // Their monthly wall wins here, one chip per award with its count. Never the Wall of Shame.
     List<ProgressHousemateResponse.AwardChip> awards =
-        earned.stream()
-            .filter(state -> state.family().award())
-            .map(
-                state ->
-                    new ProgressHousemateResponse.AwardChip(
-                        state.family().key(), state.family().tier(1).name(), state.tier()))
+        jdbc
+            .query(
+                """
+                SELECT award_key, COUNT(*) AS wins FROM monthly_awards
+                WHERE household_id=? AND user_id=? AND award_key IN (?, ?, ?)
+                GROUP BY award_key
+                """,
+                (rs, row) -> {
+                  BadgeCatalog.Family family = BadgeCatalog.family(rs.getString("award_key"));
+                  return new ProgressHousemateResponse.AwardChip(
+                      family.key(), family.tier(1).name(), rs.getInt("wins"));
+                },
+                householdId,
+                memberId,
+                MonthRules.MVP,
+                MonthRules.MOST_RELIABLE,
+                MonthRules.BEST_TEAMMATE)
+            .stream()
+            .sorted(
+                Comparator.comparingInt(
+                    (ProgressHousemateResponse.AwardChip chip) ->
+                        MonthRules.FAME.indexOf(chip.key())))
             .toList();
 
     TitleService.Worn title = titleService.worn(householdId, memberId);

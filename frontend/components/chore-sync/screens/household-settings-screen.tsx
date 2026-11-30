@@ -19,6 +19,8 @@ import {
   reminderLevelLabel,
   type ReminderLevel,
 } from "@/lib/household/reminder-levels"
+import { WallOfShameSetting } from "@/components/progress/wall-of-shame-setting"
+import { useProgress } from "@/lib/progress/progress-context"
 import { RemindersSheet } from "../chore-form/reminders-sheet"
 import { CategoryManager } from "../category-manager"
 import { useDialogFocus } from "../use-dialog-focus"
@@ -95,6 +97,9 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [remindersBusy, setRemindersBusy] = useState(false)
   const [remindersSaved, setRemindersSaved] = useState(false)
   const [remindersError, setRemindersError] = useState("")
+  const [wallBusy, setWallBusy] = useState(false)
+  const [wallError, setWallError] = useState("")
+  const { colorFor } = useProgress()
   const [invitations, setInvitations] = useState<HouseholdInvitationSummary[]>([])
   const [invitationStatus, setInvitationStatus] = useState<"loading" | "loaded" | "error">(
     "loading",
@@ -149,6 +154,9 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const canManageInvitations =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
   const canManageCategories =
+    settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
+  // The Wall of Shame card is for owners and admins only: members never see the toggle.
+  const canChangeWallOfShame =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
 
   const loadSettings = useCallback(async () => {
@@ -277,6 +285,28 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       )
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** The Wall of Shame (owners and admins): saved as soon as it is toggled. */
+  const saveWallOfShame = async (enabled: boolean) => {
+    if (!household || wallBusy) return
+    const savedHouseholdId = household.id
+    setWallBusy(true)
+    setWallError("")
+    try {
+      const updated = await householdApi.updateWallOfShame(savedHouseholdId, enabled)
+      setSettings((current) =>
+        current && current.id === savedHouseholdId
+          ? { ...current, wallOfShameEnabled: updated.wallOfShameEnabled }
+          : current,
+      )
+    } catch (cause) {
+      setWallError(
+        cause instanceof ApiError ? cause.message : "Unable to change the Wall of Shame.",
+      )
+    } finally {
+      setWallBusy(false)
     }
   }
 
@@ -644,6 +674,18 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                 </p>
               )}
             </section>
+
+            {canChangeWallOfShame && settings.progressEnabled && user && (
+              <WallOfShameSetting
+                busy={wallBusy}
+                colorFor={colorFor}
+                enabled={settings.wallOfShameEnabled ?? false}
+                error={wallError}
+                onChange={(enabled) => void saveWallOfShame(enabled)}
+                viewerId={user.userId}
+                viewerName={user.displayName ?? ""}
+              />
+            )}
 
             {canManageCategories && householdId && <CategoryManager householdId={householdId} />}
 

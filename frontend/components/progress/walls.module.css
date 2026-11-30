@@ -1,0 +1,331 @@
+/* Monthly walls on Progress (Figma 470:2 / 470:102 dark, 474:914 / 474:1014 light) and the
+   Wall of Shame setting's preview. Gold marks the Wall of Fame's winners (earned); the Wall of
+   Shame is a soft coral tint, never red. Colours come from app/progress-tokens.css. */
+
+.section,
+.shameCard {
+  --wall-card: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.82) 100%
+  );
+  --wall-border: rgba(23, 56, 61, 0.1);
+  --wall-shadow: 0 12px 28px rgba(23, 56, 61, 0.08);
+  --fame-card: linear-gradient(180deg, #fff8e6 0%, #ffffff 100%);
+  --fame-border: rgba(201, 154, 74, 0.42);
+  --shame-card:
+    radial-gradient(ellipse at 75% 20%, rgba(239, 163, 163, 0.22) 0%, rgba(239, 163, 163, 0) 55%),
+    linear-gradient(180deg, #ffffff 0%, #f6faf8 100%);
+  --shame-border: rgba(214, 133, 133, 0.38);
+  --shame-inset: rgba(242, 248, 246, 0.9);
+  --shame-inset-border: rgba(23, 56, 61, 0.1);
+  --clean-card:
+    radial-gradient(ellipse at 50% 0%, rgba(22, 141, 134, 0.14) 0%, rgba(22, 141, 134, 0) 60%),
+    linear-gradient(180deg, #ffffff 0%, #f3f9f6 100%);
+  --bunny-ticks: #7c9a9e;
+}
+
+.section {
+  margin-top: 40px;
+  padding: 0 20px;
+}
+
+:global(html.dark) .section,
+:global(html.dark) .shameCard {
+  --wall-card: linear-gradient(180deg, #12404a 0%, #0a2731 100%);
+  --wall-border: rgba(152, 209, 206, 0.22);
+  --wall-shadow: 0 14px 34px rgba(0, 8, 12, 0.35);
+  --fame-card: linear-gradient(180deg, rgba(233, 199, 123, 0.1) 0%, rgba(10, 39, 49, 0.6) 100%);
+  --fame-border: rgba(233, 199, 123, 0.4);
+  --shame-card:
+    radial-gradient(ellipse at 75% 15%, rgba(255, 173, 153, 0.1) 0%, rgba(255, 173, 153, 0) 55%),
+    linear-gradient(180deg, #123d47 0%, #0a2731 100%);
+  --shame-border: rgba(255, 173, 153, 0.28);
+  --shame-inset: rgba(4, 20, 27, 0.5);
+  --shame-inset-border: rgba(152, 209, 206, 0.2);
+  --clean-card:
+    radial-gradient(ellipse at 50% 0%, rgba(118, 233, 222, 0.16) 0%, rgba(118, 233, 222, 0) 60%),
+    linear-gradient(180deg, #12404a 0%, #0a2731 100%);
+  --bunny-ticks: #98b3b9;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.sectionHead h2 {
+  margin: 0;
+  color: var(--pg-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 32px;
+}
+
+.hallLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pg-mint-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hallLink:focus-visible,
+.section :global(button:focus-visible) {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}
+
+.faint {
+  color: var(--pg-faint) !important;
+}
+
+/* ---- Faces ------------------------------------------------------------------------------- */
+
+.face {
+  display: inline-grid;
+  flex: none;
+  width: var(--face-size, 40px);
+  height: var(--face-size, 40px);
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(160deg, var(--face-a), var(--face-b));
+  color: #10262b;
+  font-size: calc(var(--face-size, 40px) * 0.38);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.faceEmpty {
+  width: 40px;
+  height: 40px;
+  border: 1.5px dashed var(--pg-line);
+  border-radius: 50%;
+}
+
+/* ---- Wall of Fame ------------------------------------------------------------------------ */
+
+.fameRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fameCard {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 6px 14px;
+  border: 1px solid var(--fame-border);
+  border-radius: 20px;
+  background: var(--fame-card);
+  box-shadow: var(--wall-shadow);
+  text-align: center;
+}
+
+.fameCardEmpty {
+  border-style: dashed;
+  border-color: var(--wall-border);
+  background: var(--wall-card);
+}
+
+.fameIcon {
+  color: var(--pg-gold);
+}
+
+.fameCardEmpty .fameIcon,
+.fameCardEmpty .fameLabel {
+  color: var(--pg-faint);
+}
+
+.fameLabel {
+  margin: 8px 0 12px;
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--pg-gold-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.fameName {
+  overflow: hidden;
+  max-width: 100%;
+  margin-top: 10px;
+  color: var(--pg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fameStat {
+  margin-top: 2px;
+  color: var(--pg-muted);
+  font-size: 11px;
+}
+
+.footnote {
+  margin: 12px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.stateCard {
+  padding: 18px 19px;
+  border: 1px solid var(--wall-border);
+  border-radius: 20px;
+  background: var(--wall-card);
+  box-shadow: var(--wall-shadow);
+}
+
+.stateTitle {
+  margin: 0;
+  color: var(--pg-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.stateBody {
+  margin: 6px 0 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* ---- Wall of Shame ----------------------------------------------------------------------- */
+
+.funChip {
+  padding: 3px 10px;
+  border: 1px solid var(--pg-line);
+  border-radius: 999px;
+  color: var(--pg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.shameCard {
+  position: relative;
+  overflow: hidden;
+  padding: 20px;
+  border: 1px solid var(--shame-border);
+  border-radius: 24px;
+  background: var(--shame-card);
+  box-shadow: var(--wall-shadow);
+}
+
+.shameTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bunny {
+  flex: none;
+  margin-left: -6px;
+  color: var(--bunny-ticks);
+}
+
+.shameText {
+  min-width: 0;
+}
+
+.shameEyebrow {
+  margin: 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+}
+
+.shameTitle {
+  margin: 6px 0 0;
+  color: var(--pg-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 21px;
+  line-height: 27px;
+  overflow-wrap: anywhere;
+}
+
+.shameWinner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--pg-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.shameStat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 0;
+  padding: 12px 16px;
+  border: 1px solid var(--shame-inset-border);
+  border-radius: 14px;
+  background: var(--shame-inset);
+  color: var(--pg-muted);
+  font-size: 13px;
+}
+
+.shameStat strong {
+  color: var(--pg-coral);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.shameNudge {
+  margin: 14px 0 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.cleanCard {
+  padding: 30px 20px 26px;
+  border-color: var(--wall-border);
+  background: var(--clean-card);
+  text-align: center;
+}
+
+.sparkles {
+  display: inline-grid;
+  color: var(--pg-mint);
+}
+
+.cleanTitle {
+  margin: 14px 0 0;
+  color: var(--pg-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.cleanBody {
+  margin: 6px 0 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 18px;
+}

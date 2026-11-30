@@ -10,6 +10,7 @@ import {
   type ProgressHousehold,
   type ProgressHousemate,
   type ProgressTrophyCase,
+  type ProgressWalls,
 } from "@/lib/progress/api"
 import { readSeen, writeSeen, type SeenValues } from "@/lib/progress/last-seen"
 import { useProgress } from "@/lib/progress/progress-context"
@@ -39,6 +40,8 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   const [trophy, setTrophy] = useState<{ householdId: string; data: ProgressTrophyCase } | null>(
     null,
   )
+  // The monthly walls: optional too, so a failure just leaves them out.
+  const [walls, setWalls] = useState<{ householdId: string; data: ProgressWalls } | null>(null)
   const [housemate, setHousemate] = useState<{
     member: RankedMember
     data: ProgressHousemate | null
@@ -89,6 +92,20 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
       .trophyCase(householdId)
       .then((data) => {
         if (current) setTrophy({ householdId, data })
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [householdId, me, status])
+
+  useEffect(() => {
+    if (status !== "enabled" || !householdId) return
+    let current = true
+    progressApi
+      .walls(householdId)
+      .then((data) => {
+        if (current) setWalls({ householdId, data })
       })
       .catch(() => undefined)
     return () => {
@@ -156,6 +173,8 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
         onOpenMember={loadHousemate}
         onOpenTrophyCase={() => openTrophyCase("medals")}
         trophy={trophy && trophy.householdId === householdId ? trophy.data : null}
+        walls={walls && walls.householdId === householdId ? walls.data : null}
+        onOpenHallOfFame={() => navigate("hall-of-fame")}
       />
       {housemate && (
         <HousemateCard

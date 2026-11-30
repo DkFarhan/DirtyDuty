@@ -13,11 +13,12 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs the weekly close every 15 minutes (so each household's Monday noon is caught soon after,
- * whatever its time zone) and once after startup. The first runs close each household's history. At
- * most {@code max-weeks} household weeks per run so a large backfill is spread over runs and
- * doesn't hold up reminders on the shared scheduler thread. A session advisory lock keeps two
- * instances from running it at once.
+ * Runs the weekly close, then the monthly close, every 15 minutes (so each household's Monday noon
+ * and 1st-of-the-month noon are caught soon after, whatever its time zone) and once after startup.
+ * The first runs close each household's history. At most {@code max-weeks} household weeks and
+ * {@code max-months} household months per run so a large backfill is spread over runs and doesn't
+ * hold up reminders on the shared scheduler thread. One session advisory lock covers both, so two
+ * instances never run them at once and a month never closes while its last week is closing.
  */
 @Component
 public class WeekCloseScheduler {
@@ -26,24 +27,30 @@ public class WeekCloseScheduler {
 
   private final JdbcTemplate jdbc;
   private final WeekCloseService weekCloseService;
+  private final MonthCloseService monthCloseService;
   private final TaskScheduler taskScheduler;
   private final boolean enabled;
   private final Duration startupDelay;
   private final int maxWeeks;
+  private final int maxMonths;
 
   public WeekCloseScheduler(
       JdbcTemplate jdbc,
       WeekCloseService weekCloseService,
+      MonthCloseService monthCloseService,
       TaskScheduler taskScheduler,
       @Value("${app.progress.week-close.enabled:true}") boolean enabled,
       @Value("${app.progress.week-close.startup-delay:90000}") long startupDelayMillis,
-      @Value("${app.progress.week-close.max-weeks:500}") int maxWeeks) {
+      @Value("${app.progress.week-close.max-weeks:500}") int maxWeeks,
+      @Value("${app.progress.month-close.max-months:500}") int maxMonths) {
     this.jdbc = jdbc;
     this.weekCloseService = weekCloseService;
+    this.monthCloseService = monthCloseService;
     this.taskScheduler = taskScheduler;
     this.enabled = enabled;
     this.startupDelay = Duration.ofMillis(Math.max(0, startupDelayMillis));
     this.maxWeeks = Math.max(1, maxWeeks);
+    this.maxMonths = Math.max(1, maxMonths);
   }
 
   @EventListener(ApplicationReadyEvent.class)
@@ -60,15 +67,30 @@ public class WeekCloseScheduler {
     }
   }
 
-  /** Closes due weeks; returns how many, or null when another instance holds the lock. */
+  /**
+   * Closes due weeks, then due months; returns how many weeks, or null when another instance holds
+   * the lock. A failing monthly close never undoes or blocks the weekly one.
+   */
   public Integer run() {
+    int[] months = new int[1];
     Integer closed =
         ProgressJobLock.runExclusively(
-            jdbc, LOCK_NAME, () -> weekCloseService.closeDueWeeks(maxWeeks));
+            jdbc,
+            LOCK_NAME,
+            () -> {
+              int weeks = weekCloseService.closeDueWeeks(maxWeeks);
+              try {
+                months[0] = monthCloseService.closeDueMonths(maxMonths);
+              } catch (RuntimeException exception) {
+                log.warn("Monthly close failed: {}", exception.getClass().getSimpleName());
+                log.debug("Monthly close failure", exception);
+              }
+              return weeks;
+            });
     if (closed == null) {
       log.debug("Weekly close skipped: another instance is running it.");
-    } else if (closed > 0) {
-      log.info("Weekly close finished: weeks={}", closed);
+    } else if (closed > 0 || months[0] > 0) {
+      log.info("Weekly close finished: weeks={} months={}", closed, months[0]);
     }
     return closed;
   }
