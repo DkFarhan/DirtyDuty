@@ -8,6 +8,8 @@ import java.util.List;
  * The viewer's Progress summary. Points, level and rank belong to the user (summed over every
  * household); {@code thisWeek} is for the requested household only.
  *
+ * @param rankTier the avatar ring's rank rim: 0 Rookie–Regular, 1 Veteran–Elite, 2
+ *     Guardian–Champion, 3 Master–Mythic
  * @param pointsIntoLevel points earned since reaching the current level
  * @param pointsForNextLevel the size of the current level (points from it to the next); null at the
  *     cap, where {@code pointsIntoLevel} keeps counting
@@ -21,6 +23,7 @@ public record ProgressMeResponse(
     long totalPoints,
     int level,
     String rank,
+    int rankTier,
     long pointsIntoLevel,
     Long pointsForNextLevel,
     NextRank nextRank,

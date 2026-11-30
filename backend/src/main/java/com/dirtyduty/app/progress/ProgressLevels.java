@@ -75,6 +75,19 @@ public final class ProgressLevels {
     return current;
   }
 
+  /**
+   * The avatar ring's rank rim for a level: 0 for Rookie to Regular, 1 for Veteran and Elite, 2 for
+   * Guardian and Champion, 3 for Master to Mythic.
+   */
+  public static int ringTier(int level) {
+    return switch (rankFor(level)) {
+      case ROOKIE, RECRUIT, REGULAR -> 0;
+      case VETERAN, ELITE -> 1;
+      case GUARDIAN, CHAMPION -> 2;
+      case MASTER, LEGEND, MYTHIC -> 3;
+    };
+  }
+
   /** The next rank up, or null at the top rank. */
   public static Rank nextRank(int level) {
     Rank current = rankFor(level);

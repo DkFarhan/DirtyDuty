@@ -1,0 +1,61 @@
+package com.dirtyduty.app.dto.progress;
+
+import java.util.List;
+
+/**
+ * The viewer's unseen Progress moments, in the order they should be shown: a streak orb unlock
+ * first, then a level-up or rank-up. Each has a {@code key} the client acks once it was shown.
+ */
+public record ProgressMomentsResponse(List<ProgressMoment> moments) {
+
+  /** One moment. Serialised with its runtime type's fields; {@code type} tells them apart. */
+  public sealed interface ProgressMoment permits OrbUnlocked, LevelUp {
+    String type();
+
+    String key();
+  }
+
+  /**
+   * A new streak orb, from a closed CLEAN week whose streak reached a ladder step.
+   *
+   * @param key {@code orb:{weekStart}}
+   * @param orb orb id (matches the frontend catalog)
+   * @param weeks the streak that week
+   * @param shieldEarned the week also earned a shield
+   * @param nextOrb null once Eternal is held
+   * @param weeksToNextOrb clean weeks still needed for {@code nextOrb}; null with it
+   */
+  public record OrbUnlocked(
+      String type,
+      String key,
+      String orb,
+      int weeks,
+      boolean shieldEarned,
+      String nextOrb,
+      Integer weeksToNextOrb)
+      implements ProgressMoment {}
+
+  /**
+   * A level reached since the last one seen: RANK_UP when the rank changed, otherwise LEVEL_UP.
+   *
+   * @param key {@code level:{toLevel}}
+   * @param ringTier the avatar ring's rank rim at {@code toLevel} (0–3)
+   * @param previousRingTier the rim at {@code fromLevel}
+   * @param pointsThisWeek the viewer's points this week in this household (as /me)
+   * @param pointsToNext points still needed for the next level; null at the cap
+   * @param nextRank null at the top rank
+   */
+  public record LevelUp(
+      String type,
+      String key,
+      int fromLevel,
+      int toLevel,
+      String rank,
+      String previousRank,
+      ProgressMeResponse.NextRank nextRank,
+      int ringTier,
+      int previousRingTier,
+      long pointsThisWeek,
+      Long pointsToNext)
+      implements ProgressMoment {}
+}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { ApiError } from "@/lib/auth/api"
 import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
@@ -37,6 +38,7 @@ import type { HomeNavigationDestination, HomeVisualTheme } from "../redesign/hom
 export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } = {}) {
   const { state, navigate } = useChoreSync()
   const { activeHousehold: household } = useHouseholds()
+  const progressMoments = useProgressMoments()
   const [tab, setTab] = useState<MyChoresTab>("upcoming")
   const [upcoming, setUpcoming] = useState<AssignmentDTO[]>([])
   const [completed, setCompleted] = useState<AssignmentDTO[]>([])
@@ -176,6 +178,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       release(assignmentId)
       return
     }
+    // Progress: "+N" rises from the button at once (nothing happens with Progress off).
+    progressMoments.completionStarted(previous)
     const optimistic = optimisticAssignmentCompletion(previous)
     pendingCompletionIds.current.add(operationKey)
     pendingCompletions.current.set(operationKey, {
@@ -199,6 +203,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     try {
       const confirmed = await choreApi.complete(household.id, assignmentId)
       requestSequence.current += 1
+      progressMoments.completionConfirmed(confirmed)
       if (loadedHouseholdId.current === household.id) {
         const reconciledUpcoming = upcomingRef.current.filter(
           (assignment) => assignment.id !== assignmentId,

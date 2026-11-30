@@ -3,8 +3,9 @@
 import { Crown, Shield } from "lucide-react"
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react"
 import { BottomNav, type NavKey } from "@/components/chore-sync/bottom-nav"
-import type { ProgressHousehold, ProgressMe } from "@/lib/progress/api"
+import type { ProgressHousehold, ProgressMe, RankTier } from "@/lib/progress/api"
 import type { SeenValues } from "@/lib/progress/last-seen"
+import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useCountUp, useFillFrom } from "@/lib/progress/motion"
 import {
   closesLabel,
@@ -99,6 +100,7 @@ function Header({
           from={seen.ring ?? 0}
           initial={initialOf(viewerName || "?")}
           onOpen={onOpenProfile}
+          tier={me.rankTier ?? 0}
         />
       )}
     </header>
@@ -112,6 +114,7 @@ function HeaderRing({
   from,
   initial,
   onOpen,
+  tier,
 }: {
   counted: number
   done: number
@@ -119,8 +122,11 @@ function HeaderRing({
   from: number
   initial: string
   onOpen: () => void
+  tier: RankTier
 }) {
   const shown = useFillFrom(ringProgress(counted, done), from)
+  // Pulses once when an on-time completion's "+N" arrives (Phase 4).
+  const { pulseTick } = useProgressMoments()
   return (
     <button
       aria-label={ringLabel(counted, done)}
@@ -129,7 +135,10 @@ function HeaderRing({
       onClick={onOpen}
       type="button"
     >
-      <AvatarRing colors={face} initial={initial} label="" progress={shown} size={48} />
+      <AvatarRing colors={face} initial={initial} label="" progress={shown} size={48} tier={tier} />
+      {pulseTick > 0 && (
+        <span aria-hidden="true" className={styles.ringPulse} data-pg-motion="" key={pulseTick} />
+      )}
     </button>
   )
 }

@@ -4,6 +4,10 @@
   top: calc(8px + env(safe-area-inset-top));
   left: 50%;
   display: flex;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   padding: 6px;
   border: 1px solid var(--pg-line);

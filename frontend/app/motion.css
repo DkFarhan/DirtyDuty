@@ -146,6 +146,18 @@
   animation-play-state: paused !important;
 }
 
+/* The design preview's reduce-motion toggle: the same rules as the media query below. */
+[data-pg-reduced="true"] [data-pg-motion] {
+  animation-name: pg-fade !important;
+  animation-duration: 150ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  animation-timing-function: linear !important;
+  transition-property: opacity !important;
+  transition-duration: 150ms !important;
+  transition-delay: 0ms !important;
+}
+
 /* Each animated Progress element carries data-pg-motion. Scoped so the rest of the app's
    animations are untouched. */
 @media (prefers-reduced-motion: reduce) {
