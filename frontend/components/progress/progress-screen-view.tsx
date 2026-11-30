@@ -540,8 +540,9 @@ function RankRow({
   return (
     <li className={styles.row}>
       {onOpen ? (
+        // Named by its content (rank, name, title, points, on time); it opens their card.
         <button
-          aria-label={`Open ${member.name}'s card`}
+          aria-haspopup="dialog"
           className={styles.rowButton}
           onClick={() => onOpen(member)}
           type="button"

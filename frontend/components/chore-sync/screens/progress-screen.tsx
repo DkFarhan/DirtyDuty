@@ -46,6 +46,12 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   } | null>(null)
   const housemateRequest = useRef(0)
 
+  // A household switch closes the card and drops any pending housemate response.
+  useEffect(() => {
+    housemateRequest.current += 1
+    setHousemate(null)
+  }, [householdId])
+
   useEffect(() => {
     openedThisSession = true
   }, [])

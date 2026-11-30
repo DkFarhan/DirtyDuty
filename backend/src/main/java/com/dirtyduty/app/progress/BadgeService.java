@@ -111,14 +111,17 @@ public class BadgeService {
    * {@link #sync} in its own transaction, committed before this returns, for a request that then
    * reads awards: a failure is logged and the request goes on with what is already awarded, and the
    * new award keys aren't held locked for the rest of the request. Call it before the caller's
-   * transaction takes any lock, since the two transactions run side by side.
+   * transaction takes any lock, since the two transactions run side by side. Returns false when
+   * awarding failed.
    */
-  public void syncQuietly(UUID userId) {
+  public boolean syncQuietly(UUID userId) {
     try {
       newTransaction.executeWithoutResult(status -> sync(userId));
+      return true;
     } catch (RuntimeException exception) {
       log.warn("Medal awarding failed: {}", exception.getClass().getSimpleName());
       log.debug("Medal awarding failure for user {}", userId, exception);
+      return false;
     }
   }
 
@@ -152,11 +155,11 @@ public class BadgeService {
         for (Crossing crossing : crossings) {
           if (crossing.n() == tier.threshold()) {
             // A late-scored event can turn out to be an earlier crossing than the one awarded:
-            // move the award back to it (never forward, never revoked). xmax is 0 only on insert.
-            inserted +=
-                jdbc
-                    .queryForList(
-                        """
+            // move the award back to it (never forward, never revoked). xmax is 0 only on insert;
+            // a row that is already awarded and no earlier returns nothing.
+            List<Boolean> written =
+                jdbc.queryForList(
+                    """
                             INSERT INTO badge_awards
                                 (user_id, badge_key, tier, earned_at, source_type, source_id,
                                  household_id)
@@ -169,17 +172,17 @@ public class BadgeService {
                                 WHERE badge_awards.earned_at > EXCLUDED.earned_at
                             RETURNING xmax = 0
                             """,
-                        Boolean.class,
-                        userId,
-                        family.key(),
-                        tier.tier(),
-                        crossing.occurredAt(),
-                        crossing.sourceType(),
-                        crossing.sourceId(),
-                        crossing.householdId())
-                    .stream()
-                    .filter(Boolean::booleanValue)
-                    .count();
+                    Boolean.class,
+                    userId,
+                    family.key(),
+                    tier.tier(),
+                    crossing.occurredAt(),
+                    crossing.sourceType(),
+                    crossing.sourceId(),
+                    crossing.householdId());
+            if (written.contains(Boolean.TRUE)) {
+              inserted++;
+            }
           }
         }
       }

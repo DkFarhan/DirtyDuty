@@ -68,9 +68,9 @@ public class ProgressMomentsService {
 
     // Award whatever the user has reached first, so a medal shows on the next refresh even if the
     // completion listener's award sync failed. Then the same lock order as ack.
-    badgeService.syncQuietly(userId);
+    boolean synced = badgeService.syncQuietly(userId);
     LevelUp level = levelMoment(householdId, userId, weekStart);
-    List<MedalUnlocked> medals = medalMoments(userId);
+    List<MedalUnlocked> medals = medalMoments(userId, synced);
     OrbUnlocked orb = orbMoment(householdId, userId, weekStart);
     List<ProgressMoment> moments = new ArrayList<>();
     if (orb != null) {
@@ -255,9 +255,19 @@ public class ProgressMomentsService {
    * One moment per medal family whose highest awarded tier is past its seen tier, oldest award
    * first, each showing that highest tier. The first request after this phase only records the
    * awarded tiers as seen (the baseline) and returns none. Runs after {@link #levelMoment}, which
-   * has created the user's progress_seen row.
+   * has created the user's progress_seen row. While the award sync fails the baseline waits (a
+   * baseline missing the awards it couldn't write would show them later as a backlog), and the
+   * request returns no medal moments.
    */
-  private List<MedalUnlocked> medalMoments(UUID userId) {
+  private List<MedalUnlocked> medalMoments(UUID userId, boolean synced) {
+    if (!synced
+        && Boolean.FALSE.equals(
+            jdbc.queryForObject(
+                "SELECT badges_baselined_at IS NOT NULL FROM progress_seen WHERE user_id=?",
+                Boolean.class,
+                userId))) {
+      return List.of();
+    }
     // Locks the user's progress_seen row only while the baseline is unset: a concurrent first
     // request waits here, then finds the mark set and the baseline rows committed.
     int baselined =

@@ -255,6 +255,42 @@ class ProgressMedalsTitlesIntegrationTest {
   }
 
   @Test
+  void theMedalBaselineWaitsUntilAwardingSucceeds() throws Exception {
+    completion(0, true, null, NOW.minusSeconds(7200)); // Sidekick, not yet awarded
+    // A ledger row whose deadline doesn't parse makes the Early Bird count, so the sync, fail.
+    UUID broken = UUID.randomUUID();
+    jdbc.update(
+        """
+            INSERT INTO progress_events
+                (id, household_id, user_id, event_type, points, source_type, source_id,
+                 occurred_at, week_start, details)
+            VALUES (?, ?, ?, 'CHORE_COMPLETED', 0, 'CHORE_COMPLETION', ?, ?, ?,
+                    '{"onTime": true, "wasAssigned": true, "dueAt": "not a date"}'::jsonb)
+            """,
+        broken,
+        householdId,
+        userId,
+        UUID.randomUUID(),
+        NOW.minusSeconds(60).atOffset(ZoneOffset.UTC),
+        THIS_WEEK);
+
+    moments().andExpect(jsonPath("$.moments.length()").value(0));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT badges_baselined_at IS NULL FROM progress_seen WHERE user_id=?",
+                Boolean.class,
+                userId))
+        .isTrue(); // the level baseline is set, the medal one waits
+    assertThat(seenTier("takeovers")).isNull();
+
+    jdbc.update("DELETE FROM progress_events WHERE id=?", broken);
+    // The recovered sync awards Sidekick and the baseline takes it in: no backlog moment.
+    moments().andExpect(jsonPath("$.moments.length()").value(0));
+    assertThat(seenTier("takeovers")).isEqualTo(1);
+    moments().andExpect(jsonPath("$.moments.length()").value(0));
+  }
+
+  @Test
   void aHousemateCardIsForbiddenToOutsidersAndMissingForNonMembers() throws Exception {
     mockMvc
         .perform(get(base + "/housemate/" + userId).cookie(session))

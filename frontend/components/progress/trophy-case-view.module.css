@@ -819,6 +819,13 @@
   margin-top: 4px;
 }
 
+/* Picks wait while a save is pending. */
+.suggested:disabled,
+.titleCard:disabled,
+.rankReached:disabled {
+  cursor: progress;
+}
+
 /* Sticky "Wear …" */
 .wearBar {
   position: sticky !important;

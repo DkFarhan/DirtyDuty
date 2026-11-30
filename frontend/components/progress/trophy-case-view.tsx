@@ -426,6 +426,7 @@ function TitlesTab({
         <button
           aria-pressed={pickedKey === null}
           className={cn(styles.suggested, pickedKey === null && styles.picked)}
+          disabled={saving}
           onClick={() => onSelect(null)}
           type="button"
         >
@@ -446,6 +447,8 @@ function TitlesTab({
       {groups.map((group) => (
         <TitleGroup
           current={titles.chosenKey}
+          // A pick while a save is pending would be dropped when the save lands.
+          disabled={saving}
           group={group}
           key={group.key}
           level={titles.level}
@@ -477,18 +480,28 @@ function TitleGroup({
   selectedKey,
   current,
   level,
+  disabled,
   onSelect,
 }: {
   group: ProgressTitles["groups"][number]
   selectedKey: string | null
   current: string | null
   level: number
+  disabled: boolean
   onSelect: (key: string) => void
 }) {
   const headingId = useId()
   const unlocked = group.titles.filter((title) => title.unlocked)
   if (group.key === "rank") {
-    return <RankGroup group={group} level={level} onSelect={onSelect} selectedKey={selectedKey} />
+    return (
+      <RankGroup
+        disabled={disabled}
+        group={group}
+        level={level}
+        onSelect={onSelect}
+        selectedKey={selectedKey}
+      />
+    )
   }
   const meta = group.key === "awards" ? `${unlocked.length} won` : `${unlocked.length} unlocked`
   return (
@@ -501,6 +514,7 @@ function TitleGroup({
         {group.titles.map((title) => (
           <li key={title.key}>
             <TitleCard
+              disabled={disabled}
               onSelect={onSelect}
               selected={selectedKey === title.key}
               title={title}
@@ -519,12 +533,14 @@ function TitleCard({
   selected,
   wearing,
   wide,
+  disabled,
   onSelect,
 }: {
   title: TitleOption
   selected: boolean
   wearing: boolean
   wide: boolean
+  disabled: boolean
   onSelect: (key: string) => void
 }) {
   const gold = titleTone(title.kind) === "gold"
@@ -556,6 +572,7 @@ function TitleCard({
         gold && styles.titleGold,
         selected && styles.picked,
       )}
+      disabled={disabled}
       onClick={() => onSelect(title.key)}
       type="button"
     >
@@ -580,11 +597,13 @@ function RankGroup({
   group,
   level,
   selectedKey,
+  disabled,
   onSelect,
 }: {
   group: ProgressTitles["groups"][number]
   level: number
   selectedKey: string | null
+  disabled: boolean
   onSelect: (key: string) => void
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -628,6 +647,7 @@ function RankGroup({
                         isCurrent && styles.rankCurrent,
                         selectedKey === title.key && styles.rankPicked,
                       )}
+                      disabled={disabled}
                       onClick={() => onSelect(title.key)}
                       type="button"
                     />

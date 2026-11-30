@@ -20,12 +20,14 @@ function Harness({
   state = { medals: "ready", titles: "ready" },
   onSelect,
   onRetry = vi.fn(),
+  saving = false,
 }: {
   titles?: ProgressTitles
   initialTab?: TrophyTab
   state?: TrophyCaseViewProps["state"]
   onSelect?: (key: string | null) => void
   onRetry?: (tab: TrophyTab) => void
+  saving?: boolean
 }) {
   const [tab, setTab] = useState<TrophyTab>(initialTab)
   const [selection, setSelection] = useState<TitleSelection | null>(null)
@@ -42,7 +44,7 @@ function Harness({
       onWear={vi.fn()}
       rankTier={0}
       saveError={null}
-      saving={false}
+      saving={saving}
       selection={selection}
       state={state}
       tab={tab}
@@ -108,5 +110,18 @@ describe("TrophyCaseView", () => {
     expect(wear().disabled).toBe(false)
     expect(wear().textContent).toBe(`Wear ${pinned.suggested.name}`)
     expect(screen.getByText("Your title will follow the suggestion as it changes.")).toBeTruthy()
+  })
+
+  it("takes no new pick while a save is pending", () => {
+    const onSelect = vi.fn()
+    render(<Harness initialTab="titles" onSelect={onSelect} saving />)
+    const suggested = screen.getByRole("button", { name: /Suggested for you/ })
+    const card = screen.getByRole("button", { name: /Dish Rookie/ })
+    const rank = screen.getByRole("button", { name: "Wear Rookie" })
+    for (const option of [suggested, card, rank]) {
+      expect((option as HTMLButtonElement).disabled).toBe(true)
+      fireEvent.click(option)
+    }
+    expect(onSelect).not.toHaveBeenCalled()
   })
 })

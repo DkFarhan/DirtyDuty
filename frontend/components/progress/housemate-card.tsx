@@ -2,6 +2,7 @@
 
 import { Shield } from "lucide-react"
 import { type CSSProperties, useId, useRef } from "react"
+import { createPortal } from "react-dom"
 import type { ProgressHousemate } from "@/lib/progress/api"
 import {
   awardChipLabel,
@@ -48,15 +49,12 @@ export function HousemateCard({
   const titleId = useId()
   useMomentDialog(ref, onClose, { inertSelector })
   const shown = housemate?.displayName ?? name
-  return (
+  // Portalled to <body>, outside [data-app-root], so the screen behind goes inert. The layer is
+  // fixed to the viewport, so it sits the same there.
+  const sheet = (
     <div className={cn(styles.layer, theme === "dark" ? styles.dark : styles.light)}>
-      <button
-        aria-label="Close"
-        className={styles.backdrop}
-        onClick={onClose}
-        tabIndex={-1}
-        type="button"
-      />
+      {/* Pointer dismissal only: Close inside the dialog and Escape cover keyboards. */}
+      <div aria-hidden="true" className={styles.backdrop} onClick={onClose} />
       <div
         aria-labelledby={titleId}
         aria-modal="true"
@@ -103,6 +101,7 @@ export function HousemateCard({
       </div>
     </div>
   )
+  return typeof document === "undefined" ? sheet : createPortal(sheet, document.body)
 }
 
 function Body({ housemate }: { housemate: ProgressHousemate }) {
