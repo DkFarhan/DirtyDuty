@@ -7,6 +7,7 @@ import type {
   ProgressHousehold,
   ProgressMe,
   ProgressTrophyCase,
+  ProgressWalls,
   RankTier,
 } from "@/lib/progress/api"
 import { medalIcon, titleTone, trophyPreview } from "@/lib/progress/medals"
@@ -35,6 +36,7 @@ import { AvatarRing } from "./avatar-ring"
 import { MedalArt } from "./medal-art"
 import { Orb } from "./orb"
 import { ShinyButton } from "./shiny-button"
+import { WallsSection } from "./walls-section"
 import styles from "./progress-screen-view.module.css"
 
 export type ProgressScreenState = "loading" | "error" | "ready"
@@ -62,6 +64,9 @@ export interface ProgressScreenViewProps {
   onOpenTrophyCase?: () => void
   /** Opens a housemate's card from the ranking. */
   onOpenMember?: (member: RankedMember) => void
+  /** Last month's walls; null hides them (loading, failed, or an older backend). */
+  walls?: ProgressWalls | null
+  onOpenHallOfFame?: () => void
 }
 
 export function ProgressScreenView(props: ProgressScreenViewProps) {
@@ -212,6 +217,16 @@ function ReadyContent(
       {props.trophy && (
         <Section {...rise()}>
           <TrophyRow onOpen={props.onOpenTrophyCase} trophy={props.trophy} />
+        </Section>
+      )}
+      {props.walls && (
+        <Section {...rise()}>
+          <WallsSection
+            colorFor={colorFor}
+            onOpenHallOfFame={props.onOpenHallOfFame}
+            timeZone={timeZone}
+            walls={props.walls}
+          />
         </Section>
       )}
       <Section {...rise()}>

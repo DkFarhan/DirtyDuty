@@ -10,7 +10,8 @@ import java.util.UUID;
  * @param rankTier the avatar ring's rank rim (0–3)
  * @param title the title they wear
  * @param medals each earned medal family at its highest tier, rarest first
- * @param monthlyAwards monthly wall wins (empty until the walls exist)
+ * @param monthlyAwards monthly wall wins here, one per award with its count (never the Wall of
+ *     Shame)
  */
 public record ProgressHousemateResponse(
     UUID userId,

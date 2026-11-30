@@ -21,7 +21,16 @@ import {
   type ProgressPreviewScenario,
 } from "./progress-preview-fixtures"
 import { ProgressScreenView } from "./progress-screen-view"
+import { HallOfFameView } from "./hall-of-fame-view"
 import { type TitleSelection, TrophyCaseView } from "./trophy-case-view"
+import { WallOfShameSetting } from "./wall-of-shame-setting"
+import {
+  HALL_PREVIEW,
+  wallsPreview,
+  wallsPreviewLabel,
+  wallsPreviews,
+  type WallsPreview,
+} from "./walls-preview-fixtures"
 import {
   HOUSEMATE_PREVIEW,
   TITLES_EARNED,
@@ -35,13 +44,26 @@ function isScenario(value: string | null): value is ProgressPreviewScenario {
   return value !== null && progressPreviewScenarios.includes(value as ProgressPreviewScenario)
 }
 
-const views = ["progress", "trophy-medals", "trophy-titles", "housemate"] as const
+const views = [
+  "progress",
+  "trophy-medals",
+  "trophy-titles",
+  "housemate",
+  "hall",
+  "setting",
+] as const
 type PreviewView = (typeof views)[number]
 const viewLabel: Record<PreviewView, string> = {
   progress: "Progress tab",
   "trophy-medals": "Trophy case: medals",
   "trophy-titles": "Trophy case: titles",
   housemate: "Housemate card",
+  hall: "Hall of Fame",
+  setting: "Wall of Shame setting",
+}
+
+function isWalls(value: string | null): value is WallsPreview {
+  return value !== null && wallsPreviews.includes(value as WallsPreview)
 }
 
 function isView(value: string | null): value is PreviewView {
@@ -54,8 +76,9 @@ function isMoment(value: string | null): value is MomentPreview {
 
 /**
  * Dev-only: the Progress tab from fixtures, every state, both themes, the Phase 4 moments over it,
- * and the Phase 5 trophy case and housemate card
- * (?scenario=…&theme=…&moment=…&reduced=1&view=trophy-medals|trophy-titles|housemate&medals=locked).
+ * the Phase 5 trophy case and housemate card, and the Phase 6 walls, Hall of Fame and setting
+ * (?scenario=…&theme=…&moment=…&reduced=1&medals=locked&walls=awarded|not_enough_members|none_yet|
+ * shame_winner|shame_clean&view=trophy-medals|trophy-titles|housemate|hall|setting&shame=on).
  */
 export function ProgressDesignPreview() {
   const [scenario, setScenario] = useState<ProgressPreviewScenario>("five")
@@ -69,6 +92,8 @@ export function ProgressDesignPreview() {
   const [view, setView] = useState<PreviewView>("progress")
   const [lockedMedals, setLockedMedals] = useState(false)
   const [selectedTitle, setSelectedTitle] = useState<TitleSelection | null>(null)
+  const [walls, setWalls] = useState<WallsPreview>("awarded")
+  const [shameOn, setShameOn] = useState(false)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -82,6 +107,9 @@ export function ProgressDesignPreview() {
     const requestedView = params.get("view")
     if (isView(requestedView)) setView(requestedView)
     if (params.get("medals") === "locked") setLockedMedals(true)
+    const requestedWalls = params.get("walls")
+    if (isWalls(requestedWalls)) setWalls(requestedWalls)
+    if (params.get("shame") === "on") setShameOn(true)
   }, [])
 
   // The app's theme is the .dark/.light class on <html>.
@@ -122,7 +150,31 @@ export function ProgressDesignPreview() {
       <div data-pg-reduced={reduced ? "true" : "false"}>
         <StaticProgressProvider value={providerValue}>
           <StaticMomentsProvider value={momentsValue}>
-            {view === "trophy-medals" || view === "trophy-titles" ? (
+            {view === "hall" ? (
+              <HallOfFameView
+                colorFor={previewColorFor}
+                hall={HALL_PREVIEW}
+                householdName="The Common Room"
+                key={`hall-${theme}-${replay}`}
+                onBack={() => setView("progress")}
+                onRetry={() => undefined}
+                state="ready"
+                theme={theme}
+              />
+            ) : view === "setting" ? (
+              <div className={styles.settingPage}>
+                <WallOfShameSetting
+                  busy={false}
+                  colorFor={previewColorFor}
+                  enabled={shameOn}
+                  error=""
+                  onChange={setShameOn}
+                  today={new Date(2026, 10, 25)}
+                  viewerId="user-rubayet"
+                  viewerName="Rubayet"
+                />
+              </div>
+            ) : view === "trophy-medals" || view === "trophy-titles" ? (
               <TrophyCaseView
                 face={faceFor(previewColorFor(PREVIEW_VIEWER))}
                 key={`${view}-${theme}-${lockedMedals}`}
@@ -164,6 +216,8 @@ export function ProgressDesignPreview() {
                 trophy={
                   fixture.state === "ready" ? (lockedMedals ? TROPHY_LOCKED : TROPHY_EARNED) : null
                 }
+                walls={fixture.state === "ready" ? wallsPreview(walls) : null}
+                onOpenHallOfFame={() => setView("hall")}
               />
             )}
             {view === "housemate" && (
@@ -220,6 +274,17 @@ export function ProgressDesignPreview() {
                   {views.map((item) => (
                     <option key={item} value={item}>
                       {viewLabel[item]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Walls"
+                  onChange={(event) => setWalls(event.target.value as WallsPreview)}
+                  value={walls}
+                >
+                  {wallsPreviews.map((item) => (
+                    <option key={item} value={item}>
+                      {wallsPreviewLabel[item]}
                     </option>
                   ))}
                 </select>

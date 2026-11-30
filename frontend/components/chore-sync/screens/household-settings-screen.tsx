@@ -19,6 +19,8 @@ import {
   reminderLevelLabel,
   type ReminderLevel,
 } from "@/lib/household/reminder-levels"
+import { WallOfShameSetting } from "@/components/progress/wall-of-shame-setting"
+import { useProgress } from "@/lib/progress/progress-context"
 import { RemindersSheet } from "../chore-form/reminders-sheet"
 import { CategoryManager } from "../category-manager"
 import { useDialogFocus } from "../use-dialog-focus"
@@ -78,11 +80,15 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const { households, activeHousehold, refresh, updateHousehold, removeHousehold } = useHouseholds()
   const household = activeHousehold ?? households[0]
   const householdId = household?.id
-  const [settings, setSettings] = useState<HouseholdSettings | null>(null)
+  // Settings are kept with the household they were loaded for, so one household's settings are
+  // never shown, or saved over, under another (as the Progress tab keeps its trophy data).
+  const [loadedSettings, setLoadedSettings] = useState<{
+    householdId: string
+    settings: HouseholdSettings
+  } | null>(null)
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading")
-  const [settingsHouseholdId, setSettingsHouseholdId] = useState<string | null>(null)
   const [settingsErrorHouseholdId, setSettingsErrorHouseholdId] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [reauthMessage, setReauthMessage] = useState("")
@@ -95,6 +101,9 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [remindersBusy, setRemindersBusy] = useState(false)
   const [remindersSaved, setRemindersSaved] = useState(false)
   const [remindersError, setRemindersError] = useState("")
+  const [wallBusy, setWallBusy] = useState(false)
+  const [wallError, setWallError] = useState("")
+  const { colorFor } = useProgress()
   const [invitations, setInvitations] = useState<HouseholdInvitationSummary[]>([])
   const [invitationStatus, setInvitationStatus] = useState<"loading" | "loaded" | "error">(
     "loading",
@@ -102,8 +111,13 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [invitationError, setInvitationError] = useState("")
   const [invitationHouseholdId, setInvitationHouseholdId] = useState<string | null>(null)
   const [invitationErrorHouseholdId, setInvitationErrorHouseholdId] = useState<string | null>(null)
+  // The household whose settings are installed in loadedSettings, read synchronously by saves.
   const settingsHouseholdIdRef = useRef<string | null>(null)
+  // Orders loads within one household (a newer load or a save wins over an older load); the
+  // household checks against activeHouseholdIdRef are the primary guard across households.
   const settingsRequestSequence = useRef(0)
+  // The household on screen now: loads and saves only install results for it.
+  const activeHouseholdIdRef = useRef(householdId)
   const notificationStyleDrafts = useRef(new Map<string, NotificationStyle>())
   const invitationHouseholdIdRef = useRef<string | null>(null)
   const invitationRequestSequence = useRef(0)
@@ -143,12 +157,18 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     }
   }, [])
 
+  // Only the active household's settings; anything else reads as not loaded yet.
+  const settings =
+    loadedSettings && loadedSettings.householdId === householdId ? loadedSettings.settings : null
   const canEdit = settings?.currentUserRole === "OWNER"
   const canEditNotificationStyle =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
   const canManageInvitations =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
   const canManageCategories =
+    settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
+  // The Wall of Shame card is for owners and admins only: members never see the toggle.
+  const canChangeWallOfShame =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
 
   const loadSettings = useCallback(async () => {
@@ -159,16 +179,18 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     }
     const requestId = ++settingsRequestSequence.current
     const hasCurrentData = settingsHouseholdIdRef.current === householdId
+    // Primary guard: the household is no longer on screen. Then: a newer load or a save for it.
+    const stale = () =>
+      activeHouseholdIdRef.current !== householdId || requestId !== settingsRequestSequence.current
     setSettingsErrorHouseholdId(null)
     if (!hasCurrentData) setStatus("loading")
     setError("")
     try {
       const result = await householdApi.settings(householdId)
-      if (requestId !== settingsRequestSequence.current) return
+      if (stale()) return
       settingsHouseholdIdRef.current = householdId
-      setSettingsHouseholdId(householdId)
       setSettingsErrorHouseholdId(null)
-      setSettings(result)
+      setLoadedSettings({ householdId, settings: result })
       if (!hasCurrentData) {
         setName(result.name)
         setDescription(result.description ?? "")
@@ -178,7 +200,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       )
       setStatus("loaded")
     } catch (cause) {
-      if (requestId !== settingsRequestSequence.current) return
+      if (stale()) return
       setError(
         cause instanceof ApiError
           ? cause.message
@@ -217,6 +239,10 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   }, [householdId])
 
   useEffect(() => {
+    activeHouseholdIdRef.current = householdId
+  }, [householdId])
+
+  useEffect(() => {
     void loadSettings()
     return () => {
       settingsRequestSequence.current += 1
@@ -229,20 +255,55 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     }
   }, [loadInvitations])
 
+  /**
+   * Applies a save's result for {@code savedHouseholdId}; {@code update} merges only the fields
+   * that save owns. Nothing happens when another household is
+   * on screen now: a save never installs, or invalidates, across households. Otherwise older loads
+   * for it are dropped (they were read before the save), and the result is merged into its
+   * installed settings, or, when they aren't installed (that dropped load was the only one), a
+   * fresh load runs so the screen never sticks on loading.
+   */
+  const applySaved = (
+    savedHouseholdId: string,
+    update: (current: HouseholdSettings) => HouseholdSettings,
+  ) => {
+    if (activeHouseholdIdRef.current !== savedHouseholdId) return
+    settingsRequestSequence.current += 1
+    if (settingsHouseholdIdRef.current === savedHouseholdId) {
+      setLoadedSettings((current) =>
+        current && current.householdId === savedHouseholdId
+          ? { householdId: savedHouseholdId, settings: update(current.settings) }
+          : current,
+      )
+    } else {
+      void loadSettings()
+    }
+  }
+
   const save = async () => {
     if (!household || busy) return
+    const savedHouseholdId = household.id
     setBusy(true)
     setSaved(false)
     setError("")
     try {
-      const updated = await householdApi.updateSettings(household.id, {
+      const updated = await householdApi.updateSettings(savedHouseholdId, {
         name: name.trim(),
         description: description.trim() || null,
         timezone: settings?.timezone ?? "",
       })
-      setSettings(updated)
-      setName(updated.name)
-      setDescription(updated.description ?? "")
+      if (activeHouseholdIdRef.current === savedHouseholdId) {
+        // Only the fields this save owns: a Wall of Shame or reminder save that finished while
+        // this one was in flight keeps its value, whatever this response says about it.
+        applySaved(savedHouseholdId, (current) => ({
+          ...current,
+          name: updated.name,
+          description: updated.description,
+          timezone: updated.timezone,
+        }))
+        setName(updated.name)
+        setDescription(updated.description ?? "")
+      }
       setSaved(true)
       updateHousehold(updated)
     } catch (cause) {
@@ -267,8 +328,11 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       await notificationApi.setHouseholdStyle(savedHouseholdId, styleToSave)
       notificationStyleDrafts.current.delete(savedHouseholdId)
       setStyleSaved(true)
-      settingsRequestSequence.current += 1
-      await loadSettings()
+      // Reload only while the saved household is on screen: after a switch, this reload (and its
+      // sequence bump) would be the old household's and would drop the new one's load.
+      if (activeHouseholdIdRef.current === savedHouseholdId) {
+        await loadSettings()
+      }
     } catch (cause) {
       setStyleError(
         cause instanceof ApiError
@@ -277,6 +341,27 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       )
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** The Wall of Shame (owners and admins): saved as soon as it is toggled. */
+  const saveWallOfShame = async (enabled: boolean) => {
+    if (!household || wallBusy) return
+    const savedHouseholdId = household.id
+    setWallBusy(true)
+    setWallError("")
+    try {
+      const updated = await householdApi.updateWallOfShame(savedHouseholdId, enabled)
+      applySaved(savedHouseholdId, (current) => ({
+        ...current,
+        wallOfShameEnabled: updated.wallOfShameEnabled,
+      }))
+    } catch (cause) {
+      setWallError(
+        cause instanceof ApiError ? cause.message : "Unable to change the Wall of Shame.",
+      )
+    } finally {
+      setWallBusy(false)
     }
   }
 
@@ -290,11 +375,10 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     setRemindersSaved(false)
     try {
       const updated = await householdApi.updateReminders(savedHouseholdId, level)
-      setSettings((current) =>
-        current && current.id === savedHouseholdId
-          ? { ...current, defaultReminderMode: updated.defaultReminderMode }
-          : current,
-      )
+      applySaved(savedHouseholdId, (current) => ({
+        ...current,
+        defaultReminderMode: updated.defaultReminderMode,
+      }))
       setRemindersSaved(true)
     } catch (cause) {
       setRemindersError(
@@ -404,8 +488,8 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const revokeTarget = invitations.find((invitation) => invitation.id === revokeTargetId) ?? null
   const visibleStatus = !householdId
     ? status
-    : settingsHouseholdId === householdId
-      ? status
+    : settings
+      ? "loaded"
       : settingsErrorHouseholdId === householdId
         ? "error"
         : "loading"
@@ -644,6 +728,18 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                 </p>
               )}
             </section>
+
+            {canChangeWallOfShame && settings.progressEnabled && user && (
+              <WallOfShameSetting
+                busy={wallBusy}
+                colorFor={colorFor}
+                enabled={settings.wallOfShameEnabled ?? false}
+                error={wallError}
+                onChange={(enabled) => void saveWallOfShame(enabled)}
+                viewerId={user.userId}
+                viewerName={user.displayName ?? ""}
+              />
+            )}
 
             {canManageCategories && householdId && <CategoryManager householdId={householdId} />}
 

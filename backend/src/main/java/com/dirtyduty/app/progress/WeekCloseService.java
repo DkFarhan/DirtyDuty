@@ -113,6 +113,14 @@ public class WeekCloseService {
     }
 
     /**
+     * Whether closes are left, whatever the scoring budget says: the monthly close can still close
+     * a month past its scoring grace with no scoring left.
+     */
+    boolean closesLeft() {
+      return weeksLeft > 0;
+    }
+
+    /**
      * Whether this completion was already attempted in this run (a failure isn't retried, or
      * charged, again for each later week).
      */
@@ -510,6 +518,15 @@ public class WeekCloseService {
    * deadline-free When-needed copy), or null when it has none.
    */
   private LocalDate firstWeekWithChores(UUID householdId, ZoneId zone) {
+    LocalDate first = firstChoreDay(householdId, zone);
+    return first == null ? null : ProgressWeeks.mondayOf(first);
+  }
+
+  /**
+   * The local due date of the household's earliest counted-kind chore, or null when it has none.
+   * The monthly close starts from the same day.
+   */
+  LocalDate firstChoreDay(UUID householdId, ZoneId zone) {
     Map<String, Object> earliest =
         jdbc.queryForMap(
             """
@@ -526,7 +543,7 @@ public class WeekCloseService {
       LocalDate dueDay = toInstant(firstDueAt).atZone(zone).toLocalDate();
       first = first == null || dueDay.isBefore(first) ? dueDay : first;
     }
-    return first == null ? null : ProgressWeeks.mondayOf(first);
+    return first;
   }
 
   private Map<String, Object> houseState(UUID householdId) {

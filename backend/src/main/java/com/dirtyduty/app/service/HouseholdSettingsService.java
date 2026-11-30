@@ -4,6 +4,7 @@ import com.dirtyduty.app.dto.household.HouseholdRemindersRequest;
 import com.dirtyduty.app.dto.household.HouseholdSettingsRequest;
 import com.dirtyduty.app.dto.household.HouseholdSettingsResponse;
 import com.dirtyduty.app.dto.household.LeaveHouseholdRequest;
+import com.dirtyduty.app.dto.household.WallOfShameRequest;
 import com.dirtyduty.app.entity.HouseholdMembership;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.HouseholdRole;
@@ -51,7 +52,7 @@ public class HouseholdSettingsService {
     return jdbc.queryForObject(
         """
                 SELECT id, name, description, timezone, notification_style,
-                       default_reminder_mode, created_at
+                       default_reminder_mode, created_at, progress_enabled, wall_of_shame_enabled
                 FROM households WHERE id=?
                 """,
         (rs, row) ->
@@ -63,7 +64,9 @@ public class HouseholdSettingsService {
                 rs.getString("notification_style"),
                 rs.getString("default_reminder_mode"),
                 membership.getRole(),
-                rs.getObject("created_at", OffsetDateTime.class)),
+                rs.getObject("created_at", OffsetDateTime.class),
+                rs.getBoolean("progress_enabled"),
+                rs.getBoolean("wall_of_shame_enabled")),
         householdId);
   }
 
@@ -134,6 +137,44 @@ public class HouseholdSettingsService {
         "UPDATE households SET default_reminder_mode=?, updated_at=? WHERE id=?",
         mode,
         OffsetDateTime.now(ZoneOffset.UTC),
+        householdId);
+    return get(householdId, authentication);
+  }
+
+  /**
+   * Switches the Wall of Shame on or off. 403 for anyone who isn't an active member, 404 while
+   * Progress is off here, 403 for members who aren't the owner or an admin. A month closing at the
+   * same time locks the household row first, so it sees either the old or the new value.
+   */
+  @Transactional
+  public HouseholdSettingsResponse updateWallOfShame(
+      UUID householdId, WallOfShameRequest request, Authentication authentication) {
+    HouseholdMembership membership = activeMembership(householdId, authentication);
+    Boolean progressEnabled =
+        jdbc.queryForObject(
+            "SELECT progress_enabled FROM households WHERE id=?", Boolean.class, householdId);
+    if (!Boolean.TRUE.equals(progressEnabled)) {
+      throw new ResourceNotFoundException("Progress is not enabled for this household.");
+    }
+    if (membership.getRole() != HouseholdRole.OWNER
+        && membership.getRole() != HouseholdRole.ADMIN) {
+      throw new HouseholdAccessDeniedException(
+          "Only the household owner or an admin can change the Wall of Shame.");
+    }
+    if (request == null || request.enabled() == null) {
+      throw new InvalidHouseholdException("Say whether the Wall of Shame is on or off.");
+    }
+    jdbc.update(
+        """
+            UPDATE households
+            SET wall_of_shame_enabled=?, updated_at=?,
+                wall_of_shame_changed_at=CASE WHEN wall_of_shame_enabled IS DISTINCT FROM ?
+                                              THEN NOW() ELSE wall_of_shame_changed_at END
+            WHERE id=?
+            """,
+        request.enabled(),
+        OffsetDateTime.now(ZoneOffset.UTC),
+        request.enabled(),
         householdId);
     return get(householdId, authentication);
   }

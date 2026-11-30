@@ -9,8 +9,8 @@ import java.util.Map;
  * plus, when it earns from an existing source, its query in {@link BadgeService}. Pure; no Spring.
  *
  * <p>A family whose events don't exist yet ({@link Family#earnsNow()} false: Thanks, Needs doing
- * answered, the monthly walls) is defined so the catalog and the keys are final, but nothing awards
- * it and the trophy case doesn't offer it as something to earn.
+ * answered) is defined so the catalog and the keys are final, but nothing awards it and the trophy
+ * case doesn't offer it as something to earn.
  */
 public final class BadgeCatalog {
   public record Tier(int tier, String name, int threshold) {}
@@ -157,36 +157,37 @@ public final class BadgeCatalog {
               "You gave %d %s to a Needs doing.",
               false,
               false),
-          // Phase 6 (monthly walls): each win counts; defined, earning nothing yet.
+          // Monthly walls (phase 6): each win in monthly_awards counts; one tier, so the first win
+          // unlocks the medal and the award title.
           new Family(
               "mvp",
               "MVP",
               List.of(new Tier(1, "MVP", 1)),
-              "Earn the most points in a month.",
+              "Earn the most points in your house in a month (3+ chores to qualify).",
               "win",
               "wins",
               "You were the house MVP.",
-              false,
+              true,
               true),
           new Family(
               "most_reliable",
               "Most Reliable",
               List.of(new Tier(1, "Most Reliable", 1)),
-              "Have the best on-time rate in a month.",
+              "Have the best on-time rate in your house in a month (3+ chores to qualify).",
               "win",
               "wins",
               "You were the most reliable in the house.",
-              false,
+              true,
               true),
           new Family(
               "best_teammate",
               "Best Teammate",
               List.of(new Tier(1, "Best Teammate", 1)),
-              "Help your housemates the most in a month.",
+              "Take over the most chores for your housemates in a month.",
               "win",
               "wins",
               "You were the best teammate in the house.",
-              false,
+              true,
               true));
 
   private static final Map<String, Family> BY_KEY = new LinkedHashMap<>();

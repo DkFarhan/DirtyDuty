@@ -3,6 +3,7 @@ package com.dirtyduty.app.progress;
 import com.dirtyduty.app.dto.progress.ProgressTitlesResponse;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -105,6 +106,7 @@ public class TitleService {
                 state.suggestedReason()));
 
     List<ProgressTitlesResponse.Title> awards = new ArrayList<>();
+    Map<String, Wins> wins = monthlyWins(userId);
     for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {
       if (!family.award()) {
         continue;
@@ -118,9 +120,7 @@ public class TitleService {
               award != null,
               award == null ? 0 : null,
               award == null ? 1 : null,
-              award == null
-                  ? family.earnRule()
-                  : "Won " + MONTH.format(award.earnedAt().withOffsetSameInstant(ZoneOffset.UTC))));
+              award == null ? family.earnRule() : wonLine(wins.get(family.key()), award)));
     }
 
     // Every unlocked tier, highest first within each speciality, then the next locked tier of each
@@ -337,5 +337,38 @@ public class TitleService {
 
   static String rankKey(ProgressLevels.Rank rank) {
     return "rank:" + rank.name().toLowerCase(Locale.ROOT);
+  }
+
+  /** A user's monthly wall wins per award key: how many, and the latest month won. */
+  private record Wins(long count, LocalDate latest) {}
+
+  private Map<String, Wins> monthlyWins(UUID userId) {
+    Map<String, Wins> wins = new HashMap<>();
+    jdbc.query(
+        """
+            SELECT award_key, COUNT(*) AS wins, MAX(month) AS latest FROM monthly_awards
+            WHERE user_id=? AND award_key <> 'wall_of_shame'
+            GROUP BY award_key
+            """,
+        rs -> {
+          wins.put(
+              rs.getString("award_key"),
+              new Wins(rs.getLong("wins"), rs.getObject("latest", LocalDate.class)));
+        },
+        userId);
+    return wins;
+  }
+
+  /**
+   * "Won October 2026", or "Won 3 times, last in October 2026", from the months won (the medal's
+   * earned_at is the month's close, which falls in the next month). Falls back to the medal's month
+   * when the wins are gone (a deleted household keeps the medal).
+   */
+  private static String wonLine(Wins wins, BadgeService.Award award) {
+    if (wins == null || wins.latest() == null) {
+      return "Won " + MONTH.format(award.earnedAt().withOffsetSameInstant(ZoneOffset.UTC));
+    }
+    String month = MONTH.format(wins.latest());
+    return wins.count() == 1 ? "Won " + month : "Won " + wins.count() + " times, last in " + month;
   }
 }

@@ -18,6 +18,7 @@ export type Screen =
   | "household"
   | "progress"
   | "trophy-case"
+  | "hall-of-fame"
   | "admin"
   | "create-chore"
   | "edit-chore"

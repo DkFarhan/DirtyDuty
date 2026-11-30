@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   },
   settings: vi.fn(),
   updateReminders: vi.fn(),
+  updateWallOfShame: vi.fn(),
+  updateSettings: vi.fn(),
   listInvitations: vi.fn(),
   revokeInvitation: vi.fn(),
   setHouseholdStyle: vi.fn(),
@@ -59,8 +61,9 @@ vi.mock("@/lib/household/api", () => ({
     settings: mocks.settings,
     listInvitations: mocks.listInvitations,
     revokeInvitation: mocks.revokeInvitation,
-    updateSettings: vi.fn(),
+    updateSettings: mocks.updateSettings,
     updateReminders: mocks.updateReminders,
+    updateWallOfShame: mocks.updateWallOfShame,
     deleteHousehold: mocks.deleteHousehold,
   },
 }))
@@ -122,6 +125,8 @@ describe("household settings screen", () => {
       .mockImplementation(async (id: string) => (id === "home-a" ? homeASettings : homeBSettings))
     mocks.listInvitations.mockReset().mockResolvedValue([])
     mocks.updateReminders.mockReset()
+    mocks.updateWallOfShame.mockReset()
+    mocks.updateSettings.mockReset()
     mocks.revokeInvitation.mockReset()
     mocks.setHouseholdStyle.mockReset()
     mocks.navigate.mockReset()
@@ -306,6 +311,105 @@ describe("household settings screen", () => {
     render(<HouseholdSettingsScreen />)
     const choice = await screen.findByRole("button", { name: "Reminders for new chores: Intense" })
     expect(choice).toHaveProperty("disabled", true)
+  })
+
+  it("lets owners and admins switch the Wall of Shame on", async () => {
+    mocks.settings.mockResolvedValue({
+      ...homeASettings,
+      progressEnabled: true,
+      wallOfShameEnabled: false,
+    })
+    mocks.updateWallOfShame.mockResolvedValue({
+      ...homeASettings,
+      progressEnabled: true,
+      wallOfShameEnabled: true,
+    })
+    render(<HouseholdSettingsScreen />)
+    const toggle = await screen.findByRole("switch", { name: "Show the Wall of Shame" })
+    expect(toggle.getAttribute("aria-checked")).toBe("false")
+
+    fireEvent.click(toggle)
+
+    expect(mocks.updateWallOfShame).toHaveBeenCalledWith("home-a", true)
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
+  })
+
+  it("never sticks on loading or mixes households when switching during a Wall of Shame save", async () => {
+    const homeA = { ...homeASettings, progressEnabled: true, wallOfShameEnabled: false }
+    const homeB = { ...homeBSettings, progressEnabled: true, wallOfShameEnabled: false }
+    let resolveReturnLoad: (value: typeof homeA) => void = () => undefined
+    let resolveSave: (value: typeof homeA) => void = () => undefined
+    mocks.settings
+      .mockResolvedValueOnce(homeA) // first open of A
+      .mockResolvedValueOnce(homeB) // switched to B
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveReturnLoad = resolve))) // back
+      .mockResolvedValueOnce({ ...homeA, wallOfShameEnabled: true }) // fresh load after the save
+    mocks.updateWallOfShame.mockImplementation(
+      () => new Promise((resolve) => (resolveSave = resolve)),
+    )
+    const view = render(<HouseholdSettingsScreen />)
+    fireEvent.click(await screen.findByRole("switch", { name: "Show the Wall of Shame" }))
+    expect(mocks.updateWallOfShame).toHaveBeenCalledWith("home-a", true)
+
+    // While A's save is pending: switch to B, which shows only B's settings.
+    mocks.activeHousehold = { ...mocks.activeHousehold, id: "home-b", name: "Home B" }
+    view.rerender(<HouseholdSettingsScreen />)
+    expect(await screen.findByRole("heading", { name: "Home B" })).toBeTruthy()
+
+    // Back to A while its load is pending, then A's save lands: it starts a fresh load.
+    mocks.activeHousehold = { ...mocks.activeHousehold, id: "home-a", name: "Home A" }
+    view.rerender(<HouseholdSettingsScreen />)
+    await screen.findByLabelText("Loading household settings")
+    await act(async () => resolveSave({ ...homeA, wallOfShameEnabled: true }))
+    const toggle = await screen.findByRole("switch", { name: "Show the Wall of Shame" })
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
+    expect(screen.getByRole("heading", { name: "Home A" })).toBeTruthy()
+
+    // The load read before the save arrives last and changes nothing.
+    await act(async () => resolveReturnLoad(homeA))
+    expect(
+      screen.getByRole("switch", { name: "Show the Wall of Shame" }).getAttribute("aria-checked"),
+    ).toBe("true")
+  })
+
+  it("keeps a Wall of Shame toggle when an older details save lands after it", async () => {
+    const homeA = { ...homeASettings, progressEnabled: true, wallOfShameEnabled: false }
+    mocks.settings.mockResolvedValue(homeA)
+    let resolveDetails: (value: typeof homeA) => void = () => undefined
+    mocks.updateSettings.mockImplementation(
+      () => new Promise((resolve) => (resolveDetails = resolve)),
+    )
+    mocks.updateWallOfShame.mockResolvedValue({ ...homeA, wallOfShameEnabled: true })
+    render(<HouseholdSettingsScreen />)
+    const toggle = await screen.findByRole("switch", { name: "Show the Wall of Shame" })
+
+    // The details save is in flight while the Wall of Shame is switched on and saved.
+    fireEvent.click(screen.getByRole("button", { name: "Save household details" }))
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
+
+    // Its response still says the wall is off: only name, description and timezone merge back.
+    await act(async () =>
+      resolveDetails({ ...homeA, name: "Home A renamed", wallOfShameEnabled: false }),
+    )
+    expect(await screen.findByRole("heading", { name: "Home A renamed" })).toBeTruthy()
+    expect(
+      screen.getByRole("switch", { name: "Show the Wall of Shame" }).getAttribute("aria-checked"),
+    ).toBe("true")
+  })
+
+  it("never shows members the Wall of Shame toggle", async () => {
+    mocks.activeHousehold = { ...mocks.activeHousehold, currentUserRole: "MEMBER" }
+    mocks.settings.mockResolvedValue({
+      ...homeASettings,
+      currentUserRole: "MEMBER",
+      progressEnabled: true,
+      wallOfShameEnabled: true,
+    })
+    render(<HouseholdSettingsScreen />)
+    await screen.findByRole("button", { name: /Reminders for new chores/ })
+    expect(screen.queryByRole("switch", { name: "Show the Wall of Shame" })).toBeNull()
+    expect(screen.queryByText("Wall of Shame")).toBeNull()
   })
 
   it("returns to account deletion after household deletion when that flow is pending", async () => {

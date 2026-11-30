@@ -15,6 +15,10 @@ export type HouseholdSettings = Household & {
   notificationStyle: NotificationStyle
   /** The reminder level new chores get (E13). Absent from older responses. */
   defaultReminderMode?: ReminderMode
+  /** Whether Progress is on here (the Wall of Shame card only shows then). Absent from older responses. */
+  progressEnabled?: boolean
+  /** The Wall of Shame (off by default; owners and admins change it). Absent from older responses. */
+  wallOfShameEnabled?: boolean
 }
 
 export type CreateHouseholdInput = {
@@ -105,6 +109,12 @@ export const householdApi = {
     api.put<HouseholdSettings>(
       `/api/households/${encodeURIComponent(householdId)}/settings/reminders`,
       { defaultReminderMode },
+    ),
+  /** Owners and admins: switches the Wall of Shame on or off (404 while Progress is off). */
+  updateWallOfShame: (householdId: string, enabled: boolean) =>
+    api.put<HouseholdSettings>(
+      `/api/households/${encodeURIComponent(householdId)}/settings/wall-of-shame`,
+      { enabled },
     ),
   leave: (householdId: string, newOwnerUserId?: string) =>
     api.post<void>(

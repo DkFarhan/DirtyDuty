@@ -243,6 +243,73 @@ export type ProgressHousemate = {
   monthlyAwards: { key: string; name: string; count: number }[]
 }
 
+/** A member as the walls show them; the face colour comes from colorFor(userId). */
+export type WallMember = { userId: string; displayName: string; avatarUrl: string | null }
+
+/** One award's winner and the stats it was won on (backend ProgressWallsResponse.Winner). */
+export type WallWinner = {
+  member: WallMember
+  points: number
+  /** on time ÷ counted, 0–1. */
+  onTimeRate: number | null
+  /** Takeovers plus Clutch Saves that month. */
+  helps: number
+  counted: number
+  done: number
+}
+
+/** The three Wall of Fame awards; null when nobody won that one. */
+export type FameWinners = {
+  mvp: WallWinner | null
+  mostReliable: WallWinner | null
+  bestTeammate: WallWinner | null
+}
+
+export type FameState = "awarded" | "not_enough_members" | "none_yet"
+
+/**
+ * The Wall of Shame as shown now. "pending": switched on, but no month has closed with it on yet.
+ */
+export type WallOfShame =
+  | {
+      state: "winner"
+      month: string
+      jokeTitleKey: string
+      jokeTitle: string
+      member: WallMember
+      unfinished: number
+    }
+  | { state: "clean"; month: string }
+  /** Fewer than two people had 3+ chores that month. */
+  | { state: "not_enough_members"; month: string }
+  | { state: "pending" }
+
+/** GET /api/households/{id}/progress/walls */
+export type ProgressWalls = {
+  /** The latest closed month ("2026-10-01"); null before the first close. */
+  month: string | null
+  fameState: FameState
+  fame: FameWinners
+  /** The month still open, and when it closes (its winners are announced then). */
+  openMonth: string
+  openMonthClosesAt: string
+  /** Present only while the household has the Wall of Shame switched on. */
+  shame?: WallOfShame | null
+}
+
+/** GET /api/households/{id}/progress/hall-of-fame: awarded months, newest first. Never shame. */
+export type ProgressHallOfFame = {
+  months: ({ month: string } & FameWinners)[]
+  /** Wins per person in this household, most first. */
+  allTime: {
+    member: WallMember
+    mvp: number
+    mostReliable: number
+    bestTeammate: number
+    total: number
+  }[]
+}
+
 /** GET /api/households/{id}/progress/moments */
 export type ProgressMoments = { moments: ProgressMoment[] }
 
@@ -268,4 +335,7 @@ export const progressApi = {
     api.get<ProgressHousemate>(
       progressPath(householdId, `housemate/${encodeURIComponent(userId)}`),
     ),
+  walls: (householdId: string) => api.get<ProgressWalls>(progressPath(householdId, "walls")),
+  hallOfFame: (householdId: string) =>
+    api.get<ProgressHallOfFame>(progressPath(householdId, "hall-of-fame")),
 }

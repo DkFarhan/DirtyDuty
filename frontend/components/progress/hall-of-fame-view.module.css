@@ -1,0 +1,519 @@
+/* Hall of Fame (Figma 469:2 dark, 474:666 light). Colours come from app/progress-tokens.css;
+   gold marks the winners (earned). The latest month's gold edge shimmers once on open. */
+
+.screen {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--pg-bg);
+  color: var(--pg-ink);
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.dark {
+  --hf-card: linear-gradient(180deg, #12404a 0%, #0a2731 100%);
+  --hf-card-border: rgba(152, 209, 206, 0.22);
+  --hf-shadow: 0 14px 34px rgba(0, 8, 12, 0.35);
+  --hf-latest:
+    radial-gradient(ellipse at 50% 0%, rgba(243, 221, 164, 0.16) 0%, rgba(243, 221, 164, 0) 60%),
+    linear-gradient(180deg, #14434c 0%, #0a2731 100%);
+  --hf-latest-border: rgba(233, 199, 123, 0.42);
+  --hf-gold-card: linear-gradient(180deg, rgba(233, 199, 123, 0.1) 0%, rgba(10, 39, 49, 0.55) 100%);
+  --hf-gold-card-border: rgba(233, 199, 123, 0.34);
+  --hf-title-from: #f6e3b0;
+  --hf-title-to: #e2bb64;
+  --hf-fill: linear-gradient(90deg, #e2bb64, #f6e3b0);
+  --hf-divider: rgba(152, 209, 206, 0.14);
+}
+
+.light {
+  --hf-card: linear-gradient(180deg, #ffffff 0%, #f7fbf9 100%);
+  --hf-card-border: rgba(23, 56, 61, 0.1);
+  --hf-shadow: 0 12px 28px rgba(23, 56, 61, 0.08);
+  --hf-latest:
+    radial-gradient(ellipse at 50% 0%, rgba(233, 203, 138, 0.28) 0%, rgba(233, 203, 138, 0) 60%),
+    linear-gradient(180deg, #ffffff 0%, #fbf6ea 100%);
+  --hf-latest-border: rgba(201, 154, 74, 0.45);
+  --hf-gold-card: linear-gradient(180deg, #fff8e6 0%, #ffffff 100%);
+  --hf-gold-card-border: rgba(201, 154, 74, 0.38);
+  --hf-title-from: #c99a4a;
+  --hf-title-to: #8f6a22;
+  --hf-fill: linear-gradient(90deg, #c99a4a, #e9cb8a);
+  --hf-divider: rgba(23, 56, 61, 0.08);
+}
+
+.scroll {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 0 20px calc(48px + env(safe-area-inset-bottom));
+  scrollbar-width: none;
+}
+
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.scroll > * {
+  position: relative;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+.atmosphere {
+  position: absolute !important;
+  top: -80px;
+  left: -60px;
+  width: 300px;
+  height: 260px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pg-mint) 14%, transparent);
+  filter: blur(60px);
+  pointer-events: none;
+}
+
+.scroll :global(button:focus-visible) {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}
+
+.muted {
+  margin: 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.faint {
+  color: var(--pg-faint) !important;
+}
+
+/* ---- Header ------------------------------------------------------------------------------ */
+
+.header {
+  padding-top: var(--tab-header-top);
+}
+
+.crumbRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.back {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--hf-card-border);
+  border-radius: 12px;
+  background: var(--hf-card);
+  color: var(--pg-ink);
+  cursor: pointer;
+}
+
+.crumb {
+  margin: 0;
+  overflow: hidden;
+  color: var(--pg-mint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  margin: 16px 0 0 -1px;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 39px;
+  font-weight: 400;
+  letter-spacing: -0.5px;
+  line-height: 1.21;
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* ---- Latest month ------------------------------------------------------------------------ */
+
+.latest {
+  position: relative;
+  overflow: hidden;
+  margin-top: 26px;
+  padding: 20px 16px 18px;
+  border: 1px solid var(--hf-latest-border);
+  border-radius: 24px;
+  background: var(--hf-latest);
+  box-shadow: var(--hf-shadow);
+}
+
+/* One sweep of light along the gold edge when the screen opens (motion spec: 900 ms, once). */
+.latestShine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    color-mix(in srgb, var(--pg-gold-hi) 38%, transparent) 50%,
+    transparent 65%
+  );
+  background-size: 250% 100%;
+  background-position: 120% 0;
+  opacity: 0;
+  animation: hf-shine var(--dur-cele) var(--ease-settle) 200ms 1 both;
+}
+
+@keyframes hf-shine {
+  0% {
+    opacity: 1;
+    background-position: 120% 0;
+  }
+  100% {
+    opacity: 0;
+    background-position: -20% 0;
+  }
+}
+
+.latestHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.latestTitle {
+  margin: 0;
+  background: linear-gradient(180deg, var(--hf-title-from), var(--hf-title-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 30px;
+}
+
+.latestChip {
+  padding: 2px 10px;
+  border: 1px solid var(--hf-latest-border);
+  border-radius: 999px;
+  color: var(--pg-gold-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.latestRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.latestCard {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 4px 12px;
+  border: 1px solid var(--hf-gold-card-border);
+  border-radius: 18px;
+  background: var(--hf-gold-card);
+  text-align: center;
+}
+
+.goldIcon {
+  flex: none;
+  color: var(--pg-gold);
+}
+
+.awardLabel {
+  overflow: hidden;
+  max-width: 100%;
+  margin: 6px 0 10px;
+  color: var(--pg-gold-ink);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.winnerName {
+  overflow: hidden;
+  max-width: 100%;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.winnerStat {
+  color: var(--pg-muted);
+  font-size: 11px;
+}
+
+.faceEmpty,
+.faceEmptySmall {
+  width: 40px;
+  height: 40px;
+  border: 1.5px dashed var(--pg-line);
+  border-radius: 50%;
+}
+
+.faceEmptySmall {
+  width: 30px;
+  height: 30px;
+}
+
+/* ---- Blocks ------------------------------------------------------------------------------ */
+
+.block {
+  margin-top: 34px;
+}
+
+.blockTitle {
+  margin: 0 0 14px;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 30px;
+}
+
+.card {
+  margin: 0;
+  padding: 6px 18px;
+  border: 1px solid var(--hf-card-border);
+  border-radius: 22px;
+  background: var(--hf-card);
+  box-shadow: var(--hf-shadow);
+  list-style: none;
+}
+
+.winsRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.winsBody {
+  min-width: 0;
+  flex: 1;
+}
+
+.winsHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.winsHead span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.winsHead strong {
+  color: var(--pg-gold-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-weight: 400;
+}
+
+.track {
+  display: block;
+  overflow: hidden;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--pg-track);
+}
+
+.fill {
+  display: block;
+  width: calc(var(--fill, 0) * 100%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hf-fill);
+}
+
+.breakdown {
+  margin: 6px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+}
+
+.monthRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.monthRow + .monthRow {
+  border-top: 1px solid var(--hf-divider);
+}
+
+.monthName {
+  display: grid;
+  min-width: 0;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.monthYear {
+  color: var(--pg-muted);
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.monthWinners {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.monthWinners li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+
+/* An earlier winner's first name, under their face. */
+.winnerFirst {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--pg-muted);
+  font-size: 10px;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ringed {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--pg-gold) 70%, transparent);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 18px 0 0;
+  padding: 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.footnote {
+  margin: 10px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+/* ---- Empty, loading and error ------------------------------------------------------------ */
+
+.emptyCard,
+.errorCard {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid var(--hf-card-border);
+  border-radius: 20px;
+  background: var(--hf-card);
+}
+
+.emptyTitle,
+.errorTitle {
+  margin: 0;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 18px;
+}
+
+.errorTitle {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.skeleton {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.shimmer {
+  border-radius: 20px;
+  background: linear-gradient(
+    90deg,
+    var(--pg-track) 0%,
+    color-mix(in srgb, var(--pg-track) 50%, transparent) 50%,
+    var(--pg-track) 100%
+  );
+  background-size: 200% 100%;
+  animation: hf-skeleton 1.4s linear infinite;
+}
+
+.skeletonHero {
+  height: 230px;
+}
+
+.skeletonRow {
+  height: 120px;
+}
+
+@keyframes hf-skeleton {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+  }
+
+  /* No sweep: the shine just isn't shown. */
+  .latestShine {
+    display: none;
+  }
+}
+
+[data-pg-reduced="true"] .latestShine {
+  display: none;
+}

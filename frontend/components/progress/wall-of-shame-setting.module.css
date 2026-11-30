@@ -1,0 +1,223 @@
+/* The Wall of Shame setting (Figma 471:2 dark, 474:1081 light). The toggle is mint (an action);
+   the preview carries the wall's soft coral tint, never red. */
+
+.card {
+  --ws-card: linear-gradient(180deg, #ffffff 0%, #f7fbf9 100%);
+  --ws-border: rgba(23, 56, 61, 0.1);
+  --ws-inset: rgba(242, 248, 246, 0.9);
+  --ws-inset-border: rgba(23, 56, 61, 0.1);
+  --ws-track: #c7dfd8;
+  --ws-knob: #ffffff;
+  --ws-on: linear-gradient(180deg, #22a89f 0%, #0d706c 100%);
+  --ws-on-knob: #ffffff;
+  --ws-shadow: 0 12px 28px rgba(23, 56, 61, 0.08);
+
+  position: relative;
+  padding: 20px;
+  border: 1px solid var(--ws-border);
+  border-radius: 24px;
+  background: var(--ws-card);
+  box-shadow: var(--ws-shadow);
+  color: var(--pg-ink);
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+:global(html.dark) .card {
+  --ws-card: linear-gradient(180deg, #12404a 0%, #0a2731 100%);
+  --ws-border: rgba(152, 209, 206, 0.22);
+  --ws-inset: rgba(4, 20, 27, 0.5);
+  --ws-inset-border: rgba(152, 209, 206, 0.2);
+  --ws-track: #2a565e;
+  --ws-knob: #98b3b9;
+  --ws-on: linear-gradient(180deg, #b6fff5 0%, #76e9de 100%);
+  --ws-on-knob: #061923;
+  --ws-shadow: 0 14px 34px rgba(0, 8, 12, 0.35);
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--pg-coral);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 8px 0 0;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 34px;
+}
+
+.lede {
+  margin: 8px 0 0;
+  color: var(--pg-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--ws-inset-border);
+  border-radius: 16px;
+  background: var(--ws-inset);
+}
+
+.toggleLabel {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.toggleHint {
+  margin: 2px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ws-track);
+  cursor: pointer;
+  transition: background var(--dur-quick) var(--ease-settle);
+}
+
+.switch:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}
+
+.knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ws-knob);
+  transition: transform var(--dur-quick) var(--ease-settle);
+}
+
+.switchOn {
+  background: var(--ws-on);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.switchOn .knob {
+  background: var(--ws-on-knob);
+  transform: translateX(22px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .knob {
+    transition: none;
+  }
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--pg-coral);
+  font-size: 13px;
+}
+
+.subhead {
+  margin: 22px 0 10px;
+  color: var(--pg-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The preview reuses the Progress wall's card (walls.module.css). */
+.preview {
+  transition: opacity var(--dur-normal) var(--ease-settle);
+}
+
+.previewOff {
+  opacity: 0.6;
+}
+
+.rules {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules li {
+  position: relative;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.rules li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pg-coral);
+  opacity: 0.8;
+}
+
+.titles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.titles li:not(:has(button)) {
+  padding: 6px 12px;
+  border: 1px solid var(--ws-inset-border);
+  border-radius: 999px;
+  background: var(--ws-inset);
+  font-size: 13px;
+}
+
+.more {
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid var(--ws-inset-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pg-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}
+
+.note {
+  margin: 18px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+}

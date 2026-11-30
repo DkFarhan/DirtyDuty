@@ -31,48 +31,65 @@ public class BadgeService {
   static final String PROGRESS_EVENT = "PROGRESS_EVENT";
   static final String WEEKLY_RESULT = "WEEKLY_RESULT";
 
+  /** A monthly wall win of one award key, timed at its month's close. */
+  private static String monthlyWins(String awardKey) {
+    return """
+        SELECT m.closes_at AS occurred_at, 'MONTHLY_AWARD' AS source_type, a.id AS source_id,
+               a.household_id
+        FROM monthly_awards a
+        JOIN household_months m ON m.household_id=a.household_id AND m.month=a.month
+        WHERE a.user_id=? AND a.award_key='%s'
+        """
+        .formatted(awardKey);
+  }
+
   /**
    * Each earning family's events, one row per counted event: occurred_at, source_type, source_id,
    * household_id. One {@code ?}: the user id.
    */
   private static final Map<String, String> SOURCES =
-      Map.of(
+      Map.ofEntries(
           // A chore finished by someone who wasn't on it, when somebody else was.
-          "takeovers",
-          """
+          Map.entry(
+              "takeovers",
+              """
           SELECT e.occurred_at, 'PROGRESS_EVENT' AS source_type, e.id AS source_id, e.household_id
           FROM progress_events e
           WHERE e.user_id=? AND e.event_type='CHORE_COMPLETED'
             AND (e.details->>'wasAssigned')::boolean IS FALSE
             AND jsonb_array_length(COALESCE(e.details->'assigneeIds', '[]'::jsonb)) > 0
-          """,
-          "clutch_saves",
-          """
+          """),
+          Map.entry(
+              "clutch_saves",
+              """
           SELECT e.occurred_at, 'PROGRESS_EVENT' AS source_type, e.id AS source_id, e.household_id
           FROM progress_events e
           WHERE e.user_id=? AND e.event_type='CLUTCH_SAVE'
-          """,
+          """),
           // Done at least 12 hours before the deadline (chores with no deadline never count).
-          "early_bird",
-          """
+          Map.entry(
+              "early_bird",
+              """
           SELECT e.occurred_at, 'PROGRESS_EVENT' AS source_type, e.id AS source_id, e.household_id
           FROM progress_events e
           WHERE e.user_id=? AND e.event_type='CHORE_COMPLETED'
             AND e.details->>'dueAt' IS NOT NULL
             AND e.occurred_at <= (e.details->>'dueAt')::timestamptz - INTERVAL '12 hours'
-          """,
+          """),
           // A personal perfect week: something counted, all of it done, nothing late.
-          "flawless",
-          """
+          Map.entry(
+              "flawless",
+              """
           SELECT w.closes_at AS occurred_at, 'WEEKLY_RESULT' AS source_type, r.id AS source_id,
                  r.household_id
           FROM weekly_results r
           JOIN household_weeks w ON w.household_id=r.household_id AND w.week_start=r.week_start
           WHERE r.user_id=? AND r.outcome='CLEAN' AND r.counted > 0 AND r.on_time = r.counted
-          """,
+          """),
           // A clean week that brings the streak to 3 after an earlier week broke a running streak.
-          "comeback_kid",
-          """
+          Map.entry(
+              "comeback_kid",
+              """
           WITH results AS (
               SELECT r.id, r.household_id, r.week_start, r.outcome, r.streak_after,
                      LAG(r.streak_after) OVER (PARTITION BY r.household_id ORDER BY r.week_start)
@@ -86,7 +103,11 @@ public class BadgeService {
             AND EXISTS (SELECT 1 FROM results b
                         WHERE b.household_id=r.household_id AND b.week_start < r.week_start
                           AND b.outcome='MISSED' AND b.previous_streak > 0)
-          """);
+          """),
+          // Monthly wall wins (MonthCloseService): one row per month won.
+          Map.entry(MonthRules.MVP, monthlyWins(MonthRules.MVP)),
+          Map.entry(MonthRules.MOST_RELIABLE, monthlyWins(MonthRules.MOST_RELIABLE)),
+          Map.entry(MonthRules.BEST_TEAMMATE, monthlyWins(MonthRules.BEST_TEAMMATE)));
 
   static {
     for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {

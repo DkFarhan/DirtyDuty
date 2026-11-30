@@ -214,7 +214,7 @@ public class ProgressReconciler {
   }
 
   /**
-   * Awards medals for users whose ledger or closed weeks changed in the last {@value
+   * Awards medals for users whose ledger, closed weeks or monthly wins changed in the last {@value
    * #BADGE_WINDOW_HOURS} hours, one user per short transaction, in user id order, at most
    * max-batches batches per run. A history backfill writes fresh ledger and weekly rows, so it is
    * covered by the same window; anything a missed run leaves behind is awarded by the user's next
@@ -234,11 +234,16 @@ public class ProgressReconciler {
                       WHERE created_at > NOW() - make_interval(hours => ?)
                       UNION
                       SELECT user_id FROM weekly_results
-                      WHERE created_at > NOW() - make_interval(hours => ?)) changed
+                      WHERE created_at > NOW() - make_interval(hours => ?)
+                      UNION
+                      SELECT user_id FROM monthly_awards
+                      WHERE user_id IS NOT NULL
+                        AND created_at > NOW() - make_interval(hours => ?)) changed
                   WHERE ?::uuid IS NULL OR user_id > ?::uuid
                   ORDER BY user_id LIMIT ?
                   """,
               UUID.class,
+              BADGE_WINDOW_HOURS,
               BADGE_WINDOW_HOURS,
               BADGE_WINDOW_HOURS,
               after,
