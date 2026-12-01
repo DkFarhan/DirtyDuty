@@ -1,0 +1,139 @@
+/* Home · Streak at risk (Figma 485:191): a glass card under the household line. Calm, never red:
+   the time-left ring is gold (an earned streak), drawn once when it appears. */
+
+.banner {
+  --sr-surface: linear-gradient(135deg, rgb(19 66 76 / 92%) 0%, rgb(10 42 51 / 92%) 100%);
+  --sr-line: rgb(233 199 123 / 45%);
+  --sr-title: #f7f7f0;
+  --sr-body: #98b3b9;
+  --sr-ring: #e9c77b;
+  --sr-track: rgb(247 247 240 / 14%);
+  --sr-focus: #76e9de;
+
+  position: relative;
+  margin: 0 20px 18px;
+  border: 1px solid var(--sr-line);
+  border-radius: 22px;
+  background: var(--sr-surface);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 6%),
+    0 10px 26px rgb(4 18 26 / 28%);
+}
+
+.light {
+  --sr-surface: linear-gradient(135deg, #ffffff 0%, #fbf6ea 100%);
+  --sr-line: rgb(201 154 74 / 55%);
+  --sr-title: #17383d;
+  --sr-body: #4a6569;
+  --sr-ring: #b8893f;
+  --sr-track: rgb(23 56 61 / 12%);
+  --sr-focus: #0d706c;
+
+  box-shadow: 0 8px 22px rgb(23 56 61 / 8%);
+}
+
+.open {
+  display: flex;
+  width: 100%;
+  min-height: 92px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 40px 18px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.open:focus-visible,
+.dismiss:focus-visible {
+  outline: 2px solid var(--sr-focus);
+  outline-offset: 2px;
+  border-radius: 22px;
+}
+
+.art {
+  position: relative;
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+.ring {
+  position: absolute;
+  inset: -2px;
+  width: 60px;
+  height: 60px;
+  transform: rotate(-90deg);
+}
+
+.track,
+.left {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.track {
+  stroke: var(--sr-track);
+}
+
+/* The time-left ring draws once (600 ms) to about a third: the weekend that's left. */
+.left {
+  stroke: var(--sr-ring);
+  stroke-dasharray: 30 100;
+  stroke-linecap: round;
+  animation: draw 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes draw {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .left {
+    animation: none;
+  }
+}
+
+.text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.text strong {
+  color: var(--sr-title);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 21px;
+}
+
+.text span {
+  color: var(--sr-body);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.dismiss {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--sr-body);
+  cursor: pointer;
+}

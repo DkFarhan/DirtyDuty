@@ -1,0 +1,1066 @@
+/* Progress stories: the Monday recap (Figma 484:3, 484:75, 484:150, 484:227) and the Welcome
+   (485:2, 485:121, 489:6, 489:73, 489:193); light per page 493:3. Measurements are the 390 × 844
+   frame's; the column flows so shorter screens scroll instead of overlapping. Motion follows the
+   motion spec: settle and pop curves, lines rising 70 ms apart, 280 ms card changes; reduce
+   motion turns everything into a short fade. */
+
+.screen {
+  --st-bg:
+    radial-gradient(70% 32% at 50% 28%, rgb(118 233 222 / 32%), transparent 100%),
+    radial-gradient(62% 32% at 88% 88%, rgb(127 178 255 / 14%), transparent 100%),
+    linear-gradient(180deg, #0a2c35 0%, #061923 55%, #04121a 100%);
+  --st-ink: #f7f7f0;
+  --st-muted: #98b3b9;
+  --st-hint: #8aaab0;
+  --st-mint: #76e9de;
+  --st-mint-strong: #9ff5ec;
+  --st-gold: #e9c77b;
+  --st-gold-ink: #f3dda4;
+  --st-gold-title-from: #fff1cc;
+  --st-panel: rgb(4 20 27 / 55%);
+  --st-panel-line: rgb(42 86 94 / 80%);
+  --st-panel-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
+  --st-divider: #2a565e;
+  --st-track: #1e4750;
+  --st-fill: linear-gradient(90deg, #3fb8c0 0%, #9ff5ec 100%);
+  --st-gold-fill: linear-gradient(90deg, #c99a4a 0%, #f3dda4 100%);
+  --st-seg: rgb(247 247 240 / 22%);
+  --st-seg-on: rgb(247 247 240 / 95%);
+  --st-close-bg: rgb(13 48 58 / 80%);
+  --st-close-line: #2d5a62;
+  --st-step: linear-gradient(180deg, rgb(26 173 176 / 35%) 0%, rgb(13 48 58 / 60%) 100%);
+  --st-step-first: linear-gradient(180deg, rgb(233 199 123 / 38%) 0%, rgb(42 42 30 / 60%) 100%);
+  --st-tag-bg: linear-gradient(180deg, #2a2a1e 0%, #1c2f2a 100%);
+  --st-tag-line: rgb(243 221 164 / 70%);
+  --st-sunburst: rgb(233 199 123 / 22%);
+  --st-top: max(16px, env(safe-area-inset-top));
+
+  position: fixed;
+  z-index: 85;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--st-bg);
+  color: var(--st-ink);
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+  outline: none;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.inline {
+  position: relative;
+  z-index: auto;
+  min-height: 844px;
+}
+
+/* An explicitly dark preview (.dark) keeps its palette on a light page. */
+:global(html:not(.dark)) .screen:not(.dark),
+.light.light {
+  --st-bg:
+    radial-gradient(70% 32% at 50% 28%, rgb(22 141 134 / 16%), transparent 100%),
+    radial-gradient(62% 32% at 88% 88%, rgb(127 178 255 / 12%), transparent 100%),
+    linear-gradient(180deg, #f3fbf8 0%, #edf8f4 55%, #e2f1ed 100%);
+  --st-ink: #17383d;
+  --st-muted: #4a6569;
+  --st-hint: #4a6569;
+  --st-mint: #0d706c;
+  --st-mint-strong: #0d706c;
+  --st-gold: #b8893f;
+  --st-gold-ink: #8f6a22;
+  --st-gold-title-from: #8f6a22;
+  --st-panel: rgb(255 255 255 / 86%);
+  --st-panel-line: #c7dfd8;
+  --st-panel-shadow: 0 4px 14px rgb(23 56 61 / 6%);
+  --st-divider: #c7dfd8;
+  --st-track: #dcebe6;
+  --st-fill: linear-gradient(90deg, #168d86 0%, #3fb8b0 100%);
+  --st-gold-fill: linear-gradient(90deg, #c99a4a 0%, #e9cb8a 100%);
+  --st-seg: rgb(23 56 61 / 18%);
+  --st-seg-on: #17383d;
+  --st-close-bg: rgb(255 255 255 / 80%);
+  --st-close-line: #c7dfd8;
+  --st-step: linear-gradient(180deg, rgb(22 141 134 / 22%) 0%, rgb(255 255 255 / 70%) 100%);
+  --st-step-first: linear-gradient(180deg, rgb(233 203 138 / 55%) 0%, rgb(255 255 255 / 70%) 100%);
+  --st-tag-bg: linear-gradient(180deg, #fffaf0 0%, #fbf1dc 100%);
+  --st-tag-line: rgb(201 154 74 / 70%);
+  --st-sunburst: rgb(201 154 74 / 22%);
+}
+
+/* A dark preview inside a light page (the design preview shows both side by side). */
+.dark.dark {
+  --st-bg:
+    radial-gradient(70% 32% at 50% 28%, rgb(118 233 222 / 32%), transparent 100%),
+    radial-gradient(62% 32% at 88% 88%, rgb(127 178 255 / 14%), transparent 100%),
+    linear-gradient(180deg, #0a2c35 0%, #061923 55%, #04121a 100%);
+  --st-ink: #f7f7f0;
+  --st-muted: #98b3b9;
+  --st-hint: #8aaab0;
+  --st-mint: #76e9de;
+  --st-mint-strong: #9ff5ec;
+  --st-gold: #e9c77b;
+  --st-gold-ink: #f3dda4;
+  --st-gold-title-from: #fff1cc;
+  --st-panel: rgb(4 20 27 / 55%);
+  --st-panel-line: rgb(42 86 94 / 80%);
+  --st-panel-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
+  --st-divider: #2a565e;
+  --st-track: #1e4750;
+  --st-fill: linear-gradient(90deg, #3fb8c0 0%, #9ff5ec 100%);
+  --st-gold-fill: linear-gradient(90deg, #c99a4a 0%, #f3dda4 100%);
+  --st-seg: rgb(247 247 240 / 22%);
+  --st-seg-on: rgb(247 247 240 / 95%);
+  --st-close-bg: rgb(13 48 58 / 80%);
+  --st-close-line: #2d5a62;
+  --st-step: linear-gradient(180deg, rgb(26 173 176 / 35%) 0%, rgb(13 48 58 / 60%) 100%);
+  --st-step-first: linear-gradient(180deg, rgb(233 199 123 / 38%) 0%, rgb(42 42 30 / 60%) 100%);
+  --st-tag-bg: linear-gradient(180deg, #2a2a1e 0%, #1c2f2a 100%);
+  --st-tag-line: rgb(243 221 164 / 70%);
+  --st-sunburst: rgb(233 199 123 / 22%);
+}
+
+.column {
+  display: flex;
+  width: 100%;
+  max-width: 430px;
+  min-height: 100%;
+  box-sizing: border-box;
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin: 0 auto;
+  padding: calc(var(--st-top) + 34px) 20px max(24px, env(safe-area-inset-bottom));
+}
+
+/* ---- Recap chrome ------------------------------------------------------------------------- */
+
+.segments {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.segments li {
+  height: 3px;
+  flex: 1;
+  border-radius: 1.5px;
+  background: var(--st-seg);
+}
+
+.segments li[data-on="true"] {
+  background: var(--st-seg-on);
+}
+
+.topRow {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 15px;
+}
+
+.label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--st-mint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.goldEyebrow {
+  color: var(--st-gold-ink);
+}
+
+.sub {
+  overflow: hidden;
+  margin: 0;
+  color: var(--st-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  margin: -4px -4px -4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--st-ink);
+  cursor: pointer;
+}
+
+.close span {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--st-close-line);
+  border-radius: 50%;
+  background: var(--st-close-bg);
+}
+
+.close:focus-visible,
+.tapHint:focus-visible,
+.textButton:focus-visible {
+  outline: 2px solid var(--st-mint);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+/* The card area: tapping its right half goes on, its left half back. */
+.stage {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  animation: card-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.card[data-direction="back"] {
+  animation-name: card-in-back;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@keyframes card-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
+.art {
+  position: relative;
+  display: grid;
+  min-height: 250px;
+  place-items: center;
+  margin-top: 22px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20px;
+}
+
+/* Lines step in, 70 ms apart (motion spec, Monday recap). */
+.line {
+  animation: rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 120ms);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.title {
+  margin: 10px 0 0;
+  color: var(--st-ink);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 44px;
+  text-wrap: balance;
+}
+
+.goldTitle {
+  background: linear-gradient(180deg, var(--st-gold-title-from) 0%, var(--st-gold) 100%);
+  background-clip: text;
+  color: transparent;
+}
+
+.text {
+  max-width: 330px;
+  margin: 8px 0 0;
+  color: var(--st-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.panel {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px solid var(--st-panel-line);
+  border-radius: 20px;
+  background: var(--st-panel);
+  box-shadow: var(--st-panel-shadow);
+}
+
+.stats {
+  display: flex;
+  align-items: center;
+  margin-top: 22px;
+  padding: 16px 8px;
+}
+
+.stat {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  /* The label comes first in the markup (dt, then dd) and shows under the value. */
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 3px;
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--st-divider);
+}
+
+.statValue {
+  margin: 0;
+  color: var(--st-ink);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 24px;
+  line-height: 30px;
+}
+
+.statLabel {
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.next {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px 16px 14px 14px;
+}
+
+.nextArt {
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
+
+.nextText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nextRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--st-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nextRow span:last-child {
+  color: var(--st-mint-strong);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--st-track);
+}
+
+.bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--fill, 0) * 100%);
+  border-radius: 2px;
+  background: var(--st-fill);
+}
+
+.houseBar {
+  margin-top: 22px;
+  padding: 18px 19px 14px;
+}
+
+.houseRow {
+  display: flex;
+  justify-content: space-between;
+  color: var(--st-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.houseRow span:last-child {
+  color: var(--st-gold-ink);
+}
+
+.goalBar {
+  position: relative;
+  height: 8px;
+  margin: 14px 0 8px;
+  border-radius: 4px;
+  background: var(--st-track);
+}
+
+.goalBar > span:first-child {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--fill, 0) * 100%);
+  border-radius: 4px;
+  background: var(--st-gold-fill);
+}
+
+.goalMarker {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 16px;
+  border-radius: 1px;
+  background: var(--st-ink);
+  transform: translateX(-1px);
+}
+
+.goalLabel {
+  color: var(--st-muted);
+  font-size: 11px;
+}
+
+.members {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 14px 8px;
+  list-style: none;
+}
+
+.members li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-muted);
+  font-size: 11px;
+}
+
+.face {
+  display: grid;
+  width: var(--face-size, 34px);
+  height: var(--face-size, 34px);
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(160deg, var(--face-a), var(--face-b));
+  color: #fff;
+  font-size: calc(var(--face-size, 34px) * 0.42);
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+}
+
+/* Mini podium: 2-1-3. Steps rise from the floor, first last. */
+.podium {
+  display: flex;
+  width: 100%;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spot {
+  display: flex;
+  width: 92px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.spotName {
+  margin-top: 8px;
+  color: var(--st-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.spotPoints {
+  margin: 2px 0 8px;
+  color: var(--st-muted);
+  font-size: 11px;
+}
+
+.step {
+  display: grid;
+  width: 92px;
+  place-items: center;
+  border: 1px solid var(--st-panel-line);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--st-step);
+  color: var(--st-ink);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 30px;
+  transform-origin: bottom;
+  animation: step-up 480ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: var(--step-delay, 0ms);
+}
+
+.stepFirst {
+  border-color: var(--st-tag-line);
+  background: var(--st-step-first);
+  color: var(--st-gold-ink);
+}
+
+@keyframes step-up {
+  from {
+    opacity: 0;
+    transform: scaleY(0.3);
+  }
+}
+
+.crown {
+  margin-bottom: 4px;
+  color: var(--st-gold);
+}
+
+.youRing {
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--st-mint),
+    0 0 0 4px transparent;
+}
+
+/* Record tags (gold: earned). */
+.tags {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.sunburst {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  background: repeating-conic-gradient(var(--st-sunburst) 0 6deg, transparent 6deg 18deg);
+  mask: radial-gradient(circle, #000 0, transparent 62%);
+  pointer-events: none;
+}
+
+.tag {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 22px 12px 16px;
+  border: 1px solid var(--st-tag-line);
+  border-radius: 999px;
+  background: var(--st-tag-bg);
+  box-shadow: 0 8px 22px rgb(233 199 123 / 14%);
+  color: var(--st-gold);
+}
+
+.tag span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tag small {
+  color: var(--st-gold-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tag strong {
+  color: var(--st-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.thisWeek {
+  margin-top: 18px;
+  padding: 14px 17px 16px;
+}
+
+.thisWeek > p {
+  margin: 0 0 10px;
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.goal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.goal span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.goal strong {
+  color: var(--st-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.goal small {
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.tapHint {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--st-hint);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.textButton {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--st-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Welcome ------------------------------------------------------------------------------ */
+
+.cluster {
+  position: relative;
+  height: 300px;
+  margin: 0 -20px;
+}
+
+.float {
+  position: absolute;
+  animation: drift 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes drift {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+}
+
+.bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bullets li {
+  display: flex;
+  gap: 12px;
+}
+
+.bullets li::before {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--st-mint);
+  box-shadow: 0 0 10px var(--st-mint);
+  content: "";
+}
+
+.bullets strong {
+  display: block;
+  color: var(--st-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bullets span {
+  color: var(--st-muted);
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 28px;
+}
+
+.footnote {
+  margin: 0;
+  color: var(--st-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.avatarStage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding-top: 18px;
+}
+
+.levelChip {
+  position: relative;
+  padding: 5px 13px;
+  border: 1px solid var(--st-tag-line);
+  border-radius: 999px;
+  background: var(--st-tag-bg);
+  color: var(--st-gold-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.reveal {
+  display: flex;
+  flex-direction: column;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reveal li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  animation: rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 120ms + 300ms);
+}
+
+.reveal li + li {
+  border-top: 1px solid var(--st-divider);
+}
+
+.reveal li > span:nth-child(2) {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reveal strong {
+  color: var(--st-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.reveal .goldText {
+  color: var(--st-gold-ink);
+}
+
+.reveal small {
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.check {
+  color: var(--st-mint);
+}
+
+.levelDial {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: conic-gradient(var(--st-mint) calc(var(--fill, 0) * 1turn), var(--st-track) 0);
+  color: var(--st-ink);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 13px;
+}
+
+.levelDial span {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--st-panel);
+}
+
+.welcomeTop {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dots {
+  display: flex;
+  gap: 6px;
+}
+
+.dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--st-seg);
+}
+
+.dots span[data-on="true"] {
+  width: 18px;
+  background: var(--st-gold);
+}
+
+.spotlight {
+  position: relative;
+  display: grid;
+  height: 300px;
+  place-items: center;
+  margin-top: 8px;
+}
+
+.beam {
+  position: absolute;
+  top: -40px;
+  width: 220px;
+  height: 320px;
+  background: linear-gradient(180deg, rgb(243 221 164 / 26%), transparent 80%);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+
+.pedestal {
+  position: absolute;
+  bottom: 34px;
+  width: 180px;
+  height: 22px;
+  border: 1px solid var(--st-panel-line);
+  border-radius: 50%;
+  background: var(--st-panel);
+}
+
+.flipWrap {
+  position: relative;
+  perspective: 700px;
+}
+
+/* Each tap: the slot lifts into the spotlight, flips once to gold and lands (Figma 489:301). */
+.flip {
+  animation: flip 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes flip {
+  0% {
+    opacity: 0;
+    transform: translateY(80px) rotateY(-180deg) scale(0.4);
+  }
+
+  40% {
+    opacity: 1;
+    transform: translateY(-10px) rotateY(-90deg) scale(1.05);
+  }
+
+  75% {
+    transform: translateY(0) rotateY(0) scale(1);
+  }
+
+  88% {
+    transform: translateY(-4px);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+.rarestGlow {
+  filter: drop-shadow(0 0 28px rgb(233 199 123 / 55%));
+}
+
+.after {
+  animation: rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 900ms both;
+}
+
+.medalText {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.dateChip {
+  padding: 4px 11px;
+  border: 1px solid var(--st-tag-line);
+  border-radius: 999px;
+  background: var(--st-tag-bg);
+  color: var(--st-gold-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.medalName {
+  margin: 12px 0 0;
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 42px;
+}
+
+.tray {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 26px auto 0;
+  padding: 10px 14px;
+}
+
+.slot {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1.5px dashed var(--st-panel-line);
+  border-radius: 50%;
+  color: var(--st-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trayCount {
+  margin: 8px 0 0;
+  color: var(--st-ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.shelves {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  margin-top: 34px;
+}
+
+.shelf {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 18px;
+  padding-bottom: 10px;
+}
+
+.shelf::after {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--st-gold) 50%, transparent);
+  content: "";
+  opacity: 0.6;
+}
+
+/* All medals slide from the tray onto the shelves (Figma 489:307). */
+.shelfMedal {
+  animation: settle 480ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(60px) scale(0.6);
+  }
+}
+
+.centred {
+  text-align: center;
+}
+
+.centred .text {
+  margin-right: auto;
+  margin-left: auto;
+}
+
+/* Reduce motion: fades only. */
+.reduced .card,
+.reduced .line,
+.reduced .step,
+.reduced .float,
+.reduced .reveal li,
+.reduced .flip,
+.reduced .after,
+.reduced .shelfMedal {
+  animation: fade 150ms linear both;
+  animation-delay: 0ms;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

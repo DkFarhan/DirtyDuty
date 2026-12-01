@@ -65,6 +65,21 @@ export type ProgressMe = {
   }
   /** The title the viewer wears here (chosen, else suggested). Absent from an older backend. */
   chosenTitle?: WornTitle | null
+  /**
+   * The week that closes next (last week on Monday before noon, else this week), for the
+   * streak-at-risk banner on Home. Absent from an older backend.
+   */
+  risk?: {
+    weekStart: string
+    /** Saturday 00:00 household time of that week. */
+    opensAt: string
+    /** The following Monday 12:00 household time. */
+    closesAt: string
+    counted: number
+    done: number
+    /** The week (its Monday) the banner was last dismissed. */
+    dismissedWeek: string | null
+  }
 }
 
 /** GET /api/households/{id}/progress/household (backend ProgressHouseholdResponse). */
@@ -300,6 +315,14 @@ export type ProgressWalls = {
 /** GET /api/households/{id}/progress/hall-of-fame: awarded months, newest first. Never shame. */
 export type ProgressHallOfFame = {
   months: ({ month: string } & FameWinners)[]
+  /** The month that closes next, for the empty Hall. Absent from an older backend. */
+  upcoming?: {
+    month: string
+    closesAt: string
+    /** The viewer's counted chores in it so far; null once the Hall has a month. */
+    yourChores: number | null
+    qualifyAt: number
+  }
   /** Wins per person in this household, most first. */
   allTime: {
     member: WallMember
@@ -308,6 +331,98 @@ export type ProgressHallOfFame = {
     bestTeammate: number
     total: number
   }[]
+}
+
+/** One earned medal as the Welcome reveals it. */
+export type RevealMedal = {
+  key: string
+  tier: number
+  name: string
+  reason: string
+  earnedAt: string
+  /** The rarest one: revealed last, with the gold sunburst. */
+  rarest: boolean
+}
+
+/** GET /api/households/{id}/progress/welcome. Everything but show is null once seen. */
+export type ProgressWelcome = {
+  show: boolean
+  start: {
+    /** Chores completed in this household. */
+    totalChores: number
+    /** The 1st of the month the viewer joined this household. */
+    joinedMonth: string | null
+    level: number
+    rank: string
+    rankTier: RankTier
+    totalPoints: number
+    weekCounted: number
+    weekDone: number
+    streak: number
+    orb: StreakOrbName | null
+    medalsUnlocked: number
+    rarest: RevealMedal | null
+    title: WornTitle | null
+  } | null
+  /** By date, the rarest held back for last. */
+  medals: RevealMedal[] | null
+  revealMedals: boolean | null
+  cabinet: { earnedCount: number; toUnlock: number; closestNext: string | null } | null
+  /** The closed week it covers, sent back when it's seen; absent from an older backend. */
+  week?: string | null
+}
+
+export type RecapOutcome = "CLEAN" | "SHIELD_USED" | "BROKEN" | "FROZEN"
+
+export type RecapNextOrb = {
+  orb: StreakOrbName
+  weeksToGo: number
+  current: number
+  target: number
+}
+
+export type RecapPlaced = { userId: string; displayName: string; points: number; place: number }
+
+/** The Monday recap of one closed week (backend ProgressRecapResponse.Recap). */
+export type ProgressRecap = {
+  weekStart: string
+  yourWeek: {
+    outcome: RecapOutcome
+    points: number
+    chores: number
+    unfinished: number
+    onTimeRate: number | null
+    streakAfter: number
+    nextOrb: RecapNextOrb | null
+  }
+  /** Null in a solo home. */
+  house: {
+    outcome: "MET" | "SHIELD_USED" | "MISSED" | "FROZEN"
+    done: number
+    due: number
+    rate: number | null
+    goal: number
+    stage: HouseStage
+    streak: number
+    members: { userId: string; displayName: string; done: number }[]
+  } | null
+  /** Null unless two or more people were ranked. */
+  ranking: {
+    place: number
+    ranked: number
+    points: number
+    leader: RecapPlaced
+    gap: number
+    choresToClose: number | null
+    top: RecapPlaced[]
+    thanks: number
+    takeovers: number
+    cleanBonus: number
+  } | null
+  records: {
+    newRecords: { key: "POINTS" | "CHORES" | "STREAK"; value: number }[]
+    thisWeek: { chores: number; firstDue: string | null; nextOrb: RecapNextOrb | null }
+  }
 }
 
 /** GET /api/households/{id}/progress/moments */
@@ -338,4 +453,19 @@ export const progressApi = {
   walls: (householdId: string) => api.get<ProgressWalls>(progressPath(householdId, "walls")),
   hallOfFame: (householdId: string) =>
     api.get<ProgressHallOfFame>(progressPath(householdId, "hall-of-fame")),
+  welcome: (householdId: string) => api.get<ProgressWelcome>(progressPath(householdId, "welcome")),
+  /**
+   * Marks the Welcome seen (204) and baselines the recap and the moments to what it showed: its
+   * level and medals as moment keys ("level:12", "medal:flawless:2") and the closed week it covered.
+   */
+  welcomeSeen: (householdId: string, keys: string[], week?: string | null) =>
+    api.post<void>(progressPath(householdId, "welcome/seen"), { keys, week: week ?? null }),
+  recap: (householdId: string) =>
+    api.get<{ recap: ProgressRecap | null }>(progressPath(householdId, "recap")),
+  /** Marks a recap seen (204), capped at the latest closed week. */
+  recapSeen: (householdId: string, week: string) =>
+    api.post<void>(progressPath(householdId, "recap/seen"), { week }),
+  /** Dismisses the streak-at-risk banner for the week that closes next (204). */
+  dismissRisk: (householdId: string) =>
+    api.post<void>(progressPath(householdId, "risk/dismiss"), {}),
 }

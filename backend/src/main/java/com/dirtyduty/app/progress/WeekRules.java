@@ -136,6 +136,33 @@ public final class WeekRules {
     return new HouseClose(outcome, perfect, new HouseState(streak, best, shields, perfectWeeks));
   }
 
+  /**
+   * The house's week in a solo home (one member present): the house orb follows the member's own
+   * streak (system plan section 6), so the house streak becomes the member's streak after their
+   * close and the outcome mirrors theirs. The house shield isn't spent (the member's own shield
+   * already decided the week) and perfect weeks don't build one.
+   */
+  public static HouseClose closeSoloHouse(
+      HouseState before, MemberClose member, int due, int done, int onTime) {
+    HouseOutcome outcome =
+        switch (member.outcome()) {
+          case CLEAN -> HouseOutcome.MET;
+          case SHIELD_USED -> HouseOutcome.SHIELD_USED;
+          case MISSED -> HouseOutcome.MISSED;
+          case FROZEN -> HouseOutcome.FROZEN;
+        };
+    int streak = member.after().currentStreak();
+    boolean perfect = due > 0 && done == due && onTime == due;
+    return new HouseClose(
+        outcome,
+        perfect,
+        new HouseState(
+            streak,
+            Math.max(before.bestStreak(), streak),
+            before.shields(),
+            before.perfectWeeks()));
+  }
+
   /** done / due >= 0.90, in integers so 9 of 10 is exactly on the goal. */
   public static boolean meetsGoal(int done, int due) {
     return due > 0 && done * 10L >= due * 9L;

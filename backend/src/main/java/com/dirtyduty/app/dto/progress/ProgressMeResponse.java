@@ -2,6 +2,7 @@ package com.dirtyduty.app.dto.progress;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
@@ -19,6 +20,7 @@ import java.util.List;
  *     result are absent
  * @param records the viewer's personal records in this household
  * @param chosenTitle the title the viewer wears here (chosen, else suggested)
+ * @param risk the week that closes next, for the streak-at-risk banner on Home
  */
 public record ProgressMeResponse(
     long totalPoints,
@@ -32,7 +34,8 @@ public record ProgressMeResponse(
     Streak streak,
     List<HistoryWeek> history,
     Records records,
-    ProgressTitlesResponse.WornTitle chosenTitle) {
+    ProgressTitlesResponse.WornTitle chosenTitle,
+    Risk risk) {
 
   public record NextRank(String name, int level) {}
 
@@ -74,4 +77,24 @@ public record ProgressMeResponse(
    */
   public record Records(
       int bestWeekChores, int longestStreak, long totalChores, BigDecimal onTimeRate) {}
+
+  /**
+   * The week that closes next (last week on Monday before noon, else this week) as the
+   * streak-at-risk banner needs it. The banner shows from {@code opensAt} until {@code closesAt}
+   * while the streak is at least 1, no shield is left, something counted is unfinished and it
+   * wasn't dismissed for this week.
+   *
+   * @param opensAt Saturday 00:00 household time of that week
+   * @param closesAt the following Monday 12:00 household time
+   * @param counted the viewer's counted chores that week so far
+   * @param done how many of those are done
+   * @param dismissedWeek the week (its Monday) the banner was last dismissed, or null
+   */
+  public record Risk(
+      LocalDate weekStart,
+      OffsetDateTime opensAt,
+      OffsetDateTime closesAt,
+      int counted,
+      int done,
+      LocalDate dismissedWeek) {}
 }

@@ -16,6 +16,7 @@ import { OccurrenceMoreButton } from "../occurrence-action-sheet"
 import { BottomNav } from "../bottom-nav"
 import { HeaderProgressRing } from "@/components/progress/header-ring"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
+import { StreakRiskSlot } from "@/components/progress/streak-risk/streak-risk-banner"
 import { useThanks } from "@/lib/progress/thanks-context"
 import type { ThanksSummary } from "@/lib/progress/thanks"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
@@ -424,6 +425,9 @@ export function HomeScreenView({
             <span>{viewModel.householdName}</span>
           </p>
         </header>
+
+        {/* Progress: Saturday until the week closes, when the streak is at risk. */}
+        <StreakRiskSlot theme={theme === "dark" ? "dark" : "light"} />
 
         {viewModel.pushNotice && (
           <section

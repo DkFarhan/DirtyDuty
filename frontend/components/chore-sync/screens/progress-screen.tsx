@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Theme } from "@/components/theme/theme-provider"
 import { HousemateCard } from "@/components/progress/housemate-card"
+import { InviteHousemateDialog } from "../invite-housemate-dialog"
 import { ProgressScreenView } from "@/components/progress/progress-screen-view"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import {
@@ -23,6 +24,10 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   const { navigate, openTrophyCase } = useChoreSync()
   const progress = useProgress()
   const { status, me, householdId, viewerId, refresh } = progress
+  const activeHousehold = progress.household
+  const canInvite =
+    activeHousehold?.currentUserRole === "OWNER" || activeHousehold?.currentUserRole === "ADMIN"
+  const [inviteOpen, setInviteOpen] = useState(false)
   // Kept with the household it was loaded for: after a switch the old standings are never shown.
   const [loadedHousehold, setLoadedHousehold] = useState<{
     householdId: string
@@ -175,7 +180,18 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
         trophy={trophy && trophy.householdId === householdId ? trophy.data : null}
         walls={walls && walls.householdId === householdId ? walls.data : null}
         onOpenHallOfFame={() => navigate("hall-of-fame")}
+        onInvite={canInvite ? () => setInviteOpen(true) : undefined}
       />
+      {activeHousehold && canInvite && (
+        <InviteHousemateDialog
+          // A household switch remounts it: a code generated for the last one never shows here.
+          key={activeHousehold.id}
+          household={activeHousehold}
+          onOpenChange={setInviteOpen}
+          open={inviteOpen}
+          theme={theme}
+        />
+      )}
       {housemate && (
         <HousemateCard
           face={housemate.member.face}

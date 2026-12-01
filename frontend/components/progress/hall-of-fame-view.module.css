@@ -517,3 +517,110 @@
 [data-pg-reduced="true"] .latestShine {
   display: none;
 }
+
+/* ---- Empty Hall (Figma 487:862) ---------------------------------------------------------- */
+
+.empty {
+  margin-top: 28px;
+}
+
+.plinths {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plinth {
+  display: flex;
+  width: 92px;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.mystery {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1.5px dashed var(--hf-gold-card-border);
+  border-radius: 50%;
+  color: var(--hf-title-to);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 20px;
+}
+
+.plinthBlock {
+  display: flex;
+  width: 100%;
+  height: 112px;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 18px;
+  border: 1.5px dashed var(--hf-gold-card-border);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--hf-gold-card);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.plinthFirst .plinthBlock {
+  height: 142px;
+}
+
+.emptyHeadline {
+  margin: 32px 0 0;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 32px;
+}
+
+.emptyLine {
+  margin: 10px 0 0;
+  color: var(--pg-muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.countdown {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 22px;
+  padding: 14px 18px;
+  border: 1px solid var(--hf-card-border);
+  border-radius: 20px;
+  background: var(--hf-card);
+  box-shadow: var(--hf-shadow);
+}
+
+.countdownDays {
+  color: var(--hf-title-to);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 30px;
+}
+
+.countdown > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.countdown strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.countdown small {
+  color: var(--pg-muted);
+  font-size: 12px;
+}

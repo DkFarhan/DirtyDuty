@@ -7,6 +7,7 @@ import { useChoreSync } from "@/lib/chore-sync/store"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { householdApi } from "@/lib/household/api"
 import { MEMBER_COLORS } from "@/lib/household/calendar"
+import type { Household } from "@/lib/household/api"
 import { useHouseholds } from "@/lib/household/household-context"
 import { progressApi, type ProgressMe } from "./api"
 
@@ -26,6 +27,8 @@ type ProgressContextValue = {
   me: ProgressMe | null
   householdId: string | null
   householdName: string
+  /** The active household (its role decides who may invite); null without one. */
+  household: Household | null
   timeZone: string
   viewerId: string | null
   viewerName: string
@@ -42,6 +45,7 @@ const DISABLED: ProgressContextValue = {
   me: null,
   householdId: null,
   householdName: "",
+  household: null,
   timeZone: "UTC",
   viewerId: null,
   viewerName: "",
@@ -194,6 +198,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       me: current?.me ?? null,
       householdId,
       householdName: activeHousehold?.name ?? "",
+      household: activeHousehold ?? null,
       timeZone: activeHousehold?.timezone ?? "UTC",
       viewerId: userId,
       viewerName: user?.displayName ?? "",

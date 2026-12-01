@@ -48,6 +48,19 @@ public final class ProgressWeeks {
     return dueAt == null ? scheduledFor : dueAt.atZoneSameInstant(zone).toLocalDate();
   }
 
+  /**
+   * The week that closes next: the calendar week, except on Monday before noon, when last week is
+   * still open.
+   */
+  public static LocalDate openWeek(Instant now, ZoneId zone) {
+    return latestClosedWeek(now, zone).plusWeeks(1);
+  }
+
+  /** Saturday 00:00 local of the week: when its streak-at-risk banner can start. */
+  public static Instant riskOpensAt(LocalDate weekStart, ZoneId zone) {
+    return weekStart.plusDays(5).atStartOfDay(zone).toInstant();
+  }
+
   /** The most recent week whose close is at or before {@code now}. */
   public static LocalDate latestClosedWeek(Instant now, ZoneId zone) {
     LocalDate lastWeek = mondayOf(now.atZone(zone).toLocalDate()).minusWeeks(1);

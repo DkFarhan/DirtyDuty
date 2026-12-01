@@ -48,6 +48,7 @@ export function HallOfFameScreen({ theme = "light" }: { theme?: Exclude<Theme, "
       householdName={progress.householdName}
       onBack={() => navigate("progress")}
       onRetry={load}
+      timeZone={progress.timeZone}
       // A failed /me never enables the load: show retry, not an endless skeleton.
       state={hall ? "ready" : failed || status === "error" ? "error" : "loading"}
       theme={theme}

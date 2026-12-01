@@ -164,34 +164,42 @@ export function createProgressPreviewFixture(
       return {
         state: "ready",
         me: me(),
+        // A solo home: the house orb follows the member's own streak (Figma 487:6).
         household: {
-          ...household(1, { streak: 0, best: 0, shields: 0, stage: "seed", bestStage: "seed" }),
+          ...household(1, {
+            streak: me().streak.current,
+            best: me().streak.best,
+            stage: "bloom",
+            bestStage: "radiant",
+          }),
           ranking: household(1).ranking.map((entry) => ({ ...entry, userId: PREVIEW_VIEWER })),
         },
       }
     case "new-member":
       return {
         state: "ready",
+        // First week (Figma 487:423): nothing done yet, no closed week, no medal.
         me: me({
-          totalPoints: 30,
+          totalPoints: 0,
           level: 1,
           rank: "Rookie",
-          pointsIntoLevel: 30,
+          pointsIntoLevel: 0,
           pointsForNextLevel: 100,
           nextRank: { name: "Recruit", level: 5 },
           thisWeek: {
             weekStart: WEEK,
-            points: 30,
-            onTimeCount: 1,
+            points: 0,
+            onTimeCount: 0,
             lateCount: 0,
             counted: 3,
-            done: 1,
+            done: 0,
           },
           streak: streakFor(0, 0, 0, 0),
           history: [],
-          records: { bestWeekChores: 0, longestStreak: 0, totalChores: 1, onTimeRate: 1 },
+          records: { bestWeekChores: 0, longestStreak: 0, totalChores: 0, onTimeRate: null },
+          chosenTitle: null,
         }),
-        household: household(3),
+        household: household(4),
       }
     case "streak-9":
       return {

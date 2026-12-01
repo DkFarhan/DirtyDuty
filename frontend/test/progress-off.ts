@@ -21,6 +21,11 @@ vi.mock("@/lib/progress/api", async (importOriginal) => {
       housemate: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
       walls: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
       hallOfFame: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      welcome: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      welcomeSeen: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      recap: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      recapSeen: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
+      dismissRisk: vi.fn(() => Promise.reject(new ApiError("Not Found", 404, "validation"))),
     },
   }
 })
