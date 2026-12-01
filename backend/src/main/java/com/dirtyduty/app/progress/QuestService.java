@@ -1,0 +1,819 @@
+package com.dirtyduty.app.progress;
+
+import com.dirtyduty.app.dto.progress.ProgressMomentsResponse;
+import com.dirtyduty.app.dto.progress.ProgressQuestsResponse;
+import com.dirtyduty.app.dto.progress.ProgressRecapResponse;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Weekly personal quests: generation (at the weekly close for the new week, and lazily on first
+ * read), live progress, the one-time payout, expiry, and the reads behind the Quests card, the
+ * quest-done toast and the recap.
+ *
+ * <p>Progress is never stored: it is derived from the ledger (chores, by the week each one counts
+ * for), the member's counted chores and the thanks they sent, so it always matches the data. A
+ * quest whose progress reaches its target becomes DONE once and pays one QUEST_COMPLETED ledger row
+ * (the ledger's unique key on the quest id keeps it to one). Quest points count toward the total
+ * and the level only; every weekly ranking and "this week" query leaves them out.
+ *
+ * <p>Every write runs in its own transaction ({@code ...Quietly}), failures only logged, so a quest
+ * can never fail a completion, a thanks or a read. Lock order: the household row (FOR KEY SHARE,
+ * like scoring, so a household delete can't deadlock with us), then the member's generation lock (a
+ * transaction advisory lock), then quest rows, then the ledger. Medals are synced afterwards in
+ * their own transaction.
+ */
+@Service
+public class QuestService {
+  private static final Logger log = LoggerFactory.getLogger(QuestService.class);
+
+  static final String QUEST_COMPLETED = "QUEST_COMPLETED";
+  static final String QUEST_SOURCE = "QUEST";
+  static final String ACTIVE = "ACTIVE";
+  static final String DONE = "DONE";
+  static final String EXPIRED = "EXPIRED";
+  public static final String MEDAL = "quests";
+
+  /** The most quest-done toasts at once. */
+  static final int MAX_TOASTS = 3;
+
+  private static final String COLUMNS =
+      """
+      id, household_id, user_id, week_start, quest_type, params->>'speciality' AS speciality,
+      target, reward, title, rule, reason, status, completed_at
+      """;
+
+  private final JdbcTemplate jdbc;
+  private final ProgressService progressService;
+  private final WeekSnapshotReader weekSnapshots;
+  private final TitleService titleService;
+  private final BadgeService badgeService;
+  private final TransactionTemplate newTransaction;
+  private final TransactionTemplate readOnly;
+  private final Clock clock;
+
+  public QuestService(
+      JdbcTemplate jdbc,
+      ProgressService progressService,
+      WeekSnapshotReader weekSnapshots,
+      TitleService titleService,
+      BadgeService badgeService,
+      PlatformTransactionManager transactionManager,
+      Clock clock) {
+    this.jdbc = jdbc;
+    this.progressService = progressService;
+    this.weekSnapshots = weekSnapshots;
+    this.titleService = titleService;
+    this.badgeService = badgeService;
+    this.newTransaction = new TransactionTemplate(transactionManager);
+    this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    this.readOnly = new TransactionTemplate(transactionManager);
+    this.readOnly.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    this.readOnly.setReadOnly(true);
+    this.clock = clock;
+  }
+
+  /** A stored quest. */
+  record Quest(
+      UUID id,
+      UUID householdId,
+      UUID userId,
+      LocalDate weekStart,
+      QuestRules.Type type,
+      String speciality,
+      int target,
+      int reward,
+      String title,
+      String rule,
+      String reason,
+      String status,
+      OffsetDateTime completedAt) {
+
+    Map<String, String> params() {
+      return speciality == null ? Map.of() : Map.of("speciality", speciality);
+    }
+  }
+
+  // ---- Endpoint ------------------------------------------------------------------------------
+
+  /** The Quests card: generates the week's quests if missing and settles them first. */
+  public ProgressQuestsResponse quests(UUID householdId, Authentication authentication) {
+    UUID userId = progressService.requireActiveMember(householdId, authentication);
+    ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
+    ensureQuietly(householdId, userId);
+    settleQuietly(householdId, userId);
+    return readOnly.execute(status -> view(householdId, userId, zone));
+  }
+
+  private ProgressQuestsResponse view(UUID householdId, UUID userId, ZoneId zone) {
+    Instant now = clock.instant();
+    LocalDate week = ProgressWeeks.openWeek(now, zone);
+    List<Quest> stored = questsOf(householdId, userId, week);
+    Progress progress = new Progress(householdId, userId, zone, week);
+    List<ProgressQuestsResponse.Quest> quests = new ArrayList<>();
+    int done = 0;
+    int earned = 0;
+    int available = 0;
+    ProgressQuestsResponse.Quest nudge = null;
+    for (Quest quest : stored) {
+      int value =
+          DONE.equals(quest.status())
+              ? quest.target()
+              : Math.min(quest.target(), progress.of(quest));
+      ProgressQuestsResponse.Quest item =
+          new ProgressQuestsResponse.Quest(
+              quest.id(),
+              quest.type().name(),
+              quest.title(),
+              quest.rule(),
+              quest.reason(),
+              quest.target(),
+              value,
+              quest.reward(),
+              quest.status(),
+              quest.completedAt(),
+              QuestRules.icon(quest.type(), quest.params()));
+      quests.add(item);
+      available += quest.reward();
+      if (DONE.equals(quest.status())) {
+        done++;
+        earned += quest.reward();
+      } else if (ACTIVE.equals(quest.status())
+          && (nudge == null || remaining(item) < remaining(nudge))) {
+        nudge = item;
+      }
+    }
+    return new ProgressQuestsResponse(
+        week,
+        quests,
+        new ProgressQuestsResponse.Summary(done, quests.size(), earned, available),
+        nudge,
+        medal(userId));
+  }
+
+  private static int remaining(ProgressQuestsResponse.Quest quest) {
+    return quest.target() - quest.progress();
+  }
+
+  private ProgressQuestsResponse.Medal medal(UUID userId) {
+    BadgeService.FamilyState state = badgeService.state(MEDAL, userId);
+    BadgeCatalog.Family family = state.family();
+    BadgeCatalog.Tier next = family.next(state.tier());
+    BadgeCatalog.Tier shown = next != null ? next : family.tier(family.maxTier());
+    return new ProgressQuestsResponse.Medal(
+        shown.name(), state.count(), shown.threshold(), state.tier(), family.maxTier());
+  }
+
+  // ---- Generation ----------------------------------------------------------------------------
+
+  /** {@link #ensure} in its own transaction; a failure is logged and the caller goes on. */
+  public void ensureQuietly(UUID householdId, UUID userId) {
+    try {
+      newTransaction.executeWithoutResult(status -> ensure(householdId, userId));
+    } catch (RuntimeException exception) {
+      log.warn("Quest generation failed: {}", exception.getClass().getSimpleName());
+      log.debug("Quest generation failure for user {}", userId, exception);
+    }
+  }
+
+  /**
+   * Generates the member's quests for the week now open, unless they already have some. The inputs
+   * are read without locks; only the re-check and the inserts run under the household row (FOR KEY
+   * SHARE) and the member's generation lock, so a second caller waits briefly and then finds them
+   * (the unique key backs it up), and the weekly close's FOR UPDATE never waits on the reads.
+   * Nothing while Progress is off, for a member who isn't active, or with no counted chores (a
+   * later read tries again, so chores added mid-week still bring quests).
+   */
+  void ensure(UUID householdId, UUID userId) {
+    List<Map<String, Object>> households =
+        jdbc.queryForList(
+            "SELECT timezone, progress_enabled FROM households WHERE id=?", householdId);
+    if (households.isEmpty()
+        || !Boolean.TRUE.equals(households.getFirst().get("progress_enabled"))) {
+      return;
+    }
+    ZoneId zone = ProgressScoringService.zone((String) households.getFirst().get("timezone"));
+    Instant now = clock.instant();
+    LocalDate week = ProgressWeeks.openWeek(now, zone);
+    if (hasQuests(householdId, userId, week)) {
+      return;
+    }
+    List<OffsetDateTime> joined =
+        jdbc.queryForList(
+            """
+                SELECT COALESCE(joined_at, created_at) FROM household_memberships
+                WHERE household_id=? AND user_id=? AND status='ACTIVE'
+                """,
+            OffsetDateTime.class,
+            householdId,
+            userId);
+    if (joined.isEmpty()) {
+      return;
+    }
+    List<WeekSnapshotReader.CountedChore> counted =
+        weekSnapshots.memberChores(householdId, userId, zone, week, now);
+    // Joined mid-week: only what is still planned from the day they joined.
+    Instant joinedAt = joined.getFirst() == null ? null : joined.getFirst().toInstant();
+    if (joinedAt != null && joinedAt.isAfter(ProgressWeeks.opensAt(week, zone))) {
+      LocalDate joinDay = joinedAt.atZone(zone).toLocalDate();
+      counted =
+          counted.stream()
+              .filter(c -> c.firstDoneAt() == null && !c.dueDate().isBefore(joinDay))
+              .toList();
+    }
+    if (counted.isEmpty()) {
+      return;
+    }
+
+    List<QuestRules.Chore> chores =
+        counted.stream()
+            .map(
+                c ->
+                    new QuestRules.Chore(
+                        SpecialityCatalog.match(c.title(), c.category()),
+                        c.dueAt() == null ? null : c.dueAt().toInstant(),
+                        c.dueDate(),
+                        c.firstDoneAt() == null ? null : c.firstDoneAt().toInstant(),
+                        userId.equals(c.firstDoneBy())))
+            .toList();
+    int housemates =
+        jdbc.queryForObject(
+            """
+                SELECT COUNT(*) FROM household_memberships
+                WHERE household_id=? AND status='ACTIVE' AND user_id<>?
+                """,
+            Integer.class,
+            householdId,
+            userId);
+    boolean housematesHaveChores = false;
+    boolean housematesFinishedRecently = false;
+    if (housemates > 0) {
+      housematesHaveChores =
+          weekSnapshots.read(householdId, zone, week, now).members().stream()
+              .anyMatch(m -> !m.userId().equals(userId) && m.unfinished() > 0);
+      housematesFinishedRecently =
+          Boolean.TRUE.equals(
+              jdbc.queryForObject(
+                  """
+                      SELECT EXISTS (SELECT 1 FROM chore_completions
+                                     WHERE household_id=? AND completed_by_user_id<>?
+                                       AND completed_at >= ?)
+                      """,
+                  Boolean.class,
+                  householdId,
+                  userId,
+                  utc(now.minus(java.time.Duration.ofDays(7)))));
+    }
+    Map<String, Long> totals = new HashMap<>();
+    titleService
+        .state(userId)
+        .specialities()
+        .forEach(count -> totals.put(count.speciality().key(), count.total()));
+    Set<QuestRules.Type> lastWeek = EnumSet.noneOf(QuestRules.Type.class);
+    jdbc.queryForList(
+            "SELECT quest_type FROM quests WHERE household_id=? AND user_id=? AND week_start=?",
+            String.class,
+            householdId,
+            userId,
+            week.minusWeeks(1))
+        .forEach(type -> lastWeek.add(QuestRules.Type.valueOf(type)));
+
+    List<QuestRules.Candidate> picked =
+        QuestRules.generate(
+            new QuestRules.Inputs(
+                userId,
+                week,
+                now,
+                zone,
+                chores,
+                housemates,
+                housematesHaveChores,
+                housematesFinishedRecently,
+                daysSinceRoomDone(householdId, now),
+                totals,
+                lastWeek));
+    if (picked.isEmpty()) {
+      return;
+    }
+    // Now the locks: the household row first (as every household write), then the member's.
+    if (jdbc.queryForList(
+            "SELECT id FROM households WHERE id=? FOR KEY SHARE", UUID.class, householdId)
+        .isEmpty()) {
+      return;
+    }
+    jdbc.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+        rs -> {},
+        "quests:" + householdId + ":" + userId + ":" + week);
+    if (hasQuests(householdId, userId, week)) {
+      return;
+    }
+    for (QuestRules.Candidate quest : picked) {
+      jdbc.update(
+          """
+              INSERT INTO quests
+                  (household_id, user_id, week_start, quest_type, params, target, reward, title,
+                   rule, reason)
+              VALUES (?, ?, ?, ?,
+                      CASE WHEN ?::text IS NULL THEN '{}'::jsonb
+                           ELSE jsonb_build_object('speciality', ?::text) END,
+                      ?, ?, ?, ?, ?)
+              ON CONFLICT (household_id, user_id, week_start, quest_type) DO NOTHING
+              """,
+          householdId,
+          userId,
+          week,
+          quest.type().name(),
+          quest.params().get("speciality"),
+          quest.params().get("speciality"),
+          quest.target(),
+          quest.reward(),
+          quest.title(),
+          quest.rule(),
+          quest.reason());
+    }
+  }
+
+  private boolean hasQuests(UUID householdId, UUID userId, LocalDate week) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            """
+                SELECT EXISTS (SELECT 1 FROM quests
+                               WHERE household_id=? AND user_id=? AND week_start=?)
+                """,
+            Boolean.class,
+            householdId,
+            userId,
+            week));
+  }
+
+  /**
+   * Whole days since anyone here last finished each speciality, over the last 90 days; absent when
+   * not in that window (a room that long untouched is stale anyway, but reads as "never").
+   */
+  private Map<String, Long> daysSinceRoomDone(UUID householdId, Instant now) {
+    Map<String, Instant> latest = new HashMap<>();
+    jdbc.query(
+        """
+            SELECT a.title_snapshot, cat.name AS category, MAX(c.completed_at) AS last_done
+            FROM chore_completions c
+            JOIN chore_assignments a ON a.id=c.assignment_id
+            LEFT JOIN chores ch ON ch.id=a.chore_id
+            LEFT JOIN chore_categories cat ON cat.id=ch.category_id
+            WHERE c.household_id=? AND c.completed_at >= ?
+            GROUP BY a.title_snapshot, cat.name
+            """,
+        rs -> {
+          String key =
+              SpecialityCatalog.match(rs.getString("title_snapshot"), rs.getString("category"));
+          Instant at = rs.getObject("last_done", OffsetDateTime.class).toInstant();
+          latest.merge(key, at, (a, b) -> a.isAfter(b) ? a : b);
+        },
+        householdId,
+        utc(now.minus(java.time.Duration.ofDays(90))));
+    Map<String, Long> days = new HashMap<>();
+    latest.forEach((key, at) -> days.put(key, QuestRules.daysBetween(at, now)));
+    return days;
+  }
+
+  // ---- Progress and payout -------------------------------------------------------------------
+
+  /**
+   * {@link #settle} in its own transaction, then the member's medals in another when a quest was
+   * finished. Failures are logged; the next read, completion or close settles again.
+   */
+  public void settleQuietly(UUID householdId, UUID userId) {
+    settleQuietly(householdId, userId, null);
+  }
+
+  /**
+   * {@link #settleQuietly(UUID, UUID)}, also treating weeks up to {@code closedThrough} as closed
+   * (the week the caller has just closed).
+   */
+  void settleQuietly(UUID householdId, UUID userId, LocalDate closedThrough) {
+    Boolean finished;
+    try {
+      finished = newTransaction.execute(status -> settle(householdId, userId, closedThrough));
+    } catch (RuntimeException exception) {
+      log.warn("Quest progress failed: {}", exception.getClass().getSimpleName());
+      log.debug("Quest progress failure for user {}", userId, exception);
+      return;
+    }
+    if (Boolean.TRUE.equals(finished)) {
+      badgeService.syncQuietly(userId);
+    }
+  }
+
+  /**
+   * Re-derives the member's ACTIVE quests here: one that reached its target becomes DONE and pays
+   * its reward once; one whose week the household has closed without it becomes EXPIRED. Expiry
+   * follows the stored close, not the clock: until the close job has scored a week, a completion it
+   * still credits there can finish the quest. Returns whether any became DONE.
+   */
+  boolean settle(UUID householdId, UUID userId, LocalDate closedThrough) {
+    List<String> zones =
+        jdbc.queryForList(
+            "SELECT timezone FROM households WHERE id=? FOR KEY SHARE", String.class, householdId);
+    if (zones.isEmpty()) {
+      return false;
+    }
+    List<Quest> active =
+        jdbc.query(
+            "SELECT "
+                + COLUMNS
+                + """
+                FROM quests WHERE household_id=? AND user_id=? AND status='ACTIVE'
+                ORDER BY week_start, id
+                """,
+            (rs, row) -> quest(rs),
+            householdId,
+            userId);
+    if (active.isEmpty()) {
+      return false;
+    }
+    ZoneId zone = ProgressScoringService.zone(zones.getFirst());
+    Instant now = clock.instant();
+    LocalDate lastClosed =
+        jdbc
+            .queryForList(
+                "SELECT last_closed_week FROM household_progress WHERE household_id=?",
+                LocalDate.class,
+                householdId)
+            .stream()
+            .filter(java.util.Objects::nonNull)
+            .findFirst()
+            .orElse(null);
+    if (closedThrough != null && (lastClosed == null || closedThrough.isAfter(lastClosed))) {
+      lastClosed = closedThrough;
+    }
+    LocalDate closedWeek = lastClosed;
+    Map<LocalDate, Progress> weeks = new HashMap<>();
+    boolean finished = false;
+    for (Quest quest : active) {
+      Progress progress =
+          weeks.computeIfAbsent(
+              quest.weekStart(), week -> new Progress(householdId, userId, zone, week));
+      Instant closes = ProgressWeeks.closesAt(quest.weekStart(), zone);
+      if (progress.of(quest) >= quest.target()) {
+        finished |= finish(quest, now.isBefore(closes) ? now : closes);
+      } else if (closedWeek != null && !quest.weekStart().isAfter(closedWeek)) {
+        jdbc.update(
+            "UPDATE quests SET status='EXPIRED' WHERE id=? AND status='ACTIVE'", quest.id());
+      }
+    }
+    return finished;
+  }
+
+  /** Marks the quest DONE and pays it, once. Returns whether this call finished it. */
+  private boolean finish(Quest quest, Instant at) {
+    int updated =
+        jdbc.update(
+            "UPDATE quests SET status='DONE', completed_at=? WHERE id=? AND status='ACTIVE'",
+            utc(at),
+            quest.id());
+    if (updated == 0) {
+      return false;
+    }
+    jdbc.update(
+        """
+            INSERT INTO progress_events
+                (household_id, user_id, event_type, points, source_type, source_id, occurred_at,
+                 week_start, details)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+                    jsonb_build_object('questType', ?::text, 'title', ?::text))
+            ON CONFLICT (source_type, source_id, event_type, user_id) DO NOTHING
+            """,
+        quest.householdId(),
+        quest.userId(),
+        QUEST_COMPLETED,
+        quest.reward(),
+        QUEST_SOURCE,
+        quest.id(),
+        utc(at),
+        quest.weekStart(),
+        quest.type().name(),
+        quest.title());
+    return true;
+  }
+
+  /** After a completion commits: settles the completer's and the chore's assignees' quests. */
+  public void afterCompletion(UUID completionId) {
+    // Its own read-only transaction: after commit the finished one's connection is still bound.
+    List<Map<String, Object>> rows =
+        readOnly.execute(
+            status ->
+                jdbc.queryForList(
+                    """
+                SELECT c.household_id, c.completed_by_user_id AS user_id FROM chore_completions c
+                WHERE c.id=?
+                UNION
+                SELECT c.household_id, aa.user_id FROM chore_completions c
+                JOIN chore_assignment_assignees aa ON aa.assignment_id=c.assignment_id
+                WHERE c.id=?
+                """,
+                    completionId,
+                    completionId));
+    Set<UUID> users = new LinkedHashSet<>();
+    UUID householdId = null;
+    for (Map<String, Object> row : rows) {
+      householdId = (UUID) row.get("household_id");
+      users.add((UUID) row.get("user_id"));
+    }
+    for (UUID user : users.stream().sorted().toList()) {
+      settleQuietly(householdId, user);
+    }
+  }
+
+  /**
+   * After a household week closes: settles every quest of that week or before (an unfinished one
+   * expires), then, when the week now open is the next one, generates its quests for every active
+   * member. Each member in their own transactions; failures are logged.
+   */
+  public void afterWeekClosed(UUID householdId, LocalDate weekStart) {
+    for (UUID user :
+        jdbc.queryForList(
+            """
+                SELECT DISTINCT user_id FROM quests
+                WHERE household_id=? AND status='ACTIVE' AND week_start<=?
+                ORDER BY user_id
+                """,
+            UUID.class,
+            householdId,
+            weekStart)) {
+      settleQuietly(householdId, user, weekStart);
+    }
+    List<Map<String, Object>> households =
+        jdbc.queryForList(
+            "SELECT timezone, progress_enabled FROM households WHERE id=?", householdId);
+    if (households.isEmpty()
+        || !Boolean.TRUE.equals(households.getFirst().get("progress_enabled"))) {
+      return;
+    }
+    ZoneId zone = ProgressScoringService.zone((String) households.getFirst().get("timezone"));
+    if (!weekStart.plusWeeks(1).equals(ProgressWeeks.openWeek(clock.instant(), zone))) {
+      return; // catching up on history: no quests for weeks long gone
+    }
+    for (UUID user :
+        jdbc.queryForList(
+            """
+                SELECT user_id FROM household_memberships
+                WHERE household_id=? AND status='ACTIVE' ORDER BY user_id
+                """,
+            UUID.class,
+            householdId)) {
+      ensureQuietly(householdId, user);
+    }
+  }
+
+  // ---- Moments and recap ---------------------------------------------------------------------
+
+  /** Unseen DONE quests of the week now open, newest first, at most {@link #MAX_TOASTS}. */
+  public List<ProgressMomentsResponse.QuestDone> doneMoments(
+      UUID householdId, UUID userId, ZoneId zone) {
+    LocalDate week = ProgressWeeks.openWeek(clock.instant(), zone);
+    return jdbc.query(
+        "SELECT "
+            + COLUMNS
+            + """
+            FROM quests
+            WHERE household_id=? AND user_id=? AND week_start=? AND status='DONE'
+              AND seen_at IS NULL
+            ORDER BY completed_at DESC, id LIMIT ?
+            """,
+        (rs, row) -> {
+          Quest quest = quest(rs);
+          return new ProgressMomentsResponse.QuestDone(
+              ProgressMomentsService.QUEST_DONE,
+              "quest:" + quest.id(),
+              quest.id(),
+              quest.type().name(),
+              quest.title(),
+              quest.reward(),
+              QuestRules.icon(quest.type(), quest.params()));
+        },
+        householdId,
+        userId,
+        week,
+        MAX_TOASTS);
+  }
+
+  /** Marks the toasts of these DONE quests seen, in id order. Runs in the caller's transaction. */
+  void markSeen(UUID householdId, UUID userId, List<UUID> questIds) {
+    for (UUID id : questIds.stream().distinct().sorted().toList()) {
+      jdbc.update(
+          """
+              UPDATE quests SET seen_at=NOW()
+              WHERE id=? AND household_id=? AND user_id=? AND status='DONE' AND seen_at IS NULL
+              """,
+          id,
+          householdId,
+          userId);
+    }
+  }
+
+  /**
+   * The recap's quests panel for {@code week}, or null when the member had no quests that week.
+   * {@code newQuests} counts the week after it (the caller generates them first).
+   */
+  public ProgressRecapResponse.Quests recap(UUID householdId, UUID userId, LocalDate week) {
+    List<Quest> quests = questsOf(householdId, userId, week);
+    if (quests.isEmpty()) {
+      return null;
+    }
+    int done = 0;
+    int points = 0;
+    List<ProgressRecapResponse.QuestResult> results = new ArrayList<>();
+    for (Quest quest : quests) {
+      boolean isDone = DONE.equals(quest.status());
+      if (isDone) {
+        done++;
+        points += quest.reward();
+      }
+      results.add(new ProgressRecapResponse.QuestResult(quest.title(), isDone));
+    }
+    int upcoming =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM quests WHERE household_id=? AND user_id=? AND week_start=?",
+            Integer.class,
+            householdId,
+            userId,
+            week.plusWeeks(1));
+    return new ProgressRecapResponse.Quests(done, quests.size(), points, results, upcoming);
+  }
+
+  // ---- Reading -------------------------------------------------------------------------------
+
+  /** The member's quests of one week, in display order (by type). */
+  private List<Quest> questsOf(UUID householdId, UUID userId, LocalDate week) {
+    List<Quest> quests =
+        new ArrayList<>(
+            jdbc.query(
+                "SELECT "
+                    + COLUMNS
+                    + "FROM quests WHERE household_id=? AND user_id=? AND week_start=?",
+                (rs, row) -> quest(rs),
+                householdId,
+                userId,
+                week));
+    quests.sort(Comparator.comparingInt(quest -> quest.type().ordinal()));
+    return quests;
+  }
+
+  private static Quest quest(java.sql.ResultSet rs) throws java.sql.SQLException {
+    return new Quest(
+        rs.getObject("id", UUID.class),
+        rs.getObject("household_id", UUID.class),
+        rs.getObject("user_id", UUID.class),
+        rs.getObject("week_start", LocalDate.class),
+        QuestRules.Type.valueOf(rs.getString("quest_type")),
+        rs.getString("speciality"),
+        rs.getInt("target"),
+        rs.getInt("reward"),
+        rs.getString("title"),
+        rs.getString("rule"),
+        rs.getString("reason"),
+        rs.getString("status"),
+        rs.getObject("completed_at", OffsetDateTime.class));
+  }
+
+  /**
+   * One member's week as quests count it, each source read once and only when a quest needs it:
+   * their CHORE_COMPLETED rows for the week (chores count for the week the ledger credits them to),
+   * their counted chores done, and the housemates they thanked. Everything before the week's close
+   * (nothing later exists yet while it is open).
+   */
+  private final class Progress {
+    private final UUID householdId;
+    private final UUID userId;
+    private final ZoneId zone;
+    private final LocalDate week;
+    private final Instant cutoff;
+    private List<Event> events;
+    private Integer choresDone;
+    private Integer thanked;
+
+    Progress(UUID householdId, UUID userId, ZoneId zone, LocalDate week) {
+      this.householdId = householdId;
+      this.userId = userId;
+      this.zone = zone;
+      this.week = week;
+      this.cutoff = ProgressWeeks.closesAt(week, zone);
+    }
+
+    /** Raw progress (may pass the target). */
+    int of(Quest quest) {
+      return switch (quest.type()) {
+        case ROOM_DUTY ->
+            (int) events().stream().filter(e -> e.speciality().equals(quest.speciality())).count();
+        case AHEAD ->
+            (int)
+                events().stream()
+                    .filter(
+                        e ->
+                            e.dueAt() != null
+                                && !e.occurredAt().isAfter(e.dueAt().minus(QuestRules.EARLY)))
+                    .count();
+        case LEND_A_HAND -> (int) events().stream().filter(Event::takeover).count();
+        case STEADY -> {
+          Set<LocalDate> days = new HashSet<>();
+          events().forEach(e -> days.add(e.occurredAt().atZone(zone).toLocalDate()));
+          yield days.size();
+        }
+        case THANKS -> thanked();
+        case CLEAN_SWEEP -> choresDone();
+      };
+    }
+
+    private List<Event> events() {
+      if (events == null) {
+        events =
+            jdbc.query(
+                """
+                    SELECT e.occurred_at, (e.details->>'dueAt')::timestamptz AS due_at,
+                           ((e.details->>'wasAssigned')::boolean IS FALSE
+                            AND jsonb_array_length(COALESCE(e.details->'assigneeIds', '[]'::jsonb))
+                                > 0) AS takeover,
+                           a.title_snapshot, cat.name AS category
+                    FROM progress_events e
+                    LEFT JOIN chore_assignments a ON a.id=(e.details->>'assignmentId')::uuid
+                    LEFT JOIN chores ch ON ch.id=a.chore_id
+                    LEFT JOIN chore_categories cat ON cat.id=ch.category_id
+                    WHERE e.household_id=? AND e.user_id=? AND e.week_start=?
+                      AND e.event_type='CHORE_COMPLETED' AND e.occurred_at < ?
+                    """,
+                (rs, row) -> {
+                  OffsetDateTime dueAt = rs.getObject("due_at", OffsetDateTime.class);
+                  return new Event(
+                      rs.getObject("occurred_at", OffsetDateTime.class).toInstant(),
+                      dueAt == null ? null : dueAt.toInstant(),
+                      rs.getBoolean("takeover"),
+                      SpecialityCatalog.match(
+                          rs.getString("title_snapshot"), rs.getString("category")));
+                },
+                householdId,
+                userId,
+                week,
+                utc(cutoff));
+      }
+      return events;
+    }
+
+    private int choresDone() {
+      if (choresDone == null) {
+        choresDone =
+            (int)
+                weekSnapshots.memberChores(householdId, userId, zone, week, cutoff).stream()
+                    .filter(chore -> chore.firstDoneAt() != null)
+                    .count();
+      }
+      return choresDone;
+    }
+
+    private int thanked() {
+      if (thanked == null) {
+        Instant nextOpens = ProgressWeeks.opensAt(week.plusWeeks(1), zone);
+        thanked =
+            jdbc.queryForObject(
+                """
+                    SELECT COUNT(DISTINCT recipient_user_id) FROM thanks
+                    WHERE household_id=? AND sender_user_id=? AND created_at >= ?
+                      AND created_at < ?
+                    """,
+                Integer.class,
+                householdId,
+                userId,
+                utc(ProgressWeeks.opensAt(week, zone)),
+                utc(cutoff.isBefore(nextOpens) ? cutoff : nextOpens));
+      }
+      return thanked;
+    }
+  }
+
+  private record Event(Instant occurredAt, Instant dueAt, boolean takeover, String speciality) {}
+
+  private static OffsetDateTime utc(Instant instant) {
+    return instant.atOffset(ZoneOffset.UTC);
+  }
+}

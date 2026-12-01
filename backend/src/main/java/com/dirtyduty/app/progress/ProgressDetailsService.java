@@ -196,6 +196,7 @@ public class ProgressDetailsService {
             """
                 SELECT COALESCE(SUM(points), 0) FROM progress_events
                 WHERE household_id=? AND user_id=? AND week_start=?
+                  AND event_type <> 'QUEST_COMPLETED'
                 """,
             Long.class,
             householdId,

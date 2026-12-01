@@ -16,6 +16,7 @@ import { OccurrenceMoreButton } from "../occurrence-action-sheet"
 import { BottomNav } from "../bottom-nav"
 import { HeaderProgressRing } from "@/components/progress/header-ring"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
+import { QuestNudgeSlot } from "@/components/progress/quests/quest-nudge"
 import { StreakRiskSlot } from "@/components/progress/streak-risk/streak-risk-banner"
 import { useThanks } from "@/lib/progress/thanks-context"
 import type { ThanksSummary } from "@/lib/progress/thanks"
@@ -568,6 +569,7 @@ export function HomeScreenView({
                 </div>
               </dl>
             </section>
+            <QuestNudgeSlot theme={theme === "dark" ? "dark" : "light"} />
           </>
         )}
 

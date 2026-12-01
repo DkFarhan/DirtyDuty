@@ -1,11 +1,15 @@
 import type { LevelMoment, ProgressMoment } from "./api"
 
-/** Queue order: a streak orb first, then a medal (Phase 5), then the level or rank. */
+/**
+ * Queue order (after the chore's "+N" float, which always plays first): quest-done toasts, a
+ * streak orb, then a medal, then the level or rank.
+ */
 const ORDER: Record<ProgressMoment["type"], number> = {
-  ORB_UNLOCKED: 0,
-  MEDAL_UNLOCKED: 1,
-  LEVEL_UP: 2,
-  RANK_UP: 2,
+  QUEST_DONE: 0,
+  ORB_UNLOCKED: 1,
+  MEDAL_UNLOCKED: 2,
+  LEVEL_UP: 3,
+  RANK_UP: 3,
 }
 
 /**

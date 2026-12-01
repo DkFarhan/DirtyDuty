@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { LevelMoment, OrbUnlockedMoment } from "./api"
+import type { LevelMoment, MedalUnlockedMoment, OrbUnlockedMoment, QuestDoneMoment } from "./api"
 import { completionPoints, levelUpLine, mergeMoments, rankUpLine } from "./moments"
 
 const orb: OrbUnlockedMoment = {
@@ -87,5 +87,37 @@ describe("moment copy", () => {
     expect(rankUpLine({ ...veteran, rank: "Recruit", toLevel: 5, ringTier: 0 })).toBe(
       "Level 5. Everyone in the house can see your new rank.",
     )
+  })
+})
+
+describe("quest toasts in the queue", () => {
+  const quest: QuestDoneMoment = {
+    type: "QUEST_DONE",
+    key: "quest:q1",
+    questId: "q1",
+    questType: "ROOM_DUTY",
+    title: "Bathroom duty",
+    reward: 20,
+    icon: "bathroom",
+  }
+  const medal: MedalUnlockedMoment = {
+    type: "MEDAL_UNLOCKED",
+    key: "medal:quests:1",
+    medal: "quests",
+    name: "Go-Getter",
+    reason: "You finished 5 quests.",
+    tier: 1,
+    maxTier: 3,
+    next: null,
+  }
+
+  it("plays quest toasts before medal unlocks and the level", () => {
+    const queued = mergeMoments([], [level(), medal, orb, quest], new Set())
+    expect(queued.map((moment) => moment.type)).toEqual([
+      "QUEST_DONE",
+      "ORB_UNLOCKED",
+      "MEDAL_UNLOCKED",
+      "LEVEL_UP",
+    ])
   })
 })

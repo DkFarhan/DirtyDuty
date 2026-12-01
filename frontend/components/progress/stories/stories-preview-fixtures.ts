@@ -7,6 +7,7 @@ import type {
   RevealMedal,
 } from "@/lib/progress/api"
 import { TROPHY_LOCKED } from "../trophy-preview-fixtures"
+import { RECAP_QUESTS_PREVIEW } from "../quests/quests-preview-fixtures"
 
 /** Fixtures for the Phase 8 stories in /design-preview/progress, copy as in Figma. */
 
@@ -161,10 +162,10 @@ function rankingPreview(outcome: RecapOutcome): NonNullable<ProgressRecap["ranki
   }
 }
 
-export function recapPreview(outcome: RecapOutcome, solo = false): ProgressRecap {
+export function recapPreview(outcome: RecapOutcome, solo = false, quests = true): ProgressRecap {
   return {
     weekStart: "2026-11-23",
-    yourWeek: OUTCOME_WEEK[outcome],
+    yourWeek: { ...OUTCOME_WEEK[outcome], quests: quests ? RECAP_QUESTS_PREVIEW : null },
     house: solo
       ? null
       : {

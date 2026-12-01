@@ -122,7 +122,15 @@ public class BadgeService {
           // Monthly wall wins (MonthCloseService): one row per month won.
           Map.entry(MonthRules.MVP, monthlyWins(MonthRules.MVP)),
           Map.entry(MonthRules.MOST_RELIABLE, monthlyWins(MonthRules.MOST_RELIABLE)),
-          Map.entry(MonthRules.BEST_TEAMMATE, monthlyWins(MonthRules.BEST_TEAMMATE)));
+          Map.entry(MonthRules.BEST_TEAMMATE, monthlyWins(MonthRules.BEST_TEAMMATE)),
+          // Quests: every quest finished (QuestService).
+          Map.entry(
+              QuestService.MEDAL,
+              """
+          SELECT q.completed_at AS occurred_at, 'QUEST' AS source_type, q.id AS source_id,
+                 q.household_id
+          FROM quests q WHERE q.user_id=? AND q.status='DONE'
+          """));
 
   static {
     for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {
@@ -259,6 +267,26 @@ public class BadgeService {
               award == null ? null : award.earnedAt()));
     }
     return states;
+  }
+
+  /** One family's count and highest awarded tier for the user. */
+  @Transactional(readOnly = true)
+  public FamilyState state(String key, UUID userId) {
+    BadgeCatalog.Family family = BadgeCatalog.family(key);
+    Integer tier =
+        jdbc.queryForObject(
+            "SELECT COALESCE(MAX(tier), 0) FROM badge_awards WHERE user_id=? AND badge_key=?",
+            Integer.class,
+            userId,
+            key);
+    OffsetDateTime earnedAt =
+        jdbc.queryForObject(
+            "SELECT MAX(earned_at) FROM badge_awards WHERE user_id=? AND badge_key=?",
+            OffsetDateTime.class,
+            userId,
+            key);
+    return new FamilyState(
+        family, family.earnsNow() ? count(key, userId) : 0, tier == null ? 0 : tier, earnedAt);
   }
 
   /** Every tier the user has been awarded, oldest first. Unknown keys are skipped. */

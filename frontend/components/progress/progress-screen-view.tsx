@@ -6,6 +6,7 @@ import { BottomNav, type NavKey } from "@/components/chore-sync/bottom-nav"
 import type {
   ProgressHousehold,
   ProgressMe,
+  ProgressQuests,
   ProgressTrophyCase,
   ProgressWalls,
   RankTier,
@@ -36,6 +37,7 @@ import {
 import { cn } from "@/lib/utils"
 import { AvatarRing } from "./avatar-ring"
 import { MedalArt } from "./medal-art"
+import { QuestsSection } from "./quests/quests-card"
 import { Orb } from "./orb"
 import { ShinyButton } from "./shiny-button"
 import { WallsSection } from "./walls-section"
@@ -71,6 +73,8 @@ export interface ProgressScreenViewProps {
   onOpenHallOfFame?: () => void
   /** A solo home's "Invite a housemate" (the existing invite flow); absent when you can't invite. */
   onInvite?: () => void
+  /** The viewer's weekly quests; null hides the section (loading, failed or an older backend). */
+  quests?: ProgressQuests | null
 }
 
 export function ProgressScreenView(props: ProgressScreenViewProps) {
@@ -196,6 +200,11 @@ function ReadyContent(
           <HouseCardView from={seen.house ?? 0} household={household} />
         </Section>
       </div>
+      {props.quests && (
+        <Section {...rise()}>
+          <QuestsSection quests={props.quests} timeZone={timeZone} />
+        </Section>
+      )}
       {/* A solo home: "Better together" in place of the ranking, and no walls (Figma 487:6). */}
       {house.solo && (
         <Section {...rise()}>

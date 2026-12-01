@@ -64,6 +64,7 @@ public class WeekCloseService {
   private final JdbcTemplate jdbc;
   private final ProgressScoringService scoringService;
   private final WeekSnapshotReader weekSnapshots;
+  private final QuestService questService;
   private final TransactionTemplate newTransaction;
   private final Clock clock;
   private final int maxScoring;
@@ -72,12 +73,14 @@ public class WeekCloseService {
       JdbcTemplate jdbc,
       ProgressScoringService scoringService,
       WeekSnapshotReader weekSnapshots,
+      QuestService questService,
       PlatformTransactionManager transactionManager,
       Clock clock,
       @Value("${app.progress.week-close.max-scoring:2000}") int maxScoring) {
     this.jdbc = jdbc;
     this.scoringService = scoringService;
     this.weekSnapshots = weekSnapshots;
+    this.questService = questService;
     this.newTransaction = new TransactionTemplate(transactionManager);
     this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     this.clock = clock;
@@ -219,7 +222,26 @@ public class WeekCloseService {
         return;
       }
       budget.weekClosed();
+      afterClose(householdId, week);
       next = next.plusWeeks(1);
+    }
+  }
+
+  /**
+   * Quests after a committed close: the week's unfinished ones expire, and the new week's are
+   * generated. Its own transactions, outside the household lock; a failure is logged and never
+   * holds up the close (reads settle and generate lazily too).
+   */
+  private void afterClose(UUID householdId, LocalDate week) {
+    try {
+      questService.afterWeekClosed(householdId, week);
+    } catch (RuntimeException exception) {
+      log.warn(
+          "Quests after the close of {} failed for household {}: {}",
+          week,
+          householdId,
+          exception.getClass().getSimpleName());
+      log.debug("Quests after-close failure for household {}", householdId, exception);
     }
   }
 

@@ -1,0 +1,484 @@
+package com.dirtyduty.app.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.dirtyduty.app.dto.progress.ProgressMomentsResponse;
+import com.dirtyduty.app.dto.progress.ProgressQuestsResponse;
+import com.dirtyduty.app.dto.progress.ProgressRecapResponse;
+import com.dirtyduty.app.dto.progress.ThanksRequest;
+import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
+import com.dirtyduty.app.exception.ResourceNotFoundException;
+import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.progress.BadgeService;
+import com.dirtyduty.app.progress.MonthSnapshotReader;
+import com.dirtyduty.app.progress.ProgressMomentsService;
+import com.dirtyduty.app.progress.ProgressService;
+import com.dirtyduty.app.progress.ProgressStoriesService;
+import com.dirtyduty.app.progress.QuestService;
+import com.dirtyduty.app.progress.ThanksService;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * Weekly quests end to end. The clock is pinned to Wednesday Nov 25 2026 15:00 UTC: the open week
+ * is Nov 23 and last week (Nov 16) closed on Monday Nov 23 at noon.
+ */
+@SpringBootTest(
+    properties = {
+      "app.notifications.scheduler-delay=3600000",
+      "app.notifications.scheduler-initial-delay=3600000",
+      "app.chores.generation.enabled=false",
+      "app.progress.week-close.enabled=false"
+    })
+class QuestsIntegrationTest {
+  private static final String PASSWORD = "quests-test-pw-1";
+  private static final Instant NOW = Instant.parse("2026-11-25T15:00:00Z");
+  private static final LocalDate THIS_WEEK = LocalDate.parse("2026-11-23");
+  private static final LocalDate LAST_WEEK = LocalDate.parse("2026-11-16");
+
+  @TestConfiguration
+  static class FixedClock {
+    @Bean
+    @Primary
+    Clock fixedClock() {
+      return Clock.fixed(NOW, ZoneOffset.UTC);
+    }
+  }
+
+  @Autowired private JdbcTemplate jdbc;
+  @Autowired private QuestService questService;
+  @Autowired private OccurrenceService occurrenceService;
+  @Autowired private ThanksService thanksService;
+  @Autowired private ProgressService progressService;
+  @Autowired private ProgressMomentsService momentsService;
+  @Autowired private ProgressStoriesService storiesService;
+  @Autowired private BadgeService badgeService;
+  @Autowired private MonthSnapshotReader monthSnapshots;
+  @Autowired private PasswordEncoder passwordEncoder;
+  @MockitoBean private WebPushClient webPushClient;
+
+  private final List<UUID> userIds = new ArrayList<>();
+  private UUID householdId;
+  private UUID alex;
+  private UUID bea;
+
+  @BeforeEach
+  void setUp() {
+    occurrenceService.useClock(Clock.fixed(NOW, ZoneOffset.UTC));
+    alex = createUser("Alex");
+    bea = createUser("Bea");
+    householdId = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO households (id, name, timezone, created_by_user_id, progress_enabled) "
+            + "VALUES (?, 'Quest home', 'UTC', ?, TRUE)",
+        householdId,
+        alex);
+    addMember(alex, "OWNER");
+    addMember(bea, "MEMBER");
+  }
+
+  @AfterEach
+  void cleanUp() {
+    occurrenceService.useClock(null);
+    jdbc.update(
+        "DELETE FROM notifications WHERE recipient_user_id = ANY(CAST(? AS uuid[]))",
+        "{" + String.join(",", userIds.stream().map(UUID::toString).toList()) + "}");
+    jdbc.update("DELETE FROM notification_events WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM activity_events WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM thanks WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_completions WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_assignment_assignees WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_assignments WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chores WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM household_weeks WHERE household_id=?", householdId);
+    // Memberships cascade to the ledger, weekly results and member_progress; the household to
+    // quests.
+    jdbc.update("DELETE FROM household_memberships WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM households WHERE id=?", householdId);
+    for (UUID user : userIds) {
+      jdbc.update("DELETE FROM thanks_push_days WHERE user_id=?", user);
+      jdbc.update("DELETE FROM progress_seen WHERE user_id=?", user);
+      jdbc.update("DELETE FROM progress_badge_seen WHERE user_id=?", user);
+      jdbc.update("DELETE FROM badge_awards WHERE user_id=?", user);
+      jdbc.update("DELETE FROM notification_preferences WHERE user_id=?", user);
+      jdbc.update("DELETE FROM users WHERE id=?", user);
+    }
+    userIds.clear();
+  }
+
+  @Test
+  void lazyGenerationMakesOneSetOfQuestsUnderConcurrentFirstReads() throws Exception {
+    occurrence("Wash the dishes", at(1, 18), alex);
+    occurrence("Vacuum the floor", at(2, 18), alex);
+    occurrence("Take out the trash", at(3, 18), alex);
+    occurrence("Clean the bathroom", at(4, 18), alex);
+    occurrence("Water plants", at(2, 9), bea);
+
+    ExecutorService pool = Executors.newFixedThreadPool(6);
+    CountDownLatch start = new CountDownLatch(1);
+    List<Future<?>> runs = new ArrayList<>();
+    for (int i = 0; i < 6; i++) {
+      runs.add(
+          pool.submit(
+              () -> {
+                start.await();
+                questService.ensureQuietly(householdId, alex);
+                return null;
+              }));
+    }
+    start.countDown();
+    for (Future<?> run : runs) {
+      run.get();
+    }
+    pool.shutdown();
+
+    List<String> types =
+        jdbc.queryForList(
+            "SELECT quest_type FROM quests WHERE household_id=? AND user_id=? AND week_start=?",
+            String.class,
+            householdId,
+            alex,
+            THIS_WEEK);
+    // 4 chores → 2 quests, never the same type twice.
+    assertThat(types).hasSize(2).doesNotHaveDuplicates();
+
+    ProgressQuestsResponse card = questService.quests(householdId, auth(alex));
+    assertThat(card.week()).isEqualTo(THIS_WEEK);
+    assertThat(card.quests()).hasSize(2);
+    assertThat(card.summary().total()).isEqualTo(2);
+    assertThat(card.summary().done()).isZero();
+    assertThat(card.nudge()).isNotNull();
+    assertThat(card.medal().name()).isEqualTo("Go-Getter");
+    assertThat(card.medal().target()).isEqualTo(5);
+  }
+
+  @Test
+  void aCompletionAdvancesTheQuestWhichPaysOnceAndOnlyTowardTheLevel() {
+    UUID first = occurrence("Wash the dishes", at(1, 18), alex);
+    UUID second = occurrence("Fold laundry", at(2, 18), alex);
+    UUID quest = quest(alex, THIS_WEEK, "CLEAN_SWEEP", 2, 20, "ACTIVE");
+
+    occurrenceService.complete(householdId, first, auth(alex));
+    ProgressQuestsResponse.Quest halfway = only(questService.quests(householdId, auth(alex)));
+    assertThat(halfway.progress()).isEqualTo(1);
+    assertThat(halfway.status()).isEqualTo("ACTIVE");
+
+    occurrenceService.complete(householdId, second, auth(alex));
+    assertThat(status(quest)).isEqualTo("DONE");
+    questService.settleQuietly(householdId, alex);
+    assertThat(
+            jdbc.queryForList(
+                "SELECT points FROM progress_events WHERE source_type='QUEST' AND source_id=?",
+                Integer.class,
+                quest))
+        .containsExactly(20);
+    ProgressQuestsResponse card = questService.quests(householdId, auth(alex));
+    assertThat(card.summary().pointsEarned()).isEqualTo(20);
+    assertThat(card.nudge()).isNull();
+
+    // Two on-time effort-2 chores: 40 points this week and in the ranking; the quest's 20 only
+    // in the total.
+    var me = progressService.me(householdId, auth(alex));
+    assertThat(me.totalPoints()).isEqualTo(60);
+    assertThat(me.thisWeek().points()).isEqualTo(40);
+    var ranking = progressService.household(householdId, auth(alex)).ranking();
+    assertThat(
+            ranking.stream()
+                .filter(r -> r.userId().equals(alex))
+                .findFirst()
+                .orElseThrow()
+                .points())
+        .isEqualTo(40);
+    assertThat(
+            monthSnapshots.read(householdId, ZoneOffset.UTC, LocalDate.parse("2026-11-01")).stream()
+                .filter(m -> m.userId().equals(alex))
+                .findFirst()
+                .orElseThrow()
+                .points())
+        .isEqualTo(40);
+  }
+
+  @Test
+  void thankingAHousemateAdvancesSpreadTheThanks() {
+    UUID completion = completion("Clean the bathroom", bea, NOW.minusSeconds(7200));
+    UUID quest = quest(alex, THIS_WEEK, "THANKS", 1, 10, "ACTIVE");
+
+    thanksService.send(
+        householdId, auth(alex), new ThanksRequest("COMPLETION", completion, "sparkling"));
+
+    assertThat(status(quest)).isEqualTo("DONE");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM progress_events WHERE event_type='QUEST_COMPLETED' "
+                    + "AND user_id=?",
+                Integer.class,
+                alex))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void theCloseExpiresUnfinishedQuestsAndBringsTheNewWeeks() {
+    occurrence("Wash the dishes", at(1, 18), alex);
+    UUID old = quest(alex, LAST_WEEK, "ROOM_DUTY", 3, 20, "ACTIVE");
+
+    // Its close time has passed, but the household hasn't closed the week yet: a completion the
+    // close still credits there could finish it, so it stays open.
+    questService.settleQuietly(householdId, alex);
+    assertThat(status(old)).isEqualTo("ACTIVE");
+
+    questService.afterWeekClosed(householdId, LAST_WEEK);
+
+    assertThat(status(old)).isEqualTo("EXPIRED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM progress_events WHERE household_id=? AND source_type='QUEST'",
+                Integer.class,
+                householdId))
+        .isZero();
+    assertThat(
+            jdbc.queryForList(
+                "SELECT quest_type FROM quests WHERE user_id=? AND week_start=?",
+                String.class,
+                alex,
+                THIS_WEEK))
+        .containsExactly("CLEAN_SWEEP");
+  }
+
+  @Test
+  void finishedQuestsEarnTheQuestMedalAndToastOnceUntilAcked() {
+    for (int week = 1; week <= 4; week++) {
+      quest(alex, THIS_WEEK.minusWeeks(week), "CLEAN_SWEEP", 1, 20, "DONE");
+    }
+    UUID fresh = quest(alex, THIS_WEEK, "STEADY", 3, 10, "DONE");
+
+    badgeService.sync(alex);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT MAX(tier) FROM badge_awards WHERE user_id=? AND badge_key='quests'",
+                Integer.class,
+                alex))
+        .isEqualTo(1);
+    ProgressQuestsResponse.Medal medal = questService.quests(householdId, auth(alex)).medal();
+    assertThat(medal.earnedTier()).isEqualTo(1);
+    assertThat(medal.name()).isEqualTo("On a Mission");
+    assertThat(medal.current()).isEqualTo(5);
+
+    List<ProgressMomentsResponse.ProgressMoment> moments =
+        momentsService.moments(householdId, auth(alex)).moments();
+    assertThat(moments.getFirst()).isInstanceOf(ProgressMomentsResponse.QuestDone.class);
+    assertThat(moments.getFirst().key()).isEqualTo("quest:" + fresh);
+    assertThat(moments).filteredOn(m -> m.type().equals("QUEST_DONE")).hasSize(1);
+
+    momentsService.ack(householdId, auth(alex), List.of("quest:" + fresh));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT seen_at IS NOT NULL FROM quests WHERE id=?", Boolean.class, fresh))
+        .isTrue();
+    assertThat(momentsService.moments(householdId, auth(alex)).moments())
+        .noneMatch(m -> m.type().equals("QUEST_DONE"));
+  }
+
+  @Test
+  void theRecapShowsLastWeeksQuestsAndNothingForAMemberWithout() {
+    occurrence("Wash the dishes", at(1, 18), alex);
+    houseWeek(LAST_WEEK);
+    result(alex, LAST_WEEK);
+    result(bea, LAST_WEEK);
+    quest(alex, LAST_WEEK, "CLEAN_SWEEP", 2, 20, "DONE");
+    quest(alex, LAST_WEEK, "LEND_A_HAND", 1, 30, "EXPIRED");
+
+    ProgressRecapResponse.Quests quests =
+        storiesService.recap(householdId, auth(alex)).recap().yourWeek().quests();
+    assertThat(quests.done()).isEqualTo(1);
+    assertThat(quests.total()).isEqualTo(2);
+    assertThat(quests.points()).isEqualTo(20);
+    assertThat(quests.results())
+        .extracting(ProgressRecapResponse.QuestResult::done)
+        .containsExactly(false, true);
+    // Generated for the new week by the recap itself (one chore → one quest).
+    assertThat(quests.newQuests()).isEqualTo(1);
+
+    assertThat(storiesService.recap(householdId, auth(bea)).recap().yourWeek().quests()).isNull();
+  }
+
+  @Test
+  void questsAreNotFoundWhileProgressIsOffAndForbiddenToOutsiders() {
+    UUID outsider = createUser("Out");
+    assertThatThrownBy(() -> questService.quests(householdId, auth(outsider)))
+        .isInstanceOf(HouseholdAccessDeniedException.class);
+    jdbc.update("UPDATE households SET progress_enabled=FALSE WHERE id=?", householdId);
+    assertThatThrownBy(() -> questService.quests(householdId, auth(alex)))
+        .isInstanceOf(ResourceNotFoundException.class);
+  }
+
+  // ---- Helpers -------------------------------------------------------------------------------
+
+  private static ProgressQuestsResponse.Quest only(ProgressQuestsResponse card) {
+    assertThat(card.quests()).hasSize(1);
+    return card.quests().getFirst();
+  }
+
+  /** Wednesday plus {@code days}, at {@code hour}:00 UTC. */
+  private static OffsetDateTime at(int days, int hour) {
+    return THIS_WEEK.plusDays(2 + days).atTime(hour, 0).atOffset(ZoneOffset.UTC);
+  }
+
+  private String status(UUID quest) {
+    return jdbc.queryForObject("SELECT status FROM quests WHERE id=?", String.class, quest);
+  }
+
+  private UUID quest(
+      UUID user, LocalDate week, String type, int target, int reward, String status) {
+    UUID id = UUID.randomUUID();
+    boolean done = "DONE".equals(status);
+    jdbc.update(
+        """
+            INSERT INTO quests
+                (id, household_id, user_id, week_start, quest_type, target, reward, title, rule,
+                 reason, status, completed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Do the thing', 'Because.', ?, ?)
+            """,
+        id,
+        householdId,
+        user,
+        week,
+        type,
+        target,
+        reward,
+        type + " quest",
+        status,
+        done ? week.plusDays(2).atTime(10, 0).atOffset(ZoneOffset.UTC) : null);
+    return id;
+  }
+
+  private UUID occurrence(String title, OffsetDateTime dueAt, UUID assignee) {
+    UUID chore = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO chores (id, household_id, title, difficulty, created_by_user_id) "
+            + "VALUES (?, ?, ?, 2, ?)",
+        chore,
+        householdId,
+        title,
+        alex);
+    UUID occurrence = UUID.randomUUID();
+    jdbc.update(
+        """
+            INSERT INTO chore_assignments
+                (id, household_id, chore_id, assigned_to_user_id, scheduled_for, planned_for,
+                 due_at, status, title_snapshot, priority_snapshot, difficulty_snapshot)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, 'NORMAL', 2)
+            """,
+        occurrence,
+        householdId,
+        chore,
+        assignee,
+        dueAt.toLocalDate(),
+        dueAt.toLocalDate(),
+        dueAt,
+        title);
+    jdbc.update(
+        "INSERT INTO chore_assignment_assignees (household_id, assignment_id, user_id) "
+            + "VALUES (?, ?, ?)",
+        householdId,
+        occurrence,
+        assignee);
+    return occurrence;
+  }
+
+  /** A chore already finished by {@code by} at {@code at}; returns the completion id. */
+  private UUID completion(String title, UUID by, Instant at) {
+    OffsetDateTime when = at.atOffset(ZoneOffset.UTC);
+    UUID occurrence = occurrence(title, when.plusHours(1), by);
+    jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", occurrence);
+    UUID completion = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO chore_completions (id, household_id, assignment_id, completed_by_user_id, "
+            + "completed_at, effort_points) VALUES (?, ?, ?, ?, ?, 2)",
+        completion,
+        householdId,
+        occurrence,
+        by,
+        when);
+    return completion;
+  }
+
+  private void houseWeek(LocalDate weekStart) {
+    jdbc.update(
+        """
+            INSERT INTO household_weeks
+                (household_id, week_start, closes_at, due_count, done_count, on_time_count,
+                 completion_rate, perfect, outcome, house_streak_after, active_members)
+            VALUES (?, ?, ?, 4, 4, 4, 1.0, TRUE, 'MET', 1, 2)
+            """,
+        householdId,
+        weekStart,
+        weekStart.plusDays(7).atTime(12, 0).atOffset(ZoneOffset.UTC));
+  }
+
+  private void result(UUID user, LocalDate weekStart) {
+    jdbc.update(
+        """
+            INSERT INTO weekly_results
+                (household_id, user_id, week_start, counted, done, on_time, unfinished, outcome,
+                 points, rank, on_time_rate, streak_after, shields_after)
+            VALUES (?, ?, ?, 2, 2, 2, 0, 'CLEAN', 40, ?, 1.0, 1, 0)
+            """,
+        householdId,
+        user,
+        weekStart,
+        user.equals(alex) ? 1 : 2);
+  }
+
+  private UUID createUser(String label) {
+    UUID id = UUID.randomUUID();
+    userIds.add(id);
+    jdbc.update(
+        "INSERT INTO users (id, email, password_hash, display_name) VALUES (?, ?, ?, ?)",
+        id,
+        "quests-" + label + "-" + id + "@example.test",
+        passwordEncoder.encode(PASSWORD),
+        label);
+    return id;
+  }
+
+  private void addMember(UUID userId, String role) {
+    jdbc.update(
+        """
+            INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)
+            VALUES (?, ?, ?, 'ACTIVE', ?)
+            """,
+        householdId,
+        userId,
+        role,
+        NOW.minusSeconds(86400L * 90).atOffset(ZoneOffset.UTC));
+  }
+
+  private Authentication auth(UUID userId) {
+    String email = jdbc.queryForObject("SELECT email FROM users WHERE id=?", String.class, userId);
+    return new UsernamePasswordAuthenticationToken(email, null);
+  }
+}

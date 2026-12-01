@@ -5,6 +5,7 @@
 import {
   Award,
   Crown,
+  Flag,
   HandHeart,
   Heart,
   HeartHandshake,
@@ -33,6 +34,7 @@ export const MEDAL_ICONS: Record<string, LucideIcon> = {
   mvp: Crown,
   most_reliable: Target,
   best_teammate: HeartHandshake,
+  quests: Flag,
 }
 
 /** The family's icon; a generic award for a key this build doesn't know yet. */
