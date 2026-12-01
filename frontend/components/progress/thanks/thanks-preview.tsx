@@ -2,6 +2,8 @@
 
 import { Check } from "lucide-react"
 import { useMemo } from "react"
+import { HouseholdJobCard } from "@/components/chore-sync/household-job-card"
+import type { HouseholdJobViewModel } from "@/lib/household/household-jobs"
 import { StaticThanksProvider } from "@/lib/progress/thanks-context"
 import type { ThanksPerson, ThanksSummary, ThanksToday } from "@/lib/progress/thanks"
 import { faceFor } from "@/lib/progress/view-model"
@@ -85,6 +87,55 @@ const THANKED = summary("laundry", {
   viewerSticker: "folded_to_perfection",
   canThank: false,
 })
+const KAZI: ThanksPerson = {
+  userId: "user-kazi",
+  displayName: "Kazimierz-Alexandria Montgomery",
+  avatarUrl: null,
+}
+
+/** A When-needed job: the turn is Matthew's, the thanks are for whoever did it last. */
+function job(id: string, lastDoneLabel: string, thanks: ThanksSummary): HouseholdJobViewModel {
+  return {
+    id,
+    title: "Take out the bins",
+    steps: null,
+    category: "Household job",
+    turnLabel: "Matthew's turn",
+    awayNote: null,
+    turnInitial: "M",
+    yourTurn: false,
+    lastDoneLabel,
+    deadlineLabel: null,
+    flagLabel: null,
+    flagged: false,
+    flaggedAt: null,
+    overdue: false,
+    completeLabel: "I did it",
+    canFlag: true,
+    reminder: { state: "needs-doing" },
+    hasActions: false,
+    thanks,
+    thanksDetail: "Take out the bins, done 2 days ago",
+  }
+}
+
+const JOBS: HouseholdJobViewModel[] = [
+  job("preview-job-thank", "Last done 2 days ago by Sam", { ...TO_THANK, sourceId: "job-thank" }),
+  job(
+    "preview-job-long",
+    "Last done 2 weeks ago by Kazimierz-Alexandria",
+    summary("outdoor", { sourceId: "job-long", recipient: KAZI }),
+  ),
+  job("preview-job-thanked", "Last done yesterday by Maya", {
+    ...THANKED,
+    sourceId: "job-thanked",
+  }),
+  job("preview-job-received", "Last done 3 days ago by you", {
+    ...RECEIVED,
+    sourceId: "job-received",
+  }),
+]
+
 const TODAY: ThanksToday = {
   count: 2,
   senders: [SAM, MAYA],
@@ -122,7 +173,8 @@ function DoneCard({
 
 /**
  * Dev-only (Progress phase 7): Home's "Done today" with the received card and row, a housemate's
- * card with the Thank button, the quiet Thanked state, and the sticker sheet for each set.
+ * card with the Thank button, the quiet Thanked state, When-needed job cards with the inline Thank
+ * pill (short name, long name that wraps, thanked, received), and the sticker sheet for each set.
  */
 export function ThanksPreview({
   theme,
@@ -148,6 +200,16 @@ export function ThanksPreview({
           thanks={THANKED}
           title="Laundry"
         />
+        <p className={styles.eyebrow}>When needed</p>
+        {JOBS.map((item) => (
+          <HouseholdJobCard
+            job={item}
+            key={item.id}
+            onComplete={() => undefined}
+            onFlag={() => undefined}
+            theme={theme}
+          />
+        ))}
       </div>
       {set && sheet && (
         <StickerSheet

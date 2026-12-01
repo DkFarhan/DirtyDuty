@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { ShinyButton } from "../shiny-button"
 import styles from "./unlock-screen.module.css"
 import { useMomentDialog } from "./use-moment-dialog"
+import { OVERLAY_TINTS } from "@/lib/progress/status-bar-tint"
 
 export type UnlockNextUp = {
   /** The small locked reward (44px). */
@@ -54,7 +55,7 @@ export function UnlockScreen({
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const reduced = useReducedMotion()
-  useMomentDialog(ref, onClose, { inertSelector })
+  useMomentDialog(ref, onClose, { inertSelector, tint: OVERLAY_TINTS.canvas })
 
   useEffect(() => {
     haptic("success")

@@ -15,6 +15,7 @@ import { useMomentDialog } from "../moments/use-moment-dialog"
 import { Orb } from "../orb"
 import { ShinyButton } from "../shiny-button"
 import styles from "./stories.module.css"
+import { OVERLAY_TINTS } from "@/lib/progress/status-bar-tint"
 
 /** Where the flow is: the two intro screens, then one medal at a time, then the cabinet. */
 export type WelcomeStep =
@@ -53,7 +54,10 @@ export function WelcomeFlow({
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const reduced = useReducedMotion()
-  useMomentDialog(ref, onFinish, { inertSelector: inline ? "" : undefined })
+  useMomentDialog(ref, onFinish, {
+    inertSelector: inline ? "" : undefined,
+    tint: OVERLAY_TINTS.stories,
+  })
 
   const medals = welcome.medals ?? []
   const reveal = Boolean(welcome.revealMedals) && medals.length >= 2

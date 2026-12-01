@@ -1,6 +1,7 @@
 "use client"
 
 import type { LucideIcon } from "lucide-react"
+import { medalTierLabel } from "@/lib/progress/medals"
 import { MedalArt } from "../medal-art"
 import { UnlockScreen } from "./unlock-screen"
 
@@ -15,6 +16,8 @@ export type MedalUnlockProps = {
   icon: LucideIcon
   tier: number
   maxTier: number
+  /** Wins so far, for a one-tier award ("Won 2 times" instead of "Tier 1 of 1"). */
+  count?: number
   /** The next tier; null at the top tier. */
   next: {
     name: string
@@ -37,13 +40,14 @@ export function MedalUnlock({
   icon,
   tier,
   maxTier,
+  count,
   next,
   onClose,
   inertSelector,
 }: MedalUnlockProps) {
   return (
     <UnlockScreen
-      chip={{ label: `Tier ${tier} of ${maxTier}` }}
+      chip={{ label: medalTierLabel({ tier, maxTier, count }) }}
       eyebrow="New medal"
       inertSelector={inertSelector}
       line={reason}

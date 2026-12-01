@@ -10,6 +10,7 @@ import { ShinyButton } from "../shiny-button"
 import { Confetti } from "./confetti"
 import styles from "./moment-cards.module.css"
 import { useMomentDialog } from "./use-moment-dialog"
+import { OVERLAY_TINTS } from "@/lib/progress/status-bar-tint"
 
 /** The dial sweeps 0→100% from 300ms over 900ms; the number rolls when it finishes. */
 const DIAL_DONE_MS = 1200
@@ -25,7 +26,7 @@ type CardShellProps = {
 /** A card over the blurred current screen. The backdrop dismisses it, as do Escape and the button. */
 function CardShell({ tone, titleId, onClose, inertSelector, children }: CardShellProps) {
   const ref = useRef<HTMLDivElement>(null)
-  useMomentDialog(ref, onClose, { inertSelector })
+  useMomentDialog(ref, onClose, { inertSelector, tint: OVERLAY_TINTS.card })
   return (
     <div className={styles.layer} data-pg-moment="">
       {/* Presentational: tapping it dismisses, but Close, Nice and Not now inside the dialog are

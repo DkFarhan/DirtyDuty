@@ -101,15 +101,30 @@ describe("TrophyCaseView", () => {
     }
     const onSelect = vi.fn()
     render(<Harness initialTab="titles" onSelect={onSelect} titles={pinned} />)
-    const wearName = new RegExp(`^Wear(ing)? ${pinned.suggested.name}$`)
-    const wear = () => screen.getByRole("button", { name: wearName }) as HTMLButtonElement
-    expect(wear().disabled).toBe(true)
+    const wearName = `Wear ${pinned.suggested.name}`
+    // Same title, but switching to the suggestion is still a change to save.
+    expect(screen.queryByRole("button", { name: wearName })).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: /Suggested for you/ }))
     expect(onSelect).toHaveBeenCalledWith(null)
-    expect(wear().disabled).toBe(false)
-    expect(wear().textContent).toBe(`Wear ${pinned.suggested.name}`)
+    const wear = screen.getByRole("button", { name: wearName }) as HTMLButtonElement
+    expect(wear.disabled).toBe(false)
     expect(screen.getByText("Your title will follow the suggestion as it changes.")).toBeTruthy()
+  })
+
+  it("hides the wear bar until a different title is picked", () => {
+    render(<Harness initialTab="titles" />)
+    // Rank chips are "Wear {rank}" buttons too; the bar adds one more.
+    const wearButtons = () => screen.queryAllByRole("button", { name: /^Wear / }).length
+    const ranks = wearButtons()
+    expect(screen.queryByRole("button", { name: "Wear Dish Rookie" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: /Dish Rookie/ }))
+    expect(screen.getByRole("button", { name: "Wear Dish Rookie" })).toBeTruthy()
+    expect(wearButtons()).toBe(ranks + 1)
+    // Picking what is worn again hides it.
+    fireEvent.click(screen.getByRole("button", { name: /Most Reliable/ }))
+    expect(wearButtons()).toBe(ranks)
   })
 
   it("takes no new pick while a save is pending", () => {

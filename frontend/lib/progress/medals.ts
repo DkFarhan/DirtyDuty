@@ -45,6 +45,26 @@ export function titleTone(kind: TitleKind | null | undefined): "gold" | "mint" {
   return kind === "AWARD" ? "gold" : "mint"
 }
 
+/**
+ * A medal's tier wording. One-tier families (MVP, Most Reliable, Best Teammate) have no ladder, so
+ * "Tier 1 of 1" says nothing: they show how often they were won instead ("Won 2 times").
+ */
+export function medalTierLabel({
+  tier,
+  maxTier,
+  count,
+}: {
+  tier: number
+  maxTier: number
+  /** Events counted (wins, for a one-tier award); missing on an older payload. */
+  count?: number
+}): string {
+  if (maxTier > 1) return `Tier ${tier} of ${maxTier}`
+  if (tier === 0) return "Not won yet"
+  const wins = Math.max(1, count ?? 1)
+  return `Won ${wins} ${wins === 1 ? "time" : "times"}`
+}
+
 /** Lit dots for the tiers earned: [true, false, false] for tier 1 of 3. */
 export function tierDots(tier: number, maxTier: number): boolean[] {
   return Array.from({ length: Math.max(1, maxTier) }, (_, index) => index < tier)

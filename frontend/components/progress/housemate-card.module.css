@@ -11,8 +11,23 @@
   font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
+/* A solid strip behind the status bar, the colour of the dim over the canvas: iOS Safari tints the
+   status bar from a solid background colour and can't sample the translucent, blurred dim. */
+.layer::after {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: env(safe-area-inset-top);
+  background-color: var(--hm-status);
+  content: "";
+  pointer-events: none;
+}
+
 .dark {
   --hm-scrim: rgba(3, 14, 19, 0.55);
+  --hm-status: #04131a;
   --hm-sheet: linear-gradient(180deg, #123f49 0%, #0a2731 55%, #081f27 100%);
   --hm-border: rgba(152, 209, 206, 0.24);
   --hm-inset: rgba(4, 20, 27, 0.5);
@@ -22,6 +37,7 @@
 
 .light {
   --hm-scrim: rgba(226, 241, 237, 0.55);
+  --hm-status: #e7f4f0;
   --hm-sheet: linear-gradient(180deg, #ffffff 0%, #fbfdfc 100%);
   --hm-border: rgba(201, 154, 74, 0.3);
   --hm-inset: #f2f8f6;

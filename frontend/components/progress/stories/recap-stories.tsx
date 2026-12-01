@@ -34,6 +34,7 @@ import { useMomentDialog } from "../moments/use-moment-dialog"
 import { Orb } from "../orb"
 import { ShinyButton } from "../shiny-button"
 import styles from "./stories.module.css"
+import { OVERLAY_TINTS } from "@/lib/progress/status-bar-tint"
 
 export type RecapStoriesProps = {
   recap: ProgressRecap
@@ -73,7 +74,10 @@ export function RecapStories({
   const titleId = useId()
   const reduced = useReducedMotion()
   const close = useCallback(() => onClose(), [onClose])
-  useMomentDialog(ref, close, { inertSelector: inline ? "" : undefined })
+  useMomentDialog(ref, close, {
+    inertSelector: inline ? "" : undefined,
+    tint: OVERLAY_TINTS.stories,
+  })
 
   const go = useCallback(
     (step: 1 | -1) => {

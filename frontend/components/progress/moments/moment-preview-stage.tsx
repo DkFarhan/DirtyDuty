@@ -10,6 +10,7 @@ import { LevelUpCard, RankUpCard } from "./moment-cards"
 import styles from "./moment-preview-stage.module.css"
 import {
   LEVEL_PREVIEW,
+  MEDAL_AWARD_PREVIEW,
   MEDAL_PREVIEW,
   MYTHIC_PREVIEW,
   ORB_ETERNAL_PREVIEW,
@@ -50,6 +51,8 @@ export function MomentPreviewStage({
       return <OrbUnlock inertSelector="" moment={ORB_ETERNAL_PREVIEW} onClose={close} />
     case "medal":
       return <MedalUnlock {...MEDAL_PREVIEW} inertSelector="" onClose={close} />
+    case "medal-award":
+      return <MedalUnlock {...MEDAL_AWARD_PREVIEW} inertSelector="" onClose={close} />
     case "level":
       return <LevelUpCard inertSelector="" moment={LEVEL_PREVIEW} onClose={close} />
     case "mythic":

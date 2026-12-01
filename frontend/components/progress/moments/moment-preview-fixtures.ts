@@ -1,4 +1,4 @@
-import { HandHeart, Users } from "lucide-react"
+import { Crown, HandHeart, Users } from "lucide-react"
 import type { LevelMoment, OrbUnlockedMoment } from "@/lib/progress/api"
 import type { MedalUnlockProps } from "./medal-unlock"
 
@@ -9,6 +9,7 @@ export const momentPreviews = [
   "orb",
   "orb-eternal",
   "medal",
+  "medal-award",
   "level",
   "rank-tier",
   "rank-same",
@@ -24,6 +25,7 @@ export const momentPreviewLabel: Record<MomentPreview, string> = {
   orb: "Orb unlock: Unbroken + shield",
   "orb-eternal": "Orb unlock: Eternal (no Next up)",
   medal: "Medal unlock: Backup Hero",
+  "medal-award": "Medal unlock: MVP (one tier, won twice)",
   level: "Level-up: 12 → 13",
   "rank-tier": "Rank-up: Veteran (ring upgrade)",
   "rank-same": "Rank-up: Recruit (same ring)",
@@ -64,6 +66,17 @@ export const MEDAL_PREVIEW: Omit<MedalUnlockProps, "onClose" | "inertSelector"> 
     target: 25,
     previous: 9,
   },
+}
+
+/** A one-tier monthly award: the chip counts wins instead of "Tier 1 of 1". */
+export const MEDAL_AWARD_PREVIEW: Omit<MedalUnlockProps, "onClose" | "inertSelector"> = {
+  name: "MVP",
+  reason: "You were the house MVP.",
+  icon: Crown,
+  tier: 1,
+  maxTier: 1,
+  count: 2,
+  next: null,
 }
 
 export const LEVEL_PREVIEW: LevelMoment = {

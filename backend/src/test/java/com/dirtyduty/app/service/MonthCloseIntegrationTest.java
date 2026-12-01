@@ -332,7 +332,10 @@ class MonthCloseIntegrationTest {
                     m ->
                         m instanceof ProgressMomentsResponse.MedalUnlocked medal
                             && medal.medal().equals("mvp")))
-        .hasSize(1);
+        .singleElement()
+        // One tier, so the unlock shows "Won 2 times" from the win count.
+        .extracting(m -> ((ProgressMomentsResponse.MedalUnlocked) m).count())
+        .isEqualTo(2L);
     // The award title unlocks, dated by the month won.
     assertThat(
             detailsService.titles(householdId, auth(ben)).groups().stream()

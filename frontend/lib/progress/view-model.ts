@@ -315,24 +315,34 @@ export function rankingLayout(
 
 export type HistoryCell = {
   weekStart: string
-  kind: "clean" | "shield" | "missed" | "away" | "empty" | "now"
+  kind: "clean" | "shield" | "missed" | "off" | "empty" | "now"
+  /** The legend's word for it. */
   label: string
+  /** What a screen reader hears for the cell. */
+  spoken: string
+  /** This week only: how much is done, done ÷ counted (0 with nothing counted). */
+  fill?: number
 }
 
 const OUTCOME_CELL: Record<WeekOutcome, HistoryCell["kind"]> = {
   CLEAN: "clean",
   SHIELD_USED: "shield",
   MISSED: "missed",
-  FROZEN: "away",
+  // Away all week, or nothing assigned: the Monday recap calls it a week off.
+  FROZEN: "off",
 }
 
 const CELL_LABEL: Record<HistoryCell["kind"], string> = {
   clean: "Clean",
   shield: "Shield used",
   missed: "Missed",
-  away: "Away",
+  off: "Week off",
   empty: "No result",
   now: "This week",
+}
+
+const CELL_SPOKEN: Partial<Record<HistoryCell["kind"], string>> = {
+  off: "Week off: nothing was yours this week",
 }
 
 function addWeeks(isoDate: string, weeks: number) {
@@ -343,18 +353,34 @@ function addWeeks(isoDate: string, weeks: number) {
 
 /**
  * The history strip: the 11 weeks before this one (by date, so a week with no result is an empty
- * cell) and this week at the end, 12 cells in all as in the design.
+ * cell) and this week at the end, filling up as its chores get done, 12 cells in all as in the
+ * design.
  */
-export function historyCells(history: ProgressMe["history"], thisWeekStart: string): HistoryCell[] {
+export function historyCells(
+  history: ProgressMe["history"],
+  thisWeek: Pick<ProgressMe["thisWeek"], "weekStart" | "done" | "counted">,
+): HistoryCell[] {
   const byWeek = new Map(history.map((week) => [week.weekStart, week.outcome]))
   const cells: HistoryCell[] = []
   for (let offset = 11; offset >= 1; offset--) {
-    const weekStart = addWeeks(thisWeekStart, -offset)
+    const weekStart = addWeeks(thisWeek.weekStart, -offset)
     const outcome = byWeek.get(weekStart)
     const kind = outcome ? OUTCOME_CELL[outcome] : "empty"
-    cells.push({ weekStart, kind, label: CELL_LABEL[kind] })
+    cells.push({
+      weekStart,
+      kind,
+      label: CELL_LABEL[kind],
+      spoken: CELL_SPOKEN[kind] ?? CELL_LABEL[kind],
+    })
   }
-  cells.push({ weekStart: thisWeekStart, kind: "now", label: CELL_LABEL.now })
+  const { counted, done } = thisWeek
+  cells.push({
+    weekStart: thisWeek.weekStart,
+    kind: "now",
+    label: CELL_LABEL.now,
+    spoken: counted > 0 ? `This week: ${Math.min(done, counted)} of ${counted} done` : "This week",
+    fill: counted > 0 ? Math.min(1, done / counted) : 0,
+  })
   return cells
 }
 

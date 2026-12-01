@@ -876,10 +876,17 @@
   background: linear-gradient(160deg, var(--pg-mint-hi), var(--pg-mint));
 }
 
+/* Shield used: mint like shields elsewhere (gold is for earned things), with the shield drawn in
+   every cell and in its legend key so it never reads as this week's outline. */
 .week_shield {
   border: 1.5px solid var(--pg-mint);
   background: color-mix(in srgb, var(--pg-mint) 14%, transparent);
-  color: var(--pg-mint);
+  color: var(--pg-mint-ink);
+}
+
+.weekIcon {
+  width: 62%;
+  height: 62%;
 }
 
 /* Missed: a muted coral, never red. */
@@ -887,7 +894,8 @@
   background: color-mix(in srgb, var(--pg-coral) 55%, var(--pg-surface));
 }
 
-.week_away {
+/* Week off: away all week or nothing assigned. */
+.week_off {
   border: 1px dashed var(--pg-faint);
 }
 
@@ -895,9 +903,15 @@
   background: var(--pg-inset);
 }
 
+/* This week: a neutral outline filling from the bottom in mint as its chores get done. */
 .week_now {
-  border: 1.5px solid var(--pg-mint-ink);
-  background: color-mix(in srgb, var(--pg-mint) 10%, transparent);
+  --now-fill: calc(var(--fill, 0) * 100%);
+  border: 1px solid var(--pg-line);
+  background: linear-gradient(
+    to top,
+    var(--pg-mint) 0 var(--now-fill),
+    var(--pg-inset) var(--now-fill) 100%
+  );
 }
 
 .legend {
@@ -919,10 +933,12 @@
 }
 
 .key {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
+  display: inline-grid;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  place-items: center;
+  border-radius: 3px;
 }
 
 .key.week_shield {

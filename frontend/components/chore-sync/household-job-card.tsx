@@ -90,9 +90,17 @@ export function HouseholdJobCard({
         <WaitingChip label={job.request?.waitingLabel} />
         <h3 className={styles.title}>{job.title}</h3>
         <ul className={styles.meta}>
-          <li>
-            <Clock aria-hidden="true" size={13} strokeWidth={2.2} />
-            {job.lastDoneLabel}
+          <li className={styles.lastDone}>
+            <span className={styles.lastDoneText}>
+              <Clock aria-hidden="true" size={13} strokeWidth={2.2} />
+              {job.lastDoneLabel}
+            </span>
+            {/* Thanks belong to that last completion, so they sit on its line (not the turn). */}
+            <ThanksRow
+              detail={job.thanksDetail ?? job.title}
+              summary={job.thanks}
+              variant="inline"
+            />
           </li>
           {job.deadlineLabel && (
             <li className={job.overdue ? styles.overdue : undefined}>
@@ -171,7 +179,6 @@ export function HouseholdJobCard({
             {reminder.remindAgainLabel}
           </p>
         )}
-        <ThanksRow detail={job.thanksDetail ?? job.title} summary={job.thanks} />
       </article>
       <CardFeedbackMessage feedback={job.feedback} theme={theme} />
     </>

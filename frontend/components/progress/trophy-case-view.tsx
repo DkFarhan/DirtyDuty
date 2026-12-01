@@ -14,6 +14,7 @@ import {
   medalIcon,
   nextTierLine,
   shelves,
+  medalTierLabel,
   tierDots,
   titleTone,
 } from "@/lib/progress/medals"
@@ -90,9 +91,20 @@ export function TrophyCaseView(props: TrophyCaseViewProps) {
         ),
       ).size
     : null
+  // The wear bar shows only while there is something to save: the "Wearing" chips already show
+  // the current title. It stays up while a save is in flight.
+  const pick =
+    tab === "titles" && state.titles === "ready" && titles
+      ? titlePick(titles, props.selection)
+      : null
+  const showWearBar = pick !== null && (pick.previewing || props.saving)
   return (
     <div className={cn(styles.screen, theme === "dark" ? styles.dark : styles.light)}>
-      <main aria-busy={state[tab] === "loading"} className={styles.scroll} data-scroll-container>
+      <main
+        aria-busy={state[tab] === "loading"}
+        className={cn(styles.scroll, showWearBar && styles.scrollWithBar)}
+        data-scroll-container
+      >
         <span aria-hidden="true" className={styles.atmosphere} />
         <header className={styles.header}>
           <div className={styles.crumbRow}>
@@ -159,6 +171,20 @@ export function TrophyCaseView(props: TrophyCaseViewProps) {
           </div>
         ))}
       </main>
+      {showWearBar && pick && (
+        <div className={styles.wearBar}>
+          <div className={styles.wearInner}>
+            {props.saveError && (
+              <p className={styles.saveError} role="alert">
+                {props.saveError}
+              </p>
+            )}
+            <ShinyButton disabled={props.saving} fullWidth onClick={props.onWear} tone="mint">
+              {props.saving ? "Saving…" : `Wear ${pick.selected.name}`}
+            </ShinyButton>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -266,11 +292,7 @@ function MedalsTab({ trophy }: { trophy: ProgressTrophyCase }) {
                   <div className={styles.listHead}>
                     <span className={styles.listName}>
                       {item.name}
-                      <span
-                        aria-label={`Tier ${item.tier} of ${item.maxTier}`}
-                        className={styles.dots}
-                        role="img"
-                      >
+                      <span aria-label={medalTierLabel(item)} className={styles.dots} role="img">
                         {tierDots(item.tier, item.maxTier).map((lit, i) => (
                           <span className={cn(styles.dot, lit && styles.dotLit)} key={i} />
                         ))}
@@ -348,18 +370,8 @@ function findTitle(titles: ProgressTitles, key: string): TitleOption | null {
   return null
 }
 
-function TitlesTab({
-  titles,
-  viewerName,
-  face,
-  rankTier,
-  selection,
-  onSelect,
-  onWear,
-  saving,
-  saveError,
-}: TrophyCaseViewProps & { titles: ProgressTitles }) {
-  // The pick, or what is worn: a title key, or null while wearing the suggestion automatically.
+/** The pick, or what is worn: a title key, or null while wearing the suggestion automatically. */
+function titlePick(titles: ProgressTitles, selection: TitleSelection | null) {
   const option = selection?.key ? findTitle(titles, selection.key) : null
   const pickedKey =
     selection && (selection.key === null || option) ? selection.key : titles.chosenKey
@@ -371,6 +383,19 @@ function TitlesTab({
     : pickedKey === null || !option
       ? titles.suggested
       : { key: option.key, name: option.name, kind: option.kind }
+  return { pickedKey, previewing, selected }
+}
+
+function TitlesTab({
+  titles,
+  viewerName,
+  face,
+  rankTier,
+  selection,
+  onSelect,
+  saving,
+}: TrophyCaseViewProps & { titles: ProgressTitles }) {
+  const { pickedKey, previewing, selected } = titlePick(titles, selection)
   const sameTitle = selected.key === titles.worn.key
   const tone = titleTone(selected.kind)
   const [suggestedGroup, ...groups] = titles.groups
@@ -456,21 +481,6 @@ function TitlesTab({
           selectedKey={pickedKey}
         />
       ))}
-
-      <div className={styles.wearBar}>
-        {saveError && (
-          <p className={styles.saveError} role="alert">
-            {saveError}
-          </p>
-        )}
-        <ShinyButton disabled={!previewing || saving} fullWidth onClick={onWear} tone="mint">
-          {saving
-            ? "Saving…"
-            : previewing
-              ? `Wear ${selected.name}`
-              : `Wearing ${titles.worn.name}`}
-        </ShinyButton>
-      </div>
     </>
   )
 }
