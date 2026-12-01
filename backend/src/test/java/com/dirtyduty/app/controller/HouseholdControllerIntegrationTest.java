@@ -467,6 +467,17 @@ class HouseholdControllerIntegrationTest {
   }
 
   @Test
+  void newHouseholdsHaveProgressOn() throws Exception {
+    WebSession owner = login("progressowner");
+    UUID householdId = createHousehold(owner, "Progress Home", "UTC");
+
+    mockMvc
+        .perform(get("/api/households/" + householdId + "/settings").cookie(owner.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.progressEnabled").value(true));
+  }
+
+  @Test
   void householdTimezoneCannotChangeAfterCreationAndRejectionIsAtomic() throws Exception {
     WebSession owner = login("tzlockowner");
     WebSession member = login("tzlockmember");
