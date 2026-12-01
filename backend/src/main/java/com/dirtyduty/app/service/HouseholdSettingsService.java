@@ -4,7 +4,6 @@ import com.dirtyduty.app.dto.household.HouseholdRemindersRequest;
 import com.dirtyduty.app.dto.household.HouseholdSettingsRequest;
 import com.dirtyduty.app.dto.household.HouseholdSettingsResponse;
 import com.dirtyduty.app.dto.household.LeaveHouseholdRequest;
-import com.dirtyduty.app.dto.household.ProgressSettingRequest;
 import com.dirtyduty.app.dto.household.WallOfShameRequest;
 import com.dirtyduty.app.entity.HouseholdMembership;
 import com.dirtyduty.app.entity.User;
@@ -137,31 +136,6 @@ public class HouseholdSettingsService {
     jdbc.update(
         "UPDATE households SET default_reminder_mode=?, updated_at=? WHERE id=?",
         mode,
-        OffsetDateTime.now(ZoneOffset.UTC),
-        householdId);
-    return get(householdId, authentication);
-  }
-
-  /**
-   * Switches Progress on or off. 403 for anyone who isn't an active member, and for members who
-   * aren't the owner or an admin. Only the flag changes: points, closes, medals, walls and thanks
-   * keep being recorded and stored, and the read paths show them again once it is back on.
-   */
-  @Transactional
-  public HouseholdSettingsResponse updateProgress(
-      UUID householdId, ProgressSettingRequest request, Authentication authentication) {
-    HouseholdMembership membership = activeMembership(householdId, authentication);
-    if (membership.getRole() != HouseholdRole.OWNER
-        && membership.getRole() != HouseholdRole.ADMIN) {
-      throw new HouseholdAccessDeniedException(
-          "Only the household owner or an admin can turn Progress on or off.");
-    }
-    if (request == null || request.enabled() == null) {
-      throw new InvalidHouseholdException("Say whether Progress is on or off.");
-    }
-    jdbc.update(
-        "UPDATE households SET progress_enabled=?, updated_at=? WHERE id=?",
-        request.enabled(),
         OffsetDateTime.now(ZoneOffset.UTC),
         householdId);
     return get(householdId, authentication);

@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
   settings: vi.fn(),
   updateReminders: vi.fn(),
   updateWallOfShame: vi.fn(),
-  updateProgress: vi.fn(),
   updateSettings: vi.fn(),
   listInvitations: vi.fn(),
   revokeInvitation: vi.fn(),
@@ -65,7 +64,6 @@ vi.mock("@/lib/household/api", () => ({
     updateSettings: mocks.updateSettings,
     updateReminders: mocks.updateReminders,
     updateWallOfShame: mocks.updateWallOfShame,
-    updateProgress: mocks.updateProgress,
     deleteHousehold: mocks.deleteHousehold,
   },
 }))
@@ -128,7 +126,6 @@ describe("household settings screen", () => {
     mocks.listInvitations.mockReset().mockResolvedValue([])
     mocks.updateReminders.mockReset()
     mocks.updateWallOfShame.mockReset()
-    mocks.updateProgress.mockReset()
     mocks.updateSettings.mockReset()
     mocks.revokeInvitation.mockReset()
     mocks.setHouseholdStyle.mockReset()
@@ -399,46 +396,6 @@ describe("household settings screen", () => {
     expect(
       screen.getByRole("switch", { name: "Show the Wall of Shame" }).getAttribute("aria-checked"),
     ).toBe("true")
-  })
-
-  it("lets owners and admins switch Progress off, and the card shows its live state", async () => {
-    mocks.activeHousehold = { ...mocks.activeHousehold, currentUserRole: "ADMIN" }
-    mocks.settings.mockResolvedValue({
-      ...homeASettings,
-      currentUserRole: "ADMIN",
-      progressEnabled: true,
-      wallOfShameEnabled: false,
-    })
-    mocks.updateProgress.mockResolvedValue({
-      ...homeASettings,
-      currentUserRole: "ADMIN",
-      progressEnabled: false,
-      wallOfShameEnabled: false,
-    })
-    render(<HouseholdSettingsScreen />)
-    const toggle = await screen.findByRole("switch", { name: "Show Progress" })
-    expect(toggle.getAttribute("aria-checked")).toBe("true")
-    expect(screen.getByRole("switch", { name: "Show the Wall of Shame" })).toBeTruthy()
-
-    fireEvent.click(toggle)
-
-    expect(mocks.updateProgress).toHaveBeenCalledWith("home-a", false)
-    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"))
-    expect(screen.getByText("Off. Progress is hidden for everyone.")).toBeTruthy()
-    // The Wall of Shame lives on Progress, so its card goes with it.
-    expect(screen.queryByRole("switch", { name: "Show the Wall of Shame" })).toBeNull()
-  })
-
-  it("never shows members the Progress toggle", async () => {
-    mocks.activeHousehold = { ...mocks.activeHousehold, currentUserRole: "MEMBER" }
-    mocks.settings.mockResolvedValue({
-      ...homeASettings,
-      currentUserRole: "MEMBER",
-      progressEnabled: true,
-    })
-    render(<HouseholdSettingsScreen />)
-    await screen.findByRole("button", { name: /Reminders for new chores/ })
-    expect(screen.queryByRole("switch", { name: "Show Progress" })).toBeNull()
   })
 
   it("never shows members the Wall of Shame toggle", async () => {
