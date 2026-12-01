@@ -108,4 +108,38 @@ class WeekRulesTest {
     assertThat(ranked.stream().skip(1).map(RankEntry::userId)).containsExactly(b, a, c, d);
     assertThat(ranked.getFirst().points()).isEqualTo(90);
   }
+
+  @Test
+  void aSoloHouseFollowsTheMembersOwnStreakNotTheNinetyPercentGoal() {
+    HouseState house = new HouseState(5, 5, 1, 0);
+    // 9 of 10 done meets the house goal, but the member left one unfinished with no shield.
+    MemberClose missed = WeekRules.closeMember(new MemberState(5, 5, 0, 1, null), 10, 1, WEEK);
+    HouseClose broken = WeekRules.closeSoloHouse(house, missed, 10, 9, 9);
+    assertThat(broken.outcome()).isEqualTo(HouseOutcome.MISSED);
+    assertThat(broken.after()).isEqualTo(new HouseState(0, 5, 1, 0)); // the house shield is kept
+
+    MemberClose clean = WeekRules.closeMember(new MemberState(5, 5, 0, 1, null), 3, 0, WEEK);
+    HouseClose grown = WeekRules.closeSoloHouse(house, clean, 3, 3, 3);
+    assertThat(grown.outcome()).isEqualTo(HouseOutcome.MET);
+    assertThat(grown.perfect()).isTrue();
+    assertThat(grown.after().streak()).isEqualTo(6);
+    assertThat(grown.after().bestStreak()).isEqualTo(6);
+
+    MemberClose shielded = WeekRules.closeMember(new MemberState(5, 5, 1, 1, null), 3, 1, WEEK);
+    assertThat(WeekRules.closeSoloHouse(house, shielded, 3, 2, 2).outcome())
+        .isEqualTo(HouseOutcome.SHIELD_USED);
+    MemberClose frozen = WeekRules.closeMember(new MemberState(5, 5, 0, 1, null), 0, 0, WEEK);
+    HouseClose quiet = WeekRules.closeSoloHouse(house, frozen, 0, 0, 0);
+    assertThat(quiet.outcome()).isEqualTo(HouseOutcome.FROZEN);
+    assertThat(quiet.after().streak()).isEqualTo(5);
+  }
+
+  @Test
+  void choresToCloseTheGapRoundUpAndNeedAGapAndAnOnTimeAverage() {
+    assertThat(ProgressStoriesService.choresToClose(80, 60, 2)).isEqualTo(3); // 80 / 30
+    assertThat(ProgressStoriesService.choresToClose(60, 60, 2)).isEqualTo(2); // exactly 2
+    assertThat(ProgressStoriesService.choresToClose(1, 50, 1)).isEqualTo(1);
+    assertThat(ProgressStoriesService.choresToClose(0, 60, 2)).isNull(); // first, or tied
+    assertThat(ProgressStoriesService.choresToClose(80, 0, 0)).isNull(); // nothing on time
+  }
 }

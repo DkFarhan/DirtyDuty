@@ -3,7 +3,14 @@
 import { ChevronLeft } from "lucide-react"
 import type { CSSProperties } from "react"
 import type { FameWinners, ProgressHallOfFame } from "@/lib/progress/api"
-import { allTimeBars, FAME_AWARDS, fameCards, monthParts, monthYear } from "@/lib/progress/walls"
+import {
+  allTimeBars,
+  FAME_AWARDS,
+  fameCards,
+  hallEmptyCopy,
+  monthParts,
+  monthYear,
+} from "@/lib/progress/walls"
 import { cn } from "@/lib/utils"
 import { ShinyButton } from "./shiny-button"
 import { FAME_ICONS, WallFace } from "./walls-section"
@@ -17,6 +24,10 @@ export type HallOfFameViewProps = {
   colorFor: (userId: string) => string
   onBack: () => void
   onRetry: () => void
+  /** The household's time zone, for the empty Hall's announcement day. */
+  timeZone?: string
+  /** Pinned "now", for previews and tests. */
+  now?: number
 }
 
 /**
@@ -31,6 +42,8 @@ export function HallOfFameView({
   colorFor,
   onBack,
   onRetry,
+  timeZone = "UTC",
+  now,
 }: HallOfFameViewProps) {
   const [latest, ...earlier] = hall?.months ?? []
   const started = hall?.months.at(-1)?.month
@@ -66,6 +79,8 @@ export function HallOfFameView({
             <div className={cn(styles.shimmer, styles.skeletonRow)} />
             <div className={cn(styles.shimmer, styles.skeletonRow)} />
           </div>
+        ) : !latest && hall.upcoming ? (
+          <EmptyHall now={now ?? Date.now()} timeZone={timeZone} upcoming={hall.upcoming} />
         ) : !latest ? (
           <section className={styles.emptyCard}>
             <p className={styles.emptyTitle}>No winners yet.</p>
@@ -223,4 +238,50 @@ function EarlierMonth({
 /** "Maya" from "Maya Chen"; the whole name when it is one word. */
 function firstName(displayName: string) {
   return displayName.trim().split(/\s+/)[0] || displayName
+}
+
+/** No month awarded yet (Figma 487:862): three empty plinths and a countdown. */
+function EmptyHall({
+  upcoming,
+  timeZone,
+  now,
+}: {
+  upcoming: NonNullable<ProgressHallOfFame["upcoming"]>
+  timeZone: string
+  now: number
+}) {
+  const copy = hallEmptyCopy(upcoming, timeZone, now)
+  // 2-1-3, like a podium: Most Reliable, MVP, Best Teammate.
+  const plinths = [FAME_AWARDS[1], FAME_AWARDS[0], FAME_AWARDS[2]]
+  return (
+    <section aria-labelledby="hall-empty-title" className={styles.empty}>
+      <ul aria-label="Awards still to win" className={styles.plinths}>
+        {plinths.map(({ key, label }) => {
+          const Icon = FAME_ICONS[key]
+          return (
+            <li className={cn(styles.plinth, key === "mvp" && styles.plinthFirst)} key={key}>
+              <span aria-hidden="true" className={styles.mystery}>
+                ?
+              </span>
+              <span className={styles.plinthBlock}>
+                <Icon aria-hidden="true" className={styles.goldIcon} size={18} />
+                <span>{label}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <h2 className={styles.emptyHeadline} id="hall-empty-title">
+        {copy.title}
+      </h2>
+      <p className={styles.emptyLine}>{copy.body}</p>
+      <div className={styles.countdown}>
+        <span className={styles.countdownDays}>{copy.days}</span>
+        <span>
+          <strong>{copy.daysLabel}</strong>
+          {copy.qualify && <small>{copy.qualify}</small>}
+        </span>
+      </div>
+    </section>
+  )
 }

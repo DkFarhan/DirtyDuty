@@ -1059,3 +1059,100 @@
     transition: none;
   }
 }
+
+/* ---- Solo and first-week states (Figma 487:6, 487:423) ----------------------------------- */
+
+.emptyCard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 19px;
+  border: 1.5px dashed var(--card-border);
+  border-radius: 20px;
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--pg-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.emptyBody {
+  margin: 4px 0 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.inviteWrap {
+  margin-top: 24px;
+  padding: 0 20px;
+}
+
+/* The goal label never wraps; the helper beside it does. */
+.cardMeta > :last-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.inviteCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 22px 21px;
+}
+
+.ghostSeats {
+  display: flex;
+}
+
+.ghostSeats > * + * {
+  margin-left: -8px;
+}
+
+.ghostSeat {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  margin-top: 2px;
+  border: 1.5px dashed var(--card-border);
+  border-radius: 50%;
+  background: var(--pg-inset);
+  color: var(--pg-muted);
+}
+
+.inviteTitle {
+  margin: 16px 0 0;
+  color: var(--pg-ink);
+  font-family: var(--font-libre-baskerville), Georgia, serif;
+  font-size: 22px;
+  font-weight: 400;
+}
+
+.inviteBody {
+  margin: 8px 0 0;
+  color: var(--pg-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.inviteButton {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 18px;
+  border: 1px solid var(--pg-mint);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--pg-mint);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.inviteButton:focus-visible {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: 2px;
+}

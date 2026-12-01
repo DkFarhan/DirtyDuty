@@ -5,7 +5,9 @@ import { useChoreSync } from "@/lib/chore-sync/store"
 import { progressApi, type ProgressMoment } from "./api"
 import { completionPoints, mergeMoments } from "./moments"
 import { haptic } from "./motion"
+import { useOtherModalOpen } from "./modal-open"
 import { MAIN_TABS, useProgress } from "./progress-context"
+import { useProgressStories } from "./stories-context"
 
 /** The "+N" float: where it starts (the tapped button) and where it drifts to (the header ring). */
 export type CompletionFloat = {
@@ -85,35 +87,6 @@ const TAP_WINDOW_MS = 1500
 
 function centreOf(rect: DOMRect) {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-}
-
-/**
- * Whether something else modal is open (a sheet or dialog): moments wait for it to close. Our own
- * layer is marked data-pg-moment and doesn't count.
- */
-function useOtherModalOpen(active: boolean) {
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!active || typeof MutationObserver !== "function") return
-    const check = () =>
-      setOpen(
-        Boolean(
-          document.querySelector(
-            '[aria-modal="true"]:not([data-pg-moment]), dialog[open]:not([data-pg-moment])',
-          ),
-        ),
-      )
-    check()
-    const observer = new MutationObserver(check)
-    observer.observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["aria-modal", "open"],
-    })
-    return () => observer.disconnect()
-  }, [active])
-  return active && open
 }
 
 /**
@@ -199,7 +172,10 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
 
   const onMainTab = (MAIN_TABS as readonly string[]).includes(screen)
   const otherModalOpen = useOtherModalOpen(Boolean(scope))
-  const canShow = Boolean(scope) && onMainTab && !otherModalOpen && !float && !current
+  // The Welcome and the Monday recap come first, and count as modal while they're open.
+  const { blocking: storiesFirst } = useProgressStories()
+  const canShow =
+    Boolean(scope) && onMainTab && !otherModalOpen && !storiesFirst && !float && !current
 
   useEffect(() => {
     if (!canShow || !scope || queue.length === 0) return

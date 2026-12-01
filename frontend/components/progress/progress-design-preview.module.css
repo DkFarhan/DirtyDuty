@@ -40,3 +40,14 @@
   max-width: 520px;
   margin-inline: auto;
 }
+
+/* Home's background behind the streak-at-risk banner (Phase 8). */
+.riskPage {
+  min-height: 100vh;
+  padding-top: 120px;
+  background: #edf8f4;
+}
+
+.riskPage[data-theme="dark"] {
+  background: #061923;
+}

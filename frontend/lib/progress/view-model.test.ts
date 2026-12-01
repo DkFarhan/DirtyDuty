@@ -90,7 +90,7 @@ describe("heroCopy", () => {
       eyebrow: null,
       title: "No streak yet",
       next: "Finish this week clean to light your first orb.",
-      shields: { count: 0, label: "Next shield in 4 clean weeks" },
+      shields: { count: 0, label: "First shield at 4 weeks" },
       best: null,
     })
   })
@@ -165,14 +165,17 @@ describe("houseCard helper text", () => {
     expect(houseCard(household()).status).toBe("Behind this week")
   })
 
-  it("says when the goal is reached or nothing is due, and hides for a solo house", () => {
+  it("says when the goal is reached or nothing is due, and follows you in a solo house", () => {
     const reached = houseCard(household({}, { done: 9, rate: 0.9 }))
     expect(reached.helper).toBe("Goal reached. Keep it going.")
     expect(reached.onTrack).toBe(true)
     expect(houseCard(household({}, { due: 0, done: 0, rate: null })).helper).toBe(
       "Nothing due yet this week.",
     )
-    expect(houseCard(household({ memberCount: 1 }, {}, 1)).hidden).toBe(true)
+    const solo = houseCard(household({ memberCount: 1 }, {}, 1))
+    expect(solo.solo).toBe(true)
+    expect(solo.title).toMatch(/, just you$/)
+    expect(solo.helper).toBe("In a solo home, the orb follows your own streak.")
   })
 })
 

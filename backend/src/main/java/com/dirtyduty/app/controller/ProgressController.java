@@ -7,12 +7,16 @@ import com.dirtyduty.app.dto.progress.ProgressHousemateResponse;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
 import com.dirtyduty.app.dto.progress.ProgressMomentsAckRequest;
 import com.dirtyduty.app.dto.progress.ProgressMomentsResponse;
+import com.dirtyduty.app.dto.progress.ProgressRecapResponse;
+import com.dirtyduty.app.dto.progress.ProgressRecapSeenRequest;
 import com.dirtyduty.app.dto.progress.ProgressTitlesResponse;
 import com.dirtyduty.app.dto.progress.ProgressTrophyCaseResponse;
 import com.dirtyduty.app.dto.progress.ProgressWallsResponse;
+import com.dirtyduty.app.dto.progress.ProgressWelcomeResponse;
 import com.dirtyduty.app.progress.ProgressDetailsService;
 import com.dirtyduty.app.progress.ProgressMomentsService;
 import com.dirtyduty.app.progress.ProgressService;
+import com.dirtyduty.app.progress.ProgressStoriesService;
 import com.dirtyduty.app.progress.ProgressWallsService;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -33,16 +37,19 @@ public class ProgressController {
   private final ProgressMomentsService momentsService;
   private final ProgressDetailsService detailsService;
   private final ProgressWallsService wallsService;
+  private final ProgressStoriesService storiesService;
 
   public ProgressController(
       ProgressService progressService,
       ProgressMomentsService momentsService,
       ProgressDetailsService detailsService,
-      ProgressWallsService wallsService) {
+      ProgressWallsService wallsService,
+      ProgressStoriesService storiesService) {
     this.progressService = progressService;
     this.momentsService = momentsService;
     this.detailsService = detailsService;
     this.wallsService = wallsService;
+    this.storiesService = storiesService;
   }
 
   @GetMapping("/me")
@@ -116,5 +123,52 @@ public class ProgressController {
   public ProgressHousemateResponse housemate(
       @PathVariable UUID householdId, @PathVariable UUID memberId, Authentication authentication) {
     return detailsService.housemate(householdId, memberId, authentication);
+  }
+
+  /** The one-time Welcome to Progress; {@code show} is false once it was finished or skipped. */
+  @GetMapping("/welcome")
+  public ProgressWelcomeResponse welcome(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return storiesService.welcome(householdId, authentication);
+  }
+
+  /**
+   * Marks the Welcome seen (idempotent) and baselines the recap and the moments to what it showed:
+   * {@code keys} are its level and medals in the moments ack format.
+   */
+  @PostMapping("/welcome/seen")
+  public ResponseEntity<Void> welcomeSeen(
+      @PathVariable UUID householdId,
+      @RequestBody(required = false) ProgressMomentsAckRequest request,
+      Authentication authentication) {
+    storiesService.markWelcomeSeen(
+        householdId, authentication, request == null ? null : request.keys());
+    return ResponseEntity.noContent().build();
+  }
+
+  /** The Monday recap of the latest closed week, or {@code recap: null} when there is none. */
+  @GetMapping("/recap")
+  public ProgressRecapResponse recap(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return storiesService.recap(householdId, authentication);
+  }
+
+  /** Marks a recap seen, capped at the viewer's latest closed week. */
+  @PostMapping("/recap/seen")
+  public ResponseEntity<Void> recapSeen(
+      @PathVariable UUID householdId,
+      @RequestBody(required = false) ProgressRecapSeenRequest request,
+      Authentication authentication) {
+    storiesService.markRecapSeen(
+        householdId, authentication, request == null ? null : request.week());
+    return ResponseEntity.noContent().build();
+  }
+
+  /** Dismisses the streak-at-risk banner for the week that closes next. */
+  @PostMapping("/risk/dismiss")
+  public ResponseEntity<Void> dismissRisk(
+      @PathVariable UUID householdId, Authentication authentication) {
+    storiesService.dismissRisk(householdId, authentication);
+    return ResponseEntity.noContent().build();
   }
 }

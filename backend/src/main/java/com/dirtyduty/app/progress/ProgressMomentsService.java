@@ -88,6 +88,14 @@ public class ProgressMomentsService {
   public void ack(UUID householdId, Authentication authentication, List<String> keys) {
     UUID userId = progressService.requireActiveMember(householdId, authentication);
     progressService.requireEnabled(householdId);
+    applyKeys(householdId, userId, keys);
+  }
+
+  /**
+   * Moves the marks for {@code keys} forward, in the lock order: progress_seen, progress_badge_seen
+   * (in badge key order), member_progress. Runs in the caller's transaction.
+   */
+  private void applyKeys(UUID householdId, UUID userId, List<String> keys) {
     if (keys == null) {
       return;
     }
@@ -165,6 +173,65 @@ public class ProgressMomentsService {
             userId);
       }
     }
+  }
+
+  /**
+   * Marks the Welcome seen (idempotent) and moves the moment marks up to what the Welcome showed:
+   * {@code keys} are its level and medals, in the ack format ("level:12", "medal:flawless:2"), so a
+   * medal or level reached after the Welcome loaded still comes as a moment. The medal baseline is
+   * set too (the Welcome was the reveal), and the recap mark goes to the last week whose close has
+   * passed, even if the weekly close hasn't run yet, so launch day never stacks a recap behind it.
+   * With no keys (an older client) a new seen row takes the current level. Same lock order as
+   * {@link #ack}: progress_seen, progress_badge_seen (in badge key order), member_progress.
+   */
+  @Transactional
+  public void markWelcomeSeen(UUID householdId, UUID userId, List<String> keys) {
+    ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
+    LocalDate weekStart = ProgressScoringService.currentWeekStart(clock.instant(), zone);
+    int level = ProgressLevels.levelFor(totalPoints(userId));
+    jdbc.update(
+        """
+            INSERT INTO progress_seen (user_id, seen_level, welcome_seen_at, badges_baselined_at)
+            VALUES (?, ?, NOW(), NOW())
+            ON CONFLICT (user_id) DO UPDATE
+                SET welcome_seen_at = COALESCE(progress_seen.welcome_seen_at, NOW()),
+                    badges_baselined_at = COALESCE(progress_seen.badges_baselined_at, NOW()),
+                    updated_at = NOW()
+            """,
+        userId,
+        Math.min(level, shownLevel(keys, level)));
+    applyKeys(householdId, userId, keys);
+    LocalDate latest = latestClosedWeek(householdId, userId);
+    // GREATEST ignores NULL: the orb mark takes the baseline a first moments request would.
+    jdbc.update(
+        """
+            INSERT INTO member_progress (household_id, user_id, seen_orb_week, recap_seen_week)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (household_id, user_id) DO UPDATE
+                SET seen_orb_week = GREATEST(member_progress.seen_orb_week, EXCLUDED.seen_orb_week),
+                    recap_seen_week =
+                        GREATEST(member_progress.recap_seen_week, EXCLUDED.recap_seen_week)
+            """,
+        householdId,
+        userId,
+        latest != null ? latest : weekStart.minusWeeks(2),
+        ProgressWeeks.latestClosedWeek(clock.instant(), zone));
+  }
+
+  /** The highest "level:N" in {@code keys}, else {@code fallback}. */
+  private static int shownLevel(List<String> keys, int fallback) {
+    Integer shown = null;
+    for (String key :
+        keys == null ? List.<String>of() : keys.stream().limit(MAX_ACK_KEYS).toList()) {
+      Matcher match = key == null ? null : LEVEL_KEY.matcher(key);
+      if (match != null && match.matches()) {
+        int n = Integer.parseInt(match.group(1));
+        if (n >= 1 && n <= ProgressLevels.MAX_LEVEL) {
+          shown = shown == null ? n : Math.max(shown, n);
+        }
+      }
+    }
+    return shown == null ? fallback : shown;
   }
 
   /**

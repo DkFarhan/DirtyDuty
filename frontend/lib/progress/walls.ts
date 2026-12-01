@@ -115,9 +115,10 @@ export function fameCopy(walls: ProgressWalls, timeZone: string) {
   const day = announceDay(walls.openMonthClosesAt, timeZone)
   const footnote = `${open}’s winners are announced on ${day}.`
   if (walls.fameState === "none_yet") {
+    // The same words as the empty Hall of Fame (Figma 487:862).
     return {
-      title: "The first winners are named soon.",
-      body: `${open} closes on ${day} at noon. You need at least 3 chores in a month to qualify.`,
+      title: `The first winners are announced on ${day}.`,
+      body: `Do at least 3 chores in ${open} to qualify. MVP, Most Reliable and Best Teammate are decided when the month closes.`,
       footnote: null,
     }
   }
@@ -187,4 +188,29 @@ export function allTimeBars(allTime: ProgressHallOfFame["allTime"]) {
     fraction: Math.max(0.04, entry.total / top),
     breakdown: winsBreakdown(entry),
   }))
+}
+
+/** The empty Hall of Fame (Figma 487:862): when the first awards come, and whether you qualify. */
+export function hallEmptyCopy(
+  upcoming: NonNullable<ProgressHallOfFame["upcoming"]>,
+  timeZone: string,
+  now: number,
+) {
+  const day = announceDay(upcoming.closesAt, timeZone)
+  const month = monthName(upcoming.month)
+  const days = Math.max(0, Math.ceil((Date.parse(upcoming.closesAt) - now) / 86_400_000))
+  const yours = upcoming.yourChores
+  const need = yours === null ? null : Math.max(0, upcoming.qualifyAt - yours)
+  return {
+    title: `The first winners are announced on ${day}.`,
+    body: `Do at least ${upcoming.qualifyAt} chores in ${month} to qualify. MVP, Most Reliable and Best Teammate are decided when the month closes.`,
+    days: String(days),
+    daysLabel: `${plural(days, "day")} until the first awards`,
+    qualify:
+      yours === null
+        ? null
+        : need === 0
+          ? `You have ${yours} ${plural(yours, "chore")} this month, so you qualify.`
+          : `${need} more ${plural(need!, "chore")} this month and you qualify.`,
+  }
 }

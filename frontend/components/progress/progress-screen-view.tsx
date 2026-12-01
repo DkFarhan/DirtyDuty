@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronRight, Crown, Lock, Shield } from "lucide-react"
+import { ChevronRight, Crown, Lock, Plus, Shield } from "lucide-react"
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react"
 import { BottomNav, type NavKey } from "@/components/chore-sync/bottom-nav"
 import type {
@@ -23,6 +23,8 @@ import {
   historyCells,
   houseCard,
   initialOf,
+  isNewMember,
+  othersLine,
   levelCard,
   orbRow,
   rankingLayout,
@@ -67,6 +69,8 @@ export interface ProgressScreenViewProps {
   /** Last month's walls; null hides them (loading, failed, or an older backend). */
   walls?: ProgressWalls | null
   onOpenHallOfFame?: () => void
+  /** A solo home's "Invite a housemate" (the existing invite flow); absent when you can't invite. */
+  onInvite?: () => void
 }
 
 export function ProgressScreenView(props: ProgressScreenViewProps) {
@@ -188,13 +192,37 @@ function ReadyContent(
         <Section {...rise()}>
           <LevelCardView from={seen} me={me} />
         </Section>
-        {!house.hidden && (
-          <Section {...rise()}>
-            <HouseCardView from={seen.house ?? 0} household={household} />
-          </Section>
-        )}
+        <Section {...rise()}>
+          <HouseCardView from={seen.house ?? 0} household={household} />
+        </Section>
       </div>
-      {ranking.kind !== "hidden" && (
+      {/* A solo home: "Better together" in place of the ranking, and no walls (Figma 487:6). */}
+      {house.solo && (
+        <Section {...rise()}>
+          <div className={styles.inviteWrap}>
+            <InviteCard
+              face={faceFor(viewerId ? colorFor(viewerId) : null)}
+              initial={initialOf(props.viewerName || "?")}
+              onInvite={props.onInvite}
+            />
+          </div>
+        </Section>
+      )}
+      {!house.solo && isNewMember(me) && (
+        <Section {...rise()}>
+          <section aria-labelledby="progress-week-title" className={styles.section}>
+            <div className={styles.sectionHead}>
+              <h2 id="progress-week-title">This week</h2>
+              <span>{closesLabel(household.thisWeek.closesAt, timeZone)}</span>
+            </div>
+            <EmptyCard
+              body={`Finish your first chore and you’ll show up next to ${othersLine(household, viewerId)}.`}
+              title="You’re not on the board yet"
+            />
+          </section>
+        </Section>
+      )}
+      {!house.solo && !isNewMember(me) && ranking.kind !== "hidden" && (
         <Section {...rise()}>
           <section aria-labelledby="progress-week-title" className={styles.section}>
             <div className={styles.sectionHead}>
@@ -219,7 +247,7 @@ function ReadyContent(
           <TrophyRow onOpen={props.onOpenTrophyCase} trophy={props.trophy} />
         </Section>
       )}
-      {props.walls && (
+      {props.walls && !house.solo && (
         <Section {...rise()}>
           <WallsSection
             colorFor={colorFor}
@@ -398,7 +426,7 @@ function HouseCardView({ household, from }: { household: ProgressHousehold; from
       <div className={styles.houseRow}>
         <Orb label="" name="house" size={76} state={card.stage === "seed" ? "locked" : "earned"} />
         <div className={styles.houseText}>
-          <p className={cn(styles.cardEyebrow, styles.gold)}>HOUSE STREAK</p>
+          <p className={cn(styles.cardEyebrow, styles.gold)}>{card.eyebrow}</p>
           <p className={styles.houseTitle}>{card.title}</p>
           <p className={styles.houseMeta}>
             <span>{card.stageLabel}</span>
@@ -581,30 +609,34 @@ function TrophyRow({ trophy, onOpen }: { trophy: ProgressTrophyCase; onOpen?: ()
         <h2 id="progress-trophy-title">Trophy case</h2>
         <span>{preview.countLabel}</span>
       </div>
-      <div className={styles.card}>
-        <ul className={styles.trophyRow}>
-          {preview.earned.map((medal) => (
-            <li className={styles.trophyItem} key={medal.key}>
-              <MedalArt icon={medalIcon(medal.key)} size={56} />
-              <span className={styles.trophyName}>{medal.name}</span>
-              <span className={styles.trophyTier}>Tier {medal.tier}</span>
-            </li>
-          ))}
-          {preview.next && (
-            <li className={styles.trophyItem}>
-              <MedalArt className={styles.trophyLocked} icon={Lock} locked size={56} />
-              <span className={cn(styles.trophyName, styles.faint)}>{preview.next.name}</span>
-              <span className={styles.trophyTier}>Next</span>
-            </li>
+      {trophy.earnedCount === 0 ? (
+        <FirstMedalCard trophy={trophy} />
+      ) : (
+        <div className={styles.card}>
+          <ul className={styles.trophyRow}>
+            {preview.earned.map((medal) => (
+              <li className={styles.trophyItem} key={medal.key}>
+                <MedalArt icon={medalIcon(medal.key)} size={56} />
+                <span className={styles.trophyName}>{medal.name}</span>
+                <span className={styles.trophyTier}>Tier {medal.tier}</span>
+              </li>
+            ))}
+            {preview.next && (
+              <li className={styles.trophyItem}>
+                <MedalArt className={styles.trophyLocked} icon={Lock} locked size={56} />
+                <span className={cn(styles.trophyName, styles.faint)}>{preview.next.name}</span>
+                <span className={styles.trophyTier}>Next</span>
+              </li>
+            )}
+          </ul>
+          {onOpen && (
+            <button className={styles.trophyLink} onClick={onOpen} type="button">
+              See all medals and titles
+              <ChevronRight aria-hidden="true" size={16} strokeWidth={2} />
+            </button>
           )}
-        </ul>
-        {onOpen && (
-          <button className={styles.trophyLink} onClick={onOpen} type="button">
-            See all medals and titles
-            <ChevronRight aria-hidden="true" size={16} strokeWidth={2} />
-          </button>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -619,54 +651,137 @@ function History({ me }: { me: ProgressMe }) {
         <h2 id="progress-history-title">Your history</h2>
         <span>LAST 12 WEEKS</span>
       </div>
-      <div className={styles.card}>
-        <ol aria-label="Last 12 weeks" className={styles.weeks}>
-          {cells.map((cell) => (
-            <li
-              aria-label={`Week of ${cell.weekStart}: ${cell.label}`}
-              className={cn(styles.week, styles[`week_${cell.kind}` as keyof typeof styles])}
-              key={cell.weekStart}
-            >
-              {cell.kind === "shield" && <Shield aria-hidden="true" size={12} strokeWidth={2} />}
+      {me.history.length === 0 ? (
+        <EmptyCard
+          body="Each week you finish shows up here as a dot: clean, shield used, missed or away."
+          title="Your history starts this week"
+        />
+      ) : (
+        <div className={styles.card}>
+          <ol aria-label="Last 12 weeks" className={styles.weeks}>
+            {cells.map((cell) => (
+              <li
+                aria-label={`Week of ${cell.weekStart}: ${cell.label}`}
+                className={cn(styles.week, styles[`week_${cell.kind}` as keyof typeof styles])}
+                key={cell.weekStart}
+              >
+                {cell.kind === "shield" && <Shield aria-hidden="true" size={12} strokeWidth={2} />}
+              </li>
+            ))}
+          </ol>
+          <ul aria-label="Legend" className={styles.legend}>
+            <li>
+              <span className={cn(styles.key, styles.week_clean)} />
+              Clean
             </li>
-          ))}
-        </ol>
-        <ul aria-label="Legend" className={styles.legend}>
-          <li>
-            <span className={cn(styles.key, styles.week_clean)} />
-            Clean
-          </li>
-          <li>
-            <span className={cn(styles.key, styles.week_shield)} />
-            Shield used
-          </li>
-          <li>
-            <span className={cn(styles.key, styles.week_missed)} />
-            Missed
-          </li>
-          <li>
-            <span className={cn(styles.key, styles.week_away)} />
-            Away
-          </li>
-        </ul>
-        <hr className={styles.divider} />
-        <dl className={styles.records}>
-          {recordTiles(me.records).map((tile) => (
-            <div key={tile.label}>
-              <dt>
-                {tile.label}
-                {tile.record && <span className={styles.recordTag}>Record</span>}
-              </dt>
-              <dd>
-                <span className={cn(styles.recordValue, tile.record && styles.gold)}>
-                  {tile.value}
-                </span>
-                {tile.unit && <span className={styles.recordUnit}>{tile.unit}</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
+            <li>
+              <span className={cn(styles.key, styles.week_shield)} />
+              Shield used
+            </li>
+            <li>
+              <span className={cn(styles.key, styles.week_missed)} />
+              Missed
+            </li>
+            <li>
+              <span className={cn(styles.key, styles.week_away)} />
+              Away
+            </li>
+          </ul>
+          <hr className={styles.divider} />
+          <dl className={styles.records}>
+            {recordTiles(me.records).map((tile) => (
+              <div key={tile.label}>
+                <dt>
+                  {tile.label}
+                  {tile.record && <span className={styles.recordTag}>Record</span>}
+                </dt>
+                <dd>
+                  <span className={cn(styles.recordValue, tile.record && styles.gold)}>
+                    {tile.value}
+                  </span>
+                  {tile.unit && <span className={styles.recordUnit}>{tile.unit}</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </section>
+  )
+}
+
+// ---- Solo and first-week states ------------------------------------------------------------
+
+function EmptyCard({ title, body, art }: { title: string; body: string; art?: ReactNode }) {
+  return (
+    <div className={styles.emptyCard}>
+      {art}
+      <div>
+        <p className={styles.emptyTitle}>{title}</p>
+        <p className={styles.emptyBody}>{body}</p>
       </div>
+    </div>
+  )
+}
+
+/** No medal yet: the closest one, and how to earn it (Figma 487:854). */
+function FirstMedalCard({ trophy }: { trophy: ProgressTrophyCase }) {
+  const closest = trophy.closestToNext[0]
+  const locked = trophy.stillToEarn[0]
+  const body = closest
+    ? `${closest.name}: ${closest.current} of ${closest.target} so far.`
+    : locked
+      ? `${locked.name}: ${locked.howToEarn.charAt(0).toLowerCase()}${locked.howToEarn.slice(1)}`
+      : "Finish chores to earn your first."
+  return (
+    <EmptyCard
+      art={<MedalArt className={styles.trophyLocked} icon={Lock} locked size={48} />}
+      body={body}
+      title="Your first medal is close"
+    />
+  )
+}
+
+/** A solo home: rankings, walls and thanks start when someone joins (Figma 487:411). */
+function InviteCard({
+  face,
+  initial,
+  onInvite,
+}: {
+  face: readonly [string, string]
+  initial: string
+  onInvite?: () => void
+}) {
+  return (
+    <section aria-labelledby="progress-invite-title" className={cn(styles.card, styles.inviteCard)}>
+      <div aria-hidden="true" className={styles.ghostSeats}>
+        <span
+          className={styles.face}
+          style={
+            { "--face-size": "44px", "--face-a": face[0], "--face-b": face[1] } as CSSProperties
+          }
+        >
+          {initial}
+        </span>
+        <span className={styles.ghostSeat}>
+          <Plus size={16} strokeWidth={2} />
+        </span>
+        <span className={styles.ghostSeat}>
+          <Plus size={16} strokeWidth={2} />
+        </span>
+      </div>
+      <h2 className={styles.inviteTitle} id="progress-invite-title">
+        Better together
+      </h2>
+      <p className={styles.inviteBody}>
+        Rankings, the Wall of Fame and thanks turn on when someone joins your home. Your level,
+        streak and medals already count.
+      </p>
+      {onInvite && (
+        <button className={styles.inviteButton} onClick={onInvite} type="button">
+          Invite a housemate
+        </button>
+      )}
     </section>
   )
 }

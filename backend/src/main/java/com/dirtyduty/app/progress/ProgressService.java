@@ -117,7 +117,42 @@ public class ProgressService {
         streak,
         history(householdId, userId),
         records(householdId, userId, streak.best()),
-        wornTitle(householdId, userId));
+        wornTitle(householdId, userId),
+        risk(householdId, userId, zone, now, weekStart, viewerWeek));
+  }
+
+  /**
+   * The week that closes next for the streak-at-risk banner. On Monday before noon that is last
+   * week, which is read separately; otherwise it is this week, already read for {@code thisWeek}.
+   */
+  private ProgressMeResponse.Risk risk(
+      UUID householdId,
+      UUID userId,
+      ZoneId zone,
+      Instant now,
+      LocalDate weekStart,
+      WeekSnapshotReader.MemberWeek viewerWeek) {
+    LocalDate open = ProgressWeeks.openWeek(now, zone);
+    WeekSnapshotReader.MemberWeek week =
+        open.equals(weekStart)
+            ? viewerWeek
+            : weekSnapshots.read(householdId, zone, open, now).members().stream()
+                .filter(member -> member.userId().equals(userId))
+                .findFirst()
+                .orElse(null);
+    List<LocalDate> dismissed =
+        jdbc.query(
+            "SELECT risk_dismissed_week FROM member_progress WHERE household_id=? AND user_id=?",
+            (rs, row) -> rs.getObject("risk_dismissed_week", LocalDate.class),
+            householdId,
+            userId);
+    return new ProgressMeResponse.Risk(
+        open,
+        ProgressWeeks.riskOpensAt(open, zone).atOffset(ZoneOffset.UTC),
+        ProgressWeeks.closesAt(open, zone).atOffset(ZoneOffset.UTC),
+        week == null ? 0 : week.counted(),
+        week == null ? 0 : week.done(),
+        dismissed.isEmpty() ? null : dismissed.getFirst());
   }
 
   /** The viewer's last 12 closed weeks here, oldest first. */
@@ -216,6 +251,13 @@ public class ProgressService {
             "SELECT COUNT(*) FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
             Integer.class,
             householdId);
+    if (memberCount == 1) {
+      // A solo home: the house orb follows the member's own streak (weeks closed before the solo
+      // rule, or while someone else was still here, may have stored a different house streak).
+      ProgressMeResponse.Streak own = streak(householdId, viewerId);
+      streak = own.current();
+      best = Math.max(best, own.best());
+    }
     ProgressHouseholdResponse.House house =
         new ProgressHouseholdResponse.House(
             streak,

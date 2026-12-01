@@ -46,8 +46,10 @@ import { HallOfFameScreen } from "./screens/hall-of-fame-screen"
 import { TrophyCaseScreen } from "./screens/trophy-case-screen"
 import { ProgressMomentsProvider } from "@/lib/progress/moments-context"
 import { ProgressProvider } from "@/lib/progress/progress-context"
+import { ProgressStoriesProvider } from "@/lib/progress/stories-context"
 import { ThanksProvider } from "@/lib/progress/thanks-context"
 import { ProgressMomentLayer } from "@/components/progress/moments/moment-layer"
+import { ProgressStoryLayer } from "@/components/progress/stories/story-layer"
 
 const authenticationScreens = new Set<Screen>([
   "login",
@@ -366,33 +368,36 @@ export function AppShell({ initialScreen = "login" }: { initialScreen?: Screen }
           <HouseholdProvider>
             <ChoreSyncProvider initialScreen={initialScreen}>
               <ProgressProvider>
-                <ProgressMomentsProvider>
-                  <ThemedThanksProvider>
-                    <PushSubscriptionHealthProvider>
-                      <BoardUnseenProvider>
-                        {/* Each screen paints its own background. The wrapper uses the theme-color
+                <ProgressStoriesProvider>
+                  <ProgressMomentsProvider>
+                    <ThemedThanksProvider>
+                      <PushSubscriptionHealthProvider>
+                        <BoardUnseenProvider>
+                          {/* Each screen paints its own background. The wrapper uses the theme-color
                       canvas so any edge it shows (landscape notch insets, overscroll) matches the
                       screens, and its side padding keeps landscape content clear of the notch now
                       that the viewport covers the whole display. */}
-                        <div className="min-h-screen flex items-start justify-center bg-[#edf8f4] dark:bg-[#061923]">
-                          {/* data-app-root: made inert behind an open Progress moment. */}
-                          <div
-                            className="w-full min-h-screen relative overflow-hidden max-w-none shadow-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-                            data-app-root=""
-                          >
-                            <AppLaunchGate>
-                              <HouseholdRefreshNotice />
-                              <ScreenTopInset>
-                                <ScreenRouter />
-                              </ScreenTopInset>
-                            </AppLaunchGate>
+                          <div className="min-h-screen flex items-start justify-center bg-[#edf8f4] dark:bg-[#061923]">
+                            {/* data-app-root: made inert behind an open Progress moment. */}
+                            <div
+                              className="w-full min-h-screen relative overflow-hidden max-w-none shadow-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+                              data-app-root=""
+                            >
+                              <AppLaunchGate>
+                                <HouseholdRefreshNotice />
+                                <ScreenTopInset>
+                                  <ScreenRouter />
+                                </ScreenTopInset>
+                              </AppLaunchGate>
+                            </div>
+                            <ProgressMomentLayer />
+                            <ProgressStoryLayer />
                           </div>
-                          <ProgressMomentLayer />
-                        </div>
-                      </BoardUnseenProvider>
-                    </PushSubscriptionHealthProvider>
-                  </ThemedThanksProvider>
-                </ProgressMomentsProvider>
+                        </BoardUnseenProvider>
+                      </PushSubscriptionHealthProvider>
+                    </ThemedThanksProvider>
+                  </ProgressMomentsProvider>
+                </ProgressStoriesProvider>
               </ProgressProvider>
             </ChoreSyncProvider>
           </HouseholdProvider>

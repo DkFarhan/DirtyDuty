@@ -373,8 +373,22 @@ public class WeekCloseService {
                 number(house.get("best_house_streak")),
                 number(house.get("house_shields")),
                 number(house.get("perfect_weeks")));
+    Map<UUID, MemberState> before = memberStates(householdId);
+    // In a solo home the house orb follows the one member's own streak.
     HouseClose houseClose =
-        WeekRules.closeHouse(houseBefore, week.houseDue(), week.houseDone(), week.houseOnTime());
+        week.members().size() == 1
+            ? WeekRules.closeSoloHouse(
+                houseBefore,
+                WeekRules.closeMember(
+                    before.getOrDefault(week.members().getFirst().userId(), MemberState.start()),
+                    week.members().getFirst().counted(),
+                    week.members().getFirst().unfinished(),
+                    weekStart),
+                week.houseDue(),
+                week.houseDone(),
+                week.houseOnTime())
+            : WeekRules.closeHouse(
+                houseBefore, week.houseDue(), week.houseDone(), week.houseOnTime());
 
     int inserted =
         jdbc.update(
@@ -400,7 +414,6 @@ public class WeekCloseService {
       return Close.ALREADY_CLOSED;
     }
 
-    Map<UUID, MemberState> before = memberStates(householdId);
     List<RankEntry> ranking =
         WeekRules.rank(
             week.members().stream()

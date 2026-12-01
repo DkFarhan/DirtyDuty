@@ -33,12 +33,28 @@ public class ProgressWallsService {
 
   private final JdbcTemplate jdbc;
   private final ProgressService progressService;
+  private final MonthSnapshotReader monthSnapshots;
   private final Clock clock;
 
-  public ProgressWallsService(JdbcTemplate jdbc, ProgressService progressService, Clock clock) {
+  public ProgressWallsService(
+      JdbcTemplate jdbc,
+      ProgressService progressService,
+      MonthSnapshotReader monthSnapshots,
+      Clock clock) {
     this.jdbc = jdbc;
     this.progressService = progressService;
+    this.monthSnapshots = monthSnapshots;
     this.clock = clock;
+  }
+
+  /**
+   * The month the next announcement is about. Before the open month's noon close on the 1st, the
+   * month before is still open too; the announcement line is about the next close either way.
+   */
+  private LocalDate openMonth(ZoneId zone) {
+    LocalDate openMonth = MonthRules.monthOf(clock.instant().atZone(zone).toLocalDate());
+    LocalDate nextToClose = MonthRules.latestClosedMonth(clock.instant(), zone).plusMonths(1);
+    return nextToClose.isBefore(openMonth) ? nextToClose : openMonth;
   }
 
   /** One stored award row with its winner. */
@@ -49,13 +65,7 @@ public class ProgressWallsService {
   public ProgressWallsResponse walls(UUID householdId, Authentication authentication) {
     progressService.requireActiveMember(householdId, authentication);
     ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
-    LocalDate openMonth = MonthRules.monthOf(clock.instant().atZone(zone).toLocalDate());
-    // Before the open month's noon close on the 1st, the month before is still open too; the
-    // announcement line is about the next close either way.
-    LocalDate nextToClose = MonthRules.latestClosedMonth(clock.instant(), zone).plusMonths(1);
-    if (nextToClose.isBefore(openMonth)) {
-      openMonth = nextToClose;
-    }
+    LocalDate openMonth = openMonth(zone);
 
     List<Map<String, Object>> latest =
         jdbc.queryForList(
@@ -130,8 +140,8 @@ public class ProgressWallsService {
    */
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ProgressHallOfFameResponse hallOfFame(UUID householdId, Authentication authentication) {
-    progressService.requireActiveMember(householdId, authentication);
-    progressService.requireEnabled(householdId);
+    UUID viewerId = progressService.requireActiveMember(householdId, authentication);
+    ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
 
     List<LocalDate> months =
         jdbc.queryForList(
@@ -188,7 +198,24 @@ public class ProgressWallsService {
                         entry -> entry.member().displayName(), String.CASE_INSENSITIVE_ORDER)
                     .thenComparing(entry -> entry.member().userId()))
             .toList();
-    return new ProgressHallOfFameResponse(monthList, allTime);
+    LocalDate openMonth = openMonth(zone);
+    // Only the empty Hall shows the viewer's count, so the month is read only then.
+    Integer yourChores =
+        months.isEmpty()
+            ? monthSnapshots.read(householdId, zone, openMonth).stream()
+                .filter(member -> member.userId().equals(viewerId))
+                .mapToInt(MonthRules.MemberMonth::counted)
+                .findFirst()
+                .orElse(0)
+            : null;
+    return new ProgressHallOfFameResponse(
+        monthList,
+        allTime,
+        new ProgressHallOfFameResponse.Upcoming(
+            openMonth,
+            MonthRules.closesAt(openMonth, zone).atOffset(ZoneOffset.UTC),
+            yourChores,
+            MonthRules.MIN_COUNTED));
   }
 
   /** The award rows of one month, or of every month when {@code month} is null. */

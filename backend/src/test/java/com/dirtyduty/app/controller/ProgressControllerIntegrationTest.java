@@ -208,11 +208,13 @@ class ProgressControllerIntegrationTest {
     mockMvc
         .perform(get("/api/households/" + householdId + "/progress/household").cookie(session))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.house.streak").value(3))
-        .andExpect(jsonPath("$.house.best").value(4))
+        // A solo home: the house orb follows the member's own streak (5, best 7), not the
+        // stored house streak (3, best 4).
+        .andExpect(jsonPath("$.house.streak").value(5))
+        .andExpect(jsonPath("$.house.best").value(7))
         .andExpect(jsonPath("$.house.shields").value(1))
         .andExpect(jsonPath("$.house.perfectWeeks").value(2))
-        .andExpect(jsonPath("$.house.stage").value("glow"))
+        .andExpect(jsonPath("$.house.stage").value("bloom"))
         .andExpect(jsonPath("$.house.bestStage").value("bloom"))
         .andExpect(jsonPath("$.house.memberCount").value(1))
         .andExpect(jsonPath("$.thisWeek.weekStart").value(thisWeek.toString()))

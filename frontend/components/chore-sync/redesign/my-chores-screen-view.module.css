@@ -1544,6 +1544,11 @@
 }
 
 .attentionRequest {
+  /* The attention card is dark in both themes, so the "Taken over from…" / "Swapped with…" note
+     takes the dark theme's ink, not the page's light teal (1.4:1 there): at least 5.8:1 against
+     every stop of the card's gradient, in both themes. */
+  --request-note-ink: #7ae8da;
+
   min-height: 24px;
   margin: 4px 0 0 -1px;
 }

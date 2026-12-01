@@ -50,7 +50,7 @@ describe("monthly walls on Progress", () => {
         walls={wallsPreview("none_yet")}
       />,
     )
-    expect(screen.getByText("The first winners are named soon.")).toBeTruthy()
+    expect(screen.getByText(/^The first winners are announced on /)).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Hall of Fame" })).toBeNull()
   })
 

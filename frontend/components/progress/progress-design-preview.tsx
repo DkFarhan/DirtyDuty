@@ -24,6 +24,18 @@ import { ProgressScreenView } from "./progress-screen-view"
 import { HallOfFameView } from "./hall-of-fame-view"
 import { type TitleSelection, TrophyCaseView } from "./trophy-case-view"
 import { WallOfShameSetting } from "./wall-of-shame-setting"
+import { RecapStories } from "./stories/recap-stories"
+import { WelcomeFlow, type WelcomeStep } from "./stories/welcome-flow"
+import {
+  HALL_EMPTY_NOW,
+  HALL_EMPTY_PREVIEW,
+  RECAP_PREVIEW_NOW,
+  recapPreview,
+  TROPHY_NONE,
+  welcomePreview,
+} from "./stories/stories-preview-fixtures"
+import { StreakRiskBanner } from "./streak-risk/streak-risk-banner"
+import type { RecapOutcome } from "@/lib/progress/api"
 import { ThanksPreview, previewSets, type PreviewSet } from "./thanks/thanks-preview"
 import {
   HALL_PREVIEW,
@@ -54,6 +66,10 @@ const views = [
   "setting",
   "thanks",
   "sticker-sheet",
+  "welcome",
+  "recap",
+  "risk",
+  "hall-empty",
 ] as const
 type PreviewView = (typeof views)[number]
 const viewLabel: Record<PreviewView, string> = {
@@ -65,6 +81,20 @@ const viewLabel: Record<PreviewView, string> = {
   setting: "Wall of Shame setting",
   thanks: "Thanks: cards",
   "sticker-sheet": "Thanks: sticker sheet",
+  welcome: "Welcome",
+  recap: "Monday recap",
+  risk: "Home: streak at risk",
+  "hall-empty": "Hall of Fame: empty",
+}
+
+const welcomeSteps = ["intro", "start", "medal", "rarest", "cabinet"] as const
+type WelcomeStepName = (typeof welcomeSteps)[number]
+const recapOutcomes: RecapOutcome[] = ["CLEAN", "SHIELD_USED", "BROKEN", "FROZEN"]
+
+function welcomeStep(name: WelcomeStepName, medals: number): WelcomeStep {
+  if (name === "medal") return { screen: "medal", index: 0 }
+  if (name === "rarest") return { screen: "medal", index: medals - 1 }
+  return { screen: name }
 }
 
 function isWalls(value: string | null): value is WallsPreview {
@@ -84,7 +114,9 @@ function isMoment(value: string | null): value is MomentPreview {
  * the Phase 5 trophy case and housemate card, and the Phase 6 walls, Hall of Fame and setting
  * (?scenario=…&theme=…&moment=…&reduced=1&medals=locked&walls=awarded|not_enough_members|none_yet|
  * shame_winner|shame_clean&view=trophy-medals|trophy-titles|housemate|hall|setting|thanks|
- * sticker-sheet&set=bathroom|kitchen|laundry|outdoor|house&shame=on).
+ * sticker-sheet&set=bathroom|kitchen|laundry|outdoor|house&shame=on), and the Phase 8 stories:
+ * view=welcome&step=intro|start|medal|rarest|cabinet&reveal=0, view=recap&card=0–3&outcome=CLEAN|
+ * SHIELD_USED|BROKEN|FROZEN&solo=1, view=risk, view=hall-empty.
  */
 export function ProgressDesignPreview() {
   const [scenario, setScenario] = useState<ProgressPreviewScenario>("five")
@@ -101,6 +133,11 @@ export function ProgressDesignPreview() {
   const [walls, setWalls] = useState<WallsPreview>("awarded")
   const [shameOn, setShameOn] = useState(false)
   const [stickerSet, setStickerSet] = useState<PreviewSet>("bathroom")
+  const [step, setStep] = useState<WelcomeStepName>("intro")
+  const [reveal, setReveal] = useState(true)
+  const [card, setCard] = useState(0)
+  const [outcome, setOutcome] = useState<RecapOutcome>("CLEAN")
+  const [soloRecap, setSoloRecap] = useState(false)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -117,6 +154,18 @@ export function ProgressDesignPreview() {
     const requestedWalls = params.get("walls")
     if (isWalls(requestedWalls)) setWalls(requestedWalls)
     if (params.get("shame") === "on") setShameOn(true)
+    const requestedStep = params.get("step")
+    if (requestedStep && (welcomeSteps as readonly string[]).includes(requestedStep)) {
+      setStep(requestedStep as WelcomeStepName)
+    }
+    if (params.get("reveal") === "0") setReveal(false)
+    const requestedCard = Number(params.get("card"))
+    if (Number.isInteger(requestedCard) && requestedCard > 0) setCard(requestedCard)
+    const requestedOutcome = params.get("outcome")
+    if (requestedOutcome && (recapOutcomes as string[]).includes(requestedOutcome)) {
+      setOutcome(requestedOutcome as RecapOutcome)
+    }
+    if (params.get("solo") === "1") setSoloRecap(true)
     const requestedSet = params.get("set")
     if (requestedSet && (previewSets as string[]).includes(requestedSet)) {
       setStickerSet(requestedSet as PreviewSet)
@@ -161,7 +210,53 @@ export function ProgressDesignPreview() {
       <div data-pg-reduced={reduced ? "true" : "false"}>
         <StaticProgressProvider value={providerValue}>
           <StaticMomentsProvider value={momentsValue}>
-            {view === "thanks" || view === "sticker-sheet" ? (
+            {view === "welcome" ? (
+              <WelcomeFlow
+                face={faceFor(previewColorFor(PREVIEW_VIEWER))}
+                initial="A"
+                initialStep={welcomeStep(step, welcomePreview(reveal).medals?.length ?? 1)}
+                inline={{ theme }}
+                key={`welcome-${step}-${reveal}-${theme}-${replay}-${reduced}`}
+                onFinish={() => undefined}
+                welcome={welcomePreview(reveal)}
+              />
+            ) : view === "recap" ? (
+              <RecapStories
+                colorFor={previewColorFor}
+                householdName="The Common Room"
+                initialCard={card}
+                inline={{ theme }}
+                key={`recap-${card}-${outcome}-${soloRecap}-${theme}-${replay}-${reduced}`}
+                now={RECAP_PREVIEW_NOW}
+                onClose={() => undefined}
+                recap={recapPreview(outcome, soloRecap)}
+                timeZone="UTC"
+                viewerId={PREVIEW_VIEWER}
+              />
+            ) : view === "risk" ? (
+              <div className={styles.riskPage} data-theme={theme}>
+                <StreakRiskBanner
+                  key={`risk-${theme}-${replay}`}
+                  left={2}
+                  onDismiss={() => undefined}
+                  onOpen={() => undefined}
+                  streak={7}
+                  theme={theme}
+                />
+              </div>
+            ) : view === "hall-empty" ? (
+              <HallOfFameView
+                colorFor={previewColorFor}
+                hall={HALL_EMPTY_PREVIEW}
+                householdName="The Common Room"
+                key={`hall-empty-${theme}`}
+                now={HALL_EMPTY_NOW}
+                onBack={() => setView("progress")}
+                onRetry={() => undefined}
+                state="ready"
+                theme={theme}
+              />
+            ) : view === "thanks" || view === "sticker-sheet" ? (
               <ThanksPreview
                 key={`${view}-${stickerSet}-${theme}-${replay}`}
                 sheet={view === "sticker-sheet" ? stickerSet : null}
@@ -231,8 +326,15 @@ export function ProgressDesignPreview() {
                 onOpenMember={() => setView("housemate")}
                 onOpenTrophyCase={() => setView("trophy-medals")}
                 trophy={
-                  fixture.state === "ready" ? (lockedMedals ? TROPHY_LOCKED : TROPHY_EARNED) : null
+                  fixture.state !== "ready"
+                    ? null
+                    : scenario === "new-member"
+                      ? TROPHY_NONE
+                      : lockedMedals
+                        ? TROPHY_LOCKED
+                        : TROPHY_EARNED
                 }
+                onInvite={() => undefined}
                 walls={fixture.state === "ready" ? wallsPreview(walls) : null}
                 onOpenHallOfFame={() => setView("hall")}
               />
@@ -323,6 +425,55 @@ export function ProgressDesignPreview() {
                     type="checkbox"
                   />{" "}
                   Mostly locked
+                </label>
+                <select
+                  aria-label="Welcome step"
+                  onChange={(event) => setStep(event.target.value as WelcomeStepName)}
+                  value={step}
+                >
+                  {welcomeSteps.map((item) => (
+                    <option key={item} value={item}>
+                      Welcome: {item}
+                    </option>
+                  ))}
+                </select>
+                <label>
+                  <input
+                    checked={reveal}
+                    onChange={(event) => setReveal(event.target.checked)}
+                    type="checkbox"
+                  />{" "}
+                  Medal reveal
+                </label>
+                <select
+                  aria-label="Recap card"
+                  onChange={(event) => setCard(Number(event.target.value))}
+                  value={card}
+                >
+                  {[0, 1, 2, 3].map((item) => (
+                    <option key={item} value={item}>
+                      Recap card {item + 1}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Recap outcome"
+                  onChange={(event) => setOutcome(event.target.value as RecapOutcome)}
+                  value={outcome}
+                >
+                  {recapOutcomes.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <label>
+                  <input
+                    checked={soloRecap}
+                    onChange={(event) => setSoloRecap(event.target.checked)}
+                    type="checkbox"
+                  />{" "}
+                  Solo recap
                 </label>
                 <button onClick={() => setReplay((count) => count + 1)} type="button">
                   Replay

@@ -145,7 +145,9 @@ export function heroCopy(streak: ProgressMe["streak"]): HeroCopy {
   const shieldLabel =
     shields > 0
       ? `${shields} ${plural(shields, "shield")} ready`
-      : `Next shield in ${4 - shieldProgress} clean ${plural(4 - shieldProgress, "week")}`
+      : best === 0 && shieldProgress === 0
+        ? "First shield at 4 weeks"
+        : `Next shield in ${4 - shieldProgress} clean ${plural(4 - shieldProgress, "week")}`
   const bestLabel = best > 0 ? `Best: ${best} ${plural(best, "week")}` : null
   if (current <= 0 || !currentOrb) {
     return {
@@ -209,7 +211,9 @@ export function levelCard(me: ProgressMe): LevelCard {
 // ---- House card ----------------------------------------------------------------------------
 
 export type HouseCard = {
-  hidden: boolean
+  /** A solo home: the orb follows the member's own streak (system plan §6). */
+  solo: boolean
+  eyebrow: string
   stage: HouseStageName
   stageLabel: string
   title: string
@@ -234,18 +238,21 @@ export function houseCard(household: ProgressHousehold): HouseCard {
   const rate = thisWeek.rate ?? 0
   const onTrack = thisWeek.due === 0 || rate >= thisWeek.goal
   const need = choresToGoal(thisWeek.due, thisWeek.done)
+  const solo = house.memberCount <= 1
   return {
-    hidden: house.memberCount <= 1,
+    solo,
+    eyebrow: solo ? "HOME STREAK" : "HOUSE STREAK",
     stage: house.stage,
     stageLabel: house.stage.charAt(0).toUpperCase() + house.stage.slice(1),
-    title: `${house.streak} ${plural(house.streak, "week")} together`,
+    title: `${house.streak} ${plural(house.streak, "week")}${solo ? ", just you" : " together"}`,
     shield: house.shields > 0 ? `${house.shields} house shield` : null,
     onTrack,
     status: onTrack ? "On track this week" : "Behind this week",
     percent: `${Math.round(rate * 100)}%`,
     fraction: Math.min(1, Math.max(0, rate)),
-    helper:
-      thisWeek.due === 0
+    helper: solo
+      ? "In a solo home, the orb follows your own streak."
+      : thisWeek.due === 0
         ? "Nothing due yet this week."
         : need === 0
           ? "Goal reached. Keep it going."
@@ -373,4 +380,20 @@ export function recordTiles(records: ProgressMe["records"]): RecordTile[] {
       unit: records.onTimeRate === null ? "" : "%",
     },
   ]
+}
+
+// ---- Solo and first-week states (Figma 487:6, 487:423) --------------------------------------
+
+/** A brand-new member: no closed week here and nothing done yet this week. */
+export function isNewMember(me: ProgressMe) {
+  return me.history.length === 0 && me.thisWeek.done === 0 && me.records.totalChores === 0
+}
+
+/** "Sam, Maya and Rubayet" from the other people in the ranking. */
+export function othersLine(household: ProgressHousehold, viewerId: string | null) {
+  const names = household.ranking
+    .filter((entry) => entry.userId !== viewerId)
+    .map((entry) => entry.displayName)
+  if (names.length <= 1) return names[0] ?? "your housemates"
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 }
