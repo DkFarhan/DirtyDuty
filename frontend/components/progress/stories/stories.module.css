@@ -56,7 +56,8 @@
   min-height: 844px;
 }
 
-:global(html:not(.dark)) .screen,
+/* An explicitly dark preview (.dark) keeps its palette on a light page. */
+:global(html:not(.dark)) .screen:not(.dark),
 .light.light {
   --st-bg:
     radial-gradient(70% 32% at 50% 28%, rgb(22 141 134 / 16%), transparent 100%),

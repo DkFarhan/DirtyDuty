@@ -177,6 +177,15 @@ describe("houseCard helper text", () => {
     expect(solo.title).toMatch(/, just you$/)
     expect(solo.helper).toBe("In a solo home, the orb follows your own streak.")
   })
+
+  it("is on track in a solo home only when every counted chore is done", () => {
+    // 9 of 10 meets the house goal, but the member's clean week needs all 10.
+    const nine = houseCard(household({ memberCount: 1 }, { done: 9, rate: 0.9 }, 1))
+    expect(nine.onTrack).toBe(false)
+    expect(nine.status).toBe("Behind this week")
+    const all = houseCard(household({ memberCount: 1 }, { done: 10, rate: 1 }, 1))
+    expect(all.onTrack).toBe(true)
+  })
 })
 
 describe("rankingLayout", () => {

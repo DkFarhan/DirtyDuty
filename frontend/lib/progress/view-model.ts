@@ -236,9 +236,11 @@ export function choresToGoal(due: number, done: number) {
 export function houseCard(household: ProgressHousehold): HouseCard {
   const { house, thisWeek } = household
   const rate = thisWeek.rate ?? 0
-  const onTrack = thisWeek.due === 0 || rate >= thisWeek.goal
-  const need = choresToGoal(thisWeek.due, thisWeek.done)
   const solo = house.memberCount <= 1
+  const need = choresToGoal(thisWeek.due, thisWeek.done)
+  // A solo home follows the member's clean-week rule (every counted chore done), not the 90% goal.
+  const onTrack =
+    thisWeek.due === 0 || (solo ? thisWeek.done >= thisWeek.due : rate >= thisWeek.goal)
   return {
     solo,
     eyebrow: solo ? "HOME STREAK" : "HOUSE STREAK",

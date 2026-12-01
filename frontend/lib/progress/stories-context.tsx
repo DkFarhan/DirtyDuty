@@ -21,6 +21,8 @@ type StoriesContextValue = {
   finishWelcome: () => void
   /** Closes the recap: marks it seen; "progress" then opens the Progress tab. */
   closeRecap: (then?: "progress") => void
+  /** The moments provider says whether a moment is on screen: a waiting recap holds behind it. */
+  reportMoment: (open: boolean) => void
 }
 
 const OFF: StoriesContextValue = {
@@ -28,6 +30,7 @@ const OFF: StoriesContextValue = {
   blocking: false,
   finishWelcome: () => {},
   closeRecap: () => {},
+  reportMoment: () => {},
 }
 
 const StoriesContext = createContext<StoriesContextValue>(OFF)
@@ -78,7 +81,9 @@ export function ProgressStoriesProvider({ children }: { children: React.ReactNod
   const [pending, setPending] = useState<{ scope: string; story: Story } | null>(null)
   const [current, setCurrent] = useState<{ scope: string; story: Story } | null>(null)
   const shown = useRef(new Set<string>())
+  // When each scope last had a recap answer handled (or finished its Welcome).
   const lastRecapCheck = useRef(new Map<string, number>())
+  const [momentOpen, setMomentOpen] = useState(false)
 
   // A new scope starts from the Welcome; nothing from the last one carries over.
   useEffect(() => {
@@ -125,19 +130,22 @@ export function ProgressStoriesProvider({ children }: { children: React.ReactNod
         Date.now() - (lastRecapCheck.current.get(scope) ?? 0) > RECAP_RECHECK_MS &&
         lastRecapCheck.current.has(scope))
     if (!due) return
-    lastRecapCheck.current.set(scope, Date.now())
     let live = true
+    // Counted only once its answer is handled: a request a refresh cancels doesn't throttle the next.
     progressApi
       .recap(householdId)
       .then(({ recap }) => {
         if (!live) return
+        lastRecapCheck.current.set(scope, Date.now())
         if (recap && !shown.current.has(`${scope}:recap:${recap.weekStart}`)) {
           setPending({ scope, story: { kind: "recap", recap } })
         }
         setPhase({ scope, step: "done" })
       })
       .catch(() => {
-        if (live) setPhase({ scope, step: "done" })
+        if (!live) return
+        lastRecapCheck.current.set(scope, Date.now())
+        setPhase({ scope, step: "done" })
       })
     return () => {
       live = false
@@ -151,25 +159,30 @@ export function ProgressStoriesProvider({ children }: { children: React.ReactNod
   const showing = current && current.scope === scope ? current.story : null
 
   useEffect(() => {
-    if (!scope || !waiting || showing || !onMainTab || otherModalOpen) return
+    // One story or moment at a time: a recap that arrives while a moment is up waits for it.
+    if (!scope || !waiting || showing || !onMainTab || otherModalOpen || momentOpen) return
     shown.current.add(
       waiting.kind === "welcome" ? `${scope}:welcome` : `${scope}:recap:${waiting.recap.weekStart}`,
     )
     setCurrent({ scope, story: waiting })
     setPending(null)
-  }, [onMainTab, otherModalOpen, scope, showing, waiting])
+  }, [momentOpen, onMainTab, otherModalOpen, scope, showing, waiting])
 
   const finishWelcome = useCallback(() => {
     setCurrent((open) => {
       if (open?.story.kind === "welcome" && householdId) {
-        progressApi.welcomeSeen(householdId, welcomeKeys(open.story.welcome)).catch(() => {
-          // Shown already; remembered for this session.
-        })
+        progressApi
+          .welcomeSeen(householdId, welcomeKeys(open.story.welcome), open.story.welcome.week)
+          .catch(() => {
+            // Shown already; remembered for this session.
+          })
       }
       return null
     })
+    // No recap right after the Welcome, but its recheck clock starts now: a later week shows.
+    if (scope) lastRecapCheck.current.set(scope, Date.now())
     navigate("progress")
-  }, [householdId, navigate])
+  }, [householdId, navigate, scope])
 
   const closeRecap = useCallback(
     (then?: "progress") => {
@@ -195,6 +208,7 @@ export function ProgressStoriesProvider({ children }: { children: React.ReactNod
               step === "welcome" || step === "recap" || Boolean(waiting) || Boolean(showing),
             finishWelcome,
             closeRecap,
+            reportMoment: setMomentOpen,
           }
         : OFF,
     [closeRecap, finishWelcome, scope, showing, step, waiting],

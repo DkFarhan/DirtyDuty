@@ -173,7 +173,11 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
   const onMainTab = (MAIN_TABS as readonly string[]).includes(screen)
   const otherModalOpen = useOtherModalOpen(Boolean(scope))
   // The Welcome and the Monday recap come first, and count as modal while they're open.
-  const { blocking: storiesFirst } = useProgressStories()
+  const { blocking: storiesFirst, reportMoment } = useProgressStories()
+  // A recap that arrives while a moment is up waits for it to close.
+  useEffect(() => {
+    reportMoment(Boolean(current))
+  }, [current, reportMoment])
   const canShow =
     Boolean(scope) && onMainTab && !otherModalOpen && !storiesFirst && !float && !current
 

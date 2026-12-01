@@ -91,6 +91,7 @@ export function welcomePreview(reveal: boolean): ProgressWelcome {
     medals,
     revealMedals: reveal,
     cabinet: { earnedCount: medals.length, toUnlock: 2, closestNext: "Backup Hero" },
+    week: "2026-11-16",
   }
 }
 
@@ -133,6 +134,33 @@ const OUTCOME_WEEK: Record<RecapOutcome, ProgressRecap["yourWeek"]> = {
   },
 }
 
+/** The ranking around the viewer (Alex), with Alex's points from the chosen outcome. */
+function rankingPreview(outcome: RecapOutcome): NonNullable<ProgressRecap["ranking"]> {
+  const points = OUTCOME_WEEK[outcome].points
+  const placed = [
+    { userId: "user-sam", displayName: "Sam", points: 420 },
+    { userId: "user-alex", displayName: "Alex", points },
+    { userId: "user-maya", displayName: "Maya", points: 310 },
+    { userId: "user-rubayet", displayName: "Rubayet", points: 90 },
+  ]
+    .sort((a, b) => b.points - a.points)
+    .map((member, i) => ({ ...member, place: i + 1 }))
+  const leader = placed[0]
+  const gap = leader.points - points
+  return {
+    place: placed.find((member) => member.userId === "user-alex")!.place,
+    ranked: placed.length,
+    points,
+    leader,
+    gap,
+    choresToClose: Math.ceil(gap / 40),
+    top: placed.slice(0, 3),
+    thanks: 3,
+    takeovers: 1,
+    cleanBonus: outcome === "CLEAN" ? 25 : 0,
+  }
+}
+
 export function recapPreview(outcome: RecapOutcome, solo = false): ProgressRecap {
   return {
     weekStart: "2026-11-23",
@@ -154,24 +182,7 @@ export function recapPreview(outcome: RecapOutcome, solo = false): ProgressRecap
             { userId: "user-rubayet", displayName: "Rubayet", done: 3 },
           ],
         },
-    ranking: solo
-      ? null
-      : {
-          place: 2,
-          ranked: 4,
-          points: 340,
-          leader: { userId: "user-sam", displayName: "Sam", points: 420, place: 1 },
-          gap: 80,
-          choresToClose: 2,
-          top: [
-            { userId: "user-sam", displayName: "Sam", points: 420, place: 1 },
-            { userId: "user-alex", displayName: "Alex", points: 340, place: 2 },
-            { userId: "user-maya", displayName: "Maya", points: 310, place: 3 },
-          ],
-          thanks: 3,
-          takeovers: 1,
-          cleanBonus: outcome === "CLEAN" ? 25 : 0,
-        },
+    ranking: solo ? null : rankingPreview(outcome),
     records: {
       newRecords:
         outcome === "CLEAN"

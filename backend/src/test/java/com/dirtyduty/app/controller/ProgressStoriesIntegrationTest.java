@@ -1,6 +1,7 @@
 package com.dirtyduty.app.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -152,6 +153,36 @@ class ProgressStoriesIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.moments.length()").value(1))
         .andExpect(jsonPath("$.moments[0].key").value("medal:clutch_saves:1"));
+  }
+
+  @Test
+  void aWeekClosedAfterTheWelcomeLoadedStaysAnOrbMomentAndARecap() throws Exception {
+    houseWeek(EARLIER, 1);
+    result(userId, EARLIER, "MISSED", 0, 0, 0, 1);
+    mockMvc
+        .perform(get(base + "/welcome").cookie(session))
+        .andExpect(jsonPath("$.show").value(true))
+        .andExpect(jsonPath("$.week").value(EARLIER.toString()));
+
+    // Last week closes (the first orb) before the Welcome is closed.
+    houseWeek(LAST_WEEK, 1);
+    result(userId, LAST_WEEK, "CLEAN", 40, 4, 1, 1);
+    String shown = "{\"keys\":[\"level:1\"],\"week\":\"" + EARLIER + "\"}";
+    post(base + "/welcome/seen", shown).andExpect(status().isNoContent());
+    assertThat(recapSeenWeek(userId)).isEqualTo(EARLIER);
+    assertThat(seenOrbWeek(userId)).isEqualTo(EARLIER);
+
+    // A repeated acknowledgement moves nothing.
+    String again = "{\"keys\":[\"level:1\"],\"week\":\"" + LAST_WEEK + "\"}";
+    post(base + "/welcome/seen", again).andExpect(status().isNoContent());
+    assertThat(recapSeenWeek(userId)).isEqualTo(EARLIER);
+    assertThat(seenOrbWeek(userId)).isEqualTo(EARLIER);
+
+    recap().andExpect(jsonPath("$.recap.weekStart").value(LAST_WEEK.toString()));
+    mockMvc
+        .perform(get(base + "/moments").cookie(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.moments[*].key", hasItem("orb:" + LAST_WEEK)));
   }
 
   @Test
@@ -311,6 +342,14 @@ class ProgressStoriesIntegrationTest {
   private LocalDate recapSeenWeek(UUID user) {
     return jdbc.queryForObject(
         "SELECT recap_seen_week FROM member_progress WHERE household_id=? AND user_id=?",
+        LocalDate.class,
+        householdId,
+        user);
+  }
+
+  private LocalDate seenOrbWeek(UUID user) {
+    return jdbc.queryForObject(
+        "SELECT seen_orb_week FROM member_progress WHERE household_id=? AND user_id=?",
         LocalDate.class,
         householdId,
         user);

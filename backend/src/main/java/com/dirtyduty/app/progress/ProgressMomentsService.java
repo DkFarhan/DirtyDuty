@@ -176,33 +176,60 @@ public class ProgressMomentsService {
   }
 
   /**
-   * Marks the Welcome seen (idempotent) and moves the moment marks up to what the Welcome showed:
-   * {@code keys} are its level and medals, in the ack format ("level:12", "medal:flawless:2"), so a
-   * medal or level reached after the Welcome loaded still comes as a moment. The medal baseline is
-   * set too (the Welcome was the reveal), and the recap mark goes to the last week whose close has
-   * passed, even if the weekly close hasn't run yet, so launch day never stacks a recap behind it.
-   * With no keys (an older client) a new seen row takes the current level. Same lock order as
-   * {@link #ack}: progress_seen, progress_badge_seen (in badge key order), member_progress.
+   * Marks the Welcome seen and, only in the request that first marks it, moves the moment marks up
+   * to what the Welcome showed: {@code keys} are its level and medals, in the ack format
+   * ("level:12", "medal:flawless:2"), so a medal or level reached after the Welcome loaded still
+   * comes as a moment. The medal baseline is set too (the Welcome was the reveal). {@code week} is
+   * the closed week the Welcome covered ({@link #welcomeWeek}): the orb and recap marks go to it,
+   * so a week closed after the Welcome loaded still comes as an orb moment and a recap. Without it
+   * (an older client) the orb mark takes the latest closed week and the recap mark the last week
+   * whose close has passed, and with no keys a new seen row takes the current level. A repeated
+   * acknowledgement changes nothing. Same lock order as {@link #ack}: progress_seen,
+   * progress_badge_seen (in badge key order), member_progress.
    */
   @Transactional
-  public void markWelcomeSeen(UUID householdId, UUID userId, List<String> keys) {
+  public void markWelcomeSeen(UUID householdId, UUID userId, List<String> keys, LocalDate week) {
     ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
     LocalDate weekStart = ProgressScoringService.currentWeekStart(clock.instant(), zone);
     int level = ProgressLevels.levelFor(totalPoints(userId));
-    jdbc.update(
-        """
-            INSERT INTO progress_seen (user_id, seen_level, welcome_seen_at, badges_baselined_at)
-            VALUES (?, ?, NOW(), NOW())
-            ON CONFLICT (user_id) DO UPDATE
-                SET welcome_seen_at = COALESCE(progress_seen.welcome_seen_at, NOW()),
-                    badges_baselined_at = COALESCE(progress_seen.badges_baselined_at, NOW()),
-                    updated_at = NOW()
-            """,
-        userId,
-        Math.min(level, shownLevel(keys, level)));
+    // Two statements rather than one upsert, so only the request that first sets welcome_seen_at
+    // goes on to the baselines; a concurrent second request waits on the row and changes nothing.
+    int first =
+        jdbc.update(
+            """
+                INSERT INTO progress_seen
+                    (user_id, seen_level, welcome_seen_at, badges_baselined_at)
+                VALUES (?, ?, NOW(), NOW())
+                ON CONFLICT (user_id) DO NOTHING
+                """,
+            userId,
+            Math.min(level, shownLevel(keys, level)));
+    if (first == 0) {
+      first =
+          jdbc.update(
+              """
+                  UPDATE progress_seen
+                  SET welcome_seen_at = NOW(),
+                      badges_baselined_at = COALESCE(badges_baselined_at, NOW()),
+                      updated_at = NOW()
+                  WHERE user_id=? AND welcome_seen_at IS NULL
+                  """,
+              userId);
+    }
+    if (first == 0) {
+      return;
+    }
     applyKeys(householdId, userId, keys);
     LocalDate latest = latestClosedWeek(householdId, userId);
-    // GREATEST ignores NULL: the orb mark takes the baseline a first moments request would.
+    LocalDate orbBaseline = latest != null ? latest : weekStart.minusWeeks(2);
+    LocalDate recapBaseline = ProgressWeeks.latestClosedWeek(clock.instant(), zone);
+    if (week != null) {
+      // Never past what has closed: a later week stays a moment and a recap.
+      LocalDate shown = ProgressWeeks.mondayOf(week);
+      orbBaseline = shown.isBefore(orbBaseline) ? shown : orbBaseline;
+      recapBaseline = shown.isBefore(recapBaseline) ? shown : recapBaseline;
+    }
+    // GREATEST ignores NULL: an unset mark takes the baseline.
     jdbc.update(
         """
             INSERT INTO member_progress (household_id, user_id, seen_orb_week, recap_seen_week)
@@ -214,8 +241,20 @@ public class ProgressMomentsService {
             """,
         householdId,
         userId,
-        latest != null ? latest : weekStart.minusWeeks(2),
-        ProgressWeeks.latestClosedWeek(clock.instant(), zone));
+        orbBaseline,
+        recapBaseline);
+  }
+
+  /**
+   * The closed week a Welcome loaded now covers: the member's latest closed week here, or, before
+   * they have one, the week before last (the orb baseline a first moments request would take).
+   */
+  @Transactional(readOnly = true)
+  public LocalDate welcomeWeek(UUID householdId, UUID userId, ZoneId zone) {
+    LocalDate latest = latestClosedWeek(householdId, userId);
+    return latest != null
+        ? latest
+        : ProgressScoringService.currentWeekStart(clock.instant(), zone).minusWeeks(2);
   }
 
   /** The highest "level:N" in {@code keys}, else {@code fallback}. */

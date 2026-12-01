@@ -67,6 +67,8 @@ public class ProgressStoriesService {
     if (welcomeSeen(userId)) {
       return ProgressWelcomeResponse.hidden();
     }
+    // Read first: a week closing while the rest loads stays after the snapshot (a moment, a recap).
+    LocalDate week = momentsService.welcomeWeek(householdId, userId, zone);
     ProgressTrophyCaseResponse trophy = detailsService.trophyCase(householdId, authentication);
     ProgressMeResponse me = progressService.me(householdId, authentication);
 
@@ -108,7 +110,8 @@ public class ProgressStoriesService {
         new ProgressWelcomeResponse.Cabinet(
             trophy.earnedCount(),
             trophy.toUnlockCount(),
-            trophy.closestToNext().isEmpty() ? null : trophy.closestToNext().getFirst().name()));
+            trophy.closestToNext().isEmpty() ? null : trophy.closestToNext().getFirst().name()),
+        week);
   }
 
   private static ProgressWelcomeResponse.RevealMedal reveal(
@@ -125,12 +128,14 @@ public class ProgressStoriesService {
 
   /**
    * Marks the Welcome seen (idempotent) and baselines the recap and the moments to what it showed
-   * ({@code keys}, in the moments ack format): see {@link ProgressMomentsService#markWelcomeSeen}.
-   * No award sync here: the Welcome's GET synced, and anything awarded since is a moment.
+   * ({@code keys}, in the moments ack format, and the closed {@code week} it covered): see {@link
+   * ProgressMomentsService#markWelcomeSeen}. No award sync here: the Welcome's GET synced, and
+   * anything awarded since is a moment.
    */
-  public void markWelcomeSeen(UUID householdId, Authentication authentication, List<String> keys) {
+  public void markWelcomeSeen(
+      UUID householdId, Authentication authentication, List<String> keys, LocalDate week) {
     UUID userId = progressService.requireActiveMember(householdId, authentication);
-    momentsService.markWelcomeSeen(householdId, userId, keys);
+    momentsService.markWelcomeSeen(householdId, userId, keys, week);
   }
 
   private boolean welcomeSeen(UUID userId) {

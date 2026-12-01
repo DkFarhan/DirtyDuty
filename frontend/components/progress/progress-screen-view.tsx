@@ -603,6 +603,12 @@ function RankRow({
 
 function TrophyRow({ trophy, onOpen }: { trophy: ProgressTrophyCase; onOpen?: () => void }) {
   const preview = trophyPreview(trophy)
+  const seeAll = onOpen && (
+    <button className={styles.trophyLink} onClick={onOpen} type="button">
+      See all medals and titles
+      <ChevronRight aria-hidden="true" size={16} strokeWidth={2} />
+    </button>
+  )
   return (
     <section aria-labelledby="progress-trophy-title" className={styles.section}>
       <div className={styles.sectionHead}>
@@ -610,7 +616,10 @@ function TrophyRow({ trophy, onOpen }: { trophy: ProgressTrophyCase; onOpen?: ()
         <span>{preview.countLabel}</span>
       </div>
       {trophy.earnedCount === 0 ? (
-        <FirstMedalCard trophy={trophy} />
+        <>
+          <FirstMedalCard trophy={trophy} />
+          {seeAll}
+        </>
       ) : (
         <div className={styles.card}>
           <ul className={styles.trophyRow}>
@@ -629,12 +638,7 @@ function TrophyRow({ trophy, onOpen }: { trophy: ProgressTrophyCase; onOpen?: ()
               </li>
             )}
           </ul>
-          {onOpen && (
-            <button className={styles.trophyLink} onClick={onOpen} type="button">
-              See all medals and titles
-              <ChevronRight aria-hidden="true" size={16} strokeWidth={2} />
-            </button>
-          )}
+          {seeAll}
         </div>
       )}
     </section>

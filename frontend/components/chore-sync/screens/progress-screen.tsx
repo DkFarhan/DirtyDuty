@@ -184,6 +184,8 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
       />
       {activeHousehold && canInvite && (
         <InviteHousemateDialog
+          // A household switch remounts it: a code generated for the last one never shows here.
+          key={activeHousehold.id}
           household={activeHousehold}
           onOpenChange={setInviteOpen}
           open={inviteOpen}

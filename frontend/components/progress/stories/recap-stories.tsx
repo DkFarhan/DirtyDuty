@@ -99,6 +99,16 @@ export function RecapStories({
     return () => dialog.removeEventListener("keydown", onKey)
   }, [go])
 
+  // The last card replaces a focused "Tap to continue": focus goes back to the dialog, so the
+  // arrow keys keep working. Focus still inside the dialog stays put; the first card leaves
+  // focus to the dialog's own opening (and an inline preview's page alone).
+  useEffect(() => {
+    const dialog = ref.current
+    if (index > 0 && dialog && !dialog.contains(document.activeElement)) {
+      dialog.focus({ preventScroll: true })
+    }
+  }, [index])
+
   const onStageClick = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as Element).closest("button, a")) return
     const box = event.currentTarget.getBoundingClientRect()

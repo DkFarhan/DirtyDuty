@@ -33,7 +33,7 @@ const level: LevelMoment = {
 
 function Probe() {
   const { current: story, finishWelcome, closeRecap } = useProgressStories()
-  const { current: moment } = useProgressMoments()
+  const { current: moment, dismiss } = useProgressMoments()
   return (
     <>
       <p data-testid="story">{story ? story.kind : "none"}</p>
@@ -44,24 +44,31 @@ function Probe() {
       <button onClick={() => closeRecap()} type="button">
         Close recap
       </button>
+      <button onClick={() => dismiss()} type="button">
+        Dismiss moment
+      </button>
     </>
   )
 }
 
 const me = createProgressPreviewFixture("five").me!
 
-function renderTree() {
-  return render(
+function tree(current = me) {
+  return (
     <StaticProgressProvider
-      value={{ status: "enabled", me, householdId: "house-1", viewerId: "user-a" }}
+      value={{ status: "enabled", me: current, householdId: "house-1", viewerId: "user-a" }}
     >
       <ProgressStoriesProvider>
         <ProgressMomentsProvider>
           <Probe />
         </ProgressMomentsProvider>
       </ProgressStoriesProvider>
-    </StaticProgressProvider>,
+    </StaticProgressProvider>
   )
+}
+
+function renderTree() {
+  return render(tree())
 }
 
 async function settle() {
@@ -86,6 +93,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
 })
 
 describe("ProgressStoriesProvider", () => {
@@ -104,6 +112,7 @@ describe("ProgressStoriesProvider", () => {
     expect(progressApi.welcomeSeen).toHaveBeenCalledWith(
       "house-1",
       expect.arrayContaining(["level:12", "medal:flawless:2", "medal:takeovers:1"]),
+      "2026-11-16",
     )
     expect(nav.navigate).toHaveBeenCalledWith("progress")
     expect(progressApi.recap).not.toHaveBeenCalled()
@@ -133,6 +142,35 @@ describe("ProgressStoriesProvider", () => {
     expect(progressApi.recapSeen).toHaveBeenCalledWith("house-1", "2026-11-23")
     expect(screen.getByTestId("story").textContent).toBe("none")
     expect(screen.getByTestId("moment").textContent).toBe("level:13")
+  })
+
+  it("rechecks the recap after the Welcome, and holds it behind an open moment", async () => {
+    vi.mocked(progressApi.welcome).mockResolvedValue(welcomePreview(true))
+    const view = renderTree()
+    await settle()
+    fireEvent.click(screen.getByText("Finish welcome"))
+    await settle()
+    expect(screen.getByTestId("moment").textContent).toBe("level:13")
+    expect(progressApi.recap).not.toHaveBeenCalled()
+
+    // A week closes; more than 10 minutes on, /me refreshes.
+    vi.mocked(progressApi.recap).mockResolvedValue({ recap: recapPreview("CLEAN") })
+    vi.mocked(progressApi.moments).mockResolvedValue({ moments: [] })
+    const later = Date.now() + 11 * 60 * 1000
+    vi.spyOn(Date, "now").mockReturnValue(later)
+    view.rerender(tree({ ...me }))
+    await settle()
+    await settle()
+
+    expect(progressApi.recap).toHaveBeenCalledTimes(1)
+    // The moment on screen stays alone; the recap follows once it closes.
+    expect(screen.getByTestId("story").textContent).toBe("none")
+    expect(screen.getByTestId("moment").textContent).toBe("level:13")
+
+    fireEvent.click(screen.getByText("Dismiss moment"))
+    await settle()
+    expect(screen.getByTestId("story").textContent).toBe("recap")
+    expect(screen.getByTestId("moment").textContent).toBe("none")
   })
 
   it("waits for a main tab before showing a story", async () => {

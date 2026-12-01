@@ -368,6 +368,8 @@ export type ProgressWelcome = {
   medals: RevealMedal[] | null
   revealMedals: boolean | null
   cabinet: { earnedCount: number; toUnlock: number; closestNext: string | null } | null
+  /** The closed week it covers, sent back when it's seen; absent from an older backend. */
+  week?: string | null
 }
 
 export type RecapOutcome = "CLEAN" | "SHIELD_USED" | "BROKEN" | "FROZEN"
@@ -454,10 +456,10 @@ export const progressApi = {
   welcome: (householdId: string) => api.get<ProgressWelcome>(progressPath(householdId, "welcome")),
   /**
    * Marks the Welcome seen (204) and baselines the recap and the moments to what it showed: its
-   * level and medals as moment keys ("level:12", "medal:flawless:2").
+   * level and medals as moment keys ("level:12", "medal:flawless:2") and the closed week it covered.
    */
-  welcomeSeen: (householdId: string, keys: string[]) =>
-    api.post<void>(progressPath(householdId, "welcome/seen"), { keys }),
+  welcomeSeen: (householdId: string, keys: string[], week?: string | null) =>
+    api.post<void>(progressPath(householdId, "welcome/seen"), { keys, week: week ?? null }),
   recap: (householdId: string) =>
     api.get<{ recap: ProgressRecap | null }>(progressPath(householdId, "recap")),
   /** Marks a recap seen (204), capped at the latest closed week. */

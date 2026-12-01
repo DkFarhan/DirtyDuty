@@ -13,6 +13,7 @@ import com.dirtyduty.app.dto.progress.ProgressTitlesResponse;
 import com.dirtyduty.app.dto.progress.ProgressTrophyCaseResponse;
 import com.dirtyduty.app.dto.progress.ProgressWallsResponse;
 import com.dirtyduty.app.dto.progress.ProgressWelcomeResponse;
+import com.dirtyduty.app.dto.progress.ProgressWelcomeSeenRequest;
 import com.dirtyduty.app.progress.ProgressDetailsService;
 import com.dirtyduty.app.progress.ProgressMomentsService;
 import com.dirtyduty.app.progress.ProgressService;
@@ -133,16 +134,20 @@ public class ProgressController {
   }
 
   /**
-   * Marks the Welcome seen (idempotent) and baselines the recap and the moments to what it showed:
-   * {@code keys} are its level and medals in the moments ack format.
+   * Marks the Welcome seen (idempotent) and, the first time, baselines the recap and the moments to
+   * what it showed: {@code keys} are its level and medals in the moments ack format, {@code week}
+   * the closed week it covered.
    */
   @PostMapping("/welcome/seen")
   public ResponseEntity<Void> welcomeSeen(
       @PathVariable UUID householdId,
-      @RequestBody(required = false) ProgressMomentsAckRequest request,
+      @RequestBody(required = false) ProgressWelcomeSeenRequest request,
       Authentication authentication) {
     storiesService.markWelcomeSeen(
-        householdId, authentication, request == null ? null : request.keys());
+        householdId,
+        authentication,
+        request == null ? null : request.keys(),
+        request == null ? null : request.week());
     return ResponseEntity.noContent().build();
   }
 

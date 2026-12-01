@@ -13,12 +13,19 @@ import java.util.List;
  *     rarest held back for last
  * @param revealMedals whether Welcome 3 shows (two or more medals earned)
  * @param cabinet the closing line of Welcome 3
+ * @param week the closed week this Welcome covers; sent back with the seen request, which caps the
+ *     orb and recap marks to it
  */
 public record ProgressWelcomeResponse(
-    boolean show, Start start, List<RevealMedal> medals, Boolean revealMedals, Cabinet cabinet) {
+    boolean show,
+    Start start,
+    List<RevealMedal> medals,
+    Boolean revealMedals,
+    Cabinet cabinet,
+    LocalDate week) {
 
   public static ProgressWelcomeResponse hidden() {
-    return new ProgressWelcomeResponse(false, null, null, null, null);
+    return new ProgressWelcomeResponse(false, null, null, null, null, null);
   }
 
   /**
