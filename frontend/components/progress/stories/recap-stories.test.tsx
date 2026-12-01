@@ -77,4 +77,21 @@ describe("RecapStories", () => {
     expect(title()).toBe("Two new records.")
     expect(screen.getByText("Card 2 of 2")).toBeTruthy()
   })
+
+  it("keeps the arrow keys working when a card change removes the focused button", () => {
+    renderRecap(vi.fn(), true)
+    const dialog = screen.getByRole("dialog")
+    screen.getByRole("button", { name: /Tap to continue/ }).focus()
+    fireEvent.click(screen.getByRole("button", { name: /Tap to continue/ }))
+    expect(title()).toBe("Two new records.")
+    expect(document.activeElement).toBe(dialog)
+
+    // Back to the first card from a focused "Done": focus returns to the dialog again.
+    screen.getByRole("button", { name: "Done" }).focus()
+    fireEvent.keyDown(dialog, { key: "ArrowLeft" })
+    expect(title()).toBe("A clean week.")
+    expect(document.activeElement).toBe(dialog)
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" })
+    expect(title()).toBe("Two new records.")
+  })
 })

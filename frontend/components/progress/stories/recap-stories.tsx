@@ -99,12 +99,16 @@ export function RecapStories({
     return () => dialog.removeEventListener("keydown", onKey)
   }, [go])
 
-  // The last card replaces a focused "Tap to continue": focus goes back to the dialog, so the
-  // arrow keys keep working. Focus still inside the dialog stays put; the first card leaves
-  // focus to the dialog's own opening (and an inline preview's page alone).
+  // A card change can unmount the focused button (the last card replaces "Tap to continue", the
+  // first card replaces "Done"): focus goes back to the dialog, so the arrow keys keep working.
+  // Focus still inside the dialog stays put; the initial mount leaves focus to the dialog's own
+  // opening (and an inline preview's page alone).
+  const shownIndex = useRef(index)
   useEffect(() => {
+    if (shownIndex.current === index) return
+    shownIndex.current = index
     const dialog = ref.current
-    if (index > 0 && dialog && !dialog.contains(document.activeElement)) {
+    if (dialog && !dialog.contains(document.activeElement)) {
       dialog.focus({ preventScroll: true })
     }
   }, [index])
