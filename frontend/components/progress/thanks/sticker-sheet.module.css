@@ -10,13 +10,32 @@
   font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
+/* A solid strip behind the status bar, the colour of the dim over the canvas: iOS Safari tints the
+   status bar from a solid background colour and can't sample the translucent, blurred dim. */
+.layer::after {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: env(safe-area-inset-top);
+  background-color: var(--ts-status);
+  content: "";
+  pointer-events: none;
+}
+
 /* Previews: fills its frame instead of the viewport. */
 .inline {
   position: absolute;
 }
 
+.inline::after {
+  display: none;
+}
+
 .dark {
   --ts-scrim: rgba(3, 14, 19, 0.55);
+  --ts-status: #04131a;
   --ts-sheet: linear-gradient(180deg, #123f49 0%, #0a2731 55%, #081f27 100%);
   --ts-border: rgba(152, 209, 206, 0.24);
   --ts-tile: rgba(4, 20, 27, 0.5);
@@ -28,6 +47,7 @@
 
 .light {
   --ts-scrim: rgba(226, 241, 237, 0.55);
+  --ts-status: #e7f4f0;
   --ts-sheet: linear-gradient(180deg, #ffffff 0%, #fbfdfc 100%);
   --ts-border: rgba(22, 141, 134, 0.2);
   --ts-tile: #f2f8f6;

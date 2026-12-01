@@ -68,6 +68,7 @@ public record ProgressMomentsResponse(List<ProgressMoment> moments) {
    * @param family the family's name
    * @param name the tier's name
    * @param reason what earned it ("You took over 10 chores for your housemates.")
+   * @param count events counted so far; for a one-tier monthly award, how many times it was won
    * @param next the next tier and progress towards it; null at the top tier
    */
   public record MedalUnlocked(
@@ -79,6 +80,7 @@ public record ProgressMomentsResponse(List<ProgressMoment> moments) {
       String reason,
       int tier,
       int maxTier,
+      long count,
       NextMedal next)
       implements ProgressMoment {}
 

@@ -40,6 +40,7 @@ function MomentView({
     case "MEDAL_UNLOCKED":
       return (
         <MedalUnlock
+          count={moment.count}
           icon={medalIcon(moment.medal)}
           maxTier={moment.maxTier}
           name={moment.name}

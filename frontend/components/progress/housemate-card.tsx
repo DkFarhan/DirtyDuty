@@ -17,6 +17,7 @@ import { AvatarRing } from "./avatar-ring"
 import { MedalArt } from "./medal-art"
 import { useMomentDialog } from "./moments/use-moment-dialog"
 import styles from "./housemate-card.module.css"
+import { OVERLAY_TINTS } from "@/lib/progress/status-bar-tint"
 
 export type HousemateCardProps = {
   theme: "light" | "dark"
@@ -47,7 +48,7 @@ export function HousemateCard({
 }: HousemateCardProps) {
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
-  useMomentDialog(ref, onClose, { inertSelector })
+  useMomentDialog(ref, onClose, { inertSelector, tint: OVERLAY_TINTS.sheet })
   const shown = housemate?.displayName ?? name
   // Portalled to <body>, outside [data-app-root], so the screen behind goes inert. The layer is
   // fixed to the viewport, so it sits the same there.

@@ -827,13 +827,25 @@
 }
 
 /* Sticky "Wear …" */
+/* Shown only while a different title is picked: pinned to the screen's bottom edge, its fade
+   reaching the edge, over the scroll (which gains room for it so the last card stays visible). */
 .wearBar {
-  position: sticky !important;
-  bottom: 0;
+  position: absolute;
   z-index: 2;
-  margin-top: 24px;
-  padding: 28px 0 calc(12px + env(safe-area-inset-bottom));
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 28px 20px max(12px, env(safe-area-inset-bottom));
   background: var(--tc-wear-bg);
+}
+
+.wearInner {
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+.scrollWithBar {
+  padding-bottom: calc(112px + max(12px, env(safe-area-inset-bottom)));
 }
 
 .saveError {

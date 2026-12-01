@@ -150,6 +150,24 @@
   flex: 0 0 auto;
 }
 
+/* "Last done … by …" plus its Thank pill: the pill wraps under the text, left-aligned, when the
+   line is too long; the text itself wraps rather than being cut off. */
+.meta li.lastDone {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.meta li.lastDone:has([data-thanks]) {
+  flex-basis: 100%;
+}
+
+.lastDoneText {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
 .overdue {
   color: var(--job-overdue);
   font-weight: 600;

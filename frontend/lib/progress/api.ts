@@ -166,6 +166,8 @@ export type MedalUnlockedMoment = {
   reason: string
   tier: number
   maxTier: number
+  /** Events counted so far; for a one-tier monthly award, how many times it was won. */
+  count?: number
   /** Null at the top tier. */
   next: { name: string; remaining: string; current: number; target: number } | null
 }

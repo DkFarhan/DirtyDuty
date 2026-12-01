@@ -216,7 +216,7 @@ describe("historyCells", () => {
         { weekStart: "2026-11-09", outcome: "FROZEN" },
         { weekStart: "2026-11-16", outcome: "MISSED" },
       ],
-      "2026-11-23",
+      { weekStart: "2026-11-23", done: 2, counted: 5 },
     )
     expect(cells).toHaveLength(12)
     expect(cells[0].weekStart).toBe("2026-09-07")
@@ -224,14 +224,35 @@ describe("historyCells", () => {
       "clean",
       ...Array(7).fill("empty"),
       "shield",
-      "away",
+      "off",
       "missed",
       "now",
     ])
   })
 
+  it("calls a frozen week a week off, matching the Monday recap", () => {
+    const [cell] = historyCells([{ weekStart: "2026-11-16", outcome: "FROZEN" }], {
+      weekStart: "2026-11-23",
+      done: 0,
+      counted: 0,
+    }).slice(-2)
+    expect(cell).toMatchObject({
+      kind: "off",
+      label: "Week off",
+      spoken: "Week off: nothing was yours this week",
+    })
+  })
+
+  it("fills this week by done over counted, empty with nothing counted", () => {
+    const now = (done: number, counted: number) =>
+      historyCells([], { weekStart: "2026-11-23", done, counted })[11]
+    expect(now(2, 5)).toMatchObject({ kind: "now", fill: 0.4, spoken: "This week: 2 of 5 done" })
+    expect(now(0, 0)).toMatchObject({ fill: 0, spoken: "This week" })
+    expect(now(7, 5).fill).toBe(1)
+  })
+
   it("is all empty plus this week for a brand-new member", () => {
-    const cells = historyCells([], "2026-11-23")
+    const cells = historyCells([], { weekStart: "2026-11-23", done: 0, counted: 0 })
     expect(cells.slice(0, 11).every((cell) => cell.kind === "empty")).toBe(true)
     expect(cells[11]).toMatchObject({ kind: "now", weekStart: "2026-11-23" })
   })

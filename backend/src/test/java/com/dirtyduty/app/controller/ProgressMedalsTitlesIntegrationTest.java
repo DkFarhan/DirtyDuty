@@ -240,6 +240,7 @@ class ProgressMedalsTitlesIntegrationTest {
         .andExpect(jsonPath("$.moments[0].name").value("Backup Hero"))
         .andExpect(jsonPath("$.moments[0].tier").value(2))
         .andExpect(jsonPath("$.moments[0].maxTier").value(3))
+        .andExpect(jsonPath("$.moments[0].count").value(10))
         .andExpect(
             jsonPath("$.moments[0].reason").value("You took over 10 chores for your housemates."))
         .andExpect(jsonPath("$.moments[0].next.name").value("Savior"))

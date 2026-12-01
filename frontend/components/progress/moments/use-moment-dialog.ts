@@ -1,6 +1,7 @@
 "use client"
 
 import { type RefObject, useEffect, useRef } from "react"
+import { pushStatusBarTint, type StatusBarTint } from "@/lib/progress/status-bar-tint"
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -8,18 +9,30 @@ const FOCUSABLE =
 /**
  * Modal behaviour for a moment: focus moves into it (the dialog itself, so its title is announced
  * through aria-labelledby), Tab stays inside, Escape closes it, and the app behind is inert for
- * screen readers and pointers while it is open. Focus returns where it was on close.
+ * screen readers and pointers while it is open. Focus returns where it was on close. With a
+ * `tint`, the iOS status bar takes the overlay's top colour while it is open (not in previews).
  */
 export function useMomentDialog(
   ref: RefObject<HTMLElement | null>,
   onClose: () => void,
-  { inertSelector = "[data-app-root]" }: { inertSelector?: string } = {},
+  {
+    inertSelector = "[data-app-root]",
+    tint,
+  }: { inertSelector?: string; tint?: StatusBarTint } = {},
 ) {
   // Read at key time, so a new callback each render doesn't re-run the effect (and steal focus).
   const close = useRef(onClose)
   useEffect(() => {
     close.current = onClose
   }, [onClose])
+
+  const tintDark = tint?.dark
+  const tintLight = tint?.light
+  useEffect(() => {
+    // Previews (inertSelector "") sit inside a page and leave the status bar alone.
+    if (!inertSelector || !tintDark || !tintLight) return
+    return pushStatusBarTint({ dark: tintDark, light: tintLight })
+  }, [inertSelector, tintDark, tintLight])
 
   useEffect(() => {
     const dialog = ref.current

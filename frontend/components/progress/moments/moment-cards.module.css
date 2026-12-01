@@ -12,6 +12,24 @@
   overscroll-behavior: contain;
 }
 
+/* A solid strip behind the status bar, the colour of the dim over the canvas: iOS Safari tints the
+   status bar from a solid background colour and can't sample the translucent, blurred dim. */
+.layer::after {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: env(safe-area-inset-top);
+  background-color: #040f15;
+  content: "";
+  pointer-events: none;
+}
+
+:global(html:not(.dark)) .layer::after {
+  background-color: #edf8f4;
+}
+
 /* Dim plus a 7px blur of what's behind, in 240ms. */
 .backdrop {
   position: fixed;

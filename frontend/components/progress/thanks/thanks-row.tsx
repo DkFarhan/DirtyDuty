@@ -21,6 +21,11 @@ export type ThanksRowProps = {
   /** "Washroom, done today on time", for the sheet. */
   detail: string
   className?: string
+  /**
+   * "row" (default): its own row under the card's buttons. "inline": a compact pill at the end of
+   * a When-needed job's "Last done … by …" line, which it belongs to.
+   */
+  variant?: "row" | "inline"
 }
 
 function firstName(name: string) {
@@ -32,13 +37,79 @@ function firstName(name: string) {
  * "Thanked" state with the viewer's sticker, or, on the recipient's own card, the faces of
  * everyone who thanked them and the sticker sent most.
  */
-export function ThanksRow({ summary: fromServer, detail, className }: ThanksRowProps) {
+export function ThanksRow({
+  summary: fromServer,
+  detail,
+  className,
+  variant = "row",
+}: ThanksRowProps) {
   const thanks = useThanks()
   const { colorFor } = useProgress()
   const summary = thanks.resolve(fromServer)
   const state = thanksState(summary, thanks.viewerId)
   const error = summary ? thanks.errorFor(summary) : null
   if (!summary || (!state && !error)) return null
+
+  if (variant === "inline") {
+    return (
+      <div className={cn(styles.inline, className)} data-thanks={state ?? "error"}>
+        {state === "button" && summary.recipient && (
+          <button
+            aria-label={`Thank ${firstName(summary.recipient.displayName)}`}
+            className={styles.pill}
+            data-pg-motion=""
+            onClick={() => thanks.open({ summary, detail })}
+            type="button"
+          >
+            <Heart aria-hidden="true" className={styles.heart} size={13} strokeWidth={2.2} />
+            Thank
+          </button>
+        )}
+        {state === "thanked" && summary.viewerSticker && (
+          <span className={styles.pillQuiet}>
+            <Heart aria-hidden="true" className={styles.heart} size={13} strokeWidth={2.2} />
+            <span>
+              Thanked<span className={styles.srOnly}>, {stickerName(summary.viewerSticker)}</span>
+            </span>
+            <Sticker kind={stickerKind(summary.viewerSticker)} label="" size={16} />
+          </span>
+        )}
+        {state === "received" && (
+          <span className={styles.receivedInline}>
+            <span className={styles.srOnly}>{thankedYouLine(summary)}</span>
+            <span aria-hidden="true" className={styles.faces}>
+              {summary.senders.slice(0, 3).map((sender) => {
+                const [from, to] = faceFor(colorFor(sender.userId))
+                return (
+                  <span
+                    className={cn(styles.face, styles.faceSmall)}
+                    key={sender.userId}
+                    style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
+                  >
+                    {initialOf(sender.displayName)}
+                  </span>
+                )
+              })}
+            </span>
+            {summary.topSticker && (
+              <span
+                aria-label={`${stickerName(summary.topSticker.key)} ×${summary.topSticker.count}`}
+                className={cn(styles.chip, styles.chipSmall)}
+              >
+                <Sticker kind={stickerKind(summary.topSticker.key)} label="" size={16} />
+                <span aria-hidden="true">×{summary.topSticker.count}</span>
+              </span>
+            )}
+          </span>
+        )}
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className={cn(styles.row, className)} data-thanks={state ?? "error"}>

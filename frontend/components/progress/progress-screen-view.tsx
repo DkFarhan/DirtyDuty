@@ -10,7 +10,7 @@ import type {
   ProgressWalls,
   RankTier,
 } from "@/lib/progress/api"
-import { medalIcon, titleTone, trophyPreview } from "@/lib/progress/medals"
+import { medalIcon, medalTierLabel, titleTone, trophyPreview } from "@/lib/progress/medals"
 import type { SeenValues } from "@/lib/progress/last-seen"
 import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useCountUp, useFillFrom } from "@/lib/progress/motion"
@@ -627,7 +627,9 @@ function TrophyRow({ trophy, onOpen }: { trophy: ProgressTrophyCase; onOpen?: ()
               <li className={styles.trophyItem} key={medal.key}>
                 <MedalArt icon={medalIcon(medal.key)} size={56} />
                 <span className={styles.trophyName}>{medal.name}</span>
-                <span className={styles.trophyTier}>Tier {medal.tier}</span>
+                <span className={styles.trophyTier}>
+                  {medal.maxTier > 1 ? `Tier ${medal.tier}` : medalTierLabel(medal)}
+                </span>
               </li>
             ))}
             {preview.next && (
@@ -648,7 +650,7 @@ function TrophyRow({ trophy, onOpen }: { trophy: ProgressTrophyCase; onOpen?: ()
 // ---- History -------------------------------------------------------------------------------
 
 function History({ me }: { me: ProgressMe }) {
-  const cells = historyCells(me.history, me.thisWeek.weekStart)
+  const cells = historyCells(me.history, me.thisWeek)
   return (
     <section aria-labelledby="progress-history-title" className={styles.section}>
       <div className={styles.sectionHead}>
@@ -657,7 +659,7 @@ function History({ me }: { me: ProgressMe }) {
       </div>
       {me.history.length === 0 ? (
         <EmptyCard
-          body="Each week you finish shows up here as a dot: clean, shield used, missed or away."
+          body="Each week you finish shows up here as a dot: clean, shield used, missed or week off."
           title="Your history starts this week"
         />
       ) : (
@@ -665,11 +667,17 @@ function History({ me }: { me: ProgressMe }) {
           <ol aria-label="Last 12 weeks" className={styles.weeks}>
             {cells.map((cell) => (
               <li
-                aria-label={`Week of ${cell.weekStart}: ${cell.label}`}
+                aria-label={`Week of ${cell.weekStart}: ${cell.spoken}`}
                 className={cn(styles.week, styles[`week_${cell.kind}` as keyof typeof styles])}
+                data-week={cell.kind}
                 key={cell.weekStart}
+                style={
+                  cell.kind === "now" ? ({ "--fill": cell.fill ?? 0 } as CSSProperties) : undefined
+                }
               >
-                {cell.kind === "shield" && <Shield aria-hidden="true" size={12} strokeWidth={2} />}
+                {cell.kind === "shield" && (
+                  <Shield aria-hidden="true" className={styles.weekIcon} strokeWidth={2.4} />
+                )}
               </li>
             ))}
           </ol>
@@ -679,7 +687,9 @@ function History({ me }: { me: ProgressMe }) {
               Clean
             </li>
             <li>
-              <span className={cn(styles.key, styles.week_shield)} />
+              <span className={cn(styles.key, styles.week_shield)} data-legend="shield">
+                <Shield aria-hidden="true" className={styles.weekIcon} strokeWidth={2.6} />
+              </span>
               Shield used
             </li>
             <li>
@@ -687,8 +697,15 @@ function History({ me }: { me: ProgressMe }) {
               Missed
             </li>
             <li>
-              <span className={cn(styles.key, styles.week_away)} />
-              Away
+              <span className={cn(styles.key, styles.week_off)} />
+              Week off
+            </li>
+            <li>
+              <span
+                className={cn(styles.key, styles.week_now)}
+                style={{ "--fill": 0.5 } as CSSProperties}
+              />
+              This week
             </li>
           </ul>
           <hr className={styles.divider} />

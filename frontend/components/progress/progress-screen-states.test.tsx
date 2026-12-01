@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import {
   createProgressPreviewFixture,
@@ -70,5 +70,30 @@ describe("Progress tab states", () => {
     expect(screen.getByRole("heading", { name: "This week" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Wall of Fame" })).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Better together" })).toBeNull()
+  })
+
+  it("the history strip says Week off, keeps this week apart from a used shield, and draws the shield", () => {
+    renderScenario("five")
+    const strip = screen.getByRole("list", { name: "Last 12 weeks" })
+    const weeks = within(strip).getAllByRole("listitem")
+    const off = weeks.find((week) => week.dataset.week === "off")!
+    expect(off.getAttribute("aria-label")).toContain("Week off: nothing was yours this week")
+
+    // This week fills by done ÷ counted (4 of 6) and is styled apart from a shield-used week.
+    const now = weeks[weeks.length - 1]
+    expect(now.dataset.week).toBe("now")
+    expect(now.getAttribute("aria-label")).toContain("This week: 4 of 6 done")
+    expect(now.style.getPropertyValue("--fill")).toBe(String(4 / 6))
+    expect(now.querySelector("svg")).toBeNull()
+    const shield = weeks.find((week) => week.dataset.week === "shield")!
+    expect(shield.className).not.toBe(now.className)
+    expect(shield.querySelector("svg")).not.toBeNull()
+
+    const legend = within(screen.getByRole("list", { name: "Legend" }))
+    expect(legend.getByText("Week off")).toBeTruthy()
+    expect(legend.getByText("This week")).toBeTruthy()
+    expect(legend.queryByText("Away")).toBeNull()
+    const shieldKey = legend.getByText("Shield used").querySelector("[data-legend=shield]")
+    expect(shieldKey?.querySelector("svg")).not.toBeNull()
   })
 })

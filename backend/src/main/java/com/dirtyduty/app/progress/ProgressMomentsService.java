@@ -432,6 +432,7 @@ public class ProgressMomentsService {
               family.reasonFor(state.tier()),
               state.tier(),
               family.maxTier(),
+              state.count(),
               next == null
                   ? null
                   : new NextMedal(
