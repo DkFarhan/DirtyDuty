@@ -4,6 +4,7 @@ import com.dirtyduty.app.dto.household.HouseholdRemindersRequest;
 import com.dirtyduty.app.dto.household.HouseholdSettingsRequest;
 import com.dirtyduty.app.dto.household.HouseholdSettingsResponse;
 import com.dirtyduty.app.dto.household.LeaveHouseholdRequest;
+import com.dirtyduty.app.dto.household.ProgressSettingRequest;
 import com.dirtyduty.app.dto.household.WallOfShameRequest;
 import com.dirtyduty.app.service.HouseholdSettingsService;
 import jakarta.validation.Valid;
@@ -49,6 +50,15 @@ public class HouseholdSettingsController {
       @RequestBody HouseholdRemindersRequest request,
       Authentication authentication) {
     return settingsService.updateReminders(householdId, request, authentication);
+  }
+
+  /** Owners and admins: Progress on or off. Off hides it; no progress data is deleted. */
+  @PutMapping("/settings/progress")
+  public HouseholdSettingsResponse updateProgress(
+      @PathVariable UUID householdId,
+      @RequestBody(required = false) ProgressSettingRequest request,
+      Authentication authentication) {
+    return settingsService.updateProgress(householdId, request, authentication);
   }
 
   /** Owners and admins: the Wall of Shame on Progress (404 while Progress is off). */

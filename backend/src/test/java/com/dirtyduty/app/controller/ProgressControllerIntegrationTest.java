@@ -94,8 +94,9 @@ class ProgressControllerIntegrationTest {
     session = login(email);
     householdId = UUID.randomUUID();
     jdbc.update(
-        "INSERT INTO households (id, name, timezone, created_by_user_id) "
-            + "VALUES (?, 'Progress API', 'UTC', ?)",
+        // Off to start with (households default to on since V38); tests switch it on.
+        "INSERT INTO households (id, name, timezone, created_by_user_id, progress_enabled) "
+            + "VALUES (?, 'Progress API', 'UTC', ?, FALSE)",
         householdId,
         userId);
     jdbc.update(

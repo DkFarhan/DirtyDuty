@@ -467,6 +467,69 @@ class HouseholdControllerIntegrationTest {
   }
 
   @Test
+  void progressIsOnForNewHouseholdsAndOnlyOwnersAndAdminsSwitchItWithoutLosingData()
+      throws Exception {
+    WebSession owner = login("progressowner");
+    WebSession member = login("progressmember");
+    UUID householdId = createHousehold(owner, "Progress Home", "UTC");
+    join(member, createInvitation(owner, householdId)).andExpect(status().isOk());
+    String settingsPath = "/api/households/" + householdId + "/settings";
+    String progressPath = "/api/households/" + householdId + "/progress/me";
+
+    mockMvc
+        .perform(get(settingsPath).cookie(member.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.progressEnabled").value(true));
+
+    jdbcTemplate.update(
+        """
+            INSERT INTO progress_events
+                (household_id, user_id, event_type, points, source_type, source_id, occurred_at,
+                 week_start, details)
+            VALUES (?, ?, 'CHORE_COMPLETED', 40, 'CHORE_COMPLETION', ?, NOW(),
+                    date_trunc('week', NOW() AT TIME ZONE 'UTC')::date, '{}'::jsonb)
+            """,
+        householdId,
+        UUID.fromString(owner.userId()),
+        UUID.randomUUID());
+
+    setProgress(member, householdId, false).andExpect(status().isForbidden());
+
+    jdbcTemplate.update(
+        "UPDATE household_memberships SET role = 'ADMIN' WHERE household_id = ? AND user_id = ?",
+        householdId,
+        UUID.fromString(member.userId()));
+    setProgress(member, householdId, false)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.progressEnabled").value(false));
+    mockMvc.perform(get(progressPath).cookie(owner.cookie())).andExpect(status().isNotFound());
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM progress_events WHERE household_id=?",
+                Integer.class,
+                householdId))
+        .isEqualTo(1);
+
+    setProgress(owner, householdId, true)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.progressEnabled").value(true));
+    mockMvc
+        .perform(get(progressPath).cookie(owner.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalPoints").value(40));
+  }
+
+  private org.springframework.test.web.servlet.ResultActions setProgress(
+      WebSession session, UUID householdId, boolean enabled) throws Exception {
+    return mockMvc.perform(
+        put("/api/households/" + householdId + "/settings/progress")
+            .cookie(session.cookie())
+            .header(session.csrfHeader(), session.csrfToken())
+            .contentType(APPLICATION_JSON)
+            .content("{\"enabled\":" + enabled + "}"));
+  }
+
+  @Test
   void householdTimezoneCannotChangeAfterCreationAndRejectionIsAtomic() throws Exception {
     WebSession owner = login("tzlockowner");
     WebSession member = login("tzlockmember");

@@ -110,6 +110,12 @@ export const householdApi = {
       `/api/households/${encodeURIComponent(householdId)}/settings/reminders`,
       { defaultReminderMode },
     ),
+  /** Owners and admins: switches Progress on or off for everyone. Off keeps all its data. */
+  updateProgress: (householdId: string, enabled: boolean) =>
+    api.put<HouseholdSettings>(
+      `/api/households/${encodeURIComponent(householdId)}/settings/progress`,
+      { enabled },
+    ),
   /** Owners and admins: switches the Wall of Shame on or off (404 while Progress is off). */
   updateWallOfShame: (householdId: string, enabled: boolean) =>
     api.put<HouseholdSettings>(

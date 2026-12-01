@@ -19,6 +19,7 @@ import {
   reminderLevelLabel,
   type ReminderLevel,
 } from "@/lib/household/reminder-levels"
+import { ProgressSetting } from "@/components/progress/progress-setting"
 import { WallOfShameSetting } from "@/components/progress/wall-of-shame-setting"
 import { useProgress } from "@/lib/progress/progress-context"
 import { RemindersSheet } from "../chore-form/reminders-sheet"
@@ -101,9 +102,11 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [remindersBusy, setRemindersBusy] = useState(false)
   const [remindersSaved, setRemindersSaved] = useState(false)
   const [remindersError, setRemindersError] = useState("")
+  const [progressBusy, setProgressBusy] = useState(false)
+  const [progressError, setProgressError] = useState("")
   const [wallBusy, setWallBusy] = useState(false)
   const [wallError, setWallError] = useState("")
-  const { colorFor } = useProgress()
+  const { colorFor, refresh: refreshProgress } = useProgress()
   const [invitations, setInvitations] = useState<HouseholdInvitationSummary[]>([])
   const [invitationStatus, setInvitationStatus] = useState<"loading" | "loaded" | "error">(
     "loading",
@@ -167,8 +170,8 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
   const canManageCategories =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
-  // The Wall of Shame card is for owners and admins only: members never see the toggle.
-  const canChangeWallOfShame =
+  // The Progress and Wall of Shame cards are for owners and admins only: members never see them.
+  const canChangeProgressSettings =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
 
   const loadSettings = useCallback(async () => {
@@ -341,6 +344,27 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       )
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** Progress on or off (owners and admins): saved as soon as it is toggled. */
+  const saveProgress = async (enabled: boolean) => {
+    if (!household || progressBusy) return
+    const savedHouseholdId = household.id
+    setProgressBusy(true)
+    setProgressError("")
+    try {
+      const updated = await householdApi.updateProgress(savedHouseholdId, enabled)
+      applySaved(savedHouseholdId, (current) => ({
+        ...current,
+        progressEnabled: updated.progressEnabled,
+      }))
+      // The Progress tab and the avatar ring follow at once, not on the next refetch.
+      refreshProgress()
+    } catch (cause) {
+      setProgressError(cause instanceof ApiError ? cause.message : "Unable to change Progress.")
+    } finally {
+      setProgressBusy(false)
     }
   }
 
@@ -729,7 +753,16 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
               )}
             </section>
 
-            {canChangeWallOfShame && settings.progressEnabled && user && (
+            {canChangeProgressSettings && (
+              <ProgressSetting
+                busy={progressBusy}
+                enabled={settings.progressEnabled ?? false}
+                error={progressError}
+                onChange={(enabled) => void saveProgress(enabled)}
+              />
+            )}
+
+            {canChangeProgressSettings && settings.progressEnabled && user && (
               <WallOfShameSetting
                 busy={wallBusy}
                 colorFor={colorFor}
