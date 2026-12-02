@@ -326,6 +326,93 @@ class QuestsIntegrationTest {
   }
 
   @Test
+  void spreadTheThanksAsksOnlyForHousematesWhoCanBeThanked() {
+    UUID cam = createUser("Cam");
+    addMember(cam, "MEMBER", NOW.minusSeconds(86400L * 90));
+    // Three of Alex's chores tonight, under 12 hours away, on one day and in no room: beside the
+    // clean sweep only the thanks quest can be offered.
+    for (int i = 1; i <= 3; i++) {
+      occurrence("Misc item " + i, NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
+    }
+    // Bea finished one two hours ago. Cam's, last Saturday, is still thankable today but leaves
+    // the 7-day window before the week ends, so it doesn't count.
+    completion("Misc item", bea, NOW.minusSeconds(7200));
+    completion("Misc item", cam, NOW.minusSeconds(86400L * 4));
+
+    questService.ensureQuietly(householdId, alex);
+
+    // Two housemates, but only Bea can be thanked: one recipient, not two.
+    assertThat(
+            jdbc.queryForList(
+                """
+                    SELECT quest_type || ' ' || target || ' ' || rule FROM quests
+                    WHERE household_id=? AND user_id=? AND week_start=? ORDER BY quest_type
+                    """,
+                String.class,
+                householdId,
+                alex,
+                THIS_WEEK))
+        .containsExactly(
+            "CLEAN_SWEEP 3 Finish every chore you have this week", "THANKS 1 Thank a housemate");
+  }
+
+  @Test
+  void theRoomLongestUndoneWinsEvenBeyondThreeMonths() {
+    // Alex's three chores tonight: one dish chore and two bathroom ones. Nothing else can be
+    // offered (too close to be early, one day, nobody to help or thank).
+    occurrence("Wash the dishes", NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
+    occurrence("Clean the bathroom", NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
+    occurrence("Scrub the bathroom", NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
+    completion("Wash the dishes", bea, NOW.minusSeconds(86400L * 100));
+    completion("Clean the bathroom", bea, NOW.minusSeconds(86400L * 8));
+
+    questService.ensureQuietly(householdId, alex);
+
+    assertThat(
+            jdbc.queryForObject(
+                """
+                    SELECT params->>'speciality' || ' ' || reason FROM quests
+                    WHERE household_id=? AND user_id=? AND quest_type='ROOM_DUTY'
+                    """,
+                String.class,
+                householdId,
+                alex))
+        .isEqualTo("dishes The dishes haven't been done in 100 days.");
+  }
+
+  @Test
+  void aMidWeekJoinersCleanSweepCountsOnlyTheChoresItWasMadeFor() {
+    UUID cam = createUser("Cam");
+    addMember(cam, "MEMBER", THIS_WEEK.atTime(10, 0).toInstant(ZoneOffset.UTC));
+    // Cam finished Tuesday's chore before their quests existed; Friday's is still open.
+    completion(
+        "Wash the dishes", cam, THIS_WEEK.plusDays(1).atTime(9, 0).toInstant(ZoneOffset.UTC));
+    UUID friday = occurrence("Fold laundry", at(2, 18), cam);
+
+    questService.ensureQuietly(householdId, cam);
+
+    UUID quest =
+        jdbc.queryForObject(
+            """
+                SELECT id FROM quests
+                WHERE household_id=? AND user_id=? AND quest_type='CLEAN_SWEEP'
+                  AND params->'occurrences' = jsonb_build_array(?::text)
+                """,
+            UUID.class,
+            householdId,
+            cam,
+            friday.toString());
+    // Tuesday's chore isn't in its set, so it pays nothing yet.
+    ProgressQuestsResponse.Quest sweep = only(questService.quests(householdId, auth(cam)));
+    assertThat(sweep.target()).isEqualTo(1);
+    assertThat(sweep.progress()).isZero();
+    assertThat(status(quest)).isEqualTo("ACTIVE");
+
+    occurrenceService.complete(householdId, friday, auth(cam));
+    assertThat(status(quest)).isEqualTo("DONE");
+  }
+
+  @Test
   void questsAreNotFoundWhileProgressIsOffAndForbiddenToOutsiders() {
     UUID outsider = createUser("Out");
     assertThatThrownBy(() -> questService.quests(householdId, auth(outsider)))
@@ -466,6 +553,10 @@ class QuestsIntegrationTest {
   }
 
   private void addMember(UUID userId, String role) {
+    addMember(userId, role, NOW.minusSeconds(86400L * 90));
+  }
+
+  private void addMember(UUID userId, String role, Instant joinedAt) {
     jdbc.update(
         """
             INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)
@@ -474,7 +565,7 @@ class QuestsIntegrationTest {
         householdId,
         userId,
         role,
-        NOW.minusSeconds(86400L * 90).atOffset(ZoneOffset.UTC));
+        joinedAt.atOffset(ZoneOffset.UTC));
   }
 
   private Authentication auth(UUID userId) {

@@ -82,6 +82,21 @@ describe("Home quest nudge", () => {
     expect(navigate).toHaveBeenCalledWith("progress")
   })
 
+  it("hides a nudge kept from an earlier Progress week", async () => {
+    // /me has moved on to the week of Nov 23, but the quests response is still last week's.
+    vi.mocked(progressApi.quests).mockResolvedValue({
+      ...questsPreview("mid"),
+      week: "2026-11-16",
+    })
+    render(
+      <StaticProgressProvider value={progress}>
+        <QuestNudgeSlot theme="light" />
+      </StaticProgressProvider>,
+    )
+    await act(async () => {})
+    expect(screen.queryByTestId("quest-nudge")).toBeNull()
+  })
+
   it("is hidden with no active quest, and while Progress is off", async () => {
     vi.mocked(progressApi.quests).mockResolvedValue(questsPreview("all-done"))
     render(

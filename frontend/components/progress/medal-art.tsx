@@ -11,6 +11,11 @@ export type MedalArtProps = {
   className?: string
   /** Accessible label; omit for a decorative medal. */
   label?: string
+  /**
+   * Proportions for a small inline medal (Figma Q1's 30px Quest medal): a thicker gold ring and a
+   * larger, bolder glyph, so it still reads as a solid gold medal rather than an outline.
+   */
+  compact?: boolean
 }
 
 export function MedalArt({
@@ -19,10 +24,11 @@ export function MedalArt({
   locked = false,
   className,
   label,
+  compact = false,
 }: MedalArtProps) {
   return (
     <div
-      className={cn(styles.medal, locked && styles.locked, className)}
+      className={cn(styles.medal, compact && styles.compact, locked && styles.locked, className)}
       style={{ "--medal-size": `${size}px` } as CSSProperties}
       role={label ? "img" : undefined}
       aria-label={label}
@@ -30,7 +36,11 @@ export function MedalArt({
       data-locked={locked ? "true" : "false"}
     >
       <div className={styles.face}>
-        <Icon size={Math.round(size * 0.34)} strokeWidth={1.65} aria-hidden="true" />
+        <Icon
+          size={Math.round(size * (compact ? 0.43 : 0.34))}
+          strokeWidth={compact ? 2 : 1.65}
+          aria-hidden="true"
+        />
       </div>
     </div>
   )

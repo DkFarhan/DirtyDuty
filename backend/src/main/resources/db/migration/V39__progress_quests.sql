@@ -52,17 +52,23 @@ CREATE INDEX ix_quests_household_week ON quests (household_id, week_start);
 
 -- 2. The ledger pays quests. Quest points count toward the total (levels) only; every weekly
 --    ranking, "this week", record and MVP query filters QUEST_COMPLETED out.
+--    The widened CHECKs go in NOT VALID, so the ACCESS EXCLUSIVE lock here never scans the table
+--    (new rows are still checked); V40 validates them in its own transaction under SHARE UPDATE
+--    EXCLUSIVE, with reads and writes going on.
 ALTER TABLE progress_events DROP CONSTRAINT ck_progress_events_event_type;
 ALTER TABLE progress_events DROP CONSTRAINT ck_progress_events_source_type;
 ALTER TABLE progress_events
     ADD CONSTRAINT ck_progress_events_event_type
-        CHECK (event_type IN ('CHORE_COMPLETED', 'CLEAN_WEEK', 'CLUTCH_SAVE', 'QUEST_COMPLETED')),
+        CHECK (event_type IN ('CHORE_COMPLETED', 'CLEAN_WEEK', 'CLUTCH_SAVE', 'QUEST_COMPLETED'))
+        NOT VALID,
     ADD CONSTRAINT ck_progress_events_source_type
-        CHECK (source_type IN ('CHORE_COMPLETION', 'WEEKLY_RESULT', 'QUEST'));
+        CHECK (source_type IN ('CHORE_COMPLETION', 'WEEKLY_RESULT', 'QUEST'))
+        NOT VALID;
 
 -- 3. Finished quests count toward the Quest medal.
 ALTER TABLE badge_awards DROP CONSTRAINT ck_badge_awards_source_type;
 ALTER TABLE badge_awards
     ADD CONSTRAINT ck_badge_awards_source_type
         CHECK (source_type IN ('PROGRESS_EVENT', 'WEEKLY_RESULT', 'MONTHLY_AWARD', 'THANKS',
-                               'QUEST'));
+                               'QUEST'))
+        NOT VALID;

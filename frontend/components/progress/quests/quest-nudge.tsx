@@ -3,9 +3,15 @@
 import { ChevronRight } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useChoreSync } from "@/lib/chore-sync/store"
-import { progressApi, type Quest } from "@/lib/progress/api"
+import { progressApi, type ProgressMe, type Quest } from "@/lib/progress/api"
 import { useProgress } from "@/lib/progress/progress-context"
-import { nudgeCopy, questIcon, requestQuestsScroll } from "@/lib/progress/quests"
+import {
+  currentQuests,
+  nudgeCopy,
+  questIcon,
+  requestQuestsScroll,
+  type LoadedQuests,
+} from "@/lib/progress/quests"
 import { cn } from "@/lib/utils"
 import styles from "./quest-nudge.module.css"
 
@@ -57,11 +63,12 @@ function ConnectedNudge({
   theme,
 }: {
   householdId: string
-  me: unknown
+  me: ProgressMe
   theme: "light" | "dark"
 }) {
   const { navigate } = useChoreSync()
-  const [nudge, setNudge] = useState<{ householdId: string; quest: Quest | null } | null>(null)
+  // Kept with its household and week: a response from before the weekly close never shows.
+  const [loaded, setLoaded] = useState<LoadedQuests | null>(null)
 
   // Refreshed with /me, which follows every completion, focus and tab change.
   useEffect(() => {
@@ -69,7 +76,7 @@ function ConnectedNudge({
     progressApi
       .quests(householdId)
       .then((quests) => {
-        if (live) setNudge({ householdId, quest: quests.nudge })
+        if (live) setLoaded({ householdId, data: quests })
       })
       .catch(() => {
         // A bonus on Home: the next refresh tries again.
@@ -79,7 +86,7 @@ function ConnectedNudge({
     }
   }, [householdId, me])
 
-  const quest = nudge && nudge.householdId === householdId ? nudge.quest : null
+  const quest = currentQuests(loaded, householdId, me.thisWeek.weekStart)?.nudge ?? null
   if (!quest) return null
   return (
     <QuestNudge

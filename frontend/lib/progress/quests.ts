@@ -209,3 +209,21 @@ export function takeQuestsScroll() {
   scrollRequested = false
   return requested
 }
+
+/** A quests response as loaded, with the household it was loaded for. */
+export type LoadedQuests = { householdId: string; data: ProgressQuests }
+
+/**
+ * The loaded quests only while they belong to this household and to the Progress week /me shows;
+ * otherwise null, so a response kept from an earlier week (its refresh failed after the close)
+ * never shows last week's quests or nudge under the new week.
+ */
+export function currentQuests(
+  loaded: LoadedQuests | null,
+  householdId: string | null,
+  weekStart: string | null | undefined,
+): ProgressQuests | null {
+  if (!loaded || !householdId || !weekStart) return null
+  if (loaded.householdId !== householdId || loaded.data.week !== weekStart) return null
+  return loaded.data
+}

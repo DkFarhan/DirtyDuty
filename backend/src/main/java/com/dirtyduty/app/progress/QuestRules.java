@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,7 +16,12 @@ import java.util.UUID;
 
 /**
  * Weekly quests: how many a member gets, which types they can be offered, the plain-English text,
- * and the pick. Pure; no Spring. {@link QuestService} reads the inputs and stores the result.
+ * the pick, and how progress counts. Pure; no Spring. {@link QuestService} reads the inputs and
+ * stores the result.
+ *
+ * <p>Generation and progress share one definition of what counts for the quest week: the member's
+ * {@link Credit}s (their CHORE_COMPLETED ledger rows for the week) plus, at generation only, the
+ * open chores that can still become one. A quest is offered only with a target those can reach.
  */
 public final class QuestRules {
   public enum Type {
@@ -99,10 +105,16 @@ public final class QuestRules {
     return chores <= 2 ? 1 : chores <= 5 ? 2 : 3;
   }
 
-  /** A quest as generated, ready to store. */
+  /**
+   * A quest as generated, ready to store.
+   *
+   * @param occurrences for CLEAN_SWEEP, the chores it covers (settled against exactly these); else
+   *     empty
+   */
   public record Candidate(
       Type type,
       Map<String, String> params,
+      List<UUID> occurrences,
       int target,
       int reward,
       String title,
@@ -112,21 +124,30 @@ public final class QuestRules {
   /**
    * One of the member's chores this week, as generation sees it.
    *
+   * @param occurrenceId the chore occurrence (assignment)
    * @param speciality the matched speciality key
-   * @param doneAt the first completion, by anyone; null while open
-   * @param doneByMember whether that completion is the member's
+   * @param open whether nobody has finished it yet
    */
   public record Chore(
-      String speciality, Instant dueAt, LocalDate dueDate, Instant doneAt, boolean doneByMember) {}
+      UUID occurrenceId, String speciality, Instant dueAt, LocalDate dueDate, boolean open) {}
+
+  /**
+   * One of the member's CHORE_COMPLETED ledger rows credited to the quest week: what ROOM_DUTY,
+   * AHEAD, LEND_A_HAND and STEADY progress counts, and what generation counts as already done.
+   *
+   * @param takeover a chore assigned to someone else, done by the member
+   */
+  public record Credit(Instant occurredAt, Instant dueAt, boolean takeover, String speciality) {}
 
   /**
    * Everything generation reads.
    *
    * @param chores the member's counted chores this week (for a member who joined mid-week, only
    *     those still planned)
+   * @param credits the member's ledger rows credited to this week so far
    * @param housemates other active members
    * @param housematesHaveChores whether anyone else has counted chores this week
-   * @param housematesFinishedRecently whether anyone else finished a chore in the last 7 days
+   * @param thankableHousemates housemates the member can still thank, or already thanked, this week
    * @param daysSinceRoomDone per speciality, whole days since anyone here last finished one; absent
    *     when never
    * @param specialityTotals the member's completions per speciality, over all households
@@ -137,12 +158,41 @@ public final class QuestRules {
       Instant now,
       ZoneId zone,
       List<Chore> chores,
+      List<Credit> credits,
       int housemates,
       boolean housematesHaveChores,
-      boolean housematesFinishedRecently,
+      int thankableHousemates,
       Map<String, Long> daysSinceRoomDone,
       Map<String, Long> specialityTotals,
       Set<Type> lastWeek) {}
+
+  // ---- Progress, shared with generation ------------------------------------------------------
+
+  /** ROOM_DUTY progress: credits in the room. */
+  public static int roomProgress(Collection<Credit> credits, String speciality) {
+    return (int) credits.stream().filter(c -> c.speciality().equals(speciality)).count();
+  }
+
+  /** AHEAD progress: credits finished {@link #EARLY} or more before their deadline. */
+  public static int aheadProgress(Collection<Credit> credits) {
+    return (int) credits.stream().filter(QuestRules::early).count();
+  }
+
+  /** LEND_A_HAND progress: credits for chores assigned to someone else. */
+  public static int lendAHandProgress(Collection<Credit> credits) {
+    return (int) credits.stream().filter(Credit::takeover).count();
+  }
+
+  /** STEADY progress: the household-local days of the credits. */
+  public static Set<LocalDate> steadyDays(Collection<Credit> credits, ZoneId zone) {
+    Set<LocalDate> days = new TreeSet<>();
+    credits.forEach(c -> days.add(c.occurredAt().atZone(zone).toLocalDate()));
+    return days;
+  }
+
+  private static boolean early(Credit credit) {
+    return credit.dueAt() != null && !credit.occurredAt().isAfter(credit.dueAt().minus(EARLY));
+  }
 
   /** The member's quests for the week, in display order; empty with no counted chores. */
   public static List<Candidate> generate(Inputs in) {
@@ -151,7 +201,7 @@ public final class QuestRules {
       return List.of();
     }
     if (count == 1) {
-      return List.of(cleanSweep(in.chores().size(), LIGHT_WEEK));
+      return List.of(cleanSweep(in, LIGHT_WEEK));
     }
     List<Candidate> offered = new ArrayList<>();
     addIfPresent(offered, roomDuty(in));
@@ -164,10 +214,7 @@ public final class QuestRules {
             .thenComparingInt(c -> tieBreak(in.userId(), in.weekStart(), c.type())));
     List<Candidate> picked = new ArrayList<>(offered.subList(0, Math.min(count, offered.size())));
     if (picked.size() < count) {
-      picked.add(
-          cleanSweep(
-              in.chores().size(),
-              "All " + in.chores().size() + " done keeps your streak growing."));
+      picked.add(cleanSweep(in, "All " + in.chores().size() + " done keeps your streak growing."));
     }
     picked.sort(Comparator.comparingInt(c -> c.type().ordinal()));
     return picked;
@@ -186,15 +233,21 @@ public final class QuestRules {
 
   /**
    * The room the household has gone longest without (7+ days), else the member's speciality closest
-   * to its next title tier (reachable this week), else the room with most of their chores.
+   * to its next title tier (reachable this week), else the room with most of their chores. A room
+   * counts the member's open chores in it plus what they already got credited there this week,
+   * never a chore a housemate finished: only those can move its progress.
    */
   static Candidate roomDuty(Inputs in) {
     Map<String, Integer> perRoom = new LinkedHashMap<>();
     for (String key : ROOMS.keySet()) {
+      int reachable = roomProgress(in.credits(), key);
       for (Chore chore : in.chores()) {
-        if (key.equals(chore.speciality())) {
-          perRoom.merge(key, 1, Integer::sum);
+        if (chore.open() && key.equals(chore.speciality())) {
+          reachable++;
         }
+      }
+      if (reachable > 0) {
+        perRoom.put(key, reachable);
       }
     }
     if (perRoom.isEmpty()) {
@@ -246,6 +299,7 @@ public final class QuestRules {
     return new Candidate(
         Type.ROOM_DUTY,
         Map.of("speciality", pick),
+        List.of(),
         target,
         ROOM_REWARD,
         room.title(),
@@ -262,18 +316,11 @@ public final class QuestRules {
     return null;
   }
 
-  /** Chores with a deadline that can still be (or already were) finished 12+ hours early. */
+  /** Open chores that can still be finished 12+ hours early, plus credits that already were. */
   static Candidate ahead(Inputs in) {
-    int possible = 0;
+    int possible = aheadProgress(in.credits());
     for (Chore chore : in.chores()) {
-      if (chore.dueAt() == null) {
-        continue;
-      }
-      Instant early = chore.dueAt().minus(EARLY);
-      boolean stillPossible = chore.doneAt() == null && in.now().isBefore(early);
-      boolean alreadyEarly =
-          chore.doneAt() != null && chore.doneByMember() && !chore.doneAt().isAfter(early);
-      if (stillPossible || alreadyEarly) {
+      if (chore.open() && chore.dueAt() != null && in.now().isBefore(chore.dueAt().minus(EARLY))) {
         possible++;
       }
     }
@@ -284,13 +331,12 @@ public final class QuestRules {
     return new Candidate(
         Type.AHEAD,
         Map.of(),
+        List.of(),
         target,
         AHEAD_REWARD,
         "Ahead of the game",
-        "Finish "
-            + target
-            + (target == 1 ? " chore before it's due" : " chores before they're due"),
-        "12+ hours early counts, and it builds Early Bird.");
+        "Finish " + target + (target == 1 ? " chore" : " chores") + " at least 12 hours early",
+        "Finishing early builds Early Bird.");
   }
 
   static Candidate lendAHand(Inputs in) {
@@ -300,6 +346,7 @@ public final class QuestRules {
     return new Candidate(
         Type.LEND_A_HAND,
         Map.of(),
+        List.of(),
         1,
         LEND_A_HAND_REWARD,
         "Lend a hand",
@@ -307,17 +354,16 @@ public final class QuestRules {
         LEND_A_HAND_REASON);
   }
 
-  /** Days still ahead with the member's open chores, plus days they already did one. */
+  /**
+   * Days still ahead with the member's open chores, plus days with a completion the ledger credits
+   * to this week (a chore done before the week opened counts for the week before, so not here).
+   */
   static Candidate steady(Inputs in) {
     LocalDate today = in.now().atZone(in.zone()).toLocalDate();
-    Set<LocalDate> days = new TreeSet<>();
+    Set<LocalDate> days = steadyDays(in.credits(), in.zone());
     for (Chore chore : in.chores()) {
-      if (chore.doneAt() == null) {
-        if (!chore.dueDate().isBefore(today)) {
-          days.add(chore.dueDate());
-        }
-      } else if (chore.doneByMember()) {
-        days.add(chore.doneAt().atZone(in.zone()).toLocalDate());
+      if (chore.open() && !chore.dueDate().isBefore(today)) {
+        days.add(chore.dueDate());
       }
     }
     if (days.size() < 3) {
@@ -327,6 +373,7 @@ public final class QuestRules {
     return new Candidate(
         Type.STEADY,
         Map.of(),
+        List.of(),
         target,
         STEADY_REWARD,
         "Steady week",
@@ -334,28 +381,35 @@ public final class QuestRules {
         "Your chores are spread over " + days.size() + " days this week.");
   }
 
+  /** One recipient per housemate the member can thank (or already thanked) this week, at most 2. */
   static Candidate thanks(Inputs in) {
-    if (in.housemates() < 1 || !in.housematesFinishedRecently()) {
+    int target = Math.min(2, Math.min(in.housemates(), in.thankableHousemates()));
+    if (target < 1) {
       return null;
     }
-    int target = in.housemates() == 1 ? 1 : 2;
+    String rule;
+    String reason;
+    if (target == 2) {
+      rule = "Thank 2 housemates";
+      reason = "Your housemates finished chores this week.";
+    } else if (in.housemates() == 1) {
+      rule = "Thank your housemate";
+      reason = "Your housemate finished chores this week.";
+    } else {
+      rule = "Thank a housemate";
+      reason = "A housemate finished chores this week.";
+    }
     return new Candidate(
-        Type.THANKS,
-        Map.of(),
-        target,
-        THANKS_REWARD,
-        "Spread the thanks",
-        target == 1 ? "Thank your housemate" : "Thank " + target + " housemates",
-        target == 1
-            ? "Your housemate finished chores this week."
-            : "Your housemates finished chores this week.");
+        Type.THANKS, Map.of(), List.of(), target, THANKS_REWARD, "Spread the thanks", rule, reason);
   }
 
-  static Candidate cleanSweep(int chores, String reason) {
+  /** Every chore the member has this week; progress counts exactly these occurrences. */
+  static Candidate cleanSweep(Inputs in, String reason) {
     return new Candidate(
         Type.CLEAN_SWEEP,
         Map.of(),
-        chores,
+        in.chores().stream().map(Chore::occurrenceId).toList(),
+        in.chores().size(),
         CLEAN_SWEEP_REWARD,
         "Clean sweep",
         "Finish every chore you have this week",

@@ -106,7 +106,7 @@ function QuestMedalRow({ medal }: { medal: ProgressQuests["medal"] }) {
   const copy = medalLine(medal)
   return (
     <div className={styles.medalRow}>
-      <MedalArt icon={QUEST_FLAG} size={30} />
+      <MedalArt compact icon={QUEST_FLAG} size={30} />
       <div className={styles.medalText}>
         <p className={styles.medalName}>{copy.name}</p>
         <p className={styles.medalLine}>{copy.line}</p>

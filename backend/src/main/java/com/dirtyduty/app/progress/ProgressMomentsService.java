@@ -238,7 +238,14 @@ public class ProgressMomentsService {
     if (first == 0) {
       return;
     }
-    applyKeys(householdId, userId, keys);
+    // Level and medal keys only, as the Welcome sends: a quest key would lock its quest row before
+    // member_progress below, the reverse of an ack's order, and could deadlock with one.
+    applyKeys(
+        householdId,
+        userId,
+        keys == null
+            ? null
+            : keys.stream().filter(key -> key != null && !key.startsWith("quest:")).toList());
     LocalDate latest = latestClosedWeek(householdId, userId);
     LocalDate orbBaseline = latest != null ? latest : weekStart.minusWeeks(2);
     LocalDate recapBaseline = ProgressWeeks.latestClosedWeek(clock.instant(), zone);

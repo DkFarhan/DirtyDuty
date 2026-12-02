@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +61,7 @@ public class QuestService {
   private static final String COLUMNS =
       """
       id, household_id, user_id, week_start, quest_type, params->>'speciality' AS speciality,
+      ARRAY(SELECT jsonb_array_elements_text(params->'occurrences')::uuid) AS occurrences,
       target, reward, title, rule, reason, status, completed_at
       """;
 
@@ -95,7 +95,12 @@ public class QuestService {
     this.clock = clock;
   }
 
-  /** A stored quest. */
+  /**
+   * A stored quest.
+   *
+   * @param occurrences a CLEAN_SWEEP's chores as generated; empty for other types (and for a clean
+   *     sweep stored before the set was kept)
+   */
   record Quest(
       UUID id,
       UUID householdId,
@@ -103,6 +108,7 @@ public class QuestService {
       LocalDate weekStart,
       QuestRules.Type type,
       String speciality,
+      List<UUID> occurrences,
       int target,
       int reward,
       String title,
@@ -232,6 +238,10 @@ public class QuestService {
     if (joined.isEmpty()) {
       return;
     }
+    // Credits first: a completion scored between the two reads then shows in neither (a lower,
+    // still reachable target), never in both.
+    List<QuestRules.Credit> credits =
+        credits(householdId, userId, week, ProgressWeeks.closesAt(week, zone));
     List<WeekSnapshotReader.CountedChore> counted =
         weekSnapshots.memberChores(householdId, userId, zone, week, now);
     // Joined mid-week: only what is still planned from the day they joined.
@@ -252,11 +262,11 @@ public class QuestService {
             .map(
                 c ->
                     new QuestRules.Chore(
+                        c.assignmentId(),
                         SpecialityCatalog.match(c.title(), c.category()),
                         c.dueAt() == null ? null : c.dueAt().toInstant(),
                         c.dueDate(),
-                        c.firstDoneAt() == null ? null : c.firstDoneAt().toInstant(),
-                        userId.equals(c.firstDoneBy())))
+                        c.firstDoneAt() == null))
             .toList();
     int housemates =
         jdbc.queryForObject(
@@ -268,23 +278,12 @@ public class QuestService {
             householdId,
             userId);
     boolean housematesHaveChores = false;
-    boolean housematesFinishedRecently = false;
+    int thankable = 0;
     if (housemates > 0) {
       housematesHaveChores =
           weekSnapshots.read(householdId, zone, week, now).members().stream()
               .anyMatch(m -> !m.userId().equals(userId) && m.unfinished() > 0);
-      housematesFinishedRecently =
-          Boolean.TRUE.equals(
-              jdbc.queryForObject(
-                  """
-                      SELECT EXISTS (SELECT 1 FROM chore_completions
-                                     WHERE household_id=? AND completed_by_user_id<>?
-                                       AND completed_at >= ?)
-                      """,
-                  Boolean.class,
-                  householdId,
-                  userId,
-                  utc(now.minus(java.time.Duration.ofDays(7)))));
+      thankable = thankableHousemates(householdId, userId, zone, week, now);
     }
     Map<String, Long> totals = new HashMap<>();
     titleService
@@ -308,9 +307,10 @@ public class QuestService {
                 now,
                 zone,
                 chores,
+                credits,
                 housemates,
                 housematesHaveChores,
-                housematesFinishedRecently,
+                thankable,
                 daysSinceRoomDone(householdId, now),
                 totals,
                 lastWeek));
@@ -337,8 +337,9 @@ public class QuestService {
                   (household_id, user_id, week_start, quest_type, params, target, reward, title,
                    rule, reason)
               VALUES (?, ?, ?, ?,
-                      CASE WHEN ?::text IS NULL THEN '{}'::jsonb
-                           ELSE jsonb_build_object('speciality', ?::text) END,
+                      jsonb_strip_nulls(jsonb_build_object(
+                          'speciality', ?::text,
+                          'occurrences', to_jsonb(CAST(? AS uuid[])))),
                       ?, ?, ?, ?, ?)
               ON CONFLICT (household_id, user_id, week_start, quest_type) DO NOTHING
               """,
@@ -347,7 +348,7 @@ public class QuestService {
           week,
           quest.type().name(),
           quest.params().get("speciality"),
-          quest.params().get("speciality"),
+          quest.occurrences().isEmpty() ? null : ThanksService.uuidArray(quest.occurrences()),
           quest.target(),
           quest.reward(),
           quest.title(),
@@ -370,8 +371,75 @@ public class QuestService {
   }
 
   /**
-   * Whole days since anyone here last finished each speciality, over the last 90 days; absent when
-   * not in that window (a room that long untouched is stale anyway, but reads as "never").
+   * Housemates the member could thank right now, by the Thanks rules (an active member other than
+   * them, with a current completion or a fixed Board problem from the Thanks window they haven't
+   * thanked yet), plus those they already thanked in the quest week: exactly who THANKS progress
+   * can count. Only sources from the quest week count: an older one leaves the 7-day window during
+   * the week, while one from this week stays thankable until the week's thanks cutoff.
+   */
+  private int thankableHousemates(
+      UUID householdId, UUID userId, ZoneId zone, LocalDate week, Instant now) {
+    Instant opens = ProgressWeeks.opensAt(week, zone);
+    Instant windowStart = now.minus(ThanksService.WINDOW);
+    OffsetDateTime since = utc(windowStart.isAfter(opens) ? windowStart : opens);
+    return jdbc.queryForObject(
+        """
+            SELECT COUNT(DISTINCT recipient) FROM (
+                SELECT c.completed_by_user_id AS recipient
+                FROM chore_completions c
+                JOIN chore_assignments a ON a.id=c.assignment_id AND a.status='COMPLETED'
+                JOIN chores ch ON ch.id=a.chore_id
+                JOIN household_memberships m ON m.household_id=c.household_id
+                    AND m.user_id=c.completed_by_user_id AND m.status='ACTIVE'
+                WHERE c.household_id=? AND c.completed_by_user_id<>? AND c.completed_at >= ?
+                  AND NOT EXISTS (SELECT 1 FROM chore_completions later
+                                  WHERE later.assignment_id=c.assignment_id
+                                    AND later.attempt_number > c.attempt_number)
+                  AND NOT EXISTS (SELECT 1 FROM thanks t
+                                  WHERE t.source_type='COMPLETION' AND t.source_id=c.id
+                                    AND t.sender_user_id=?)
+                UNION
+                SELECT p.fixed_by_user_id
+                FROM board_posts p
+                JOIN household_memberships m ON m.household_id=p.household_id
+                    AND m.user_id=p.fixed_by_user_id AND m.status='ACTIVE'
+                WHERE p.household_id=? AND p.type='PROBLEM' AND p.fixed_by_user_id<>?
+                  AND p.fixed_at >= ?
+                  AND NOT EXISTS (SELECT 1 FROM thanks t
+                                  WHERE t.source_type='BOARD_FIX' AND t.source_id=p.id
+                                    AND t.sender_user_id=?)
+                UNION
+                SELECT t.recipient_user_id
+                FROM thanks t
+                WHERE t.household_id=? AND t.sender_user_id=? AND t.created_at >= ?
+                  AND t.created_at < ?
+            ) recipients
+            """,
+        Integer.class,
+        householdId,
+        userId,
+        since,
+        userId,
+        householdId,
+        userId,
+        since,
+        userId,
+        householdId,
+        userId,
+        utc(opens),
+        utc(thanksCutoff(week, zone)));
+  }
+
+  /** Thanks count for the quest week from its Monday until its close or the next Monday. */
+  private static Instant thanksCutoff(LocalDate week, ZoneId zone) {
+    Instant closes = ProgressWeeks.closesAt(week, zone);
+    Instant nextOpens = ProgressWeeks.opensAt(week.plusWeeks(1), zone);
+    return closes.isBefore(nextOpens) ? closes : nextOpens;
+  }
+
+  /**
+   * Whole days since anyone here last finished each speciality, over all history (so a room last
+   * done 100 days ago is staler than one done 8 days ago); absent when never.
    */
   private Map<String, Long> daysSinceRoomDone(UUID householdId, Instant now) {
     Map<String, Instant> latest = new HashMap<>();
@@ -382,7 +450,7 @@ public class QuestService {
             JOIN chore_assignments a ON a.id=c.assignment_id
             LEFT JOIN chores ch ON ch.id=a.chore_id
             LEFT JOIN chore_categories cat ON cat.id=ch.category_id
-            WHERE c.household_id=? AND c.completed_at >= ?
+            WHERE c.household_id=? AND c.completed_at <= ?
             GROUP BY a.title_snapshot, cat.name
             """,
         rs -> {
@@ -392,7 +460,7 @@ public class QuestService {
           latest.merge(key, at, (a, b) -> a.isAfter(b) ? a : b);
         },
         householdId,
-        utc(now.minus(java.time.Duration.ofDays(90))));
+        utc(now));
     Map<String, Long> days = new HashMap<>();
     latest.forEach((key, at) -> days.put(key, QuestRules.daysBetween(at, now)));
     return days;
@@ -689,6 +757,7 @@ public class QuestService {
         rs.getObject("week_start", LocalDate.class),
         QuestRules.Type.valueOf(rs.getString("quest_type")),
         rs.getString("speciality"),
+        List.of((UUID[]) rs.getArray("occurrences").getArray()),
         rs.getInt("target"),
         rs.getInt("reward"),
         rs.getString("title"),
@@ -699,10 +768,45 @@ public class QuestService {
   }
 
   /**
+   * The member's CHORE_COMPLETED ledger rows credited to {@code week} (chores count for the week
+   * the ledger credits them to) that happened before {@code cutoff}. Generation and progress both
+   * read this, so a quest is only offered with what its progress can count.
+   */
+  private List<QuestRules.Credit> credits(
+      UUID householdId, UUID userId, LocalDate week, Instant cutoff) {
+    return jdbc.query(
+        """
+            SELECT e.occurred_at, (e.details->>'dueAt')::timestamptz AS due_at,
+                   ((e.details->>'wasAssigned')::boolean IS FALSE
+                    AND jsonb_array_length(COALESCE(e.details->'assigneeIds', '[]'::jsonb))
+                        > 0) AS takeover,
+                   a.title_snapshot, cat.name AS category
+            FROM progress_events e
+            LEFT JOIN chore_assignments a ON a.id=(e.details->>'assignmentId')::uuid
+            LEFT JOIN chores ch ON ch.id=a.chore_id
+            LEFT JOIN chore_categories cat ON cat.id=ch.category_id
+            WHERE e.household_id=? AND e.user_id=? AND e.week_start=?
+              AND e.event_type='CHORE_COMPLETED' AND e.occurred_at < ?
+            """,
+        (rs, row) -> {
+          OffsetDateTime dueAt = rs.getObject("due_at", OffsetDateTime.class);
+          return new QuestRules.Credit(
+              rs.getObject("occurred_at", OffsetDateTime.class).toInstant(),
+              dueAt == null ? null : dueAt.toInstant(),
+              rs.getBoolean("takeover"),
+              SpecialityCatalog.match(rs.getString("title_snapshot"), rs.getString("category")));
+        },
+        householdId,
+        userId,
+        week,
+        utc(cutoff));
+  }
+
+  /**
    * One member's week as quests count it, each source read once and only when a quest needs it:
-   * their CHORE_COMPLETED rows for the week (chores count for the week the ledger credits them to),
-   * their counted chores done, and the housemates they thanked. Everything before the week's close
-   * (nothing later exists yet while it is open).
+   * their ledger credits for the week ({@link #credits}), the chores a clean sweep covers, and the
+   * housemates they thanked. Everything before the week's close (nothing later exists yet while it
+   * is open).
    */
   private final class Progress {
     private final UUID householdId;
@@ -710,8 +814,7 @@ public class QuestService {
     private final ZoneId zone;
     private final LocalDate week;
     private final Instant cutoff;
-    private List<Event> events;
-    private Integer choresDone;
+    private List<QuestRules.Credit> credits;
     private Integer thanked;
 
     Progress(UUID householdId, UUID userId, ZoneId zone, LocalDate week) {
@@ -725,75 +828,56 @@ public class QuestService {
     /** Raw progress (may pass the target). */
     int of(Quest quest) {
       return switch (quest.type()) {
-        case ROOM_DUTY ->
-            (int) events().stream().filter(e -> e.speciality().equals(quest.speciality())).count();
-        case AHEAD ->
-            (int)
-                events().stream()
-                    .filter(
-                        e ->
-                            e.dueAt() != null
-                                && !e.occurredAt().isAfter(e.dueAt().minus(QuestRules.EARLY)))
-                    .count();
-        case LEND_A_HAND -> (int) events().stream().filter(Event::takeover).count();
-        case STEADY -> {
-          Set<LocalDate> days = new HashSet<>();
-          events().forEach(e -> days.add(e.occurredAt().atZone(zone).toLocalDate()));
-          yield days.size();
-        }
+        case ROOM_DUTY -> QuestRules.roomProgress(credits(), quest.speciality());
+        case AHEAD -> QuestRules.aheadProgress(credits());
+        case LEND_A_HAND -> QuestRules.lendAHandProgress(credits());
+        case STEADY -> QuestRules.steadyDays(credits(), zone).size();
         case THANKS -> thanked();
-        case CLEAN_SWEEP -> choresDone();
+        case CLEAN_SWEEP -> choresDone(quest);
       };
     }
 
-    private List<Event> events() {
-      if (events == null) {
-        events =
-            jdbc.query(
-                """
-                    SELECT e.occurred_at, (e.details->>'dueAt')::timestamptz AS due_at,
-                           ((e.details->>'wasAssigned')::boolean IS FALSE
-                            AND jsonb_array_length(COALESCE(e.details->'assigneeIds', '[]'::jsonb))
-                                > 0) AS takeover,
-                           a.title_snapshot, cat.name AS category
-                    FROM progress_events e
-                    LEFT JOIN chore_assignments a ON a.id=(e.details->>'assignmentId')::uuid
-                    LEFT JOIN chores ch ON ch.id=a.chore_id
-                    LEFT JOIN chore_categories cat ON cat.id=ch.category_id
-                    WHERE e.household_id=? AND e.user_id=? AND e.week_start=?
-                      AND e.event_type='CHORE_COMPLETED' AND e.occurred_at < ?
-                    """,
-                (rs, row) -> {
-                  OffsetDateTime dueAt = rs.getObject("due_at", OffsetDateTime.class);
-                  return new Event(
-                      rs.getObject("occurred_at", OffsetDateTime.class).toInstant(),
-                      dueAt == null ? null : dueAt.toInstant(),
-                      rs.getBoolean("takeover"),
-                      SpecialityCatalog.match(
-                          rs.getString("title_snapshot"), rs.getString("category")));
-                },
-                householdId,
-                userId,
-                week,
-                utc(cutoff));
+    private List<QuestRules.Credit> credits() {
+      if (credits == null) {
+        credits = QuestService.this.credits(householdId, userId, week, cutoff);
       }
-      return events;
+      return credits;
     }
 
-    private int choresDone() {
-      if (choresDone == null) {
-        choresDone =
-            (int)
-                weekSnapshots.memberChores(householdId, userId, zone, week, cutoff).stream()
-                    .filter(chore -> chore.firstDoneAt() != null)
-                    .count();
+    /**
+     * The quest's own chores settled before the close: exactly the set it was generated with, so a
+     * chore finished before the quest existed never pays it early. A chore of the set finished (by
+     * anyone) counts, and so does one that is no longer there to do (skipped, cancelled or
+     * deleted), so the target stays reachable. A clean sweep stored without its set falls back to
+     * the member's counted chores.
+     */
+    private int choresDone(Quest quest) {
+      if (quest.occurrences().isEmpty()) {
+        return (int)
+            weekSnapshots.memberChores(householdId, userId, zone, week, cutoff).stream()
+                .filter(chore -> chore.firstDoneAt() != null)
+                .count();
       }
-      return choresDone;
+      String ids = ThanksService.uuidArray(quest.occurrences());
+      return jdbc.queryForObject(
+          """
+              SELECT cardinality(CAST(? AS uuid[])) - COUNT(*)
+                     + COUNT(*) FILTER (
+                         WHERE a.status IN ('SKIPPED', 'CANCELLED')
+                            OR EXISTS (SELECT 1 FROM chore_completions c
+                                       WHERE c.assignment_id=a.id AND c.completed_at < ?))
+              FROM chore_assignments a
+              WHERE a.household_id=? AND a.id = ANY(CAST(? AS uuid[]))
+              """,
+          Integer.class,
+          ids,
+          utc(cutoff),
+          householdId,
+          ids);
     }
 
     private int thanked() {
       if (thanked == null) {
-        Instant nextOpens = ProgressWeeks.opensAt(week.plusWeeks(1), zone);
         thanked =
             jdbc.queryForObject(
                 """
@@ -805,13 +889,11 @@ public class QuestService {
                 householdId,
                 userId,
                 utc(ProgressWeeks.opensAt(week, zone)),
-                utc(cutoff.isBefore(nextOpens) ? cutoff : nextOpens));
+                utc(thanksCutoff(week, zone)));
       }
       return thanked;
     }
   }
-
-  private record Event(Instant occurredAt, Instant dueAt, boolean takeover, String speciality) {}
 
   private static OffsetDateTime utc(Instant instant) {
     return instant.atOffset(ZoneOffset.UTC);
