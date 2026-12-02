@@ -238,12 +238,14 @@ public class QuestService {
     if (joined.isEmpty()) {
       return;
     }
-    // Credits first: a completion scored between the two reads then shows in neither (a lower,
-    // still reachable target), never in both.
-    List<QuestRules.Credit> credits =
-        credits(householdId, userId, week, ProgressWeeks.closesAt(week, zone));
+    // Both reads see every completion up to the week's close, and credits come first: a chore
+    // finished between them is then done in the chores (not open) as well as or instead of being
+    // credited, so it is never counted twice; at worst it is in neither (a lower, reachable
+    // target).
+    Instant closes = ProgressWeeks.closesAt(week, zone);
+    List<QuestRules.Credit> credits = credits(householdId, userId, week, closes);
     List<WeekSnapshotReader.CountedChore> counted =
-        weekSnapshots.memberChores(householdId, userId, zone, week, now);
+        weekSnapshots.memberChores(householdId, userId, zone, week, closes);
     // Joined mid-week: only what is still planned from the day they joined.
     Instant joinedAt = joined.getFirst() == null ? null : joined.getFirst().toInstant();
     if (joinedAt != null && joinedAt.isAfter(ProgressWeeks.opensAt(week, zone))) {
