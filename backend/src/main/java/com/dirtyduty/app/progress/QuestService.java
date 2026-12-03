@@ -144,10 +144,11 @@ public class QuestService {
     int available = 0;
     ProgressQuestsResponse.Quest nudge = null;
     for (Quest quest : stored) {
-      int value =
-          DONE.equals(quest.status())
-              ? quest.target()
-              : Math.min(quest.target(), progress.of(quest));
+      // A finished quest keeps the target it was finished at; otherwise the live one (a clean
+      // sweep's drops with each of its chores skipped), unless nothing is left of it.
+      int live = DONE.equals(quest.status()) ? 0 : progress.target(quest);
+      int target = live > 0 ? live : quest.target();
+      int value = DONE.equals(quest.status()) ? target : Math.min(target, progress.of(quest));
       ProgressQuestsResponse.Quest item =
           new ProgressQuestsResponse.Quest(
               quest.id(),
@@ -155,7 +156,7 @@ public class QuestService {
               quest.title(),
               quest.rule(),
               quest.reason(),
-              quest.target(),
+              target,
               value,
               quest.reward(),
               quest.status(),
@@ -167,6 +168,7 @@ public class QuestService {
         done++;
         earned += quest.reward();
       } else if (ACTIVE.equals(quest.status())
+          && live > 0
           && (nudge == null || remaining(item) < remaining(nudge))) {
         nudge = item;
       }
@@ -238,10 +240,10 @@ public class QuestService {
     if (joined.isEmpty()) {
       return;
     }
-    // Both reads see every completion up to the week's close, and credits come first: a chore
-    // finished between them is then done in the chores (not open) as well as or instead of being
-    // credited, so it is never counted twice; at worst it is in neither (a lower, reachable
-    // target).
+    // Credits first, then the chores, both up to the week's close (not this server's "now": a
+    // completion is stamped by its own clock): anything the credit read saw is committed and done
+    // in the chores too, never open and credited at once; one finished in between is done but
+    // not yet credited (a lower, still reachable target). Never counted twice.
     Instant closes = ProgressWeeks.closesAt(week, zone);
     List<QuestRules.Credit> credits = credits(householdId, userId, week, closes);
     List<WeekSnapshotReader.CountedChore> counted =
@@ -498,7 +500,9 @@ public class QuestService {
 
   /**
    * Re-derives the member's ACTIVE quests here: one that reached its target becomes DONE and pays
-   * its reward once; one whose week the household has closed without it becomes EXPIRED. Expiry
+   * its reward once; one whose week the household has closed without it becomes EXPIRED. A clean
+   * sweep with none of its chores left to do (all skipped, cancelled or deleted) never completes:
+   * it stays ACTIVE, as a skip can still be undone, and expires unearned at the close. Expiry
    * follows the stored close, not the clock: until the close job has scored a week, a completion it
    * still credits there can finish the quest. Returns whether any became DONE.
    */
@@ -546,8 +550,9 @@ public class QuestService {
           weeks.computeIfAbsent(
               quest.weekStart(), week -> new Progress(householdId, userId, zone, week));
       Instant closes = ProgressWeeks.closesAt(quest.weekStart(), zone);
-      if (progress.of(quest) >= quest.target()) {
-        finished |= finish(quest, now.isBefore(closes) ? now : closes);
+      int target = progress.target(quest);
+      if (target > 0 && progress.of(quest) >= target) {
+        finished |= finish(quest, target, now.isBefore(closes) ? now : closes);
       } else if (closedWeek != null && !quest.weekStart().isAfter(closedWeek)) {
         jdbc.update(
             "UPDATE quests SET status='EXPIRED' WHERE id=? AND status='ACTIVE'", quest.id());
@@ -556,12 +561,19 @@ public class QuestService {
     return finished;
   }
 
-  /** Marks the quest DONE and pays it, once. Returns whether this call finished it. */
-  private boolean finish(Quest quest, Instant at) {
+  /**
+   * Marks the quest DONE at the target it reached (kept, so the card shows it) and pays it, once.
+   * Returns whether this call finished it.
+   */
+  private boolean finish(Quest quest, int target, Instant at) {
     int updated =
         jdbc.update(
-            "UPDATE quests SET status='DONE', completed_at=? WHERE id=? AND status='ACTIVE'",
+            """
+                UPDATE quests SET status='DONE', completed_at=?, target=?
+                WHERE id=? AND status='ACTIVE'
+                """,
             utc(at),
+            target,
             quest.id());
     if (updated == 0) {
       return false;
@@ -818,6 +830,7 @@ public class QuestService {
     private final Instant cutoff;
     private List<QuestRules.Credit> credits;
     private Integer thanked;
+    private final Map<UUID, Sweep> sweeps = new HashMap<>();
 
     Progress(UUID householdId, UUID userId, ZoneId zone, LocalDate week) {
       this.householdId = householdId;
@@ -835,8 +848,20 @@ public class QuestService {
         case LEND_A_HAND -> QuestRules.lendAHandProgress(credits());
         case STEADY -> QuestRules.steadyDays(credits(), zone).size();
         case THANKS -> thanked();
-        case CLEAN_SWEEP -> choresDone(quest);
+        case CLEAN_SWEEP -> quest.occurrences().isEmpty() ? choresDone() : sweep(quest).done();
       };
+    }
+
+    /**
+     * The quest's live target: a clean sweep with its stored set is "finish every chore you have",
+     * so each of its chores no longer there to do (skipped, cancelled or deleted, and not finished)
+     * lowers it, down to 0 when none is left. Every other quest keeps its stored target.
+     */
+    int target(Quest quest) {
+      if (quest.type() != QuestRules.Type.CLEAN_SWEEP || quest.occurrences().isEmpty()) {
+        return quest.target();
+      }
+      return Math.min(quest.target(), sweep(quest).left());
     }
 
     private List<QuestRules.Credit> credits() {
@@ -846,36 +871,41 @@ public class QuestService {
       return credits;
     }
 
+    /** A clean sweep stored without its set: the member's counted chores finished. */
+    private int choresDone() {
+      return (int)
+          weekSnapshots.memberChores(householdId, userId, zone, week, cutoff).stream()
+              .filter(chore -> chore.firstDoneAt() != null)
+              .count();
+    }
+
     /**
-     * The quest's own chores settled before the close: exactly the set it was generated with, so a
-     * chore finished before the quest existed never pays it early. A chore of the set finished (by
-     * anyone) counts, and so does one that is no longer there to do (skipped, cancelled or
-     * deleted), so the target stays reachable. A clean sweep stored without its set falls back to
-     * the member's counted chores.
+     * The quest's own chores: exactly the set it was generated with, so a chore finished before the
+     * quest existed never pays it early. {@code done} counts those finished (by anyone) before the
+     * close; {@code left} those done or still there to do, leaving out skipped, cancelled and
+     * deleted ones.
      */
-    private int choresDone(Quest quest) {
-      if (quest.occurrences().isEmpty()) {
-        return (int)
-            weekSnapshots.memberChores(householdId, userId, zone, week, cutoff).stream()
-                .filter(chore -> chore.firstDoneAt() != null)
-                .count();
-      }
-      String ids = ThanksService.uuidArray(quest.occurrences());
-      return jdbc.queryForObject(
-          """
-              SELECT cardinality(CAST(? AS uuid[])) - COUNT(*)
-                     + COUNT(*) FILTER (
-                         WHERE a.status IN ('SKIPPED', 'CANCELLED')
-                            OR EXISTS (SELECT 1 FROM chore_completions c
-                                       WHERE c.assignment_id=a.id AND c.completed_at < ?))
-              FROM chore_assignments a
-              WHERE a.household_id=? AND a.id = ANY(CAST(? AS uuid[]))
-              """,
-          Integer.class,
-          ids,
-          utc(cutoff),
-          householdId,
-          ids);
+    private Sweep sweep(Quest quest) {
+      return sweeps.computeIfAbsent(
+          quest.id(),
+          id -> {
+            String ids = ThanksService.uuidArray(quest.occurrences());
+            return jdbc.queryForObject(
+                """
+                    SELECT COUNT(*) FILTER (WHERE done) AS done,
+                           COUNT(*) FILTER (WHERE done OR status NOT IN ('SKIPPED', 'CANCELLED'))
+                               AS left_to_do
+                    FROM (SELECT a.status,
+                                 EXISTS (SELECT 1 FROM chore_completions c
+                                         WHERE c.assignment_id=a.id AND c.completed_at < ?) AS done
+                          FROM chore_assignments a
+                          WHERE a.household_id=? AND a.id = ANY(CAST(? AS uuid[]))) chores
+                    """,
+                (rs, row) -> new Sweep(rs.getInt("done"), rs.getInt("left_to_do")),
+                utc(cutoff),
+                householdId,
+                ids);
+          });
     }
 
     private int thanked() {
@@ -896,6 +926,9 @@ public class QuestService {
       return thanked;
     }
   }
+
+  /** A clean sweep's chores: how many are done, and how many are done or still to do. */
+  private record Sweep(int done, int left) {}
 
   private static OffsetDateTime utc(Instant instant) {
     return instant.atOffset(ZoneOffset.UTC);

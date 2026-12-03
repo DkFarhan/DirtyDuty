@@ -413,6 +413,91 @@ class QuestsIntegrationTest {
   }
 
   @Test
+  void aChoreFinishedWhileGenerationReadsCountsOnceSoTheRoomTargetStaysReachable() {
+    // Three of Alex's dish chores tonight; only Dish duty and a clean sweep can be offered.
+    UUID first =
+        occurrence("Wash the dishes", NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
+    occurrence("Wash the dishes", NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
+    occurrence("Clean the bathroom", NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
+    completion("Wash the dishes", bea, NOW.minusSeconds(86400L * 100));
+    // Alex finishes one stamped 30 seconds after generation's "now" (its own clock, a little
+    // ahead): it is credited already.
+    occurrenceService.useClock(Clock.fixed(NOW.plusSeconds(30), ZoneOffset.UTC));
+    occurrenceService.complete(householdId, first, auth(alex));
+    occurrenceService.useClock(Clock.fixed(NOW, ZoneOffset.UTC));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM progress_events WHERE user_id=? "
+                    + "AND event_type='CHORE_COMPLETED' AND week_start=?",
+                Integer.class,
+                alex,
+                THIS_WEEK))
+        .isEqualTo(1);
+
+    // Generation's "now" is before the completion's stamp, yet the chore reads as done.
+    questService.ensureQuietly(householdId, alex);
+
+    // One credited and one open dish chore: 2, not 3 (the finished one counted again as open).
+    assertThat(
+            jdbc.queryForObject(
+                """
+                    SELECT target || ' ' || rule FROM quests
+                    WHERE household_id=? AND user_id=? AND quest_type='ROOM_DUTY'
+                    """,
+                String.class,
+                householdId,
+                alex))
+        .isEqualTo("2 Do 2 dish chores");
+  }
+
+  @Test
+  void skippingACleanSweepChoreLowersItsTargetAndTheRestFinishIt() {
+    UUID first = occurrence("Wash the dishes", at(1, 18), alex);
+    UUID second = occurrence("Fold laundry", at(2, 18), alex);
+    UUID third = occurrence("Water plants", at(3, 18), alex);
+    UUID quest = sweep(alex, 20, first, second, third);
+
+    occurrenceService.skip(householdId, third, auth(alex));
+    ProgressQuestsResponse.Quest lowered = only(questService.quests(householdId, auth(alex)));
+    assertThat(lowered.target()).isEqualTo(2);
+    assertThat(lowered.progress()).isZero();
+
+    occurrenceService.complete(householdId, first, auth(alex));
+    ProgressQuestsResponse.Quest halfway = only(questService.quests(householdId, auth(alex)));
+    assertThat(halfway.progress()).isEqualTo(1);
+    assertThat(halfway.target()).isEqualTo(2);
+    assertThat(status(quest)).isEqualTo("ACTIVE");
+
+    occurrenceService.complete(householdId, second, auth(alex));
+    assertThat(status(quest)).isEqualTo("DONE");
+    ProgressQuestsResponse.Quest done = only(questService.quests(householdId, auth(alex)));
+    assertThat(done.target()).isEqualTo(2);
+    assertThat(done.progress()).isEqualTo(2);
+    assertThat(questPoints(quest)).containsExactly(20);
+  }
+
+  @Test
+  void aCleanSweepWithEveryChoreSkippedExpiresAtTheCloseWithoutAReward() {
+    UUID first = occurrence("Wash the dishes", at(1, 18), alex);
+    UUID second = occurrence("Fold laundry", at(2, 18), alex);
+    UUID quest = sweep(alex, 20, first, second);
+
+    occurrenceService.skip(householdId, first, auth(alex));
+    occurrenceService.skip(householdId, second, auth(alex));
+
+    // Nothing left to do: it never completes, and stays open while a skip can still be undone.
+    ProgressQuestsResponse card = questService.quests(householdId, auth(alex));
+    assertThat(status(quest)).isEqualTo("ACTIVE");
+    assertThat(card.summary().pointsEarned()).isZero();
+    assertThat(card.nudge()).isNull();
+
+    // The close expires it unearned.
+    questService.afterWeekClosed(householdId, THIS_WEEK);
+    assertThat(status(quest)).isEqualTo("EXPIRED");
+    assertThat(questPoints(quest)).isEmpty();
+  }
+
+  @Test
   void questsAreNotFoundWhileProgressIsOffAndForbiddenToOutsiders() {
     UUID outsider = createUser("Out");
     assertThatThrownBy(() -> questService.quests(householdId, auth(outsider)))
@@ -460,6 +545,24 @@ class QuestsIntegrationTest {
         status,
         done ? week.plusDays(2).atTime(10, 0).atOffset(ZoneOffset.UTC) : null);
     return id;
+  }
+
+  /** An ACTIVE clean sweep over exactly these chores. */
+  private UUID sweep(UUID user, int reward, UUID... occurrences) {
+    UUID id = quest(user, THIS_WEEK, "CLEAN_SWEEP", occurrences.length, reward, "ACTIVE");
+    jdbc.update(
+        "UPDATE quests SET params=jsonb_build_object('occurrences', to_jsonb(CAST(? AS uuid[]))) "
+            + "WHERE id=?",
+        "{" + String.join(",", List.of(occurrences).stream().map(UUID::toString).toList()) + "}",
+        id);
+    return id;
+  }
+
+  private List<Integer> questPoints(UUID quest) {
+    return jdbc.queryForList(
+        "SELECT points FROM progress_events WHERE source_type='QUEST' AND source_id=?",
+        Integer.class,
+        quest);
   }
 
   private UUID occurrence(String title, OffsetDateTime dueAt, UUID assignee) {
