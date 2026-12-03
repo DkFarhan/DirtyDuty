@@ -1,0 +1,305 @@
+/* "Your quests" (Figma 510:421 dark, 515:421 light). Colours from app/progress-tokens.css: mint
+   (teal in light) marks quest rewards; gold stays for the medal. The card matches the Progress
+   tab's premium cards (--card-* come from the screen's theme class). */
+
+.section {
+  margin-top: 40px;
+  padding: 0 20px;
+  scroll-margin-top: 24px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sectionHead h2 {
+  margin: 0;
+  color: var(--pg-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 32px;
+}
+
+.sectionHead span {
+  color: var(--pg-mint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.card {
+  position: relative;
+  overflow: hidden;
+  padding: 19px;
+  border: 1px solid var(--card-border, var(--pg-line));
+  border-radius: 20px;
+  background: var(--pg-card);
+  box-shadow: var(--card-shadow, none);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  top: -60px;
+  left: 50%;
+  width: 70%;
+  height: 120px;
+  border-radius: 50%;
+  background: var(--card-glow, transparent);
+  filter: blur(40px);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.card > * {
+  position: relative;
+}
+
+.summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.summaryLeft {
+  color: var(--pg-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.summaryRight {
+  color: var(--pg-mint-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.note {
+  margin: 14px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--pg-line);
+}
+
+/* ---- Quest row (Figma 509:86) -------------------------------------------------------------- */
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--pg-line);
+  border-radius: 12px;
+  background: var(--pg-inset);
+  color: var(--pg-mint);
+}
+
+.done .tile {
+  border-color: color-mix(in srgb, var(--pg-mint) 55%, transparent);
+  background: color-mix(in srgb, var(--pg-mint) 14%, var(--pg-inset));
+}
+
+.check {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border: 2px solid var(--pg-surface);
+  border-radius: 50%;
+  background: var(--pg-mint);
+  color: #061923;
+}
+
+:global(html:not(.dark)) .check {
+  color: #ffffff;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--pg-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reward {
+  flex: none;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--pg-mint) 50%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pg-mint) 10%, transparent);
+  color: var(--pg-mint-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.done .reward {
+  border-color: var(--pg-mint);
+  background: var(--pg-mint);
+  color: #061923;
+}
+
+:global(html:not(.dark)) .done .reward {
+  color: #ffffff;
+}
+
+.rule {
+  margin: 4px 0 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.bar {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--pg-track);
+}
+
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--pg-mint-hi), var(--pg-mint));
+  transition: width var(--dur-fill, 600ms) var(--ease-settle, ease-out);
+}
+
+.count {
+  flex: none;
+  min-width: 34px;
+  color: var(--pg-mint-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.reason {
+  margin: 8px 0 0;
+  color: var(--pg-muted);
+  font-size: 11.5px;
+  line-height: 15px;
+}
+
+/* ---- Quest medal row ---------------------------------------------------------------------- */
+
+.medalRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+}
+
+.medalText {
+  flex: 1;
+  min-width: 0;
+}
+
+.medalName {
+  margin: 0;
+  color: var(--pg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.medalLine {
+  margin: 2px 0 0;
+  color: var(--pg-muted);
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.medalCount {
+  color: var(--pg-gold-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- No quests (Q4) ----------------------------------------------------------------------- */
+
+.empty .tile {
+  margin-bottom: 10px;
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--pg-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 21px;
+  line-height: 28px;
+}
+
+.emptyBody {
+  margin: 10px 0 0;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.emptyNote {
+  margin: 10px 0 0;
+  color: var(--pg-mint-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+}

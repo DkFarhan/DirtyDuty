@@ -15,6 +15,14 @@ import {
 } from "@/lib/progress/api"
 import { readSeen, writeSeen, type SeenValues } from "@/lib/progress/last-seen"
 import { useProgress } from "@/lib/progress/progress-context"
+import { prefersReducedMotion } from "@/lib/progress/motion"
+import {
+  currentQuests,
+  QUESTS_ANCHOR,
+  QUESTS_SCROLL_EVENT,
+  takeQuestsScroll,
+  type LoadedQuests,
+} from "@/lib/progress/quests"
 import { houseCard, levelCard, ringProgress, type RankedMember } from "@/lib/progress/view-model"
 
 /** The rise-in plays on the first open of the Progress tab per app session. */
@@ -47,6 +55,10 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   )
   // The monthly walls: optional too, so a failure just leaves them out.
   const [walls, setWalls] = useState<{ householdId: string; data: ProgressWalls } | null>(null)
+  // The weekly quests: optional, so a failure (or Progress off) just leaves the card out.
+  const [quests, setQuests] = useState<LoadedQuests | null>(null)
+  // Bumped when the nudge or the quest toast asks for the Quests card while this tab is open.
+  const [scrollTick, setScrollTick] = useState(0)
   const [housemate, setHousemate] = useState<{
     member: RankedMember
     data: ProgressHousemate | null
@@ -118,6 +130,44 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
     }
   }, [householdId, me, status])
 
+  useEffect(() => {
+    if (status !== "enabled" || !householdId) return
+    let current = true
+    progressApi
+      .quests(householdId)
+      .then((data) => {
+        if (current) setQuests({ householdId, data })
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [householdId, me, status])
+
+  useEffect(() => {
+    const onRequest = () => setScrollTick((tick) => tick + 1)
+    window.addEventListener(QUESTS_SCROLL_EVENT, onRequest)
+    return () => window.removeEventListener(QUESTS_SCROLL_EVENT, onRequest)
+  }, [])
+
+  // Only this household's quests for the week /me shows: hidden until a matching response arrives.
+  const questsShown = currentQuests(quests, householdId, me?.thisWeek.weekStart)
+  const ready = Boolean(me && household)
+  // Opened from the nudge or the toast: scroll to the Quests card once it is on screen.
+  useEffect(() => {
+    if (!questsShown || !ready) return
+    const frame = window.requestAnimationFrame(() => {
+      const card = document.getElementById(QUESTS_ANCHOR)
+      if (card && takeQuestsScroll()) {
+        card.scrollIntoView({
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+          block: "start",
+        })
+      }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [questsShown, ready, scrollTick])
+
   const loadHousemate = useCallback(
     (member: RankedMember) => {
       if (!householdId) return
@@ -179,6 +229,7 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
         onOpenTrophyCase={() => openTrophyCase("medals")}
         trophy={trophy && trophy.householdId === householdId ? trophy.data : null}
         walls={walls && walls.householdId === householdId ? walls.data : null}
+        quests={questsShown}
         onOpenHallOfFame={() => navigate("hall-of-fame")}
         onInvite={canInvite ? () => setInviteOpen(true) : undefined}
       />

@@ -28,6 +28,7 @@ public record ProgressRecapResponse(Recap recap) {
    * @param onTimeRate on time ÷ done, 0–1; null with nothing done
    * @param streakAfter the streak after the close
    * @param nextOrb the next streak orb from there; null once Eternal is held
+   * @param quests the week's quests; null when the viewer had none
    */
   public record YourWeek(
       String outcome,
@@ -36,7 +37,19 @@ public record ProgressRecapResponse(Recap recap) {
       int unfinished,
       BigDecimal onTimeRate,
       int streakAfter,
-      NextOrb nextOrb) {}
+      NextOrb nextOrb,
+      Quests quests) {}
+
+  /**
+   * The recap's quests panel.
+   *
+   * @param points bonus points the finished quests paid
+   * @param results each quest, in display order
+   * @param newQuests quests waiting in the week now open
+   */
+  public record Quests(int done, int total, int points, List<QuestResult> results, int newQuests) {}
+
+  public record QuestResult(String title, boolean done) {}
 
   /**
    * @param orb the orb id

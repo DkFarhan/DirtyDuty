@@ -21,6 +21,12 @@
   color: #f4d58d;
 }
 
+/* Small inline medal: the face is 22 of 30px, leaving a solid 4px gold ring (Figma Q1). */
+.compact .face {
+  width: 73.4%;
+  height: 73.4%;
+}
+
 .locked {
   background: #1b3d45;
   box-shadow: none;

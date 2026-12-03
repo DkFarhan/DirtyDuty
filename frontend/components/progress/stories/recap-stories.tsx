@@ -11,7 +11,7 @@ import {
   useState,
 } from "react"
 import { createPortal } from "react-dom"
-import type { ProgressRecap } from "@/lib/progress/api"
+import type { ProgressRecap, RecapQuests } from "@/lib/progress/api"
 import { useReducedMotion } from "@/lib/progress/motion"
 import { orbForWeeks } from "@/lib/progress/orbs"
 import {
@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils"
 import { useMomentDialog } from "../moments/use-moment-dialog"
 import { Orb } from "../orb"
 import { ShinyButton } from "../shiny-button"
+import { recapQuestsCopy } from "@/lib/progress/quests"
 import styles from "./stories.module.css"
 import { OVERLAY_TINTS } from "@/lib/progress/status-bar-tint"
 
@@ -267,8 +268,13 @@ function Card({
             <Line i={3}>
               <Stats stats={yourWeekStats(week)} />
             </Line>
-            {next && week.nextOrb && (
+            {week.quests && (
               <Line i={4}>
+                <QuestsPanel quests={week.quests} />
+              </Line>
+            )}
+            {next && week.nextOrb && (
+              <Line i={week.quests ? 5 : 4}>
                 <div className={cn(styles.panel, styles.next)}>
                   <Orb
                     className={styles.nextArt}
@@ -479,6 +485,33 @@ function Card({
       )
     }
   }
+}
+
+/** R1: the week's quests under the stats (Figma 511:268); absent when there were none. */
+export function QuestsPanel({ quests }: { quests: RecapQuests }) {
+  const copy = recapQuestsCopy(quests)
+  return (
+    <div className={cn(styles.panel, styles.quests)} data-testid="recap-quests">
+      <p className={styles.questsEyebrow}>Quests</p>
+      <div className={styles.questsHead}>
+        <span className={styles.questsHeadline}>{copy.headline}</span>
+        <span className={styles.questsPoints}>{copy.points}</span>
+      </div>
+      <ul className={styles.questResults}>
+        {quests.results.map((result, index) => (
+          <li
+            className={result.done ? styles.questDone : undefined}
+            key={`${result.title}-${index}`}
+          >
+            <span aria-hidden="true" className={styles.questDot} />
+            {result.title}
+            <span className={styles.srOnly}>{result.done ? ", done" : ", not done"}</span>
+          </li>
+        ))}
+      </ul>
+      <p className={styles.questsNext}>{copy.next}</p>
+    </div>
+  )
 }
 
 function Stats({ stats }: { stats: { value: string; label: string }[] }) {

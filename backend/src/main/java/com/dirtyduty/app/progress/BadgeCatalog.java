@@ -188,7 +188,21 @@ public final class BadgeCatalog {
               "wins",
               "You were the best teammate in the house.",
               true,
-              true));
+              true),
+          // Quests: every weekly quest finished, over all households.
+          new Family(
+              QuestService.MEDAL,
+              "Quests",
+              List.of(
+                  new Tier(1, "Go-Getter", 5),
+                  new Tier(2, "On a Mission", 25),
+                  new Tier(3, "Quest Legend", 75)),
+              "Finish your weekly quests.",
+              "quest",
+              "quests",
+              "You finished %d %s.",
+              true,
+              false));
 
   private static final Map<String, Family> BY_KEY = new LinkedHashMap<>();
 

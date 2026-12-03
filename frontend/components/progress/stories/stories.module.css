@@ -1070,3 +1070,87 @@
     opacity: 0;
   }
 }
+
+/* ---- Recap card 1: the quests panel (Figma 511:268 dark, 515:716 light) ------------------- */
+
+.quests {
+  margin-top: 12px;
+  padding: 16px 18px;
+  text-align: left;
+}
+
+.questsEyebrow {
+  margin: 0;
+  color: var(--st-mint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 12px;
+  text-transform: uppercase;
+}
+
+.questsHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.questsHeadline {
+  color: var(--st-ink);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.questsPoints {
+  color: var(--st-mint);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.questResults {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.questResults li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-muted);
+  font-size: 11.5px;
+  line-height: 14px;
+}
+
+.questResults li.questDone {
+  color: var(--st-ink);
+}
+
+.questDot {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--st-muted);
+  border-radius: 50%;
+}
+
+.questDone .questDot {
+  border-color: var(--st-mint);
+  background: var(--st-mint);
+}
+
+.questsNext {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--st-divider);
+  color: var(--st-ink);
+  font-size: 12px;
+  line-height: 15px;
+}

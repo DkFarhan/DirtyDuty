@@ -76,7 +76,7 @@ export function ThanksProvider({
   theme: "light" | "dark"
   children: React.ReactNode
 }) {
-  const { enabled, householdId, viewerId, viewerName, colorFor } = useProgress()
+  const { enabled, householdId, viewerId, viewerName, colorFor, refresh } = useProgress()
   const scope = enabled && householdId && viewerId ? `${viewerId}:${householdId}` : null
   const [overrides, setOverrides] = useState<{
     scope: string | null
@@ -220,6 +220,9 @@ export function ThanksProvider({
           latestWrite.current.set(writeId, confirmed)
         }
         setOverride(key, confirmed, sendScope)
+        // A thanks can finish a quest: reload Progress (/me, and the Quests card and Home nudge
+        // that follow it).
+        refresh()
       })
       .catch((error: unknown) => {
         // Superseded by a newer send for the same source: no rollback and no error beside it.
@@ -239,6 +242,7 @@ export function ThanksProvider({
     clearCloseTimer,
     close,
     householdId,
+    refresh,
     rollbackOverride,
     scope,
     selected,

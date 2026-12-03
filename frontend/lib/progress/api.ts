@@ -172,7 +172,66 @@ export type MedalUnlockedMoment = {
   next: { name: string; remaining: string; current: number; target: number } | null
 }
 
-export type ProgressMoment = OrbUnlockedMoment | MedalUnlockedMoment | LevelMoment
+/** A weekly quest finished (backend QuestDone): a toast, not a full-screen moment. */
+export type QuestDoneMoment = {
+  type: "QUEST_DONE"
+  /** "quest:{questId}" */
+  key: string
+  questId: string
+  questType: QuestType
+  title: string
+  reward: number
+  icon: string
+}
+
+export type ProgressMoment = QuestDoneMoment | OrbUnlockedMoment | MedalUnlockedMoment | LevelMoment
+
+export type QuestType = "ROOM_DUTY" | "AHEAD" | "LEND_A_HAND" | "STEADY" | "THANKS" | "CLEAN_SWEEP"
+
+export type QuestStatus = "ACTIVE" | "DONE" | "EXPIRED"
+
+/** One weekly quest (backend ProgressQuestsResponse.Quest). */
+export type Quest = {
+  id: string
+  type: QuestType
+  /** "Bathroom duty" */
+  title: string
+  /** "Do 2 bathroom chores" */
+  rule: string
+  /** "The bathroom hasn't been cleaned in 9 days." */
+  reason: string
+  target: number
+  /** Live, 0 to target. */
+  progress: number
+  reward: number
+  status: QuestStatus
+  completedAt: string | null
+  /** The speciality key for a room quest ("bathroom"), else the type in lower case. */
+  icon: string
+}
+
+/** GET /api/households/{id}/progress/quests */
+export type ProgressQuests = {
+  /** The Progress week's Monday. */
+  week: string
+  /** Display order; empty in a week with no chores. */
+  quests: Quest[]
+  summary: { done: number; total: number; pointsEarned: number; pointsAvailable: number }
+  /** The active quest closest to done (Home's nudge); null when none is active. */
+  nudge: Quest | null
+  /** The Quest medal's next tier (its top tier once all are earned). */
+  medal: { name: string; current: number; target: number; earnedTier: number; maxTier: number }
+}
+
+/** The recap's quests panel (backend ProgressRecapResponse.Quests). */
+export type RecapQuests = {
+  done: number
+  total: number
+  points: number
+  results: { title: string; done: boolean }[]
+  /** Quests waiting in the week now open. */
+  newQuests: number
+}
 
 /** One earned medal family at its highest tier (backend ProgressTrophyCaseResponse.Medal). */
 export type EarnedMedal = {
@@ -396,6 +455,8 @@ export type ProgressRecap = {
     onTimeRate: number | null
     streakAfter: number
     nextOrb: RecapNextOrb | null
+    /** Null (or absent from an older backend) when the viewer had no quests that week. */
+    quests?: RecapQuests | null
   }
   /** Null in a solo home. */
   house: {
@@ -442,6 +503,7 @@ export const progressApi = {
   /** Marks moments as seen (204). */
   ackMoments: (householdId: string, keys: string[]) =>
     api.post<void>(`${progressPath(householdId, "moments")}/ack`, { keys }),
+  quests: (householdId: string) => api.get<ProgressQuests>(progressPath(householdId, "quests")),
   trophyCase: (householdId: string) =>
     api.get<ProgressTrophyCase>(progressPath(householdId, "trophy-case")),
   titles: (householdId: string) => api.get<ProgressTitles>(progressPath(householdId, "titles")),

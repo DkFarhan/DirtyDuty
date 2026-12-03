@@ -24,14 +24,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Progress moments (streak orb unlocks, medal unlocks, level-ups, rank-ups), derived from "seen"
- * marks rather than stored events. A moment is whatever the member has now that is past their seen
- * mark; an ack moves the mark forward. Marks only increase (GREATEST), and the first request sets
- * them to the present so nobody gets a backlog when Progress is switched on.
+ * Progress moments (quest-done toasts, streak orb unlocks, medal unlocks, level-ups, rank-ups),
+ * derived from "seen" marks rather than stored events. A moment is whatever the member has now that
+ * is past their seen mark; an ack moves the mark forward. Marks only increase (GREATEST), and the
+ * first request sets them to the present so nobody gets a backlog when Progress is switched on.
  *
  * <p>Lock order, in both the request and the ack: new badge_awards keys (the request's award sync),
  * then progress_seen (the user's row), then progress_badge_seen (the user's rows, in badge key
- * order), then member_progress.
+ * order), then member_progress, then quests (the user's rows, in id order).
  */
 @Service
 public class ProgressMomentsService {
@@ -39,6 +39,7 @@ public class ProgressMomentsService {
   static final String LEVEL_UP = "LEVEL_UP";
   static final String RANK_UP = "RANK_UP";
   static final String MEDAL_UNLOCKED = "MEDAL_UNLOCKED";
+  static final String QUEST_DONE = "QUEST_DONE";
 
   /** More keys than any client sends in one ack; the rest are ignored. */
   static final int MAX_ACK_KEYS = 20;
@@ -46,17 +47,25 @@ public class ProgressMomentsService {
   private static final Pattern LEVEL_KEY = Pattern.compile("level:(\\d{1,2})");
   private static final Pattern ORB_KEY = Pattern.compile("orb:(\\d{4}-\\d{2}-\\d{2})");
   private static final Pattern MEDAL_KEY = Pattern.compile("medal:([a-z][a-z_]{0,39}):([1-5])");
+  private static final Pattern QUEST_KEY =
+      Pattern.compile("quest:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})");
 
   private final JdbcTemplate jdbc;
   private final ProgressService progressService;
   private final BadgeService badgeService;
+  private final QuestService questService;
   private final Clock clock;
 
   public ProgressMomentsService(
-      JdbcTemplate jdbc, ProgressService progressService, BadgeService badgeService, Clock clock) {
+      JdbcTemplate jdbc,
+      ProgressService progressService,
+      BadgeService badgeService,
+      QuestService questService,
+      Clock clock) {
     this.jdbc = jdbc;
     this.progressService = progressService;
     this.badgeService = badgeService;
+    this.questService = questService;
     this.clock = clock;
   }
 
@@ -66,13 +75,16 @@ public class ProgressMomentsService {
     ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
     LocalDate weekStart = ProgressScoringService.currentWeekStart(clock.instant(), zone);
 
-    // Award whatever the user has reached first, so a medal shows on the next refresh even if the
-    // completion listener's award sync failed. Then the same lock order as ack.
+    // Settle quests and award whatever the user has reached first (each in its own transaction),
+    // so a quest toast or a medal shows on the next refresh even if a listener failed. Then the
+    // same lock order as ack.
+    questService.settleQuietly(householdId, userId);
     boolean synced = badgeService.syncQuietly(userId);
     LevelUp level = levelMoment(householdId, userId, weekStart);
     List<MedalUnlocked> medals = medalMoments(userId, synced);
     OrbUnlocked orb = orbMoment(householdId, userId, weekStart);
-    List<ProgressMoment> moments = new ArrayList<>();
+    List<ProgressMoment> moments =
+        new ArrayList<>(questService.doneMoments(householdId, userId, zone));
     if (orb != null) {
       moments.add(orb);
     }
@@ -103,6 +115,7 @@ public class ProgressMomentsService {
     LocalDate orbWeek = null;
     // Sorted by badge key, so concurrent acks lock the seen rows in the same order.
     Map<String, Integer> medalTiers = new TreeMap<>();
+    List<UUID> quests = new ArrayList<>();
     for (String key : keys.stream().limit(MAX_ACK_KEYS).toList()) {
       if (key == null) {
         continue;
@@ -110,7 +123,10 @@ public class ProgressMomentsService {
       Matcher levelKey = LEVEL_KEY.matcher(key);
       Matcher orbKey = ORB_KEY.matcher(key);
       Matcher medalKey = MEDAL_KEY.matcher(key);
-      if (medalKey.matches()) {
+      Matcher questKey = QUEST_KEY.matcher(key);
+      if (questKey.matches()) {
+        quests.add(UUID.fromString(questKey.group(1)));
+      } else if (medalKey.matches()) {
         if (BadgeCatalog.family(medalKey.group(1)) != null) {
           medalTiers.merge(medalKey.group(1), Integer.parseInt(medalKey.group(2)), Math::max);
         }
@@ -173,6 +189,9 @@ public class ProgressMomentsService {
             userId);
       }
     }
+    if (!quests.isEmpty()) {
+      questService.markSeen(householdId, userId, quests);
+    }
   }
 
   /**
@@ -219,7 +238,14 @@ public class ProgressMomentsService {
     if (first == 0) {
       return;
     }
-    applyKeys(householdId, userId, keys);
+    // Level and medal keys only, as the Welcome sends: a quest key would lock its quest row before
+    // member_progress below, the reverse of an ack's order, and could deadlock with one.
+    applyKeys(
+        householdId,
+        userId,
+        keys == null
+            ? null
+            : keys.stream().filter(key -> key != null && !key.startsWith("quest:")).toList());
     LocalDate latest = latestClosedWeek(householdId, userId);
     LocalDate orbBaseline = latest != null ? latest : weekStart.minusWeeks(2);
     LocalDate recapBaseline = ProgressWeeks.latestClosedWeek(clock.instant(), zone);
@@ -474,6 +500,7 @@ public class ProgressMomentsService {
             """
                 SELECT COALESCE(SUM(points), 0) FROM progress_events
                 WHERE household_id=? AND user_id=? AND week_start=?
+                  AND event_type <> 'QUEST_COMPLETED'
                 """,
             Long.class,
             householdId,

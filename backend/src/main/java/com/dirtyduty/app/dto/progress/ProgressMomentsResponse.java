@@ -3,18 +3,36 @@ package com.dirtyduty.app.dto.progress;
 import java.util.List;
 
 /**
- * The viewer's unseen Progress moments, in the order they should be shown: a streak orb unlock
- * first, then medal unlocks (oldest first), then a level-up or rank-up. Each has a {@code key} the
- * client acks once it was shown.
+ * The viewer's unseen Progress moments, in the order they should be shown: quest-done toasts
+ * (newest first), then a streak orb unlock, then medal unlocks (oldest first), then a level-up or
+ * rank-up. Each has a {@code key} the client acks once it was shown.
  */
 public record ProgressMomentsResponse(List<ProgressMoment> moments) {
 
   /** One moment. Serialised with its runtime type's fields; {@code type} tells them apart. */
-  public sealed interface ProgressMoment permits OrbUnlocked, MedalUnlocked, LevelUp {
+  public sealed interface ProgressMoment permits QuestDone, OrbUnlocked, MedalUnlocked, LevelUp {
     String type();
 
     String key();
   }
+
+  /**
+   * A weekly quest finished (a toast, not a full-screen moment).
+   *
+   * @param key {@code quest:{questId}}
+   * @param questType ROOM_DUTY, AHEAD, LEND_A_HAND, STEADY, THANKS or CLEAN_SWEEP
+   * @param reward the bonus points it paid
+   * @param icon as on the Quests card
+   */
+  public record QuestDone(
+      String type,
+      String key,
+      java.util.UUID questId,
+      String questType,
+      String title,
+      int reward,
+      String icon)
+      implements ProgressMoment {}
 
   /**
    * A new streak orb, from a closed CLEAN week whose streak reached a ladder step.

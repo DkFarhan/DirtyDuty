@@ -1,0 +1,167 @@
+/* Quest done (Figma 511:257 dark, 515:705 light): a light moment, not full screen. Drops in from
+   the top, holds, lifts away. Reduced motion: a fade. */
+
+.anchor {
+  --qt-surface: linear-gradient(135deg, #14505a 0%, #0b2f39 100%);
+  --qt-line: rgb(118 233 222 / 45%);
+  --qt-title: #f7f7f0;
+  --qt-body: #98b3b9;
+  --qt-mint: #76e9de;
+  --qt-reward: #b6fff5;
+  --qt-check-ink: #061923;
+  --qt-shadow: 0 16px 36px rgb(0 8 12 / 45%), 0 0 30px rgb(118 233 222 / 14%);
+
+  position: fixed;
+  z-index: 75;
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 20px;
+  pointer-events: none;
+}
+
+.light {
+  --qt-surface: linear-gradient(135deg, #ffffff 0%, #eaf7f3 100%);
+  --qt-line: rgb(22 141 134 / 38%);
+  --qt-title: #17383d;
+  --qt-body: #4a6569;
+  --qt-mint: #168d86;
+  --qt-reward: #0d706c;
+  --qt-check-ink: #ffffff;
+  --qt-shadow: 0 14px 30px rgb(23 56 61 / 14%);
+}
+
+.toast {
+  display: flex;
+  width: 100%;
+  max-width: 520px;
+  min-height: 72px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--qt-line);
+  border-radius: 20px;
+  background: var(--qt-surface);
+  box-shadow: var(--qt-shadow);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  pointer-events: auto;
+  text-align: left;
+  animation: quest-toast-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+.leaving {
+  animation: quest-toast-out 320ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.toast:focus-visible {
+  outline: 2px solid var(--qt-mint);
+  outline-offset: 2px;
+}
+
+.check {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--qt-mint);
+  color: var(--qt-check-ink);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.text strong {
+  color: var(--qt-title);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.text span {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--qt-body);
+  font-size: 12px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reward {
+  flex: none;
+  color: var(--qt-reward);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 21px;
+  line-height: 26px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@keyframes quest-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-120%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes quest-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-120%);
+  }
+}
+
+@keyframes quest-toast-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes quest-toast-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation-name: quest-toast-fade-in;
+    animation-timing-function: ease-out;
+  }
+
+  .leaving {
+    animation-name: quest-toast-fade-out;
+  }
+}

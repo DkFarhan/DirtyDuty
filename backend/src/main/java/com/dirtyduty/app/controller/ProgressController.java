@@ -7,6 +7,7 @@ import com.dirtyduty.app.dto.progress.ProgressHousemateResponse;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
 import com.dirtyduty.app.dto.progress.ProgressMomentsAckRequest;
 import com.dirtyduty.app.dto.progress.ProgressMomentsResponse;
+import com.dirtyduty.app.dto.progress.ProgressQuestsResponse;
 import com.dirtyduty.app.dto.progress.ProgressRecapResponse;
 import com.dirtyduty.app.dto.progress.ProgressRecapSeenRequest;
 import com.dirtyduty.app.dto.progress.ProgressTitlesResponse;
@@ -19,6 +20,7 @@ import com.dirtyduty.app.progress.ProgressMomentsService;
 import com.dirtyduty.app.progress.ProgressService;
 import com.dirtyduty.app.progress.ProgressStoriesService;
 import com.dirtyduty.app.progress.ProgressWallsService;
+import com.dirtyduty.app.progress.QuestService;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -39,18 +41,21 @@ public class ProgressController {
   private final ProgressDetailsService detailsService;
   private final ProgressWallsService wallsService;
   private final ProgressStoriesService storiesService;
+  private final QuestService questService;
 
   public ProgressController(
       ProgressService progressService,
       ProgressMomentsService momentsService,
       ProgressDetailsService detailsService,
       ProgressWallsService wallsService,
-      ProgressStoriesService storiesService) {
+      ProgressStoriesService storiesService,
+      QuestService questService) {
     this.progressService = progressService;
     this.momentsService = momentsService;
     this.detailsService = detailsService;
     this.wallsService = wallsService;
     this.storiesService = storiesService;
+    this.questService = questService;
   }
 
   @GetMapping("/me")
@@ -149,6 +154,13 @@ public class ProgressController {
         request == null ? null : request.keys(),
         request == null ? null : request.week());
     return ResponseEntity.noContent().build();
+  }
+
+  /** The viewer's weekly quests (generated on first read), with the nudge and the Quest medal. */
+  @GetMapping("/quests")
+  public ProgressQuestsResponse quests(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return questService.quests(householdId, authentication);
   }
 
   /** The Monday recap of the latest closed week, or {@code recap: null} when there is none. */

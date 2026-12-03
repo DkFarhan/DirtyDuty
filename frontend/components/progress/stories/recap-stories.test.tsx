@@ -9,7 +9,7 @@ afterEach(() => {
   cleanup()
 })
 
-function renderRecap(onClose = vi.fn(), solo = false) {
+function renderRecap(onClose = vi.fn(), solo = false, quests = true) {
   render(
     <RecapStories
       colorFor={() => "teal"}
@@ -17,7 +17,7 @@ function renderRecap(onClose = vi.fn(), solo = false) {
       inline={{ theme: "dark" }}
       now={RECAP_PREVIEW_NOW}
       onClose={onClose}
-      recap={recapPreview("CLEAN", solo)}
+      recap={recapPreview("CLEAN", solo, quests)}
       timeZone="UTC"
       viewerId="user-alex"
     />,
@@ -93,5 +93,17 @@ describe("RecapStories", () => {
     expect(document.activeElement).toBe(dialog)
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" })
     expect(title()).toBe("Two new records.")
+  })
+
+  it("shows the week's quests on the first card, and nothing for a week without quests", () => {
+    renderRecap()
+    const panel = screen.getByTestId("recap-quests")
+    expect(panel.textContent).toContain("2 of 3 done")
+    expect(panel.textContent).toContain("+40 points")
+    expect(panel.textContent).toContain("This week: 3 new quests are waiting.")
+    cleanup()
+
+    renderRecap(vi.fn(), false, false)
+    expect(screen.queryByTestId("recap-quests")).toBeNull()
   })
 })

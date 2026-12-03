@@ -25,14 +25,17 @@ public class ProgressCompletionListener {
 
   private final ProgressScoringService scoringService;
   private final BadgeService badgeService;
+  private final QuestService questService;
   private final TransactionTemplate newTransaction;
 
   public ProgressCompletionListener(
       ProgressScoringService scoringService,
       BadgeService badgeService,
+      QuestService questService,
       PlatformTransactionManager transactionManager) {
     this.scoringService = scoringService;
     this.badgeService = badgeService;
+    this.questService = questService;
     this.newTransaction = new TransactionTemplate(transactionManager);
     this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
@@ -62,6 +65,17 @@ public class ProgressCompletionListener {
           event.completionId(),
           exception.getClass().getSimpleName());
       log.debug("Medal awarding failure for completion {}", event.completionId(), exception);
+    }
+    // Quests last, once the points they count are committed: the completer's and the chore's
+    // assignees' (a takeover finishes their chore too), each in its own transactions.
+    try {
+      questService.afterCompletion(event.completionId());
+    } catch (Exception exception) {
+      log.warn(
+          "Quest progress failed for completion {}: {}",
+          event.completionId(),
+          exception.getClass().getSimpleName());
+      log.debug("Quest progress failure for completion {}", event.completionId(), exception);
     }
   }
 }

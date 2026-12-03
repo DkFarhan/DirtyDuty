@@ -37,6 +37,7 @@ public class ProgressStoriesService {
   private final ProgressDetailsService detailsService;
   private final ProgressMomentsService momentsService;
   private final WeekSnapshotReader weekSnapshots;
+  private final QuestService questService;
   private final Clock clock;
 
   public ProgressStoriesService(
@@ -45,12 +46,14 @@ public class ProgressStoriesService {
       ProgressDetailsService detailsService,
       ProgressMomentsService momentsService,
       WeekSnapshotReader weekSnapshots,
+      QuestService questService,
       Clock clock) {
     this.jdbc = jdbc;
     this.progressService = progressService;
     this.detailsService = detailsService;
     this.momentsService = momentsService;
     this.weekSnapshots = weekSnapshots;
+    this.questService = questService;
     this.clock = clock;
   }
 
@@ -198,6 +201,10 @@ public class ProgressStoriesService {
     if (mine == null) {
       return new ProgressRecapResponse(null);
     }
+    // Last week's quests settled (a missed close hook) and the new week's generated, for the quests
+    // panel and "N new quests"; each in its own transaction, failures only logged.
+    questService.settleQuietly(householdId, userId);
+    questService.ensureQuietly(householdId, userId);
 
     int streakAfter = number(mine.get("streak_after"));
     String outcome = (String) mine.get("outcome");
@@ -209,7 +216,8 @@ public class ProgressStoriesService {
             number(mine.get("unfinished")),
             (BigDecimal) mine.get("on_time_rate"),
             streakAfter,
-            nextOrb(streakAfter));
+            nextOrb(streakAfter),
+            questService.recap(householdId, userId, week));
 
     return new ProgressRecapResponse(
         new ProgressRecapResponse.Recap(

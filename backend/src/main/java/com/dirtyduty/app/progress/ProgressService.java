@@ -90,6 +90,7 @@ public class ProgressService {
                                           AND NOT (details->>'onTime')::boolean) AS late
                 FROM progress_events
                 WHERE household_id=? AND user_id=? AND week_start=?
+                  AND event_type <> 'QUEST_COMPLETED'
                 """,
             (rs, row) ->
                 new ProgressMeResponse.ThisWeek(

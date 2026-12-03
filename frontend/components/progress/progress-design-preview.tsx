@@ -51,6 +51,15 @@ import {
   TROPHY_EARNED,
   TROPHY_LOCKED,
 } from "./trophy-preview-fixtures"
+import { QuestNudge } from "./quests/quest-nudge"
+import { QuestToast } from "./quests/quest-toast"
+import {
+  NUDGE_PREVIEW,
+  questsPreview,
+  questsPreviewLabel,
+  questsPreviews,
+  type QuestsPreview,
+} from "./quests/quests-preview-fixtures"
 import styles from "./progress-design-preview.module.css"
 
 function isScenario(value: string | null): value is ProgressPreviewScenario {
@@ -70,6 +79,7 @@ const views = [
   "recap",
   "risk",
   "hall-empty",
+  "quests-around",
 ] as const
 type PreviewView = (typeof views)[number]
 const viewLabel: Record<PreviewView, string> = {
@@ -85,6 +95,7 @@ const viewLabel: Record<PreviewView, string> = {
   recap: "Monday recap",
   risk: "Home: streak at risk",
   "hall-empty": "Hall of Fame: empty",
+  "quests-around": "Quests: nudge and toast",
 }
 
 const welcomeSteps = ["intro", "start", "medal", "rarest", "cabinet"] as const
@@ -116,7 +127,8 @@ function isMoment(value: string | null): value is MomentPreview {
  * shame_winner|shame_clean&view=trophy-medals|trophy-titles|housemate|hall|setting|thanks|
  * sticker-sheet&set=bathroom|kitchen|laundry|outdoor|house&shame=on), and the Phase 8 stories:
  * view=welcome&step=intro|start|medal|rarest|cabinet&reveal=0, view=recap&card=0–3&outcome=CLEAN|
- * SHIELD_USED|BROKEN|FROZEN&solo=1, view=risk, view=hall-empty.
+ * SHIELD_USED|BROKEN|FROZEN&solo=1&recapQuests=0, view=risk, view=hall-empty, and Quests:
+ * quests=mid|light|all-done|none on the tab, view=quests-around (the Home nudge and the toast).
  */
 export function ProgressDesignPreview() {
   const [scenario, setScenario] = useState<ProgressPreviewScenario>("five")
@@ -138,6 +150,8 @@ export function ProgressDesignPreview() {
   const [card, setCard] = useState(0)
   const [outcome, setOutcome] = useState<RecapOutcome>("CLEAN")
   const [soloRecap, setSoloRecap] = useState(false)
+  const [quests, setQuests] = useState<QuestsPreview>("mid")
+  const [recapQuests, setRecapQuests] = useState(true)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -166,6 +180,11 @@ export function ProgressDesignPreview() {
       setOutcome(requestedOutcome as RecapOutcome)
     }
     if (params.get("solo") === "1") setSoloRecap(true)
+    const requestedQuests = params.get("quests")
+    if (requestedQuests && (questsPreviews as readonly string[]).includes(requestedQuests)) {
+      setQuests(requestedQuests as QuestsPreview)
+    }
+    if (params.get("recapQuests") === "0") setRecapQuests(false)
     const requestedSet = params.get("set")
     if (requestedSet && (previewSets as string[]).includes(requestedSet)) {
       setStickerSet(requestedSet as PreviewSet)
@@ -226,13 +245,26 @@ export function ProgressDesignPreview() {
                 householdName="The Common Room"
                 initialCard={card}
                 inline={{ theme }}
-                key={`recap-${card}-${outcome}-${soloRecap}-${theme}-${replay}-${reduced}`}
+                key={`recap-${card}-${outcome}-${soloRecap}-${recapQuests}-${theme}-${replay}-${reduced}`}
                 now={RECAP_PREVIEW_NOW}
                 onClose={() => undefined}
-                recap={recapPreview(outcome, soloRecap)}
+                recap={recapPreview(outcome, soloRecap, recapQuests)}
                 timeZone="UTC"
                 viewerId={PREVIEW_VIEWER}
               />
+            ) : view === "quests-around" ? (
+              <div className={styles.riskPage} data-theme={theme}>
+                <QuestToast
+                  hold={Number.POSITIVE_INFINITY}
+                  key={`toast-${theme}-${replay}-${reduced}`}
+                  onClose={() => undefined}
+                  onOpen={() => undefined}
+                  reward={20}
+                  theme={theme}
+                  title="Bathroom duty"
+                />
+                <QuestNudge onOpen={() => undefined} quest={NUDGE_PREVIEW} theme={theme} />
+              </div>
             ) : view === "risk" ? (
               <div className={styles.riskPage} data-theme={theme}>
                 <StreakRiskBanner
@@ -336,6 +368,7 @@ export function ProgressDesignPreview() {
                 }
                 onInvite={() => undefined}
                 walls={fixture.state === "ready" ? wallsPreview(walls) : null}
+                quests={fixture.state === "ready" ? questsPreview(quests) : null}
                 onOpenHallOfFame={() => setView("hall")}
               />
             )}
@@ -407,6 +440,25 @@ export function ProgressDesignPreview() {
                     </option>
                   ))}
                 </select>
+                <select
+                  aria-label="Quests"
+                  onChange={(event) => setQuests(event.target.value as QuestsPreview)}
+                  value={quests}
+                >
+                  {questsPreviews.map((item) => (
+                    <option key={item} value={item}>
+                      {questsPreviewLabel[item]}
+                    </option>
+                  ))}
+                </select>
+                <label>
+                  <input
+                    checked={recapQuests}
+                    onChange={(event) => setRecapQuests(event.target.checked)}
+                    type="checkbox"
+                  />{" "}
+                  Recap quests
+                </label>
                 <select
                   aria-label="Sticker set"
                   onChange={(event) => setStickerSet(event.target.value as PreviewSet)}
