@@ -188,6 +188,7 @@ public class BadgeService {
    */
   @Transactional
   public int sync(UUID userId) {
+    lockUser(userId);
     int inserted = 0;
     for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {
       if (!family.earnsNow()) {
@@ -245,6 +246,7 @@ public class BadgeService {
    */
   @Transactional
   public int reconcile(UUID userId, UUID householdId) {
+    lockUser(userId);
     int removed = 0;
     for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {
       if (!family.earnsNow()) {
@@ -295,8 +297,22 @@ public class BadgeService {
   }
 
   /**
+   * Serialises {@link #sync} and {@link #reconcile} for one user until the transaction ends, taken
+   * before either reads the crossings. A sync that read events an undo then took away commits
+   * before the reconcile after that undo reads them, so the reconcile removes what it wrote; a sync
+   * that starts after the undo commits never sees them. Each transaction locks one user (taking it
+   * again in the same transaction is a no-op), and nothing waits on another lock while holding it
+   * except the badge_awards rows, so it can't deadlock.
+   */
+  private void lockUser(UUID userId) {
+    jdbc.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> {}, "badges:" + userId);
+  }
+
+  /**
    * {@link #reconcile} in its own transaction, committed before this returns; failures are logged.
-   * Run after an undo commits, to catch a {@link #sync} that read the undone events just before.
+   * Run only after an undo commits (an AFTER_COMMIT listener): with {@link #lockUser}, a {@link
+   * #sync} that read the undone events just before has committed by the time this reads them.
    */
   public void reconcileQuietly(UUID userId, UUID householdId) {
     try {

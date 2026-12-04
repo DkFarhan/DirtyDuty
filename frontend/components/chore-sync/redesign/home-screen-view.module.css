@@ -40,6 +40,10 @@
   --check-surface: rgb(121 231 222 / 16%);
   --toast-bg: #163740;
   --toast-border: #2a5059;
+  /* The Thank pill on a done house row, and the Household jobs tile. */
+  --thank-mint: #76e9de;
+  --thank-ink: #76e9de;
+  --jobs-tile: #163f47;
   position: relative;
   width: 100%;
   height: 100vh;
@@ -90,6 +94,9 @@
   --check-surface: rgb(13 112 108 / 14%);
   --toast-bg: #e3efec;
   --toast-border: rgb(13 112 108 / 22%);
+  --thank-mint: #168d86;
+  --thank-ink: #0d706c;
+  --jobs-tile: #fbfefc;
   background-image: linear-gradient(99.65deg, #edf8f4 7.563%, #e2f1ed 63.025%, #f5faf6 91.597%);
 }
 

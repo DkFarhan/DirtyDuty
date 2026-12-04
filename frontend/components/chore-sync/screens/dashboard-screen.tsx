@@ -156,13 +156,9 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       let reconciledDashboard = nextDashboard
       for (const pending of pendingCompletions.current.values()) {
         if (pending.householdId !== household.id) continue
-        const serverAssignment = [
-          reconciledDashboard.today,
-          reconciledDashboard.thisWeek,
-          reconciledDashboard.overdue,
-        ]
-          .flat()
-          .find((assignment) => assignment.id === pending.assignmentId)
+        // Every list the server can return it in: a When needed job done today is only in
+        // jobsDoneToday, so a lost response is still confirmed rather than rolled back.
+        const serverAssignment = findDashboardAssignment(reconciledDashboard, pending.assignmentId)
         if (serverAssignment?.status === "COMPLETED") {
           pending.serverConfirmed = true
         } else {

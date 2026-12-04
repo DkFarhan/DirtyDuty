@@ -1493,11 +1493,14 @@ public class OccurrenceService {
 
   /**
    * Keeps the open copy's deadline in step with the settings (interval, backstop, due time),
-   * counted from the same last completion. A move and a "Needs doing" flag are kept: the flag keeps
-   * whichever deadline is earlier.
+   * counted from the same last completion. A move and a "Needs doing" flag are kept: on a When
+   * needed chore the flag keeps whichever deadline is earlier. On a scheduled chore the stored flag
+   * is a reminder ("Remind Sam") and only its cooldown, so it never moves the deadline.
    */
   private void replanOpenCopy(ChoreSchedule schedule, OpenCopy open, LocalDate today) {
-    if (open.dateOverridden() && open.flaggedAt() == null) {
+    boolean flagIsDeadline =
+        schedule.getKind() == ScheduleKind.AS_NEEDED && open.flaggedAt() != null;
+    if (open.dateOverridden() && !flagIsDeadline) {
       return;
     }
     Plan plan =
@@ -1506,7 +1509,7 @@ public class OccurrenceService {
             : planFrom(schedule, open.basedOn(), today);
     OffsetDateTime dueAt = plan.dueAt();
     LocalDate day = plan.day();
-    if (open.flaggedAt() != null && (dueAt == null || open.flaggedAt().isBefore(dueAt))) {
+    if (flagIsDeadline && (dueAt == null || open.flaggedAt().isBefore(dueAt))) {
       dueAt = open.flaggedAt();
       day = open.flaggedAt().atZoneSameInstant(ZoneId.of(schedule.getTimezone())).toLocalDate();
     }
@@ -1849,10 +1852,14 @@ public class OccurrenceService {
       }
     }
     ZoneId zone = ZoneId.of(schedule.getTimezone());
+    // Only a When needed flag ("Needs doing") sets a deadline; on a scheduled chore the stored flag
+    // is a reminder's cooldown and the away wait still applies.
+    boolean flagIsDeadline =
+        schedule.getKind() == ScheduleKind.AS_NEEDED && open.flaggedAt() != null;
     boolean wait =
         returnsOn != null
             && planDue != null
-            && open.flaggedAt() == null
+            && !flagIsDeadline
             && planDue.atZoneSameInstant(zone).toLocalDate().isBefore(returnsOn);
     if (wait) {
       OffsetDateTime waitDue = openCopyDeadline(returnsOn, schedule.getDueTime(), zone);
@@ -1871,7 +1878,7 @@ public class OccurrenceService {
             open.id());
         cancelPendingOccurrenceReminders(open.id());
       }
-    } else if (shiftedDue != null && open.flaggedAt() != null) {
+    } else if (shiftedDue != null && flagIsDeadline) {
       // "Needs doing" set its own deadline; the wait is simply forgotten.
       jdbc.update(
           "UPDATE chore_assignments SET metadata=metadata - 'awayShiftedDue' WHERE id=?",
@@ -2315,7 +2322,8 @@ public class OccurrenceService {
                 weekAssignments,
                 overdueAssignments,
                 householdJobs,
-                jobsDoneToday(householdId, viewerId, today, zone)));
+                jobsDoneToday(householdId, viewerId, today, zone),
+                houseOverdue(householdId, viewerId)));
     return new DashboardResponse(
         new DashboardResponse.WeekSummary(completed, total, percentage),
         new DashboardResponse.PersonalWeek(
@@ -2328,7 +2336,37 @@ public class OccurrenceService {
         myWeeks(householdId, viewerId, today),
         hasChores(householdId),
         lists.get(4),
-        memberCount(householdId));
+        memberCount(householdId),
+        lists.get(5));
+  }
+
+  /**
+   * Housemates' open chores past their deadline, from any day: someone else's, with at least one
+   * assignee, the viewer not among them. "When needed" jobs have their own list. The most recent
+   * {@link #HOUSE_OVERDUE_LIMIT}, so a chore ignored for months doesn't grow every Home load.
+   */
+  static final int HOUSE_OVERDUE_LIMIT = 20;
+
+  private List<AssignmentResponse> houseOverdue(UUID householdId, UUID viewerId) {
+    List<UUID> ids =
+        jdbc.queryForList(
+            """
+                SELECT a.id FROM chore_assignments a
+                WHERE a.household_id=? AND a.kind_snapshot<>'AS_NEEDED'
+                  AND a.status IN ('PENDING','SUBMITTED')
+                  AND a.due_at IS NOT NULL AND a.due_at<?
+                  AND EXISTS (SELECT 1 FROM chore_assignment_assignees aa WHERE aa.assignment_id=a.id)
+                  AND NOT EXISTS (SELECT 1 FROM chore_assignment_assignees aa
+                                  WHERE aa.assignment_id=a.id AND aa.user_id=?)
+                ORDER BY a.due_at DESC, a.id
+                LIMIT ?
+                """,
+            UUID.class,
+            householdId,
+            OffsetDateTime.now(clock),
+            viewerId,
+            HOUSE_OVERDUE_LIMIT);
+    return ids.stream().map(id -> assignmentResponse(id, viewerId)).toList();
   }
 
   /** The "When needed" occurrences the viewer completed today, household time. */
@@ -2702,27 +2740,31 @@ public class OccurrenceService {
       // History keeps how much of the checklist was ticked ("4 of 5 steps").
       choreSteps.snapshot(assignmentId);
       cancelPendingNotifications(assignmentId);
-      if (openCopyKind && schedule != null) {
-        ZoneId zone = ZoneId.of(schedule.getTimezone());
-        LocalDate doneOn = now.atZoneSameInstant(zone).toLocalDate();
-        // A "When needed" copy without a deadline is dated on the day it was done (week totals);
-        // the day it had is kept for Undo.
-        jdbc.update(
-            "UPDATE chore_assignments SET scheduled_for=?, metadata = metadata || "
-                + "jsonb_build_object('scheduledBeforeDone', scheduled_for::text) "
-                + "WHERE id=? AND due_at IS NULL AND kind_snapshot='AS_NEEDED'",
-            doneOn,
-            assignmentId);
-        if (kind.equals(schedule.getKind().name())) {
-          UUID next = continueOpenCopySeries(schedule, doneOn, now, previousTurn, actorId);
-          // Undo takes back the copy this completion opened, and only that one ("none" when it
-          // opened none, so only completions from before this was kept fall back to timing).
+      if (openCopyKind) {
+        UUID next = null;
+        if (schedule != null) {
+          ZoneId zone = ZoneId.of(schedule.getTimezone());
+          LocalDate doneOn = now.atZoneSameInstant(zone).toLocalDate();
+          // A "When needed" copy without a deadline is dated on the day it was done (week
+          // totals); the day it had is kept for Undo.
           jdbc.update(
-              "UPDATE chore_assignments SET metadata = metadata || "
-                  + "jsonb_build_object('nextCopyId', ?::text) WHERE id=?",
-              next == null ? NO_NEXT_COPY : next.toString(),
+              "UPDATE chore_assignments SET scheduled_for=?, metadata = metadata || "
+                  + "jsonb_build_object('scheduledBeforeDone', scheduled_for::text) "
+                  + "WHERE id=? AND due_at IS NULL AND kind_snapshot='AS_NEEDED'",
+              doneOn,
               assignmentId);
+          if (kind.equals(schedule.getKind().name())) {
+            next = continueOpenCopySeries(schedule, doneOn, now, previousTurn, actorId);
+          }
         }
+        // Undo takes back the copy this completion opened, and only that one. Always recorded
+        // ("none" when it opened none: no schedule, or its kind has changed since), since undo
+        // refuses a completion without it rather than guess which copy is its successor.
+        jdbc.update(
+            "UPDATE chore_assignments SET metadata = metadata || "
+                + "jsonb_build_object('nextCopyId', ?::text) WHERE id=?",
+            next == null ? NO_NEXT_COPY : next.toString(),
+            assignmentId);
       }
       String title =
           jdbc.queryForObject(
@@ -2845,7 +2887,13 @@ public class OccurrenceService {
     }
     UUID copyToRemove = null;
     if (!"CALENDAR".equals(kind) && schedule != null) {
-      copyToRemove = nextCopyToRemove(schedule.getId(), assignmentId, row, completedAt);
+      Successor successor =
+          successor(
+              schedule.getId(), assignmentId, (String) row.get("next_copy_id"), completedAt, true);
+      if (successor.moved()) {
+        throw new InvalidHouseholdException(UNDO_SERIES_MOVED);
+      }
+      copyToRemove = successor.copy();
     }
     // Everyone whose quests or medals this completion fed, read before anything goes.
     java.util.Set<UUID> affected = new java.util.LinkedHashSet<>();
@@ -2889,55 +2937,68 @@ public class OccurrenceService {
   }
 
   /**
-   * The open copy this completion started, which undo deletes; null when there is none. Refuses
-   * when the series has moved on: that copy was itself done (or skipped), or the open one now is
-   * another. Completions from before {@code nextCopyId} was kept match the open copy created at or
-   * after the completion.
+   * The open copy this completion started, which undo deletes; null when there is none. Only the
+   * copy the completion recorded ({@code nextCopyId}) is ever deleted, never one picked by timing.
+   * Refuses ({@link #UNDO_SERIES_MOVED}) when the series has moved on or the successor is unknown:
+   * nothing was recorded, a later copy of the series has been done, the recorded copy was itself
+   * done (or skipped), or another copy is open now. {@code lock} takes the open copies FOR UPDATE
+   * (the undo itself); without it this is the dashboard's read-side check.
    */
   private static final String NO_NEXT_COPY = "none";
 
-  private UUID nextCopyToRemove(
-      UUID scheduleId, UUID assignmentId, Map<String, Object> row, OffsetDateTime completedAt) {
-    List<Map<String, Object>> open =
+  private record Successor(UUID copy, boolean moved) {}
+
+  private Successor successor(
+      UUID scheduleId,
+      UUID assignmentId,
+      String recorded,
+      OffsetDateTime completedAt,
+      boolean lock) {
+    Successor moved = new Successor(null, true);
+    if (recorded == null) {
+      return moved;
+    }
+    List<UUID> open =
         jdbc.queryForList(
             """
-                SELECT id, created_at FROM chore_assignments
+                SELECT id FROM chore_assignments
                 WHERE schedule_id=? AND kind_snapshot<>'CALENDAR'
                   AND status IN ('PENDING','SUBMITTED') AND id<>?
-                ORDER BY created_at, id
-                FOR UPDATE
-                """,
+                ORDER BY id
+                """
+                + (lock ? " FOR UPDATE" : ""),
+            UUID.class,
             scheduleId,
             assignmentId);
-    String recorded = (String) row.get("next_copy_id");
+    Boolean laterDone =
+        jdbc.queryForObject(
+            """
+                SELECT EXISTS(SELECT 1 FROM chore_completions c
+                              JOIN chore_assignments a2 ON a2.id=c.assignment_id
+                              WHERE a2.schedule_id=? AND a2.id<>?
+                                AND a2.kind_snapshot<>'CALENDAR' AND c.completed_at > ?)
+                """,
+            Boolean.class,
+            scheduleId,
+            assignmentId,
+            completedAt);
+    if (Boolean.TRUE.equals(laterDone)) {
+      return moved;
+    }
     if (NO_NEXT_COPY.equals(recorded)) {
       // It opened none; an open copy now came from elsewhere, and only one may be open.
-      if (!open.isEmpty()) {
-        throw new InvalidHouseholdException(UNDO_SERIES_MOVED);
-      }
-      return null;
+      return open.isEmpty() ? new Successor(null, false) : moved;
     }
-    if (recorded != null) {
-      UUID next = UUID.fromString(recorded);
-      if (open.stream().anyMatch(copy -> next.equals(copy.get("id")))) {
-        return next;
-      }
-      Boolean exists =
-          jdbc.queryForObject(
-              "SELECT EXISTS(SELECT 1 FROM chore_assignments WHERE id=?)", Boolean.class, next);
-      if (Boolean.TRUE.equals(exists) || !open.isEmpty()) {
-        throw new InvalidHouseholdException(UNDO_SERIES_MOVED);
-      }
-      return null;
+    UUID next = UUID.fromString(recorded);
+    if (open.contains(next)) {
+      return new Successor(next, false);
     }
-    if (open.isEmpty()) {
-      return null;
-    }
-    OffsetDateTime created = toOffsetDateTime(open.getFirst().get("created_at"));
-    if (created.isBefore(completedAt.minusSeconds(1))) {
-      throw new InvalidHouseholdException(UNDO_SERIES_MOVED);
-    }
-    return (UUID) open.getFirst().get("id");
+    Boolean exists =
+        jdbc.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM chore_assignments WHERE id=?)", Boolean.class, next);
+    // Gone without being done (a settings change removed it) and nothing else open: nothing to
+    // take back.
+    return Boolean.TRUE.equals(exists) || !open.isEmpty() ? moved : new Successor(null, false);
   }
 
   // ---- Checklist ticks (E12) -------------------------------------------------------------------
@@ -3971,7 +4032,7 @@ public class OccurrenceService {
             (rs, row) -> rs.getObject("id", UUID.class),
             householdId,
             userId,
-            OffsetDateTime.now(ZoneOffset.UTC));
+            OffsetDateTime.now(clock));
     return ids.stream().map(id -> assignmentResponse(id, userId)).toList();
   }
 
@@ -4008,8 +4069,9 @@ public class OccurrenceService {
                        a.title_snapshot, a.priority_snapshot, a.difficulty_snapshot,
                        a.estimated_minutes_snapshot, c.name category_name, c.icon_key category_icon,
                        cc.completed_at, cu.display_name completed_by,
-                       cc.completed_by_user_id completed_by_id,
+                       cc.completed_by_user_id completed_by_id, cc.id completion_id,
                        (cc.completed_at AT TIME ZONE h.timezone)::date completed_on,
+                       a.schedule_id, a.metadata->>'nextCopyId' next_copy_id, h.timezone,
                        (a.scheduled_for <= (CAST(? AS timestamptz) AT TIME ZONE h.timezone)::date
                         OR (a.due_at IS NOT NULL AND a.due_at < CAST(? AS timestamptz)))
                            due_by_today,
@@ -4044,9 +4106,10 @@ public class OccurrenceService {
                 LEFT JOIN household_memberships vm
                     ON vm.household_id=a.household_id AND vm.user_id=? AND vm.status='ACTIVE'
                 LEFT JOIN chore_categories c ON c.id=ch.category_id
-                LEFT JOIN LATERAL (SELECT completed_at, completed_by_user_id
+                LEFT JOIN LATERAL (SELECT id, completed_at, completed_by_user_id
                                    FROM chore_completions WHERE assignment_id=a.id
-                                   ORDER BY completed_at DESC LIMIT 1) cc ON TRUE
+                                   ORDER BY completed_at DESC, attempt_number DESC LIMIT 1) cc
+                    ON TRUE
                 LEFT JOIN users cu ON cu.id=cc.completed_by_user_id
                 LEFT JOIN users fu ON fu.id=a.flagged_by_user_id
                 LEFT JOIN LATERAL (
@@ -4070,6 +4133,27 @@ public class OccurrenceService {
         viewerId.toString(),
         viewerId,
         id);
+  }
+
+  /** The read side of uncomplete's week and series checks, for a same-day completion. */
+  private boolean undoStillPossible(ResultSet rs, UUID householdId, UUID assignmentId, String kind)
+      throws SQLException {
+    UUID completionId = rs.getObject("completion_id", UUID.class);
+    if (completionUndo.scoringWeekClosed(
+        householdId, completionId, ZoneId.of(rs.getString("timezone")))) {
+      return false;
+    }
+    UUID scheduleId = rs.getObject("schedule_id", UUID.class);
+    if ("CALENDAR".equals(kind) || scheduleId == null) {
+      return true;
+    }
+    return !successor(
+            scheduleId,
+            assignmentId,
+            rs.getString("next_copy_id"),
+            rs.getObject("completed_at", OffsetDateTime.class),
+            false)
+        .moved();
   }
 
   private AssignmentResponse mapAssignment(ResultSet rs, UUID viewerId) throws SQLException {
@@ -4108,14 +4192,16 @@ public class OccurrenceService {
                     && rs.getBoolean("viewer_participant")));
     boolean canComplete =
         canTick || (pending && !"AS_NEEDED".equals(kind) && viewerMember && dueByToday);
-    // Undo: whoever did it, until midnight household-local on the day they did it.
+    // Undo: whoever did it, until midnight household-local on the day they did it, while its week
+    // is open and its series hasn't moved on (as uncomplete checks again when it is pressed).
     boolean canUndo =
         "COMPLETED".equals(dbStatus)
             && viewerId.equals(rs.getObject("completed_by_id", UUID.class))
             && rs.getObject("completed_on", LocalDate.class) != null
             && rs.getObject("completed_on", LocalDate.class)
-                .equals(rs.getObject("clock_today", LocalDate.class));
-    boolean overdue = pending && dueAt != null && dueAt.isBefore(OffsetDateTime.now());
+                .equals(rs.getObject("clock_today", LocalDate.class))
+            && undoStillPossible(rs, householdId, id, kind);
+    boolean overdue = pending && dueAt != null && dueAt.isBefore(OffsetDateTime.now(clock));
     LocalDate scheduledFor = rs.getObject("scheduled_for", LocalDate.class);
     LocalDate original = originalDate(rs, scheduledFor);
     boolean viewerAssigned = assignees.stream().anyMatch(a -> a.userId().equals(viewerId));

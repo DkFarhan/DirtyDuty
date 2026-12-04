@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import navigationStyles from "../bottom-nav.module.css"
@@ -8,6 +9,11 @@ import { createHomePreviewViewModel } from "./home-preview-fixtures"
 
 const homePreviewFixture = createHomePreviewViewModel("busy")
 import styles from "./home-screen-view.module.css"
+import sectionStyles from "./home-today-sections.module.css"
+import { createProgressPreviewFixture } from "@/components/progress/progress-preview-fixtures"
+import { StaticProgressProvider } from "@/lib/progress/progress-context"
+import { ThanksProvider } from "@/lib/progress/thanks-context"
+import { HouseTodaySection } from "./home-today-sections"
 import {
   HomeScreenView,
   type HomeNavigationDestination,
@@ -77,9 +83,13 @@ describe("HomeScreenView", () => {
     expect(within(house).getByText("Overdue 2h")).toBeTruthy()
     expect(within(house).getByText("Matthew · reminded 1h")).toBeTruthy()
 
+    // One collapsed row, no section heading of its own (Figma 539:1022).
+    expect(screen.queryByRole("heading", { name: "Household jobs" })).toBeNull()
     const jobs = screen.getByRole("region", { name: "Household jobs" })
-    expect(within(jobs).getByText("2 WAITING")).toBeTruthy()
-    expect(within(jobs).getByText("2 waiting · Bins to the curb (Kazi's turn)")).toBeTruthy()
+    expect(within(jobs).queryByText("2 WAITING")).toBeNull()
+    expect(within(jobs).getByText("2 waiting · Bins to the curb (Kazi)")).toBeTruthy()
+    // Straight under the house list.
+    expect(house.nextElementSibling).toBe(jobs)
 
     const upNext = screen.getByRole("region", { name: "Up next" })
     expect(within(upNext).getByText("You")).toBeTruthy()
@@ -109,10 +119,69 @@ describe("HomeScreenView", () => {
   })
 
   it("hides the house and every name for someone living alone", () => {
-    renderHome({ viewModel: createHomePreviewViewModel("alone") })
+    // A job with nobody's turn yet still waits, so its row shows.
+    renderHome({
+      viewModel: {
+        ...createHomePreviewViewModel("alone"),
+        jobsSummary: homePreviewFixture.jobsSummary,
+      },
+    })
     expect(screen.queryByRole("region", { name: "The house today" })).toBeNull()
+    // The jobs row moves up under Yours today.
+    expect(screen.getByRole("region", { name: "Yours today" }).nextElementSibling).toBe(
+      screen.getByRole("region", { name: "Household jobs" }),
+    )
     const upNext = screen.getByRole("region", { name: "Up next" })
     expect(within(upNext).queryByText("You")).toBeNull()
+  })
+
+  it("says why a done line's Undo failed, under that line", () => {
+    const viewModel = createHomePreviewViewModel("all-done")
+    const message = "It's past midnight, so this can't be undone any more."
+    const items = viewModel.yoursToday!.items.map((item) =>
+      item.kind === "chore" && item.id === "trash"
+        ? { ...item, card: { ...item.card, feedback: { tone: "error" as const, message } } }
+        : item,
+    )
+    renderHome({ viewModel: { ...viewModel, yoursToday: { ...viewModel.yoursToday!, items } } })
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    expect(within(yours).getByText(message)).toBeTruthy()
+  })
+
+  it("draws the Thank pill on a done house row in the screen's mint", () => {
+    render(
+      <StaticProgressProvider
+        value={{
+          me: createProgressPreviewFixture("five").me,
+          viewerId: "alex",
+          viewerName: "Alex",
+          householdId: "household-1",
+        }}
+      >
+        <ThanksProvider theme="dark">
+          <div className={`${styles.screen} ${styles.darkTheme}`}>
+            <HouseTodaySection house={homePreviewFixture.houseToday!} />
+          </div>
+        </ThanksProvider>
+      </StaticProgressProvider>,
+    )
+    const house = screen.getByRole("region", { name: "The house today" })
+    const pill = within(house).getByRole("button", { name: /^Thank / })
+    expect(pill.parentElement?.className).toContain(sectionStyles.houseThanks)
+    // Mint text and heart (#76e9de in dark, the light ink in light); only the title is muted.
+    const sections = readFileSync(
+      "components/chore-sync/redesign/home-today-sections.module.css",
+      "utf8",
+    )
+    expect(sections).toMatch(
+      /\.houseThanks \{[^}]*--pg-mint: var\(--thank-mint\);[^}]*--pg-mint-ink: var\(--thank-ink\);/,
+    )
+    const screenCss = readFileSync(
+      "components/chore-sync/redesign/home-screen-view.module.css",
+      "utf8",
+    )
+    expect(screenCss).toMatch(/\.screen \{[^}]*--thank-mint: #76e9de;[^}]*--thank-ink: #76e9de;/)
+    expect(screenCss).toMatch(/\.lightTheme \{[^}]*--thank-ink: #0d706c;/)
   })
 
   it("opens a housemate's chore, the jobs list and its rows in the sheet", () => {
@@ -134,7 +203,7 @@ describe("HomeScreenView", () => {
     const jobs = screen.getByRole("region", { name: "Household jobs" })
     fireEvent.click(within(jobs).getByRole("button", { name: /waiting · Bins/ }))
     expect(
-      within(jobs)
+      within(within(jobs).getByRole("list"))
         .getAllByRole("button")
         .map((row) => row.getAttribute("aria-label")?.split(",")[0]),
     ).toEqual(["Take out garbage", "Bins to the curb", "Recycling"])

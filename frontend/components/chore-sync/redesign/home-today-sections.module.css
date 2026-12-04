@@ -446,37 +446,81 @@ button.rowInner {
   color: var(--danger);
 }
 
-.collapsed {
+/* Thank pill on a done house row (Figma 539:1020): mint text and heart, 10% mint fill, 45% mint
+   border, 28px tall. The screen's own theme sets the mint, so it never falls back to the other
+   theme's colour. */
+.houseThanks {
+  --pg-mint: var(--thank-mint);
+  --pg-mint-ink: var(--thank-ink);
+}
+
+/* Household jobs · collapsed (Figma 539:1022 / 544:173): its own row, 12px under the house list. */
+.jobsSection {
+  position: relative;
+  z-index: 1;
+  margin: 12px 25px 0;
+}
+
+.jobsRow {
   display: flex;
   width: 100%;
-  min-height: 56px;
+  min-height: 64px;
   box-sizing: border-box;
   align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-  padding: 0 16px;
+  gap: 12px;
+  padding: 14px 14px 14px 16px;
   border: 1px solid var(--card-border);
-  border-radius: 22px;
+  border-radius: 18px;
   background: var(--card-surface);
-  color: var(--status-text);
+  color: inherit;
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
-  font-weight: 500;
   text-align: left;
 }
 
-.collapsed span {
+.jobsTile {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--jobs-tile);
+  color: var(--accent);
+}
+
+.jobsText {
+  display: flex;
   min-width: 0;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jobsTitle {
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.jobsLine {
   overflow: hidden;
+  color: var(--detail-text);
+  font-size: 12.5px;
+  line-height: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.collapsed svg {
+.jobsChevron {
   flex: 0 0 auto;
   color: var(--detail-text);
+  transition: transform var(--dur-quick, 160ms) var(--ease-settle, ease-out);
+}
+
+.jobsChevron[data-open] {
+  transform: rotate(90deg);
 }
 
 .footnote {
@@ -533,7 +577,7 @@ button.rowInner {
 .card :is(button):focus-visible,
 .doneLine button:focus-visible,
 .rowInner:focus-visible,
-.collapsed:focus-visible,
+.jobsRow:focus-visible,
 .toast button:focus-visible,
 .welcome button:focus-visible {
   outline: 2px solid var(--accent);

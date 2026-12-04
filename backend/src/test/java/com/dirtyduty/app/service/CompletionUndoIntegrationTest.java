@@ -9,6 +9,7 @@ import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.progress.BadgeService;
 import com.dirtyduty.app.progress.ThanksService;
 import java.time.Clock;
 import java.time.Duration;
@@ -23,6 +24,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +39,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Home clarity: "I did it" on a housemate's chore (a takeover, credited to the doer), Undo (who,
@@ -69,6 +74,8 @@ class CompletionUndoIntegrationTest {
   @Autowired private OccurrenceService occurrenceService;
   @Autowired private ThanksService thanksService;
   @Autowired private PasswordEncoder passwordEncoder;
+  @Autowired private BadgeService badgeService;
+  @Autowired private PlatformTransactionManager transactionManager;
   @MockitoBean private WebPushClient webPushClient;
 
   private final List<UUID> userIds = new ArrayList<>();
@@ -147,6 +154,20 @@ class CompletionUndoIntegrationTest {
                 bea))
         .isFalse();
     assertThat(tiers(bea, "takeovers")).containsExactly(1);
+  }
+
+  @Test
+  void theDashboardListsHousematesOverdueChoresFromEarlierDays() {
+    UUID laundry = occurrence("Laundry", NOW.minus(Duration.ofDays(2)), alex);
+    UUID mine = occurrence("Dishes", NOW.minus(Duration.ofDays(2)), bea);
+    occurrence("Later", NOW.plus(Duration.ofHours(3)), alex);
+
+    var dashboard = occurrenceService.dashboard(householdId, auth(bea));
+
+    assertThat(dashboard.houseOverdue())
+        .extracting(AssignmentResponse::id)
+        .containsExactly(laundry);
+    assertThat(dashboard.overdue()).extracting(AssignmentResponse::id).containsExactly(mine);
   }
 
   @Test
@@ -290,6 +311,8 @@ class CompletionUndoIntegrationTest {
         THIS_WEEK,
         THIS_WEEK.plusDays(7).atTime(12, 0).atOffset(ZoneOffset.UTC));
 
+    // Not offered either, though it is still the same day.
+    assertThat(view(dishes, alex).actions().canUndo()).isFalse();
     assertThatThrownBy(() -> uncomplete(dishes, alex))
         .isInstanceOf(InvalidHouseholdException.class)
         .hasMessage(OccurrenceService.UNDO_WEEK_CLOSED);
@@ -302,26 +325,68 @@ class CompletionUndoIntegrationTest {
     complete(dishes, alex);
 
     ExecutorService pool = Executors.newFixedThreadPool(4);
-    CountDownLatch start = new CountDownLatch(1);
     List<Future<AssignmentResponse>> runs = new ArrayList<>();
-    for (int i = 0; i < 4; i++) {
-      runs.add(
-          pool.submit(
-              () -> {
-                start.await();
-                return uncomplete(dishes, alex);
-              }));
+    try {
+      CountDownLatch start = new CountDownLatch(1);
+      for (int i = 0; i < 4; i++) {
+        runs.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  return uncomplete(dishes, alex);
+                }));
+      }
+      start.countDown();
+      for (Future<AssignmentResponse> run : runs) {
+        assertThat(run.get(30, TimeUnit.SECONDS).status()).isEqualTo("PENDING");
+      }
+    } finally {
+      runs.forEach(run -> run.cancel(true));
+      pool.shutdownNow();
+      assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
     }
-    start.countDown();
-    for (Future<AssignmentResponse> run : runs) {
-      assertThat(run.get().status()).isEqualTo("PENDING");
-    }
-    pool.shutdown();
 
     assertThat(column(dishes, "status")).isEqualTo("PENDING");
     assertThat(points(alex)).isZero();
     // A later press answers with the chore as it is.
     assertThat(uncomplete(dishes, alex).status()).isEqualTo("PENDING");
+  }
+
+  @Test
+  void aMedalSyncWaitsForAReconcileOfTheSameUserToFinish() throws Exception {
+    // The race the lock closes: a sync that read crossings before an undo committed must not
+    // write them after the reconcile that follows the undo has run. Holding reconcile's
+    // transaction open, a sync of the same user has to wait for it.
+    TransactionTemplate tx = new TransactionTemplate(transactionManager);
+    CountDownLatch reconciled = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      Future<?> reconcile =
+          pool.submit(
+              () ->
+                  tx.executeWithoutResult(
+                      status -> {
+                        badgeService.reconcile(bea, householdId);
+                        reconciled.countDown();
+                        try {
+                          release.await(30, TimeUnit.SECONDS);
+                        } catch (InterruptedException exception) {
+                          Thread.currentThread().interrupt();
+                        }
+                      }));
+      assertThat(reconciled.await(30, TimeUnit.SECONDS)).isTrue();
+      Future<Integer> sync = pool.submit(() -> tx.execute(status -> badgeService.sync(bea)));
+
+      assertThatThrownBy(() -> sync.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+      release.countDown();
+      reconcile.get(30, TimeUnit.SECONDS);
+      assertThat(sync.get(30, TimeUnit.SECONDS)).isZero();
+    } finally {
+      release.countDown();
+      pool.shutdownNow();
+      assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+    }
   }
 
   // ---- Remind ----------------------------------------------------------------------------------

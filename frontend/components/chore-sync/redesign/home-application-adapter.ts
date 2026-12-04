@@ -85,14 +85,14 @@ function greetingFor(timeZone: string, date: Date) {
 
 function dateLabelFor(timeZone: string, date: Date) {
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat("en-US", {
       weekday: "long",
       month: "long",
       day: "numeric",
       timeZone,
     }).format(date)
   } catch {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat("en-US", {
       weekday: "long",
       month: "long",
       day: "numeric",
@@ -218,9 +218,11 @@ export function createHomeApplicationViewModel(
     thanksDetailFor(assignment, input.householdTimezone, input.now)
   const jobs = dashboard?.householdJobs ?? []
   const jobsDoneToday = dashboard?.jobsDoneToday ?? []
+  const houseOverdue = dashboard?.houseOverdue ?? []
   const todayInput = {
     today,
     overdue: overdueAssignments,
+    houseOverdue,
     jobs,
     jobsDoneToday,
     requests: input.requests ?? [],
@@ -232,7 +234,13 @@ export function createHomeApplicationViewModel(
     thanksDetail,
   }
   const byId = new Map<string, AssignmentDTO>()
-  for (const assignment of [...jobsDoneToday, ...jobs, ...today, ...overdueAssignments]) {
+  for (const assignment of [
+    ...houseOverdue,
+    ...jobsDoneToday,
+    ...jobs,
+    ...today,
+    ...overdueAssignments,
+  ]) {
     byId.set(assignment.id, assignment)
   }
   const yours = yoursToday(todayInput)
@@ -277,6 +285,14 @@ export function createHomeApplicationViewModel(
     })),
   }))
   const firstChore = dashboard ? showBasics(dashboard.hasChores) : false
+  // A request error goes on its request; one with no request to sit on (a 409 that removed it, or
+  // requestId null) goes in the notice above the sections, so it is never lost.
+  const requestError = input.requestError ?? null
+  const unplacedRequestError =
+    requestError &&
+    !yours.items.some((item) => item.kind === "request" && item.id === requestError.requestId)
+      ? requestError.message
+      : null
 
   return {
     status: input.status,
@@ -285,6 +301,7 @@ export function createHomeApplicationViewModel(
     // A card action's result goes under its card; the banner only takes one no card can show.
     actionError:
       input.actionError ??
+      unplacedRequestError ??
       unplacedFeedbackError(
         [
           {

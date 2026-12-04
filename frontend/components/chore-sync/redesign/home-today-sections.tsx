@@ -10,6 +10,7 @@ import {
   Clock,
   House,
   Plus,
+  Repeat,
   Undo2,
 } from "lucide-react"
 import type { CardSurface } from "@/lib/household/card-feedback"
@@ -88,43 +89,49 @@ function EmptyLine({ title, line }: { title: string; line: string }) {
 
 function DoneLine({
   entry,
+  theme,
   onUndo,
   onOpenActions,
 }: {
   entry: Extract<HomeYoursEntryViewModel, { kind: "chore" }>
+  theme: HomeVisualTheme
   onUndo?: (id: string, surface: CardSurface) => void
   onOpenActions?: (id: string, surface: CardSurface) => void
 }) {
   return (
-    <article className={styles.doneLine} data-occurrence-card={entry.id} data-yours-state="done">
-      <span aria-hidden="true" className={styles.doneCheck}>
-        <Check size={16} strokeWidth={2.6} />
-      </span>
-      <div className={styles.doneText}>
-        <h3>{entry.title}</h3>
-        <p>{entry.doneLabel}</p>
-      </div>
-      {entry.canUndo && onUndo && (
-        <button
-          aria-busy={entry.undoing}
-          aria-label={`Undo ${entry.title}`}
-          className={styles.undoButton}
-          disabled={entry.undoing}
-          onClick={() => onUndo(entry.id, entry.surface)}
-          type="button"
-        >
-          <Undo2 aria-hidden="true" size={15} strokeWidth={2.4} />
-          {entry.undoing ? "Undoing..." : "Undo"}
-        </button>
-      )}
-      {/* A skipped day keeps its menu, for Undo skip. */}
-      {!entry.canUndo && entry.card.hasActions && onOpenActions && (
-        <OccurrenceMoreButton
-          onClick={() => onOpenActions(entry.id, entry.surface)}
-          title={entry.title}
-        />
-      )}
-    </article>
+    <>
+      <article className={styles.doneLine} data-occurrence-card={entry.id} data-yours-state="done">
+        <span aria-hidden="true" className={styles.doneCheck}>
+          <Check size={16} strokeWidth={2.6} />
+        </span>
+        <div className={styles.doneText}>
+          <h3>{entry.title}</h3>
+          <p>{entry.doneLabel}</p>
+        </div>
+        {entry.canUndo && onUndo && (
+          <button
+            aria-busy={entry.undoing}
+            aria-label={`Undo ${entry.title}`}
+            className={styles.undoButton}
+            disabled={entry.undoing}
+            onClick={() => onUndo(entry.id, entry.surface)}
+            type="button"
+          >
+            <Undo2 aria-hidden="true" size={15} strokeWidth={2.4} />
+            {entry.undoing ? "Undoing..." : "Undo"}
+          </button>
+        )}
+        {/* A skipped day keeps its menu, for Undo skip. */}
+        {!entry.canUndo && entry.card.hasActions && onOpenActions && (
+          <OccurrenceMoreButton
+            onClick={() => onOpenActions(entry.id, entry.surface)}
+            title={entry.title}
+          />
+        )}
+      </article>
+      {/* A failed Undo (or Undo skip) says why under its line, as a card does. */}
+      <CardFeedbackMessage feedback={entry.card.feedback} theme={theme} />
+    </>
   )
 }
 
@@ -321,6 +328,7 @@ export function YoursTodaySection({
               <DoneLine
                 entry={entry}
                 key={entry.id}
+                theme={theme}
                 onOpenActions={handlers.onOpenActions}
                 onUndo={handlers.onUndo}
               />
@@ -365,7 +373,12 @@ function HouseRowItem({
           {body}
           {/* Thanks belong to Progress: shown only when the household has it on. */}
           {progressEnabled && (
-            <ThanksRow detail={row.thanksDetail} summary={row.thanks} variant="inline" />
+            <ThanksRow
+              className={styles.houseThanks}
+              detail={row.thanksDetail}
+              summary={row.thanks}
+              variant="inline"
+            />
           )}
         </div>
       ) : (
@@ -405,6 +418,10 @@ export function HouseTodaySection({
   )
 }
 
+/**
+ * The collapsed Household jobs row (Figma 539:1022 / 544:173), straight under the house list (or
+ * under Yours today for someone living alone), with no section heading of its own.
+ */
 export function HouseholdJobsSection({
   jobs,
   onOpen,
@@ -414,9 +431,33 @@ export function HouseholdJobsSection({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <section aria-labelledby="household-jobs-title" className={styles.section}>
-      <SectionHead id="household-jobs-title" label={jobs.label} title="Household jobs" />
-      {open ? (
+    <section aria-labelledby="household-jobs-title" className={styles.jobsSection}>
+      <button
+        aria-controls="household-jobs-list"
+        aria-expanded={open}
+        aria-label={`Household jobs, ${jobs.line}`}
+        className={styles.jobsRow}
+        onClick={() => setOpen((value) => !value)}
+        type="button"
+      >
+        <span aria-hidden="true" className={styles.jobsTile}>
+          <Repeat size={18} strokeWidth={2.2} />
+        </span>
+        <span className={styles.jobsText}>
+          <span className={styles.jobsTitle} id="household-jobs-title">
+            Household jobs
+          </span>
+          <span className={styles.jobsLine}>{jobs.line}</span>
+        </span>
+        <ChevronRight
+          aria-hidden="true"
+          className={styles.jobsChevron}
+          data-open={open || undefined}
+          size={18}
+          strokeWidth={2.2}
+        />
+      </button>
+      {open && (
         <>
           <ul className={styles.rows} id="household-jobs-list">
             {jobs.rows.map((row) => (
@@ -427,17 +468,6 @@ export function HouseholdJobsSection({
             Tap a job to do it yourself or remind whoever&apos;s turn it is.
           </p>
         </>
-      ) : (
-        <button
-          aria-controls="household-jobs-list"
-          aria-expanded={false}
-          className={styles.collapsed}
-          onClick={() => setOpen(true)}
-          type="button"
-        >
-          <span>{jobs.line}</span>
-          <ChevronRight aria-hidden="true" size={16} strokeWidth={2.2} />
-        </button>
       )}
     </section>
   )

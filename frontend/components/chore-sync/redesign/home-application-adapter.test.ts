@@ -219,3 +219,56 @@ describe("Home application adapter", () => {
     },
   )
 })
+
+describe("request errors", () => {
+  const request = {
+    id: "q1",
+    type: "HANDOFF" as const,
+    name: "Sam",
+    initial: "S",
+    title: "Water plants",
+    sentence: " asks if you can take Water plants",
+    detail: "Today by 5:00 PM",
+    acceptLabel: "Take it" as const,
+  }
+  function viewModelWith(
+    requestError: { requestId: string | null; message: string },
+    requests = [request],
+  ) {
+    return createHomeApplicationViewModel({
+      dashboard: {
+        weekSummary: { completedCount: 0, totalCount: 0, completionPercentage: 0 },
+        today: [],
+        thisWeek: [],
+        overdue: [],
+      },
+      householdId: "household-1",
+      householdName: "Home",
+      householdTimezone: "UTC",
+      currentUserId: userId,
+      displayName: "Alex",
+      notificationCount: 0,
+      status: "loaded",
+      errorMessage: null,
+      refreshError: null,
+      actionError: null,
+      notificationCountError: null,
+      completingIds: new Set(),
+      pushHealth: { status: "healthy", reason: null, message: null },
+      requests,
+      requestError,
+      now: new Date("2026-10-28T15:00:00Z"),
+    })
+  }
+
+  it("shows an error with no request to sit on (a 409 that removed it) in the notice", () => {
+    const viewModel = viewModelWith({ requestId: null, message: "Sam already took it back." }, [])
+    expect(viewModel.actionError).toBe("Sam already took it back.")
+  })
+
+  it("keeps a request's own error on that request", () => {
+    const viewModel = viewModelWith({ requestId: "q1", message: "Couldn't take it." })
+    expect(viewModel.actionError).toBeUndefined()
+    expect(viewModel.yoursToday?.items[0]).toMatchObject({ id: "q1", error: "Couldn't take it." })
+  })
+})

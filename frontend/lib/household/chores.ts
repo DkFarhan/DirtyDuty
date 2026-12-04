@@ -259,6 +259,11 @@ export type HouseholdDashboard = {
   jobsDoneToday?: AssignmentDTO[]
   /** Active members; 1 means the viewer lives alone. Absent from older responses. */
   memberCount?: number
+  /**
+   * Housemates' open chores past their deadline, from any day (not the viewer's, not When needed
+   * jobs). Absent from older responses.
+   */
+  houseOverdue?: AssignmentDTO[]
 }
 
 /** A Week by week chore the viewer has until {@link until}; {@link next} takes over after. */

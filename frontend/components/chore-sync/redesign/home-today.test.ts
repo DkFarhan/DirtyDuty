@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { AssignmentDTO } from "@/lib/household/chores"
 import type { RequestItemView } from "@/lib/household/requests"
+import { assignmentDate, assignmentTime } from "../chore-card"
+import { formatUpcomingDateLabel } from "../week-summary"
 import {
   houseToday,
   housemateSheetView,
@@ -201,6 +203,52 @@ describe("The house today", () => {
   })
 })
 
+describe("The house today: overdue from earlier days", () => {
+  it("shows a housemate's chore overdue since an earlier day, once, first, as Overdue <time>", () => {
+    const organic = a("organic", {
+      assignees: [SAM],
+      scheduledFor: "2026-12-02",
+      dueAt: "2026-12-02T19:00:00Z",
+      overdue: true,
+    })
+    const tonight = a("tonight", { assignees: [KAZI], dueAt: "2026-12-04T21:00:00Z" })
+    const house = houseToday(input({ today: [tonight], houseOverdue: [organic, organic] }))!
+    expect(house.rows.map((row) => [row.id, row.state, row.meta])).toEqual([
+      ["organic", "overdue", "Overdue 2d"],
+      ["tonight", "due", "9:00 PM"],
+    ])
+    expect(house.label).toBe("0 OF 2 DONE")
+  })
+})
+
+describe("one time and date format on Home", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("uses 12-hour times and Thu, Dec 3 dates even on a 24-hour device", () => {
+    // A device whose own locale says "18:00" and "Thu 3 Dec".
+    const RealFormat = Intl.DateTimeFormat
+    const device = Object.create(Intl) as typeof Intl
+    Object.defineProperty(device, "DateTimeFormat", {
+      value: function DateTimeFormat(
+        locale?: string | string[],
+        options?: Intl.DateTimeFormatOptions,
+      ) {
+        return new RealFormat(locale ?? "en-GB", options)
+      },
+    })
+    vi.stubGlobal("Intl", device)
+
+    const evening = a("evening", { scheduledFor: "2026-12-03", dueAt: "2026-12-03T18:00:00Z" })
+    expect(assignmentTime(evening, "UTC")).toBe("6:00 PM")
+    expect(assignmentDate(evening, "UTC")).toBe("Thu, Dec 3 · 6:00 PM")
+    // The household's zone, not the device's.
+    expect(assignmentTime(evening, "America/New_York")).toBe("1:00 PM")
+    expect(formatUpcomingDateLabel("2026-12-05", "2026-12-03")).toBe("Saturday, Dec 5")
+    const sam = a("sam", { assignees: [SAM], dueAt: "2026-12-04T23:00:00Z" })
+    expect(houseToday(input({ today: [sam] }))!.rows[0].meta).toBe("11:00 PM")
+  })
+})
+
 describe("Household jobs", () => {
   it("summarises the jobs waiting on others in one row, and lists every open job", () => {
     const mine = a("mine", { kind: "AS_NEEDED", turn: ME, title: "Recycling" })
@@ -209,7 +257,7 @@ describe("Household jobs", () => {
     expect(summary).toMatchObject({
       count: 1,
       label: "1 WAITING",
-      line: "1 waiting · Bins (Kazi's turn)",
+      line: "1 waiting · Bins (Kazi)",
     })
     expect(summary.rows.map((row) => row.id)).toEqual(["kazi", "mine"])
     expect(jobsSummary(input({ jobs: [mine] }))).toBeNull()

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppShell } from "./app-shell"
 import { clearCsrfToken } from "@/lib/auth/api"
@@ -206,9 +206,8 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     await startAtHome()
 
     const section = await screen.findByRole("region", { name: "Household jobs" })
-    expect(within(section).getByText("1 WAITING")).toBeTruthy()
     fireEvent.click(
-      within(section).getByRole("button", { name: "1 waiting · Garbage (Ben's turn)" }),
+      within(section).getByRole("button", { name: "Household jobs, 1 waiting · Garbage (Ben)" }),
     )
     fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
 
@@ -465,5 +464,71 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     expect(screen.getAllByText("Already done by Ben.")).toHaveLength(1)
     const restored = screen.getByRole("region", { name: "Yours today" })
     expect(within(restored).getByText("Already done by Ben.")).toBeTruthy()
+  })
+
+  it("keeps a job done when its response is lost but a refresh shows it in jobsDoneToday", async () => {
+    const mine = job({
+      assignees: [{ userId: "owner", displayName: "Olive" }],
+      turn: { userId: "owner", displayName: "Olive" },
+      canComplete: true,
+    })
+    const kitchen = chore()
+    const lost = deferred()
+    let refreshed = false
+    serve({
+      dashboard: { ...dashboardWith([kitchen]), householdJobs: [mine] },
+      upcoming: [],
+      action: async (url) => {
+        if (url.includes("/garbage/")) return lost.promise
+        refreshed = true
+        return json({ ...kitchen, status: "COMPLETED", canComplete: false })
+      },
+      after: () =>
+        refreshed
+          ? {
+              upcoming: [],
+              dashboard: {
+                ...dashboardWith([{ ...kitchen, status: "COMPLETED", canComplete: false }]),
+                householdJobs: [],
+                // The server did record it: now only in the viewer's jobs done today.
+                jobsDoneToday: [
+                  {
+                    ...mine,
+                    status: "COMPLETED",
+                    canComplete: false,
+                    completedAt: new Date().toISOString(),
+                    completedByDisplayName: "Olive",
+                    actions: { ...mine.actions!, canUndo: true },
+                  },
+                ],
+              },
+            }
+          : { dashboard: { ...dashboardWith([kitchen]), householdJobs: [mine] }, upcoming: [] },
+    })
+    // After the refresh that shows it done, later refreshes fail, so nothing hides a roll back.
+    const served = fetchMock.getMockImplementation()!
+    let confirmingLoads = 0
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/dashboard") && refreshed && ++confirmingLoads > 1) {
+        return json({ message: "Try again." }, 500)
+      }
+      return served(input, init)
+    })
+    await startAtHome()
+
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    const [garbageDone, kitchenDone] = within(yours).getAllByRole("button", { name: "I did it" })
+    fireEvent.click(garbageDone)
+    fireEvent.click(kitchenDone)
+    await waitFor(() => expect(refreshed).toBe(true))
+    await screen.findByRole("button", { name: "Undo Garbage" }, { timeout: 3_000 })
+    // The lost response fails, but the refresh already confirmed it: no roll back.
+    await act(async () => {
+      lost.resolve(json({ message: "Network went away." }, 503))
+      await new Promise((settle) => setTimeout(settle, 100))
+    })
+    const after = screen.getByRole("region", { name: "Yours today" })
+    expect(within(after).getByRole("button", { name: "Undo Garbage" })).toBeTruthy()
+    expect(within(after).queryByRole("button", { name: "I did it" })).toBeNull()
   })
 })

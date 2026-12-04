@@ -22,6 +22,7 @@ export function updateDashboardAssignment(
     overdue: replace(dashboard.overdue),
     ...(dashboard.householdJobs ? { householdJobs: replace(dashboard.householdJobs) } : {}),
     ...(dashboard.jobsDoneToday ? { jobsDoneToday: replace(dashboard.jobsDoneToday) } : {}),
+    ...(dashboard.houseOverdue ? { houseOverdue: replace(dashboard.houseOverdue) } : {}),
   }
 }
 
@@ -33,6 +34,7 @@ function allDashboardAssignments(dashboard: HouseholdDashboard) {
     dashboard.overdue,
     dashboard.householdJobs ?? [],
     dashboard.jobsDoneToday ?? [],
+    dashboard.houseOverdue ?? [],
   ].flat()
 }
 

@@ -87,7 +87,7 @@ export interface HomeJobsSummary {
   count: number
   /** "3 WAITING". */
   label: string
-  /** "3 waiting · Bins (Kazi's turn)". */
+  /** "3 waiting · Bins (Kazi)": whose turn the first one is. */
   line: string
   /** Every open job, for the opened list. */
   rows: HomeHouseRow[]
@@ -102,6 +102,8 @@ export interface HomeUpcomingOwner {
 export interface HomeTodayInput {
   today: AssignmentDTO[]
   overdue: AssignmentDTO[]
+  /** Housemates' open chores past their deadline from earlier days (the dashboard's houseOverdue). */
+  houseOverdue?: AssignmentDTO[]
   jobs: AssignmentDTO[]
   jobsDoneToday: AssignmentDTO[]
   requests: RequestItemView[]
@@ -336,13 +338,19 @@ function ownerNames(assignment: AssignmentDTO) {
 }
 
 /**
- * The house today: every other member's chores due today, one row each (overdue, then by time,
- * then done). Null for someone living alone.
+ * The house today: every other member's chores due today, and their open ones overdue from earlier
+ * days, one row each (overdue, then by time, then done). Null for someone living alone.
  */
 export function houseToday(input: HomeTodayInput): HomeHouseToday | null {
   if (input.livingAlone) return null
   const { viewerId, timeZone, now } = input
-  const rows = input.today
+  const listed = new Set(input.today.map((assignment) => assignment.id))
+  const earlier = (input.houseOverdue ?? []).filter((assignment) => {
+    if (listed.has(assignment.id) || assignment.status !== "PENDING") return false
+    listed.add(assignment.id)
+    return true
+  })
+  const rows = [...input.today, ...earlier]
     .filter(
       (assignment) =>
         assignment.kind !== "AS_NEEDED" &&
@@ -439,7 +447,7 @@ export function jobsSummary(input: HomeTodayInput): HomeJobsSummary | null {
   if (waiting.length === 0) return null
   const first = waiting[0]
   const turn = jobTurn(first)
-  const whose = !turn ? "nobody's turn" : `${firstName(turn.displayName)}'s turn`
+  const whose = !turn ? "nobody's turn" : firstName(turn.displayName)
   return {
     count: waiting.length,
     label: `${waiting.length} WAITING`,
