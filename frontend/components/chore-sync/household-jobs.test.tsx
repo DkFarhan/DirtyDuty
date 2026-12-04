@@ -533,8 +533,11 @@ describe("household jobs (When needed) on Home and My Chores", () => {
   })
 
   it("turns Reminder sent into Remind again when the 2-hour window ends, with the sheet open", async () => {
-    // Olive reminded Ben just under two hours ago.
-    const remindedAt = new Date(Date.now() - 2 * 60 * 60 * 1000 + 1_500).toISOString()
+    // A controlled clock: the window ends ten minutes from now, whatever the machine's speed.
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true })
+    const now = new Date(`${today}T15:00:00Z`).getTime()
+    vi.setSystemTime(now)
+    const remindedAt = new Date(now - 2 * 60 * 60 * 1000 + 10 * 60 * 1000).toISOString()
     serve({
       dashboard: {
         ...dashboardWith([]),
@@ -553,14 +556,16 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     expect(
       (within(sheet).getByRole("button", { name: "Reminder sent" }) as HTMLButtonElement).disabled,
     ).toBe(true)
+    expect(within(sheet).getByText("You can remind again at 3:10 PM.")).toBeTruthy()
+    expect(within(sheet).queryByRole("button", { name: "Remind again" })).toBeNull()
 
-    // No tap, no refresh: the window ends and the button comes back.
-    const again = await within(sheet).findByRole(
-      "button",
-      { name: "Remind again" },
-      { timeout: 4_000 },
-    )
+    // No tap, no refresh: once the window ends the button comes back.
+    await act(async () => {
+      vi.advanceTimersByTime(10 * 60 * 1000 + 1_000)
+    })
+    const again = within(sheet).getByRole("button", { name: "Remind again" })
     expect((again as HTMLButtonElement).disabled).toBe(false)
+    expect(within(sheet).queryByRole("button", { name: "Reminder sent" })).toBeNull()
   })
 
   it("gives a second completion's Undo toast its own six seconds", async () => {
