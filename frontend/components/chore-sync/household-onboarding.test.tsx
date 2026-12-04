@@ -90,7 +90,7 @@ async function startAuthenticated(households: unknown[] = []) {
   render(<AppShell />)
   await screen.findByRole(
     "heading",
-    { name: households.length > 0 ? "Today" : "Welcome!" },
+    { name: households.length > 0 ? "Yours today" : "Welcome!" },
     {
       timeout: 3_000,
     },
@@ -120,7 +120,7 @@ describe("household onboarding", () => {
   it("loads households only after auth restoration and routes existing members to the dashboard", async () => {
     await startAuthenticated([household])
 
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
     expect(screen.queryByText("Welcome!")).toBeNull()
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "http://localhost:8080/api/auth/me",
@@ -169,7 +169,7 @@ describe("household onboarding", () => {
       })
       fireEvent.click(screen.getByRole("button", { name: "Create Household" }))
 
-      expect(await screen.findByText("Today")).toBeTruthy()
+      expect(await screen.findByText("Yours today")).toBeTruthy()
       const createRequest = fetchMock.mock.calls.find(
         ([url, options]) =>
           url === "http://localhost:8080/api/households" && options?.method === "POST",
@@ -212,7 +212,7 @@ describe("household onboarding", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Create Household" }))
 
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
     expect(
       fetchMock.mock.calls.find(
         ([url, options]) =>
@@ -251,7 +251,7 @@ describe("household onboarding", () => {
 
   it("generates and displays a secure invite from Household Admin Actions", async () => {
     await startAuthenticated([household])
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button", { name: "Household" }))
     fireEvent.click(screen.getByRole("button", { name: /Invite member/ }))
@@ -292,7 +292,7 @@ describe("household onboarding", () => {
   it("does not show the invitation action to household members without invite permissions", async () => {
     await startAuthenticated([{ ...household, currentUserRole: "MEMBER" }])
 
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Household" }))
     expect(await screen.findByRole("heading", { name: "Apartment 305" })).toBeTruthy()
     expect(screen.queryByRole("region", { name: "Manage household" })).toBeNull()
@@ -301,7 +301,7 @@ describe("household onboarding", () => {
 
   it("restores owner admin actions and routes secure invitations and chore management", async () => {
     await startAuthenticated([household])
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button", { name: "Household" }))
     expect(await screen.findByRole("heading", { name: "Manage household" })).toBeTruthy()
@@ -320,7 +320,7 @@ describe("household onboarding", () => {
 
   it("shows household admin actions to admins", async () => {
     await startAuthenticated([{ ...household, currentUserRole: "ADMIN" }])
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button", { name: "Household" }))
     expect(await screen.findByRole("heading", { name: "Manage household" })).toBeTruthy()
@@ -350,7 +350,7 @@ describe("household onboarding", () => {
     expect(fetchMock.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1)
 
     resolveCreate(jsonResponse(household, 201))
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
   })
 
   it("shows create errors and stays in onboarding", async () => {
@@ -367,7 +367,7 @@ describe("household onboarding", () => {
       "Please check your information",
     )
     expect(screen.getByRole("heading", { name: "Create Household" })).toBeTruthy()
-    expect(screen.queryByText("Today")).toBeNull()
+    expect(screen.queryByText("Yours today")).toBeNull()
   })
 
   it("joins with trimmed, case-preserved invite code and delegates CSRF to the API client", async () => {
@@ -383,7 +383,7 @@ describe("household onboarding", () => {
     expect(screen.queryByText(/Household found/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Join Household" }))
 
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
     const joinRequest = fetchMock.mock.calls.find(
       ([url, options]) =>
         url === "http://localhost:8080/api/households/join" && options?.method === "POST",
@@ -418,7 +418,7 @@ describe("household onboarding", () => {
     expect(fetchMock.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1)
 
     resolveJoin(jsonResponse(household))
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
   })
 
   it("shows join errors without navigating or persisting the invite code", async () => {
@@ -434,7 +434,7 @@ describe("household onboarding", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Invite code is invalid or no longer available.",
     )
-    expect(screen.queryByText("Today")).toBeNull()
+    expect(screen.queryByText("Yours today")).toBeNull()
     expect(localStorage.length).toBe(0)
     expect(sessionStorage.length).toBe(0)
   })
@@ -491,14 +491,16 @@ describe("household onboarding", () => {
       throw new Error(`Unexpected request: ${url}`)
     })
     render(<AppShell />)
-    expect(await screen.findByRole("heading", { name: "Today" }, { timeout: 3_000 })).toBeTruthy()
+    expect(
+      await screen.findByRole("heading", { name: "Yours today" }, { timeout: 3_000 }),
+    ).toBeTruthy()
 
     fireEvent.click(screen.getAllByRole("button", { name: "Notifications" })[0])
     expect(
       await screen.findByRole("heading", { name: "Notifications" }, { timeout: 3_000 }),
     ).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Back" }))
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button", { name: "Profile" }))
     expect(await screen.findByText(user.displayName)).toBeTruthy()
@@ -544,7 +546,7 @@ describe("household onboarding", () => {
       await screen.findByRole("heading", { name: "Notifications" }, { timeout: 3_000 }),
     ).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Back" }))
-    expect(await screen.findByText("Today")).toBeTruthy()
+    expect(await screen.findByText("Yours today")).toBeTruthy()
     expect(window.location.href).not.toContain("evil.example")
   })
 })

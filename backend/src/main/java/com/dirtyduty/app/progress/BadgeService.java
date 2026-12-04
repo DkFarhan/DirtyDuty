@@ -21,7 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * weeks, so {@link #sync} can run any number of times: the unique key on (user, badge, tier) makes
  * it insert each tier once, and a tier's earned_at is the time of the event that crossed its
  * threshold, so a recompute writes the same row. When an event scored late turns out to cross a
- * threshold earlier than the awarded one, the award moves back to it; awards are never revoked.
+ * threshold earlier than the awarded one, the award moves back to it. Awards are only revoked by
+ * {@link #reconcile}, when undoing a completion takes away the events that earned them.
  *
  * <p>Awards are inserted in catalog order and tier order, so two syncs of one user take the
  * unique-key locks in the same order and can't deadlock.
@@ -232,6 +233,78 @@ public class BadgeService {
       }
     }
     return inserted;
+  }
+
+  /**
+   * Brings the user's awards from {@code householdId} back in line with their events after some
+   * were taken away there (undoing a completion is the one path that does): such a tier whose
+   * threshold the count no longer reaches is removed, and a kept one whose crossing is now another
+   * event points at that one. Awards earned in other households are never touched (one may outlive
+   * a deleted household's events). Then {@link #sync}. Catalog then tier order, like sync, so the
+   * two can't deadlock. Joins the caller's transaction. Returns how many awards were removed.
+   */
+  @Transactional
+  public int reconcile(UUID userId, UUID householdId) {
+    int removed = 0;
+    for (BadgeCatalog.Family family : BadgeCatalog.FAMILIES) {
+      if (!family.earnsNow()) {
+        continue;
+      }
+      Integer[] thresholds =
+          family.tiers().stream().map(BadgeCatalog.Tier::threshold).toArray(Integer[]::new);
+      Map<Integer, Crossing> byThreshold = new HashMap<>();
+      for (Crossing crossing : crossings(family.key(), userId, thresholds)) {
+        byThreshold.put(crossing.n(), crossing);
+      }
+      for (BadgeCatalog.Tier tier : family.tiers()) {
+        Crossing crossing = byThreshold.get(tier.threshold());
+        if (crossing == null) {
+          removed +=
+              jdbc.update(
+                  """
+                      DELETE FROM badge_awards
+                      WHERE user_id=? AND badge_key=? AND tier=? AND household_id=?
+                      """,
+                  userId,
+                  family.key(),
+                  tier.tier(),
+                  householdId);
+          continue;
+        }
+        jdbc.update(
+            """
+                UPDATE badge_awards
+                SET earned_at=?, source_type=?, source_id=?, household_id=?
+                WHERE user_id=? AND badge_key=? AND tier=? AND household_id=?
+                  AND (source_id IS DISTINCT FROM ? OR earned_at IS DISTINCT FROM ?)
+                """,
+            crossing.occurredAt(),
+            crossing.sourceType(),
+            crossing.sourceId(),
+            crossing.householdId(),
+            userId,
+            family.key(),
+            tier.tier(),
+            householdId,
+            crossing.sourceId(),
+            crossing.occurredAt());
+      }
+    }
+    sync(userId);
+    return removed;
+  }
+
+  /**
+   * {@link #reconcile} in its own transaction, committed before this returns; failures are logged.
+   * Run after an undo commits, to catch a {@link #sync} that read the undone events just before.
+   */
+  public void reconcileQuietly(UUID userId, UUID householdId) {
+    try {
+      newTransaction.executeWithoutResult(status -> reconcile(userId, householdId));
+    } catch (RuntimeException exception) {
+      log.warn("Medal reconcile failed: {}", exception.getClass().getSimpleName());
+      log.debug("Medal reconcile failure for user {}", userId, exception);
+    }
   }
 
   /**

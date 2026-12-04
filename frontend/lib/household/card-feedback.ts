@@ -88,6 +88,11 @@ export function cardFeedback(
 /** "Flagged. Sam has been told." after "Needs doing", or "Flagged." when it is the viewer's turn. */
 export function flagConfirmation(flagged: AssignmentDTO, viewerId: string) {
   const turn = flagged.turn ?? flagged.assignees[0] ?? null
+  if (flagged.kind !== "AS_NEEDED") {
+    return turn && turn.userId !== viewerId
+      ? `Reminder sent to ${turn.displayName.trim() || "them"}.`
+      : "Reminder sent."
+  }
   return turn && turn.userId !== viewerId
     ? `Flagged. ${turn.displayName.trim() || "Whoever's turn it is"} has been told.`
     : "Flagged."

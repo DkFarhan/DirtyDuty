@@ -245,7 +245,10 @@ export function optimisticFlag(
   now: number = Date.now(),
 ): AssignmentDTO {
   const at = new Date(now).toISOString()
-  const pullForward = !assignment.dueAt || new Date(assignment.dueAt).getTime() > now
+  // Only a "When needed" job's deadline moves up; a reminder leaves a scheduled chore's alone.
+  const pullForward =
+    assignment.kind === "AS_NEEDED" &&
+    (!assignment.dueAt || new Date(assignment.dueAt).getTime() > now)
   return {
     ...assignment,
     flag: { at, byUserId: viewer.userId, byDisplayName: viewer.displayName },

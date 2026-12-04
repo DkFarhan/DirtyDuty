@@ -1,0 +1,498 @@
+package com.dirtyduty.app.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.dirtyduty.app.dto.chore.AssignmentResponse;
+import com.dirtyduty.app.dto.progress.ThanksRequest;
+import com.dirtyduty.app.exception.DuplicateResourceException;
+import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
+import com.dirtyduty.app.exception.InvalidHouseholdException;
+import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.progress.ThanksService;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * Home clarity: "I did it" on a housemate's chore (a takeover, credited to the doer), Undo (who,
+ * until when, everything it reverses, repeat and concurrent presses) and Remind (the two-hour
+ * limit). The completion and Progress clocks are pinned to Wednesday Nov 25 2026 15:00 UTC, in the
+ * open week of Nov 23; the household is on UTC.
+ */
+@SpringBootTest(
+    properties = {
+      "app.notifications.scheduler-delay=3600000",
+      "app.notifications.scheduler-initial-delay=3600000",
+      "app.chores.generation.enabled=false",
+      "app.progress.week-close.enabled=false"
+    })
+class CompletionUndoIntegrationTest {
+  private static final String PASSWORD = "undo-test-pw-1";
+  private static final Instant NOW = Instant.parse("2026-11-25T15:00:00Z");
+  private static final LocalDate THIS_WEEK = LocalDate.parse("2026-11-23");
+
+  @TestConfiguration
+  static class FixedClock {
+    @Bean
+    @Primary
+    Clock fixedClock() {
+      return Clock.fixed(NOW, ZoneOffset.UTC);
+    }
+  }
+
+  @Autowired private JdbcTemplate jdbc;
+  @Autowired private OccurrenceService occurrenceService;
+  @Autowired private ThanksService thanksService;
+  @Autowired private PasswordEncoder passwordEncoder;
+  @MockitoBean private WebPushClient webPushClient;
+
+  private final List<UUID> userIds = new ArrayList<>();
+  private UUID householdId;
+  private UUID alex;
+  private UUID bea;
+
+  @BeforeEach
+  void setUp() {
+    occurrenceService.useClock(Clock.fixed(NOW, ZoneOffset.UTC));
+    alex = createUser("Alex");
+    bea = createUser("Bea");
+    householdId = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO households (id, name, timezone, created_by_user_id, progress_enabled) "
+            + "VALUES (?, 'Undo home', 'UTC', ?, TRUE)",
+        householdId,
+        alex);
+    addMember(alex, "OWNER");
+    addMember(bea, "MEMBER");
+  }
+
+  @AfterEach
+  void cleanUp() {
+    occurrenceService.useClock(null);
+    jdbc.update(
+        "DELETE FROM notifications WHERE recipient_user_id = ANY(CAST(? AS uuid[]))",
+        "{" + String.join(",", userIds.stream().map(UUID::toString).toList()) + "}");
+    jdbc.update("DELETE FROM notification_events WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM activity_events WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM thanks WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_completions WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_assignment_assignees WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_assignments WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chores WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM household_weeks WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM household_memberships WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM households WHERE id=?", householdId);
+    for (UUID user : userIds) {
+      jdbc.update("DELETE FROM thanks_push_days WHERE user_id=?", user);
+      jdbc.update("DELETE FROM progress_seen WHERE user_id=?", user);
+      jdbc.update("DELETE FROM progress_badge_seen WHERE user_id=?", user);
+      jdbc.update("DELETE FROM badge_awards WHERE user_id=?", user);
+      jdbc.update("DELETE FROM notification_preferences WHERE user_id=?", user);
+      jdbc.update("DELETE FROM users WHERE id=?", user);
+    }
+    userIds.clear();
+  }
+
+  // ---- I did it on a housemate's chore ---------------------------------------------------------
+
+  @Test
+  void doingAHousematesChoreCreditsTheDoer() {
+    UUID laundry = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
+    AssignmentResponse beaView = view(laundry, bea);
+    assertThat(beaView.canComplete()).isTrue();
+    assertThat(beaView.actions().canFlag()).isTrue();
+
+    complete(laundry, bea);
+
+    assertThat(column(laundry, "status")).isEqualTo("COMPLETED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT completed_by_user_id FROM chore_completions WHERE assignment_id=?",
+                UUID.class,
+                laundry))
+        .isEqualTo(bea);
+    // Bea gets the points, as a takeover; Alex gets nothing for it.
+    assertThat(points(bea)).isEqualTo(20);
+    assertThat(points(alex)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT (details->>'wasAssigned')::boolean FROM progress_events "
+                    + "WHERE user_id=? AND event_type='CHORE_COMPLETED'",
+                Boolean.class,
+                bea))
+        .isFalse();
+    assertThat(tiers(bea, "takeovers")).containsExactly(1);
+  }
+
+  @Test
+  void aHousematesChoreDueLaterCanNotBeTakenOverOrReminded() {
+    UUID later = occurrence("Laundry", NOW.plus(Duration.ofDays(3)), alex);
+    AssignmentResponse beaView = view(later, bea);
+    assertThat(beaView.canComplete()).isFalse();
+    assertThat(beaView.actions().canFlag()).isFalse();
+    assertThatThrownBy(() -> complete(later, bea))
+        .isInstanceOf(HouseholdAccessDeniedException.class);
+    assertThatThrownBy(() -> flag(later, bea))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.REMIND_NOT_TODAY);
+  }
+
+  // ---- Undo ------------------------------------------------------------------------------------
+
+  @Test
+  void undoReversesEveryProgressEffectOfTheCompletion() {
+    UUID laundry = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
+    // A Lend a hand quest that this one takeover finishes for Bea.
+    UUID quest = quest(bea, "LEND_A_HAND", 1, 30);
+    complete(laundry, bea);
+    UUID completion =
+        jdbc.queryForObject(
+            "SELECT id FROM chore_completions WHERE assignment_id=?", UUID.class, laundry);
+    thanksService.send(
+        householdId, auth(alex), new ThanksRequest("COMPLETION", completion, "appreciated"));
+
+    assertThat(column(quest, "status", "quests")).isEqualTo("DONE");
+    assertThat(points(bea)).isEqualTo(20 + 30);
+    assertThat(tiers(bea, "takeovers")).containsExactly(1);
+    assertThat(thanksCount()).isEqualTo(1);
+    AssignmentResponse done = view(laundry, bea);
+    assertThat(done.actions().canUndo()).isTrue();
+    assertThat(view(laundry, alex).actions().canUndo()).isFalse();
+
+    AssignmentResponse undone = uncomplete(laundry, bea);
+
+    assertThat(undone.status()).isEqualTo("PENDING");
+    assertThat(undone.completedAt()).isNull();
+    assertThat(column(laundry, "status")).isEqualTo("PENDING");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_completions WHERE assignment_id=?",
+                Integer.class,
+                laundry))
+        .isZero();
+    // Points, the quest and its payout, the medal and the thanks all go.
+    assertThat(points(bea)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM progress_events WHERE household_id=?",
+                Integer.class,
+                householdId))
+        .isZero();
+    assertThat(column(quest, "status", "quests")).isEqualTo("ACTIVE");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT completed_at IS NULL AND seen_at IS NULL FROM quests WHERE id=?",
+                Boolean.class,
+                quest))
+        .isTrue();
+    assertThat(tiers(bea, "takeovers")).isEmpty();
+    assertThat(thanksCount()).isZero();
+    // Weekly progress is read live: the household's week no longer counts it.
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM progress_events WHERE user_id=? AND week_start=?",
+                Integer.class,
+                bea,
+                THIS_WEEK))
+        .isZero();
+
+    // Done again, everything comes back once.
+    complete(laundry, bea);
+    assertThat(points(bea)).isEqualTo(20 + 30);
+    assertThat(column(quest, "status", "quests")).isEqualTo("DONE");
+    assertThat(tiers(bea, "takeovers")).containsExactly(1);
+  }
+
+  @Test
+  void undoLeavesMedalsEarnedInAnotherHouseholdAlone() {
+    // Bea's Backup Hero tier from a household that has since been deleted: its events are gone,
+    // but the award stays (an award outlives its household).
+    jdbc.update(
+        """
+            INSERT INTO badge_awards
+              (user_id, badge_key, tier, earned_at, source_type, source_id, household_id)
+            VALUES (?, 'takeovers', 2, NOW(), 'PROGRESS_EVENT', ?, ?)
+            """,
+        bea,
+        UUID.randomUUID(),
+        UUID.randomUUID());
+    UUID laundry = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
+    complete(laundry, bea);
+    assertThat(tiers(bea, "takeovers")).containsExactly(1, 2);
+
+    uncomplete(laundry, bea);
+
+    assertThat(tiers(bea, "takeovers")).containsExactly(2);
+  }
+
+  @Test
+  void onlyTheCompleterCanUndoAndOnlyUntilMidnight() {
+    UUID dishes = occurrence("Dishes", NOW.plus(Duration.ofHours(3)), alex);
+    complete(dishes, alex);
+
+    assertThatThrownBy(() -> uncomplete(dishes, bea))
+        .isInstanceOf(HouseholdAccessDeniedException.class)
+        .hasMessage(OccurrenceService.UNDO_NOT_YOURS);
+    assertThat(column(dishes, "status")).isEqualTo("COMPLETED");
+
+    // 23:59 the same day still works.
+    occurrenceService.useClock(Clock.fixed(Instant.parse("2026-11-25T23:59:00Z"), ZoneOffset.UTC));
+    uncomplete(dishes, alex);
+    occurrenceService.useClock(Clock.fixed(NOW, ZoneOffset.UTC));
+    complete(dishes, alex);
+
+    // From midnight it is too late.
+    occurrenceService.useClock(Clock.fixed(Instant.parse("2026-11-26T00:00:00Z"), ZoneOffset.UTC));
+    assertThatThrownBy(() -> uncomplete(dishes, alex))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.UNDO_TOO_LATE);
+    assertThat(column(dishes, "status")).isEqualTo("COMPLETED");
+    assertThat(points(alex)).isEqualTo(20);
+  }
+
+  @Test
+  void undoIsRefusedOnceTheWeekItCountsForHasClosed() {
+    UUID dishes = occurrence("Dishes", NOW.plus(Duration.ofHours(3)), alex);
+    complete(dishes, alex);
+    jdbc.update(
+        """
+            INSERT INTO household_weeks
+                (household_id, week_start, closes_at, due_count, done_count, on_time_count,
+                 completion_rate, perfect, outcome, house_streak_after, active_members)
+            VALUES (?, ?, ?, 1, 1, 1, 1.0, TRUE, 'MET', 1, 2)
+            """,
+        householdId,
+        THIS_WEEK,
+        THIS_WEEK.plusDays(7).atTime(12, 0).atOffset(ZoneOffset.UTC));
+
+    assertThatThrownBy(() -> uncomplete(dishes, alex))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.UNDO_WEEK_CLOSED);
+    assertThat(points(alex)).isEqualTo(20);
+  }
+
+  @Test
+  void undoIsIdempotentAndSafeUnderConcurrentPresses() throws Exception {
+    UUID dishes = occurrence("Dishes", NOW.plus(Duration.ofHours(3)), alex);
+    complete(dishes, alex);
+
+    ExecutorService pool = Executors.newFixedThreadPool(4);
+    CountDownLatch start = new CountDownLatch(1);
+    List<Future<AssignmentResponse>> runs = new ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      runs.add(
+          pool.submit(
+              () -> {
+                start.await();
+                return uncomplete(dishes, alex);
+              }));
+    }
+    start.countDown();
+    for (Future<AssignmentResponse> run : runs) {
+      assertThat(run.get().status()).isEqualTo("PENDING");
+    }
+    pool.shutdown();
+
+    assertThat(column(dishes, "status")).isEqualTo("PENDING");
+    assertThat(points(alex)).isZero();
+    // A later press answers with the chore as it is.
+    assertThat(uncomplete(dishes, alex).status()).isEqualTo("PENDING");
+  }
+
+  // ---- Remind ----------------------------------------------------------------------------------
+
+  @Test
+  void remindingAHousemateIsLimitedToOncePerTwoHoursPerChore() {
+    UUID laundry = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
+    UUID own = occurrence("Dishes", NOW.plus(Duration.ofHours(3)), bea);
+    assertThatThrownBy(() -> flag(own, bea))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.REMIND_YOUR_OWN);
+
+    AssignmentResponse reminded = flag(laundry, bea);
+    assertThat(reminded.flag()).isNotNull();
+    assertThat(reminded.flag().byUserId()).isEqualTo(bea);
+    // The deadline stays put (only a When needed chore is brought forward).
+    assertThat(reminded.dueAt()).isEqualTo(NOW.plus(Duration.ofHours(3)).atOffset(ZoneOffset.UTC));
+    assertThat(
+            jdbc.queryForObject(
+                """
+                    SELECT COUNT(*) FROM notifications n
+                    JOIN notification_events e ON e.id=n.event_id
+                    WHERE e.event_type='CHORE_NEEDS_DOING' AND n.recipient_user_id=?
+                      AND n.reference_id=?
+                    """,
+                Integer.class,
+                alex,
+                laundry))
+        .isPositive();
+
+    assertThatThrownBy(() -> flag(laundry, bea)).isInstanceOf(DuplicateResourceException.class);
+
+    // Two hours later it can be sent again.
+    jdbc.update(
+        "UPDATE chore_assignments SET flagged_at=flagged_at - INTERVAL '2 hours 1 minute' "
+            + "WHERE id=?",
+        laundry);
+    assertThat(flag(laundry, bea).flag()).isNotNull();
+  }
+
+  // ---- Helpers ---------------------------------------------------------------------------------
+
+  private AssignmentResponse complete(UUID occurrence, UUID user) {
+    return occurrenceService.complete(householdId, occurrence, auth(user));
+  }
+
+  private AssignmentResponse uncomplete(UUID occurrence, UUID user) {
+    return occurrenceService.uncomplete(householdId, occurrence, auth(user));
+  }
+
+  private AssignmentResponse flag(UUID occurrence, UUID user) {
+    return occurrenceService.flag(householdId, occurrence, auth(user));
+  }
+
+  private AssignmentResponse view(UUID occurrence, UUID user) {
+    return occurrenceService.occurrence(householdId, occurrence, auth(user));
+  }
+
+  private String column(UUID occurrence, String name) {
+    return column(occurrence, name, "chore_assignments");
+  }
+
+  private String column(UUID id, String name, String table) {
+    return jdbc.queryForObject(
+        "SELECT " + name + "::text FROM " + table + " WHERE id=?", String.class, id);
+  }
+
+  private int points(UUID user) {
+    Integer sum =
+        jdbc.queryForObject(
+            "SELECT COALESCE(SUM(points), 0) FROM progress_events WHERE user_id=?",
+            Integer.class,
+            user);
+    return sum == null ? 0 : sum;
+  }
+
+  private List<Integer> tiers(UUID user, String badge) {
+    return jdbc.queryForList(
+        "SELECT tier FROM badge_awards WHERE user_id=? AND badge_key=? ORDER BY tier",
+        Integer.class,
+        user,
+        badge);
+  }
+
+  private int thanksCount() {
+    Integer count =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM thanks WHERE household_id=?", Integer.class, householdId);
+    return count == null ? 0 : count;
+  }
+
+  private UUID quest(UUID user, String type, int target, int reward) {
+    UUID id = UUID.randomUUID();
+    jdbc.update(
+        """
+            INSERT INTO quests
+                (id, household_id, user_id, week_start, quest_type, target, reward, title, rule,
+                 reason, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Do the thing', 'Because.', 'ACTIVE')
+            """,
+        id,
+        householdId,
+        user,
+        THIS_WEEK,
+        type,
+        target,
+        reward,
+        type + " quest");
+    return id;
+  }
+
+  private UUID occurrence(String title, Instant due, UUID assignee) {
+    OffsetDateTime dueAt = due.atOffset(ZoneOffset.UTC);
+    UUID chore = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO chores (id, household_id, title, difficulty, created_by_user_id) "
+            + "VALUES (?, ?, ?, 2, ?)",
+        chore,
+        householdId,
+        title,
+        alex);
+    UUID occurrence = UUID.randomUUID();
+    jdbc.update(
+        """
+            INSERT INTO chore_assignments
+                (id, household_id, chore_id, assigned_to_user_id, scheduled_for, planned_for,
+                 due_at, status, title_snapshot, priority_snapshot, difficulty_snapshot)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, 'NORMAL', 2)
+            """,
+        occurrence,
+        householdId,
+        chore,
+        assignee,
+        dueAt.toLocalDate(),
+        dueAt.toLocalDate(),
+        dueAt,
+        title);
+    jdbc.update(
+        "INSERT INTO chore_assignment_assignees (household_id, assignment_id, user_id) "
+            + "VALUES (?, ?, ?)",
+        householdId,
+        occurrence,
+        assignee);
+    return occurrence;
+  }
+
+  private UUID createUser(String label) {
+    UUID id = UUID.randomUUID();
+    userIds.add(id);
+    jdbc.update(
+        "INSERT INTO users (id, email, password_hash, display_name) VALUES (?, ?, ?, ?)",
+        id,
+        "undo-" + label + "-" + id + "@example.test",
+        passwordEncoder.encode(PASSWORD),
+        label);
+    return id;
+  }
+
+  private void addMember(UUID userId, String role) {
+    jdbc.update(
+        """
+            INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)
+            VALUES (?, ?, ?, 'ACTIVE', ?)
+            """,
+        householdId,
+        userId,
+        role,
+        NOW.minusSeconds(86400L * 90).atOffset(ZoneOffset.UTC));
+  }
+
+  private Authentication auth(UUID userId) {
+    String email = jdbc.queryForObject("SELECT email FROM users WHERE id=?", String.class, userId);
+    return new UsernamePasswordAuthenticationToken(email, null);
+  }
+}

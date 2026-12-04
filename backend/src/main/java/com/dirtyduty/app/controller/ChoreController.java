@@ -81,6 +81,15 @@ public class ChoreController {
     return occurrenceService.complete(householdId, assignmentId, authentication);
   }
 
+  /** Undoes "I did it": the person who did it, until midnight household time that day. */
+  @PostMapping("/assignments/{assignmentId}/uncomplete")
+  public AssignmentResponse uncompleteAssignment(
+      @PathVariable UUID householdId,
+      @PathVariable UUID assignmentId,
+      Authentication authentication) {
+    return occurrenceService.uncomplete(householdId, assignmentId, authentication);
+  }
+
   /** Ticks or unticks one checklist step on an open occurrence (E12). */
   @PutMapping("/assignments/{assignmentId}/steps/{stepId}")
   public AssignmentResponse tickStep(
@@ -93,7 +102,7 @@ public class ChoreController {
         householdId, assignmentId, stepId, request.ticked(), authentication);
   }
 
-  /** "Needs doing" on a When needed chore's open occurrence. */
+  /** "Needs doing" on a When needed chore, or "Remind" on a housemate's chore due today. */
   @PostMapping("/assignments/{assignmentId}/flag")
   public AssignmentResponse flagAssignment(
       @PathVariable UUID householdId,

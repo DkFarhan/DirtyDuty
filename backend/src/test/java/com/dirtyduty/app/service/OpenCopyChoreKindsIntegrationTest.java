@@ -852,6 +852,53 @@ class OpenCopyChoreKindsIntegrationTest {
 
   // ---- Helpers ---------------------------------------------------------------------------------
 
+  // ---- Undo ------------------------------------------------------------------------------------
+
+  @Test
+  void undoTakesBackTheNextCopyAndTheTurnGoesBackToWhoeverHadIt() {
+    // One instant for doing and undoing, so a run across midnight can't hit the cutoff.
+    occurrenceService.useClock(java.time.Clock.fixed(java.time.Instant.now(), ZoneOffset.UTC));
+    UUID chore = whenNeeded("Garbage", 2, EIGHT_PM, List.of(home.owner(), home.ana()));
+    UUID open = openOf(chore);
+    OffsetDateTime due = dueAt(open);
+    assertThat(assignees(open)).containsExactly(home.owner());
+    complete(open, home.owner());
+    UUID next = openOf(chore);
+    assertThat(assignees(next)).containsExactly(home.ana());
+
+    AssignmentResponse undone =
+        occurrenceService.uncomplete(home.householdId(), open, auth(home.owner()));
+
+    assertThat(undone.status()).isEqualTo("PENDING");
+    assertThat(openOf(chore)).isEqualTo(open);
+    assertThat(openCount(chore)).isEqualTo(1);
+    assertThat(assignees(open)).containsExactly(home.owner());
+    assertThat(dueAt(open)).isEqualTo(due);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_assignments WHERE id=?", Integer.class, next))
+        .isZero();
+    // Done again, the turn passes on exactly as the first time.
+    complete(open, home.owner());
+    assertThat(assignees(openOf(chore))).containsExactly(home.ana());
+  }
+
+  @Test
+  void undoIsRefusedOnceTheNextCopyHasBeenDone() {
+    // One instant for doing and undoing, so a run across midnight can't hit the cutoff.
+    occurrenceService.useClock(java.time.Clock.fixed(java.time.Instant.now(), ZoneOffset.UTC));
+    UUID chore = whenNeeded("Garbage", 2, EIGHT_PM, List.of(home.owner(), home.ana()));
+    UUID open = openOf(chore);
+    complete(open, home.owner());
+    complete(openOf(chore), home.ana());
+
+    assertThatThrownBy(
+            () -> occurrenceService.uncomplete(home.householdId(), open, auth(home.owner())))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.UNDO_SERIES_MOVED);
+    assertThat(status(open)).isEqualTo("COMPLETED");
+  }
+
   // ---- When needed: rolling deadline from the completion ---------------------------------------
 
   @Test

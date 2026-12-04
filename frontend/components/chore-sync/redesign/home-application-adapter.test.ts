@@ -82,15 +82,14 @@ describe("Home application adapter", () => {
     })
     expect(viewModel.greeting).toBe("Good afternoon,")
     expect(viewModel.dateLabel).toBe("Wednesday, October 28")
-    expect(viewModel.attentionChore?.id).toBe("late-a")
-    expect(viewModel.additionalAttentionChores?.map(({ id }) => id)).toEqual(["late-b"])
-    expect(viewModel.todayChores.map(({ id }) => id)).toEqual(["today", "done"])
-    expect(viewModel.todayChores[0]).toMatchObject({ canComplete: true, completing: true })
-    expect(viewModel.todayChores[1]).toMatchObject({
-      status: "COMPLETED",
-      canComplete: false,
-      completedBy: "Alex",
-    })
+    // Yours today: overdue first (oldest first), then due today, then done.
+    expect(
+      viewModel.yoursToday.items.map((item) => (item.kind === "chore" ? item.id : item.id)),
+    ).toEqual(["late-a", "late-b", "today", "done"])
+    expect(viewModel.yoursToday.label).toBe("3 LEFT")
+    const due = viewModel.yoursToday.items[2]
+    expect(due.kind === "chore" && due.card).toMatchObject({ canComplete: true, completing: true })
+    expect(viewModel.yoursToday.items[3]).toMatchObject({ done: true, canUndo: false })
     expect(viewModel.upcomingGroups?.map((group) => group.chores.map(({ id }) => id))).toEqual([
       ["tomorrow"],
       ["friday"],

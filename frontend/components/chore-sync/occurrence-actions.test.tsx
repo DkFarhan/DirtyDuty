@@ -142,7 +142,7 @@ function deferred() {
 
 async function startAtHome() {
   render(<AppShell initialScreen="dashboard" />)
-  await screen.findByRole("heading", { name: "Today" }, { timeout: 3_000 })
+  await screen.findByRole("heading", { name: "Yours today" }, { timeout: 3_000 })
 }
 
 async function openActions(title: string) {
@@ -194,9 +194,11 @@ describe("single-occurrence actions on Home and My Chores", () => {
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Skip this day" }).at(-1)!)
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(screen.getByText("Skipped")).toBeTruthy()
+    // A skipped day shrinks to a slim line in Yours today.
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    expect(within(yours).getByText("Skipped")).toBeTruthy()
     expect(screen.getByText("0 of 0 chores completed")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Mark complete" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "I did it" })).toBeNull()
 
     server.dashboard = dashboardWith([skipped])
     server.upcoming = []
@@ -248,7 +250,7 @@ describe("single-occurrence actions on Home and My Chores", () => {
       ),
     )
     expect(screen.queryByText(/^Moved from /)).toBeNull()
-    expect(screen.getByRole("button", { name: "Mark complete" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "I did it" })).toBeTruthy()
   })
 
   it("shows the moved hint and offers More only where the viewer may act", async () => {
@@ -307,7 +309,7 @@ describe("single-occurrence actions on Home and My Chores", () => {
       await waitFor(() => expect(document.activeElement).toBe(more))
     }
 
-    await expectCornerOrder("Mark complete")
+    await expectCornerOrder("I did it")
     fireEvent.click(screen.getByRole("button", { name: "My Chores" }))
     expect(await screen.findByRole("heading", { name: "My chores." })).toBeTruthy()
     await expectCornerOrder("Complete Water plants")
@@ -351,6 +353,8 @@ describe("single-occurrence actions on Home and My Chores", () => {
       ).toBe(true),
     )
     fireEvent.click(screen.getByRole("button", { name: "Home" }))
-    expect(await screen.findByText("Assigned to Ben")).toBeTruthy()
+    const house = await screen.findByRole("region", { name: "The house today" })
+    expect(within(house).getByText("Kitchen clean-up")).toBeTruthy()
+    expect(within(house).getByText("Ben")).toBeTruthy()
   })
 })

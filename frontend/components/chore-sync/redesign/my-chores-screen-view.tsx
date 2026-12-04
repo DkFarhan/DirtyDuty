@@ -333,7 +333,7 @@ function AttentionCard({
                 {!completing && (
                   <span aria-hidden="true" className={styles.attentionCheck} data-theme={theme} />
                 )}
-                {completing ? "Completing..." : "Mark complete"}
+                {completing ? "Completing..." : "I did it"}
               </button>
             )}
         </div>

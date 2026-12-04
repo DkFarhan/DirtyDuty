@@ -5,8 +5,11 @@ import {
   feedbackFor,
   unplacedFeedbackError,
   type CardFeedback,
+  type CardSurface,
 } from "@/lib/household/card-feedback"
 import { categoryWithRepeat, householdJobView } from "@/lib/household/household-jobs"
+import type { RequestItemView } from "@/lib/household/requests"
+import { houseToday, jobsSummary, upcomingOwner, yoursToday } from "./home-today"
 import { hasOccurrenceActions, movedFromLabel } from "@/lib/household/occurrence-actions"
 import { awayNote } from "@/lib/household/away"
 import { stepsChip } from "@/lib/household/steps"
@@ -24,6 +27,7 @@ import {
 } from "../week-summary"
 import type {
   HomeChoreViewModel,
+  HomeYoursEntryViewModel,
   HomeScreenViewModel,
   HomeUpcomingGroupViewModel,
   HomeViewStatus,
@@ -51,6 +55,13 @@ export interface HomeApplicationViewModelInput {
   now?: Date
   /** Start with the basics: whether the viewer may add chores, and the add request's state. */
   basics?: { canManage: boolean; adding: boolean; error: string | null }
+  /** Hand-off and swap requests to the viewer; they go to the top of Yours today. */
+  requests?: RequestItemView[]
+  /** The request being answered, and the last answer's error by request id. */
+  requestBusyId?: string | null
+  requestError?: { requestId: string | null; message: string } | null
+  /** Undo requests in flight, by assignment id. */
+  undoingIds?: ReadonlySet<string>
 }
 
 function greetingFor(timeZone: string, date: Date) {
@@ -111,6 +122,7 @@ function pushNoticeFor(state: PushHealthState) {
 function mapChore(
   assignment: AssignmentDTO,
   input: HomeApplicationViewModelInput,
+  surface: CardSurface = "card",
 ): HomeChoreViewModel {
   const operationKey = `${input.householdId}:${assignment.id}`
   return {
@@ -141,7 +153,7 @@ function mapChore(
       assignment.canComplete &&
       assignment.assignees.some((assignee) => assignee.userId === input.currentUserId),
     completing: input.completingIds.has(operationKey),
-    feedback: feedbackFor(assignment, input.cardFeedback ?? null, "card"),
+    feedback: feedbackFor(assignment, input.cardFeedback ?? null, surface),
     thanks: assignment.thanks ?? null,
     thanksDetail: thanksDetailFor(assignment, input.householdTimezone, input.now),
   }
@@ -172,7 +184,6 @@ export function createHomeApplicationViewModel(
       assignment.overdue &&
       assignment.assignees.some((assignee) => assignee.userId === input.currentUserId),
   )
-  const overdueIds = new Set(overdueAssignments.map((assignment) => assignment.id))
   // A skipped day is neither assigned work nor a miss.
   const personalWeek = week.filter(
     (assignment) =>
@@ -201,17 +212,49 @@ export function createHomeApplicationViewModel(
     input.currentUserId,
     dateKey,
   )
-  const todayForDisplay = today
-    .filter((assignment) => !overdueIds.has(assignment.id))
-    .sort((left, right) => {
-      const priority = (status: AssignmentDTO["status"]) =>
-        status === "PENDING" ? 0 : status === "COMPLETED" ? 2 : 1
-      return priority(left.status) - priority(right.status)
-    })
-  const upcomingAssignments = getUpcomingAssignments(week, today, dateKey)
-  const jobAssignments = (dashboard?.householdJobs ?? []).filter(
-    (assignment) => assignment.status === "PENDING",
+  const now = date.getTime()
+  const livingAlone = dashboard?.memberCount === 1
+  const thanksDetail = (assignment: AssignmentDTO) =>
+    thanksDetailFor(assignment, input.householdTimezone, input.now)
+  const jobs = dashboard?.householdJobs ?? []
+  const jobsDoneToday = dashboard?.jobsDoneToday ?? []
+  const todayInput = {
+    today,
+    overdue: overdueAssignments,
+    jobs,
+    jobsDoneToday,
+    requests: input.requests ?? [],
+    viewerId: input.currentUserId,
+    viewerName: input.displayName,
+    timeZone: input.householdTimezone,
+    livingAlone,
+    now,
+    thanksDetail,
+  }
+  const byId = new Map<string, AssignmentDTO>()
+  for (const assignment of [...jobsDoneToday, ...jobs, ...today, ...overdueAssignments]) {
+    byId.set(assignment.id, assignment)
+  }
+  const yours = yoursToday(todayInput)
+  const yoursEntries: HomeYoursEntryViewModel[] = yours.items.map((item) => {
+    if (item.kind === "request") {
+      return {
+        ...item,
+        busy: input.requestBusyId === item.id,
+        error: input.requestError?.requestId === item.id ? input.requestError.message : null,
+      }
+    }
+    const assignment = byId.get(item.id)!
+    return {
+      ...item,
+      card: mapChore(assignment, input, item.surface),
+      undoing: input.undoingIds?.has(item.id) ?? false,
+    }
+  })
+  const yoursAssignments = yours.items.flatMap((item) =>
+    item.kind === "chore" ? [{ surface: item.surface, assignment: byId.get(item.id)! }] : [],
   )
+  const upcomingAssignments = getUpcomingAssignments(week, today, dateKey)
   const feedback = input.cardFeedback ?? null
   const upcomingGroups: HomeUpcomingGroupViewModel[] = groupAssignmentsByDate(
     upcomingAssignments,
@@ -230,9 +273,10 @@ export function createHomeApplicationViewModel(
       request: cardRequestView(assignment, input.currentUserId),
       hasActions: hasOccurrenceActions(assignment),
       feedback: feedbackFor(assignment, feedback, "card"),
+      owner: upcomingOwner(assignment, input.currentUserId, livingAlone),
     })),
   }))
-  const overdueChores = overdueAssignments.map((assignment) => mapChore(assignment, input))
+  const firstChore = dashboard ? showBasics(dashboard.hasChores) : false
 
   return {
     status: input.status,
@@ -245,9 +289,19 @@ export function createHomeApplicationViewModel(
         [
           {
             surface: "card",
-            assignments: [...overdueAssignments, ...todayForDisplay, ...upcomingAssignments],
+            assignments: [
+              ...yoursAssignments
+                .filter((entry) => entry.surface === "card")
+                .map((entry) => entry.assignment),
+              ...upcomingAssignments,
+            ],
           },
-          { surface: "job", assignments: jobAssignments },
+          {
+            surface: "job",
+            assignments: yoursAssignments
+              .filter((entry) => entry.surface === "job")
+              .map((entry) => entry.assignment),
+          },
         ],
         feedback,
       ) ??
@@ -271,23 +325,15 @@ export function createHomeApplicationViewModel(
       dueTodayCount: personalCounts.dueToday,
       overdueCount: personalCounts.overdue,
     },
-    attentionChore: overdueChores[0] ?? null,
-    additionalAttentionChores: overdueChores.slice(1),
-    todayChores: todayForDisplay.map((assignment) => mapChore(assignment, input)),
+    yoursToday: { label: yours.label, allDone: yours.allDone, items: yoursEntries },
+    houseToday: houseToday(todayInput),
+    jobsSummary: jobsSummary(todayInput),
     upcomingDateLabel: upcomingGroups[0]?.dateLabel ?? "COMING UP THIS WEEK",
     upcomingChores: upcomingGroups.flatMap((group) => group.chores),
     upcomingGroups,
-    householdJobs: jobAssignments.map((assignment) => ({
-      ...householdJobView(assignment, input.currentUserId, input.householdTimezone, date.getTime()),
-      feedback: feedbackFor(assignment, feedback, "job"),
-    })),
     flaggingIds: [...(input.flaggingIds ?? [])],
-    completingJobIds: (dashboard?.householdJobs ?? [])
-      .filter((assignment) => input.completingIds.has(`${input.householdId}:${assignment.id}`))
-      .map((assignment) => assignment.id),
     myWeeks: myWeeksLine(dashboard?.myWeeks),
-    basics: showBasics(dashboard?.hasChores)
-      ? (input.basics ?? { canManage: false, adding: false, error: null })
-      : null,
+    firstChore,
+    basics: firstChore ? (input.basics ?? { canManage: false, adding: false, error: null }) : null,
   }
 }
