@@ -17,7 +17,7 @@ import java.util.UUID;
  *
  * <p>For AFTER_COMPLETION and AS_NEEDED chores ({@code kind}), {@code turn} is whose turn the open
  * occurrence is, {@code lastDone} the latest completion of the chore before this occurrence, {@code
- * flag} the current "Needs doing" flag (AS_NEEDED, open only), and {@code repeat} the interval or
+ * flag} the current "Needs doing" or "Remind" flag (open only), and {@code repeat} the interval or
  * backstop setting. These are null for calendar chores.
  *
  * <p>{@code awayFrom} is the member whose slot this pending occurrence covers because they are away
@@ -212,7 +212,9 @@ public record AssignmentResponse(
    * @param moveEarliest first date the viewer may move to (inclusive), when {@code canMove}
    * @param moveLatest last date the viewer may move to (inclusive), or null for no limit
    * @param maxAssignees how many people a reassign may choose (the chore's people needed)
-   * @param canFlag whether the viewer may press "Needs doing" (any member, AS_NEEDED, open)
+   * @param canFlag whether the viewer may press "Needs doing" (any member, AS_NEEDED, open) or
+   *     "Remind" (a housemate's other chore, open, due today or overdue)
+   * @param canUndo whether the viewer may undo its completion (they did it, today)
    */
   public record Actions(
       boolean canMove,
@@ -222,5 +224,42 @@ public record AssignmentResponse(
       LocalDate moveEarliest,
       LocalDate moveLatest,
       int maxAssignees,
-      boolean canFlag) {}
+      boolean canFlag,
+      boolean canUndo) {
+
+    public Actions(
+        boolean canMove,
+        boolean canSkip,
+        boolean canUnskip,
+        boolean canReassign,
+        LocalDate moveEarliest,
+        LocalDate moveLatest,
+        int maxAssignees,
+        boolean canFlag) {
+      this(
+          canMove,
+          canSkip,
+          canUnskip,
+          canReassign,
+          moveEarliest,
+          moveLatest,
+          maxAssignees,
+          canFlag,
+          false);
+    }
+
+    /** These actions with {@code canFlag} and {@code canUndo} set. */
+    public Actions with(boolean flag, boolean undo) {
+      return new Actions(
+          canMove,
+          canSkip,
+          canUnskip,
+          canReassign,
+          moveEarliest,
+          moveLatest,
+          maxAssignees,
+          flag,
+          undo);
+    }
+  }
 }

@@ -1,11 +1,19 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { readFileSync } from "node:fs"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import navigationStyles from "../bottom-nav.module.css"
 import { HomeDesignPreview } from "./home-design-preview"
-import { createEmptyHomePreviewFixture, homePreviewFixture } from "./home-preview-fixtures"
+import { createHomePreviewViewModel } from "./home-preview-fixtures"
+
+const homePreviewFixture = createHomePreviewViewModel("busy")
 import styles from "./home-screen-view.module.css"
+import sectionStyles from "./home-today-sections.module.css"
+import { createProgressPreviewFixture } from "@/components/progress/progress-preview-fixtures"
+import { StaticProgressProvider } from "@/lib/progress/progress-context"
+import { ThanksProvider } from "@/lib/progress/thanks-context"
+import { HouseTodaySection } from "./home-today-sections"
 import {
   HomeScreenView,
   type HomeNavigationDestination,
@@ -44,18 +52,186 @@ function renderHome({
 describe("HomeScreenView", () => {
   afterEach(cleanup)
 
-  it("renders the verified Home fixture hierarchy and sample values", () => {
+  it("keeps the top of Home and replaces the chore sections with Yours today, the house, jobs and Up next", () => {
     renderHome()
 
     expect(screen.getByRole("heading", { name: "Alex." })).toBeTruthy()
     expect(screen.getByText("The Common Room")).toBeTruthy()
-    expect(screen.getByText("1 of 4 chores completed")).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Tiny rescue mission." })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Needs attention" })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy()
-    expect(screen.getByText("No chores due today.")).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Up next" })).toBeTruthy()
-    expect(screen.getByText("Kitchen Floor")).toBeTruthy()
+    expect(screen.getByText("9 of 16 chores completed")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Today" })).toBeNull()
+
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    expect(within(yours).getByText("4 LEFT")).toBeTruthy()
+    expect(
+      within(yours)
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      "Take out garbage",
+      "Water the plants",
+      "Clean shower tub",
+      "Wipe kitchen counters",
+      "Vacuum stairs",
+    ])
+    expect(within(yours).getByText("Maya asked 25 min ago")).toBeTruthy()
+    expect(within(yours).getByText("Done 9:40 AM")).toBeTruthy()
+    expect(within(yours).getAllByRole("button", { name: "I did it" })).toHaveLength(3)
+
+    const house = screen.getByRole("region", { name: "The house today" })
+    expect(within(house).getByText("2 OF 3 DONE")).toBeTruthy()
+    expect(within(house).getByText("Overdue 2h")).toBeTruthy()
+    expect(within(house).getByText("Matthew · reminded 1h")).toBeTruthy()
+
+    // One collapsed row, no section heading of its own (Figma 539:1022).
+    expect(screen.queryByRole("heading", { name: "Household jobs" })).toBeNull()
+    const jobs = screen.getByRole("region", { name: "Household jobs" })
+    expect(within(jobs).queryByText("2 WAITING")).toBeNull()
+    expect(within(jobs).getByText("2 waiting · Bins to the curb (Kazi)")).toBeTruthy()
+    // Straight under the house list.
+    expect(house.nextElementSibling).toBe(jobs)
+
+    const upNext = screen.getByRole("region", { name: "Up next" })
+    expect(within(upNext).getByText("You")).toBeTruthy()
+    expect(within(upNext).getByText("Sam")).toBeTruthy()
+  })
+
+  it("shows the done lines with Undo and the all-done line once everything is done", () => {
+    const onUndoChore = vi.fn()
+    render(
+      <HomeScreenView
+        activeDestination="home"
+        onCompleteChore={vi.fn()}
+        onNavigate={vi.fn()}
+        onOpenNotifications={vi.fn()}
+        onRetry={vi.fn()}
+        onUndoChore={onUndoChore}
+        theme="light"
+        viewModel={createHomePreviewViewModel("all-done")}
+      />,
+    )
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    expect(within(yours).getByText("ALL DONE")).toBeTruthy()
+    expect(within(yours).getByText("All done for today. Nice work.")).toBeTruthy()
+    expect(within(yours).queryByRole("button", { name: "I did it" })).toBeNull()
+    fireEvent.click(within(yours).getByRole("button", { name: "Undo Take out trash" }))
+    expect(onUndoChore).toHaveBeenCalledWith("trash", "card")
+  })
+
+  it("hides the house and every name for someone living alone", () => {
+    // A job with nobody's turn yet still waits, so its row shows.
+    renderHome({
+      viewModel: {
+        ...createHomePreviewViewModel("alone"),
+        jobsSummary: homePreviewFixture.jobsSummary,
+      },
+    })
+    expect(screen.queryByRole("region", { name: "The house today" })).toBeNull()
+    // The jobs row moves up under Yours today.
+    expect(screen.getByRole("region", { name: "Yours today" }).nextElementSibling).toBe(
+      screen.getByRole("region", { name: "Household jobs" }),
+    )
+    const upNext = screen.getByRole("region", { name: "Up next" })
+    expect(within(upNext).queryByText("You")).toBeNull()
+  })
+
+  it("says why a done line's Undo failed, under that line", () => {
+    const viewModel = createHomePreviewViewModel("all-done")
+    const message = "It's past midnight, so this can't be undone any more."
+    const items = viewModel.yoursToday!.items.map((item) =>
+      item.kind === "chore" && item.id === "trash"
+        ? { ...item, card: { ...item.card, feedback: { tone: "error" as const, message } } }
+        : item,
+    )
+    renderHome({ viewModel: { ...viewModel, yoursToday: { ...viewModel.yoursToday!, items } } })
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    expect(within(yours).getByText(message)).toBeTruthy()
+  })
+
+  it("draws the Thank pill on a done house row in the screen's mint", () => {
+    render(
+      <StaticProgressProvider
+        value={{
+          me: createProgressPreviewFixture("five").me,
+          viewerId: "alex",
+          viewerName: "Alex",
+          householdId: "household-1",
+        }}
+      >
+        <ThanksProvider theme="dark">
+          <div className={`${styles.screen} ${styles.darkTheme}`}>
+            <HouseTodaySection house={homePreviewFixture.houseToday!} />
+          </div>
+        </ThanksProvider>
+      </StaticProgressProvider>,
+    )
+    const house = screen.getByRole("region", { name: "The house today" })
+    const pill = within(house).getByRole("button", { name: /^Thank / })
+    expect(pill.parentElement?.className).toContain(sectionStyles.houseThanks)
+    // Mint text and heart (#76e9de in dark, the light ink in light); only the title is muted.
+    const sections = readFileSync(
+      "components/chore-sync/redesign/home-today-sections.module.css",
+      "utf8",
+    )
+    expect(sections).toMatch(
+      /\.houseThanks \{[^}]*--pg-mint: var\(--thank-mint\);[^}]*--pg-mint-ink: var\(--thank-ink\);/,
+    )
+    const screenCss = readFileSync(
+      "components/chore-sync/redesign/home-screen-view.module.css",
+      "utf8",
+    )
+    expect(screenCss).toMatch(/\.screen \{[^}]*--thank-mint: #76e9de;[^}]*--thank-ink: #76e9de;/)
+    expect(screenCss).toMatch(/\.lightTheme \{[^}]*--thank-ink: #0d706c;/)
+  })
+
+  it("opens a housemate's chore, the jobs list and its rows in the sheet", () => {
+    const onOpenHouseChore = vi.fn()
+    render(
+      <HomeScreenView
+        activeDestination="home"
+        onCompleteChore={vi.fn()}
+        onNavigate={vi.fn()}
+        onOpenHouseChore={onOpenHouseChore}
+        onOpenNotifications={vi.fn()}
+        onRetry={vi.fn()}
+        theme="dark"
+        viewModel={homePreviewFixture}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: /^Take out organic, Matthew/ }))
+    expect(onOpenHouseChore).toHaveBeenLastCalledWith("organic", "card")
+    const jobs = screen.getByRole("region", { name: "Household jobs" })
+    fireEvent.click(within(jobs).getByRole("button", { name: /waiting · Bins/ }))
+    expect(
+      within(within(jobs).getByRole("list"))
+        .getAllByRole("button")
+        .map((row) => row.getAttribute("aria-label")?.split(",")[0]),
+    ).toEqual(["Take out garbage", "Bins to the curb", "Recycling"])
+    expect(
+      screen.getByText("Tap a job to do it yourself or remind whoever's turn it is."),
+    ).toBeTruthy()
+    fireEvent.click(within(jobs).getByRole("button", { name: /^Bins to the curb, Kazi's turn/ }))
+    expect(onOpenHouseChore).toHaveBeenLastCalledWith("bins", "job")
+  })
+
+  it("offers Undo in the toast", () => {
+    const onUndo = vi.fn()
+    render(
+      <HomeScreenView
+        activeDestination="home"
+        onCompleteChore={vi.fn()}
+        onNavigate={vi.fn()}
+        onOpenNotifications={vi.fn()}
+        onRetry={vi.fn()}
+        theme="dark"
+        undoToast={{ id: "trash", message: "Marked done", onUndo, onDismiss: vi.fn() }}
+        viewModel={homePreviewFixture}
+      />,
+    )
+    const toast = screen.getByRole("status")
+    expect(toast.textContent).toContain("Marked done")
+    fireEvent.click(within(toast).getByRole("button", { name: "Undo" }))
+    expect(onUndo).toHaveBeenCalledOnce()
   })
 
   it("switches the preview-local visual theme without relying on app theme state", () => {
@@ -92,12 +268,9 @@ describe("HomeScreenView", () => {
       styles.householdGlyph,
       styles.householdAmbient,
       styles.orbitTrack,
-      styles.orbitProgress25,
+      styles.orbitProgress,
       styles.orbitCenter,
       styles.orbitGlint,
-      styles.durationClock,
-      styles.completeIcon,
-      styles.todayCheckArt,
       styles.timelineStop,
     ]
 
@@ -152,12 +325,14 @@ describe("HomeScreenView", () => {
     expect(screen.getByRole("alert").textContent).toBe("Dashboard is unavailable.")
   })
 
-  it("shows empty attention, today, and upcoming states", () => {
-    renderHome({ viewModel: createEmptyHomePreviewFixture() })
+  it("shows a calm line in each section on a quiet day (case 14)", () => {
+    renderHome({ viewModel: createHomePreviewViewModel("no-chores") })
 
-    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull()
+    expect(screen.getByText("0 LEFT")).toBeTruthy()
     expect(screen.getByText("No chores due today.")).toBeTruthy()
-    expect(screen.getByText("Nothing else is coming up this week.")).toBeTruthy()
+    expect(screen.getByText("Nobody has chores today.")).toBeTruthy()
+    expect(screen.getByText("The whole house gets a day off.")).toBeTruthy()
+    expect(screen.queryByRole("region", { name: "Household jobs" })).toBeNull()
   })
 
   it("wires completion, notification, retry, and navigation actions", () => {
@@ -167,10 +342,10 @@ describe("HomeScreenView", () => {
     const onNavigate = vi.fn()
     renderHome({ onCompleteChore, onRetry, onOpenNotifications, onNavigate })
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }))
-    fireEvent.click(screen.getByRole("button", { name: "Notifications, 18 unread" }))
+    fireEvent.click(screen.getAllByRole("button", { name: "I did it" })[0])
+    fireEvent.click(screen.getByRole("button", { name: "Notifications, 3 unread" }))
     fireEvent.click(screen.getByRole("button", { name: "Household" }))
-    expect(onCompleteChore).toHaveBeenCalledWith("preview-washroom")
+    expect(onCompleteChore).toHaveBeenCalledWith("garbage", "job")
     expect(onOpenNotifications).toHaveBeenCalledOnce()
     expect(onNavigate).toHaveBeenCalledWith("household")
 
@@ -181,116 +356,6 @@ describe("HomeScreenView", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Try again" }))
     expect(onRetry).toHaveBeenCalledOnce()
-  })
-
-  it("renders every overdue item and omits completion for completed or cancelled chores", () => {
-    const viewModel = {
-      ...homePreviewFixture,
-      additionalAttentionChores: [
-        {
-          ...homePreviewFixture.attentionChore!,
-          id: "preview-second-overdue",
-          title: "Second overdue",
-          canComplete: false,
-        },
-      ],
-      todayChores: [
-        {
-          id: "preview-completed-today",
-          title: "Completed today",
-          category: "Kitchen",
-          scheduledLabel: "Today",
-          assignedTo: "You",
-          status: "COMPLETED" as const,
-          canComplete: true,
-        },
-        {
-          id: "preview-cancelled-today",
-          title: "Cancelled today",
-          category: "Kitchen",
-          scheduledLabel: "Today",
-          assignedTo: "You",
-          status: "CANCELLED" as const,
-          canComplete: true,
-        },
-      ],
-    }
-
-    const { container } = renderHome({ viewModel })
-
-    expect(screen.getByRole("heading", { name: "Second overdue" })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Completed today" })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Cancelled today" })).toBeTruthy()
-    expect(
-      container.querySelector('[data-chore-id="preview-completed-today"]')?.textContent,
-    ).toContain("Completed")
-    expect(
-      container.querySelector('[data-chore-id="preview-cancelled-today"]')?.textContent,
-    ).toContain("Cancelled")
-    expect(screen.getAllByRole("button", { name: "Mark complete" })).toHaveLength(1)
-  })
-
-  it("renders Today cards with short, wrapping, and non-completable content in natural order", () => {
-    const viewModel = {
-      ...homePreviewFixture,
-      todayChores: [
-        {
-          id: "today-short",
-          title: "Wipe table",
-          category: "Kitchen",
-          scheduledLabel: "Today",
-          assignedTo: "You",
-          status: "PENDING" as const,
-          overdue: false,
-          canComplete: true,
-        },
-        {
-          id: "today-detailed",
-          title: "Deep clean the shared kitchen counters and dining area",
-          category: "Kitchen",
-          scheduledLabel: "Today · 6:00 PM",
-          durationLabel: "About 45 min",
-          assignedTo: "You, Sam, and Alex",
-          status: "PENDING" as const,
-          overdue: true,
-          canComplete: true,
-        },
-        {
-          id: "today-other-member",
-          title: "Take out recycling",
-          category: "Trash",
-          scheduledLabel: "Today",
-          assignedTo: "Sam",
-          durationLabel: "About 10 min",
-          status: "PENDING" as const,
-          overdue: false,
-          canComplete: false,
-        },
-      ],
-    }
-
-    const { container } = renderHome({ viewModel })
-    const todayList = container.querySelector(`.${styles.todayList}`)
-    const todayCards = todayList?.querySelectorAll(`.${styles.attentionCard}`)
-
-    expect(todayCards).toHaveLength(3)
-    expect(todayCards?.[0].textContent).toContain("Wipe table")
-    expect(todayCards?.[0].classList.contains(styles.todayCard)).toBe(true)
-    expect(todayCards?.[0].classList.contains(styles.todayOverdueCard)).toBe(false)
-    expect(todayCards?.[0].querySelector(`.${styles.duration}`)).toBeNull()
-    expect(todayCards?.[1].classList.contains(styles.todayOverdueCard)).toBe(true)
-    expect(todayCards?.[1].textContent).toContain(
-      "Deep clean the shared kitchen counters and dining area",
-    )
-    expect(todayCards?.[1].textContent).toContain("You, Sam, and Alex")
-    expect(todayCards?.[1].textContent).toContain("About 45 min")
-    expect(todayCards?.[2].textContent).toContain("Assigned to Sam")
-    expect(todayCards?.[2].classList.contains(styles.todayOverdueCard)).toBe(false)
-    expect(todayCards?.[2].textContent).toContain("About 10 min")
-    expect(todayList?.querySelectorAll(`.${styles.completeButton}`)).toHaveLength(2)
-    expect(
-      container.querySelector(`.${styles.attentionSection} .${styles.attentionCard}`),
-    ).toBeTruthy()
   })
 
   it("wires push-health and independent retry actions", () => {

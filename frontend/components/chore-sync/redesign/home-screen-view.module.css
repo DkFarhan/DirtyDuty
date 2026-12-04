@@ -22,6 +22,28 @@
   /* Quiet "More" icon button on occurrence cards. */
   --more-text: var(--secondary-text);
   --more-accent: var(--accent);
+  /* Yours today, The house today, the sheet and the Undo toast (Figma 525:73-105). Same values as
+     the household job card's tokens. */
+  --card-surface: linear-gradient(137deg, #0e2c36 0%, #0c2630 71.43%);
+  --card-border: #2a5059;
+  --status-text: #d3e9e7;
+  --detail-text: #98b3b9;
+  --asked: #ffc98a;
+  --card-accent-bar: rgb(118 233 222 / 56%);
+  --primary-bg: #79e7de;
+  --primary-text: #06222a;
+  --outline: #2f6168;
+  --outline-text: #c2fcf4;
+  --quiet-surface: #11323a;
+  --quiet-text: #7fa7a9;
+  --hint: #6f9196;
+  --check-surface: rgb(121 231 222 / 16%);
+  --toast-bg: #163740;
+  --toast-border: #2a5059;
+  /* The Thank pill on a done house row, and the Household jobs tile. */
+  --thank-mint: #76e9de;
+  --thank-ink: #76e9de;
+  --jobs-tile: #163f47;
   position: relative;
   width: 100%;
   height: 100vh;
@@ -56,6 +78,25 @@
   --orbit-center: #0a303c;
   --progress-fill: #168d86;
   --danger-surface: #f9ddd8;
+  --card-surface: linear-gradient(180deg, #eff7f4 0%, #fbfefc 55%, #eff7f4 100%);
+  --card-border: rgb(13 112 108 / 22%);
+  --status-text: #2f5055;
+  --detail-text: #4a6569;
+  --asked: #8a4b06;
+  --card-accent-bar: rgb(13 112 108 / 48%);
+  --primary-bg: #10756f;
+  --primary-text: #ffffff;
+  --outline: rgb(13 112 108 / 35%);
+  --outline-text: #0d706c;
+  --quiet-surface: #eaf4f1;
+  --quiet-text: #5f7d80;
+  --hint: #698487;
+  --check-surface: rgb(13 112 108 / 14%);
+  --toast-bg: #e3efec;
+  --toast-border: rgb(13 112 108 / 22%);
+  --thank-mint: #168d86;
+  --thank-ink: #0d706c;
+  --jobs-tile: #fbfefc;
   background-image: linear-gradient(99.65deg, #edf8f4 7.563%, #e2f1ed 63.025%, #f5faf6 91.597%);
 }
 
@@ -116,8 +157,6 @@
 .header,
 .householdHero,
 .personalWeek,
-.attentionSection,
-.todaySection,
 .upcomingSection {
   position: relative;
   z-index: 1;
@@ -559,8 +598,7 @@
 }
 
 .personalTitle,
-.sectionHeading h2,
-.listSectionHeading h2 {
+.sectionHeading h2 {
   color: var(--main-text);
   font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
   font-weight: 400;
@@ -643,32 +681,11 @@
   color: var(--danger);
 }
 
-.attentionSection {
-  margin: 20px 16px 0;
-}
-
-.attentionList > .attentionCard:not(:first-child) {
-  margin-top: 14px;
-}
-
-.attentionList .attentionCard {
-  min-height: 0;
-}
-
 .pushNotice,
 .feedbackNotices {
   position: relative;
   z-index: 1;
   margin: 14px 16px 0;
-}
-
-/* "Requests for you" (E11): under the notices, with the page's 16px sides. */
-.requestsCard {
-  margin: 14px 16px;
-}
-
-.requestsCard:empty {
-  display: none;
 }
 
 .pushNotice {
@@ -766,13 +783,6 @@
   flex: 1;
 }
 
-.choreStatus {
-  margin: 10px 0 0;
-  color: var(--secondary-text);
-  font-size: 12px;
-  line-height: 16px;
-}
-
 .sectionHeading {
   display: flex;
   min-height: 35px;
@@ -782,15 +792,13 @@
   padding: 0 9px;
 }
 
-.sectionHeading h2,
-.listSectionHeading h2 {
+.sectionHeading h2 {
   margin: 0;
   font-size: 25px;
   line-height: 1.2;
 }
 
-.countBadge,
-.overdueBadge {
+.countBadge {
   display: inline-flex;
   min-height: 24px;
   align-items: center;
@@ -805,243 +813,12 @@
   white-space: nowrap;
 }
 
-.attentionCard {
-  position: relative;
-  box-sizing: border-box;
-  min-height: 247px;
-  margin-top: 24px;
-  padding: 17px 17px 14px;
-  border-radius: 23px;
-  background: var(--attention-surface);
-}
-
-.attentionCard::before {
-  position: absolute;
-  top: 20px;
-  bottom: 24px;
-  left: 0;
-  width: 3px;
-  border-radius: 1px;
-  background: var(--danger);
-  content: "";
-}
-
-.lightTheme .attentionCard {
-  border: 1px solid rgb(155 64 80 / 19%);
-  background: linear-gradient(118deg, #eff7f4, #fbfefc 63%, #eff7f4);
-}
-
-.overdueBadge {
-  min-height: 24px;
-  padding-inline: 16px;
-}
-
-.choreTitle {
-  margin: 8px 0 0;
-  color: var(--main-text);
-  font-size: 25px;
-  font-weight: 700;
-  line-height: 30px;
-}
-
-.choreMeta {
-  margin: 4px 0 0;
-  color: var(--secondary-text);
-  font-size: 12px;
-  line-height: 15px;
-}
-
-/* Away note, week and steps chips, under the category and date line. */
-.cardChips {
-  margin-top: 8px;
-}
-
 .upcomingChips {
   margin-top: 6px;
 }
 
-.duration {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 8px 0 0;
-  color: var(--secondary-text);
-  font-size: 12px;
-  line-height: 15px;
-}
-
-.durationClock {
-  display: block;
-  width: 15px;
-  height: 15px;
-  flex: 0 0 auto;
-  background: url("./assets/dark-duration-clock.svg") no-repeat;
-}
-
-.lightTheme .durationClock {
-  background-image: url("./assets/light-duration-clock.svg");
-}
-
-.assignedTo {
-  margin: 10px 0 0;
-  color: var(--muted-text);
-  font-size: 13px;
-  line-height: 17px;
-}
-
-.completeButton {
-  display: flex;
-  width: 100%;
-  min-height: 47px;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 12px;
-  border: 0;
-  border-radius: 17px;
-  background: var(--accent);
-  color: var(--screen-bg);
-  cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.lightTheme .completeButton {
-  background: #10756f;
-  color: #fff;
-}
-
-/* Done and Cancel request side by side while the viewer's request is open (E11). */
-.cardActionRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.cardActionRow .completeButton {
-  margin-top: 0;
-}
-
-.cancelRequestButton {
-  --request-cancel-border: color-mix(in srgb, var(--accent) 45%, transparent);
-  --request-cancel-text: var(--main-text, currentColor);
-
-  width: 100%;
-  min-height: 47px;
-  border-radius: 17px;
-  font-size: 14px;
-}
-
-.lightTheme .cancelRequestButton {
-  --request-cancel-bg: #fff;
-  --request-cancel-border: #b8ddd5;
-}
-
-.completeIcon {
-  display: block;
-  width: 17px;
-  height: 17px;
-  flex: 0 0 auto;
-  background: url("./assets/dark-complete-check.svg") no-repeat;
-}
-
-.lightTheme .completeIcon {
-  background-image: url("./assets/light-complete-check.svg");
-}
-
-.todaySection,
 .upcomingSection {
   margin: 24px 25px 0;
-}
-
-.listSectionHeading {
-  display: flex;
-  min-height: 44px;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  border-bottom: 1px solid var(--quiet-line);
-}
-
-.listSectionHeading h2 {
-  font-size: 23px;
-}
-
-.listSectionHeading > span {
-  margin-top: 7px;
-  color: var(--secondary-text);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 13px;
-  white-space: nowrap;
-}
-
-.todayEmpty {
-  display: flex;
-  min-height: 86px;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 25px 3px 20px;
-  border-bottom: 1px solid var(--quiet-line);
-}
-
-.todayCheck {
-  display: block;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-}
-
-.todayCheckArt {
-  display: block;
-  width: 24px;
-  height: 24px;
-  background: url("./assets/dark-today-check.svg") no-repeat;
-}
-
-.lightTheme .todayCheckArt {
-  background-image: url("./assets/light-today-check.svg");
-}
-
-.todayEmpty p {
-  margin: -1px 0 0;
-  color: var(--main-text);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.todayEmpty span:not(.todayCheck) {
-  display: block;
-  margin-top: 2px;
-  color: var(--secondary-text);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.todayList {
-  display: grid;
-  gap: 12px;
-  padding-block: 16px;
-}
-
-.todayList .attentionCard {
-  margin-top: 0;
-  min-height: 0;
-}
-
-.todayList .todayCard::before {
-  background: color-mix(in srgb, var(--accent) 56%, transparent);
-}
-
-.todayList .todayCard.todayOverdueCard::before {
-  background: var(--danger);
-}
-
-.lightTheme .todayList .todayCard {
-  border-color: rgb(13 112 108 / 23%);
 }
 
 .upcomingSection {
@@ -1164,6 +941,7 @@
 
 .upcomingFootnote,
 .upcomingEmpty {
+  text-align: center;
   margin: 15px 0 0;
   padding-top: 15px;
   border-top: 1px solid var(--quiet-line);
@@ -1232,23 +1010,6 @@
 }
 
 /* Single-occurrence actions. */
-/* Top-right corner, centred on the first line of the title (17px card padding + 8px title
-   margin + 15px half line = 40px; the 44px hit area starts 22px above that). */
-.cardMoreButton {
-  position: absolute;
-  top: 18px;
-  right: 5px;
-}
-
-/* The OVERDUE badge sits above the title and pushes it down by its 24px height. */
-.cardWithActionsBadge .cardMoreButton {
-  top: 42px;
-}
-
-/* Wrap the title before the button's hit area (5px inset + 44px, less the 17px card padding). */
-.cardWithActions .choreTitle {
-  padding-right: 36px;
-}
 
 /* Centred on the 23px title line; the visual's right edge meets the row divider. */
 .upcomingMoreButton {
@@ -1260,7 +1021,6 @@
   font-weight: 600;
 }
 
-.skippedCard .choreTitle,
 .skippedItem h3 {
   color: var(--secondary-text);
   text-decoration: line-through;
@@ -1272,27 +1032,9 @@
   font-weight: 600;
 }
 
-/* "When needed" household jobs, for every member. */
-.jobsSection {
-  position: relative;
-  z-index: 1;
-  margin: 24px 25px 0;
-}
-
-.jobsList {
-  display: grid;
-  gap: 12px;
-  padding-block: 16px;
-}
-
 /* Inline action result under an Up next row. */
 .upcomingFeedback {
   margin: 4px 0 8px;
-}
-
-/* Start with the basics and "Your weeks" follow the other cards' gutters. */
-.scrollContent .basicsCard {
-  margin: 14px 16px 0;
 }
 
 .scrollContent .myWeeks {
@@ -1331,4 +1073,27 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+/* Up next: whose it is after the category; the stop is mint for yours, grey for others. */
+.upcomingOwner {
+  color: var(--status-text);
+  font-weight: 500;
+}
+
+.upcomingOwner[data-owner-mine] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.upcomingItem[data-owner="other"] .timelineStop {
+  border-radius: 50%;
+  background: var(--secondary-text);
+}
+
+/* "N people thanked you today", above Yours today. */
+.thanksTodaySlot {
+  position: relative;
+  z-index: 1;
+  margin: 24px 16px 0;
 }

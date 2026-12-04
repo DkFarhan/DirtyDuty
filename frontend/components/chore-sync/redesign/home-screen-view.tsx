@@ -4,12 +4,9 @@ import type { CardRequestView } from "@/lib/household/requests"
 import { CardChips } from "../card-chips"
 import { MyWeeksRow } from "../week-chip"
 import type { StepsChipView } from "@/lib/household/steps"
-import { StartWithBasics } from "../start-with-basics"
 import type { MyWeeksLine, WeekChipView } from "@/lib/household/week-by-week"
-import { CancelRequestButton, RequestNote, WaitingChip } from "../requests/request-card-status"
+import { RequestNote, WaitingChip } from "../requests/request-card-status"
 import { Fragment, type CSSProperties, type ReactNode } from "react"
-import type { HouseholdJobViewModel } from "@/lib/household/household-jobs"
-import { HouseholdJobCard } from "../household-job-card"
 import type { CardFeedbackView, CardSurface } from "@/lib/household/card-feedback"
 import { CardFeedbackMessage } from "../card-feedback"
 import { OccurrenceMoreButton } from "../occurrence-action-sheet"
@@ -20,7 +17,19 @@ import { QuestNudgeSlot } from "@/components/progress/quests/quest-nudge"
 import { StreakRiskSlot } from "@/components/progress/streak-risk/streak-risk-banner"
 import { useThanks } from "@/lib/progress/thanks-context"
 import type { ThanksSummary } from "@/lib/progress/thanks"
-import { ThanksRow } from "@/components/progress/thanks/thanks-row"
+import type {
+  HomeHouseToday,
+  HomeJobsSummary,
+  HomeUpcomingOwner,
+  HomeYoursChore,
+  HomeYoursRequest,
+} from "./home-today"
+import {
+  HouseTodaySection,
+  HouseholdJobsSection,
+  UndoToast,
+  YoursTodaySection,
+} from "./home-today-sections"
 import { ThanksTodayCard } from "@/components/progress/thanks/thanks-today-card"
 import styles from "./home-screen-view.module.css"
 
@@ -77,6 +86,18 @@ export interface HomeUpcomingChoreViewModel {
   request?: CardRequestView
   hasActions?: boolean
   feedback?: CardFeedbackView
+  /** "You" or "Sam" after the category; null for someone living alone. */
+  owner?: HomeUpcomingOwner | null
+}
+
+export type HomeYoursEntryViewModel =
+  | (HomeYoursChore & { card: HomeChoreViewModel; undoing: boolean })
+  | (HomeYoursRequest & { busy: boolean; error: string | null })
+
+export interface HomeYoursTodayViewModel {
+  label: string
+  allDone: boolean
+  items: HomeYoursEntryViewModel[]
 }
 
 export interface HomeUpcomingGroupViewModel {
@@ -114,24 +135,24 @@ export interface HomeScreenViewModel {
     dueTodayCount: number
     overdueCount: number
   }
-  attentionChore: HomeChoreViewModel | null
-  additionalAttentionChores?: HomeChoreViewModel[]
-  todayChores: HomeChoreViewModel[]
+  /** The viewer's chores today, done ones as slim lines, and requests to them. */
+  yoursToday: HomeYoursTodayViewModel
+  /** Everyone else's chores today; null for someone living alone. */
+  houseToday?: HomeHouseToday | null
+  /** The collapsed Household jobs row; null when no job waits on someone else. */
+  jobsSummary?: HomeJobsSummary | null
   upcomingDateLabel: string
   upcomingChores: HomeUpcomingChoreViewModel[]
   upcomingGroups?: HomeUpcomingGroupViewModel[]
-  /** The household's "When needed" chores, for every member. Hidden when empty. */
-  householdJobs?: HouseholdJobViewModel[]
-  /** Jobs with a "Needs doing" request in flight. */
+  /** Remind requests in flight. */
   flaggingIds?: string[]
-  /** Jobs being marked done. */
-  completingJobIds?: string[]
   /** "Your weeks: Kitchen chores": the viewer's Week by week chores this period. */
   myWeeks?: MyWeeksLine | null
   /**
-   * A household with no chores yet: "Start with the basics" instead of the week and chore
-   * sections. Owners and admins get the buttons.
+   * A household with no chores yet: the "Let's add your first chore" welcome instead of the week
+   * and chore sections; the house and Up next stay hidden. Owners and admins get the button.
    */
+  firstChore?: boolean
   basics?: { canManage: boolean; adding: boolean; error: string | null } | null
 }
 
@@ -142,8 +163,16 @@ export interface HomeScreenViewProps {
   onCompleteChore: (choreId: string, surface?: CardSurface) => void
   /** Opens the move, skip and reassign sheet for one occurrence. */
   onOpenChoreActions?: (choreId: string, surface?: CardSurface) => void
-  /** "Needs doing" on a household job. */
-  onFlagJob?: (choreId: string) => void
+  /** Undo "I did it" (the done line, and the toast). */
+  onUndoChore?: (choreId: string, surface: CardSurface) => void
+  /** Opens the sheet for a housemate's chore or a household job: I did it / Remind. */
+  onOpenHouseChore?: (choreId: string, surface: CardSurface) => void
+  /** Take it / Swap, and Not this time, on a request to the viewer. */
+  onAcceptRequest?: (requestId: string) => void
+  onDeclineRequest?: (requestId: string) => void
+  /** "Marked done · Undo" for six seconds after "I did it". */
+  /** {@link id} is the chore it undoes: a new one gets its own toast and a fresh 6 s. */
+  undoToast?: { id: string; message: string; onUndo: () => void; onDismiss: () => void } | null
   /** Opens a chore's checklist tick sheet (E12). */
   onOpenSteps?: (choreId: string, surface?: CardSurface) => void
   onRetry: () => void
@@ -153,14 +182,10 @@ export interface HomeScreenViewProps {
   onNavigate: (destination: HomeNavigationDestination) => void
   /** The Board section, shown at the very end of Home after every chore section. */
   boardSection?: ReactNode
-  /** "Requests for you" (E11), at the top of the page when there are open requests. */
-  requestsSection?: ReactNode
   /** Cancels the viewer's own open request from their card. */
   onCancelRequest?: (requestId: string, choreId: string) => void
-  /** "Add these 4" on the Start with the basics card. */
-  onAddBasics?: () => void
-  /** "I'll make my own": Quick create. */
-  onMakeOwnChore?: () => void
+  /** "Add a chore" on the first-chore welcome: Quick create. */
+  onAddChore?: () => void
 }
 
 function percentage(completedCount: number, totalCount: number) {
@@ -172,128 +197,12 @@ function paddedCount(value: number) {
   return String(Math.max(0, value)).padStart(2, "0")
 }
 
-function ChoreCard({
-  chore,
-  theme,
-  onComplete,
-  onOpenActions,
-  onOpenSteps,
-  onCancelRequest,
-  attention = false,
-  today = false,
-}: {
-  chore: HomeChoreViewModel
-  theme: HomeVisualTheme
-  onComplete: (choreId: string) => void
-  onOpenActions?: (choreId: string) => void
-  onOpenSteps?: (choreId: string) => void
-  onCancelRequest?: (requestId: string, choreId: string) => void
-  attention?: boolean
-  today?: boolean
-}) {
-  const canComplete =
-    chore.canComplete !== false &&
-    chore.status !== "COMPLETED" &&
-    chore.status !== "CANCELLED" &&
-    chore.status !== "SKIPPED"
-  const showActions = Boolean(chore.hasActions && onOpenActions)
-  const cancelRequestId = onCancelRequest ? (chore.request?.cancelRequestId ?? null) : null
-  const showBadge = Boolean(chore.overdue || (attention && chore.status === undefined))
-  const cardClassName = [
-    styles.attentionCard,
-    today && styles.todayCard,
-    today && chore.overdue && chore.status === "PENDING" && styles.todayOverdueCard,
-    showActions && styles.cardWithActions,
-    showActions && showBadge && styles.cardWithActionsBadge,
-    chore.status === "SKIPPED" && styles.skippedCard,
-  ]
-    .filter(Boolean)
-    .join(" ")
-  return (
-    <>
-      <article className={cardClassName} data-chore-id={chore.id} data-occurrence-card={chore.id}>
-        {showBadge && <span className={styles.overdueBadge}>OVERDUE</span>}
-        <h3 className={styles.choreTitle}>{chore.title}</h3>
-        <p className={styles.choreMeta}>
-          {chore.category}
-          <span aria-hidden="true"> · </span>
-          {chore.scheduledLabel}
-          {chore.movedFrom && (
-            <>
-              <span aria-hidden="true"> · </span>
-              <span className={styles.movedHint}>{chore.movedFrom}</span>
-            </>
-          )}
-        </p>
-        <CardChips
-          awayNote={chore.awayNote}
-          className={styles.cardChips}
-          onOpenSteps={onOpenSteps && (() => onOpenSteps(chore.id))}
-          steps={chore.steps}
-          title={chore.title}
-          weekChip={chore.weekChip}
-        />
-        <RequestNote kind={chore.request?.noteKind} label={chore.request?.noteLabel} />
-        <WaitingChip label={chore.request?.waitingLabel} />
-        {showActions && (
-          <OccurrenceMoreButton
-            className={styles.cardMoreButton}
-            onClick={() => onOpenActions?.(chore.id)}
-            title={chore.title}
-          />
-        )}
-        {chore.durationLabel && (
-          <p className={styles.duration}>
-            <span aria-hidden="true" className={styles.durationClock} />
-            {chore.durationLabel}
-          </p>
-        )}
-        <p className={styles.assignedTo}>Assigned to {chore.assignedTo}</p>
-        {chore.status === "COMPLETED" && (
-          <p className={styles.choreStatus}>
-            Completed{chore.completedBy ? ` by ${chore.completedBy}` : ""}
-          </p>
-        )}
-        {chore.status === "COMPLETED" && (
-          <ThanksRow detail={chore.thanksDetail ?? chore.title} summary={chore.thanks} />
-        )}
-        {chore.status === "CANCELLED" && <p className={styles.choreStatus}>Cancelled</p>}
-        {chore.status === "SKIPPED" && <p className={styles.choreStatus}>Skipped</p>}
-        {(canComplete || cancelRequestId) && (
-          <div className={cancelRequestId ? styles.cardActionRow : undefined}>
-            {canComplete && (
-              <button
-                aria-busy={chore.completing}
-                className={styles.completeButton}
-                disabled={chore.completing}
-                onClick={() => onComplete(chore.id)}
-                type="button"
-              >
-                {!chore.completing && <span aria-hidden="true" className={styles.completeIcon} />}
-                {chore.completing ? "Completing..." : cancelRequestId ? "Done" : "Mark complete"}
-              </button>
-            )}
-            {cancelRequestId && (
-              <CancelRequestButton
-                className={styles.cancelRequestButton}
-                onCancel={() => onCancelRequest?.(cancelRequestId, chore.id)}
-                title={chore.title}
-              />
-            )}
-          </div>
-        )}
-      </article>
-      <CardFeedbackMessage feedback={chore.feedback} theme={theme} />
-    </>
-  )
-}
-
-/** "2 people thanked you today" (Progress phase 7), at the top of Today when there are any. */
-function ThanksToday() {
+/** "2 people thanked you today" (Progress phase 7), above Yours today when there are any. */
+function ThanksTodaySlot() {
   const { today } = useThanks()
   if (!today || today.count === 0) return null
   return (
-    <div className={styles.thanksToday}>
+    <div className={`${styles.thanksToday} ${styles.thanksTodaySlot}`}>
       <p className={styles.thanksTodayLabel}>Done today</p>
       <ThanksTodayCard today={today} />
     </div>
@@ -327,7 +236,11 @@ export function HomeScreenView({
   activeDestination,
   onCompleteChore,
   onOpenChoreActions,
-  onFlagJob,
+  onUndoChore,
+  onOpenHouseChore,
+  onAcceptRequest,
+  onDeclineRequest,
+  undoToast,
   onOpenSteps,
   onRetry,
   onRetryNotificationCount = onRetry,
@@ -335,13 +248,11 @@ export function HomeScreenView({
   onOpenNotifications,
   onNavigate,
   boardSection,
-  requestsSection,
   onCancelRequest,
-  onAddBasics,
-  onMakeOwnChore,
+  onAddChore,
 }: HomeScreenViewProps) {
   const progressEnabled = useProgressEnabled()
-  const basics = viewModel.status === "loaded" ? (viewModel.basics ?? null) : null
+  const firstChore = viewModel.status === "loaded" && Boolean(viewModel.firstChore)
   const householdProgress = percentage(
     viewModel.householdWeek.completedCount,
     viewModel.householdWeek.totalCount,
@@ -353,11 +264,6 @@ export function HomeScreenView({
   const ringStyle = {
     "--completion": `${householdProgress}%`,
   } as CSSProperties
-  const attentionCount = viewModel.personalWeek.overdueCount
-  const attentionChores = [
-    ...(viewModel.attentionChore ? [viewModel.attentionChore] : []),
-    ...(viewModel.additionalAttentionChores ?? []),
-  ]
   const upcomingGroups =
     viewModel.upcomingGroups ??
     (viewModel.upcomingChores.length > 0
@@ -468,20 +374,7 @@ export function HomeScreenView({
           </section>
         )}
 
-        <div className={styles.requestsCard}>{requestsSection}</div>
-
-        {basics && (
-          <StartWithBasics
-            className={styles.basicsCard}
-            adding={basics.adding}
-            canManage={basics.canManage}
-            error={basics.error}
-            onAdd={onAddBasics}
-            onMakeOwn={onMakeOwnChore}
-          />
-        )}
-
-        {!basics && (
+        {!firstChore && (
           <>
             <section aria-label="Household weekly progress" className={styles.householdHero}>
               <span aria-hidden="true" className={styles.householdAmbient} />
@@ -590,90 +483,36 @@ export function HomeScreenView({
           </div>
         )}
 
-        {viewModel.status === "loaded" && !basics && (
+        {viewModel.status === "loaded" && (
           <>
-            <MyWeeksRow className={styles.myWeeks} line={viewModel.myWeeks} />
-            {attentionChores.length > 0 && (
-              <section aria-labelledby="attention-title" className={styles.attentionSection}>
-                <SectionHeading
-                  count={attentionCount}
-                  countLabel="OVERDUE"
-                  id="attention-title"
-                  title="Needs attention"
-                />
-                <div className={styles.attentionList}>
-                  {attentionChores.map((chore) => (
-                    <ChoreCard
-                      theme={theme}
-                      attention
-                      chore={chore}
-                      key={chore.id}
-                      onCancelRequest={onCancelRequest}
-                      onComplete={onCompleteChore}
-                      onOpenActions={onOpenChoreActions}
-                      onOpenSteps={onOpenSteps}
-                    />
-                  ))}
-                </div>
-              </section>
+            {!firstChore && <MyWeeksRow className={styles.myWeeks} line={viewModel.myWeeks} />}
+            {!firstChore && <ThanksTodaySlot />}
+            <YoursTodaySection
+              canAddChore={viewModel.basics?.canManage ?? false}
+              firstChore={firstChore}
+              handlers={{
+                onComplete: (id, surface) => onCompleteChore(id, surface),
+                onUndo: onUndoChore,
+                onOpenActions: onOpenChoreActions,
+                onOpenSteps,
+                onCancelRequest,
+                onAcceptRequest,
+                onDeclineRequest,
+              }}
+              onAddChore={onAddChore}
+              theme={theme}
+              yours={viewModel.yoursToday}
+            />
+          </>
+        )}
+
+        {viewModel.status === "loaded" && !firstChore && (
+          <>
+            {viewModel.houseToday && (
+              <HouseTodaySection house={viewModel.houseToday} onOpen={onOpenHouseChore} />
             )}
-
-            <section aria-labelledby="today-title" className={styles.todaySection}>
-              <div className={styles.listSectionHeading}>
-                <h2 id="today-title">Today</h2>
-                <span>{viewModel.todayChores.length} DUE TODAY</span>
-              </div>
-              <ThanksToday />
-              {viewModel.todayChores.length === 0 ? (
-                <div className={styles.todayEmpty}>
-                  <span aria-hidden="true" className={styles.todayCheck}>
-                    <span className={styles.todayCheckArt} />
-                  </span>
-                  <div>
-                    <p>No chores due today.</p>
-                    <span>Enjoy your free time.</span>
-                  </div>
-                </div>
-              ) : (
-                <div className={styles.todayList}>
-                  {viewModel.todayChores.map((chore) => (
-                    <ChoreCard
-                      theme={theme}
-                      chore={chore}
-                      key={chore.id}
-                      onCancelRequest={onCancelRequest}
-                      onComplete={onCompleteChore}
-                      onOpenActions={onOpenChoreActions}
-                      onOpenSteps={onOpenSteps}
-                      today
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {(viewModel.householdJobs?.length ?? 0) > 0 && (
-              <section aria-labelledby="household-jobs-title" className={styles.jobsSection}>
-                <div className={styles.listSectionHeading}>
-                  <h2 id="household-jobs-title">Household jobs</h2>
-                  <span>WHEN NEEDED</span>
-                </div>
-                <div className={styles.jobsList}>
-                  {viewModel.householdJobs?.map((job) => (
-                    <HouseholdJobCard
-                      completing={viewModel.completingJobIds?.includes(job.id)}
-                      flagging={viewModel.flaggingIds?.includes(job.id)}
-                      job={job}
-                      key={job.id}
-                      onComplete={(id) => onCompleteChore(id, "job")}
-                      onFlag={onFlagJob}
-                      onOpenActions={onOpenChoreActions && ((id) => onOpenChoreActions(id, "job"))}
-                      onOpenSteps={onOpenSteps && ((id) => onOpenSteps(id, "job"))}
-                      theme={theme}
-                    />
-                  ))}
-                </div>
-              </section>
+            {viewModel.jobsSummary && (
+              <HouseholdJobsSection jobs={viewModel.jobsSummary} onOpen={onOpenHouseChore} />
             )}
 
             <section aria-labelledby="up-next-title" className={styles.upcomingSection}>
@@ -695,6 +534,9 @@ export function HomeScreenView({
                           <article
                             className={`${styles.upcomingItem} ${chore.skipped ? styles.skippedItem : ""}`}
                             data-occurrence-card={chore.id}
+                            data-owner={
+                              chore.owner ? (chore.owner.mine ? "mine" : "other") : undefined
+                            }
                           >
                             <span aria-hidden="true" className={styles.timelineStop}>
                               <span className={styles.timelineStopCore} />
@@ -703,6 +545,17 @@ export function HomeScreenView({
                               <h3>{chore.title}</h3>
                               <p>
                                 {chore.category}
+                                {chore.owner && (
+                                  <>
+                                    <span aria-hidden="true"> · </span>
+                                    <span
+                                      className={styles.upcomingOwner}
+                                      data-owner-mine={chore.owner.mine ? "" : undefined}
+                                    >
+                                      {chore.owner.label}
+                                    </span>
+                                  </>
+                                )}
                                 {chore.skipped && (
                                   <>
                                     <span aria-hidden="true"> · </span>
@@ -763,6 +616,15 @@ export function HomeScreenView({
         )}
         {boardSection}
       </main>
+
+      {undoToast && (
+        <UndoToast
+          key={undoToast.id}
+          message={undoToast.message}
+          onDismiss={undoToast.onDismiss}
+          onUndo={undoToast.onUndo}
+        />
+      )}
 
       <BottomNav
         active={activeDestination === "home" ? "dashboard" : activeDestination}

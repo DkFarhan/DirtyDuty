@@ -1,0 +1,305 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import type { AssignmentDTO } from "@/lib/household/chores"
+import type { RequestItemView } from "@/lib/household/requests"
+import { assignmentDate, assignmentTime } from "../chore-card"
+import { formatUpcomingDateLabel } from "../week-summary"
+import {
+  houseToday,
+  housemateSheetView,
+  jobsSummary,
+  upcomingOwner,
+  yoursToday,
+  type HomeTodayInput,
+} from "./home-today"
+
+const ME = { userId: "me", displayName: "Alex" }
+const SAM = { userId: "sam", displayName: "Sam Lee" }
+const KAZI = { userId: "kazi", displayName: "Kazi" }
+const NOW = new Date("2026-12-04T19:00:00Z").getTime()
+
+function a(id: string, overrides: Partial<AssignmentDTO> = {}): AssignmentDTO {
+  return {
+    id,
+    householdId: "h",
+    choreId: `c-${id}`,
+    categoryName: "Kitchen",
+    categoryIcon: null,
+    title: id,
+    scheduledFor: "2026-12-04",
+    dueAt: "2026-12-04T23:00:00Z",
+    status: "PENDING",
+    priority: "NORMAL",
+    difficulty: 1,
+    estimatedMinutes: null,
+    assignees: [ME],
+    canComplete: true,
+    completedAt: null,
+    completedByDisplayName: null,
+    overdue: false,
+    kind: "CALENDAR",
+    ...overrides,
+  }
+}
+
+const request: RequestItemView = {
+  id: "q1",
+  type: "HANDOFF",
+  name: "Sam Lee",
+  initial: "S",
+  title: "Water plants",
+  sentence: " asks if you can take Water plants",
+  detail: "Today by 5:00 PM",
+  acceptLabel: "Take it",
+}
+
+function input(overrides: Partial<HomeTodayInput> = {}): HomeTodayInput {
+  return {
+    today: [],
+    overdue: [],
+    jobs: [],
+    jobsDoneToday: [],
+    requests: [],
+    viewerId: ME.userId,
+    viewerName: ME.displayName,
+    timeZone: "UTC",
+    livingAlone: false,
+    now: NOW,
+    thanksDetail: (assignment) => assignment.title,
+    ...overrides,
+  }
+}
+
+describe("Yours today", () => {
+  it("puts waiting-on-you first, then overdue, then by due time, then done", () => {
+    const late = a("late", {
+      scheduledFor: "2026-12-03",
+      dueAt: "2026-12-03T18:00:00Z",
+      overdue: true,
+    })
+    const evening = a("evening", { dueAt: "2026-12-04T23:00:00Z" })
+    const noon = a("noon", { dueAt: "2026-12-04T20:00:00Z" })
+    const noTime = a("no-time", { dueAt: null })
+    const done = a("done", {
+      status: "COMPLETED",
+      completedAt: "2026-12-04T14:00:00Z",
+      completedByDisplayName: "Alex",
+      actions: { canUndo: true } as AssignmentDTO["actions"],
+    })
+    const reminded = a("reminded", {
+      dueAt: "2026-12-04T23:30:00Z",
+      flag: { at: "2026-12-04T18:30:00Z", byUserId: "sam", byDisplayName: "Sam Lee" },
+    })
+    const myJob = a("job", { kind: "AS_NEEDED", dueAt: null, turn: ME })
+    const theirJob = a("their-job", { kind: "AS_NEEDED", dueAt: null, turn: SAM, assignees: [SAM] })
+    const housemate = a("housemate", { assignees: [SAM] })
+
+    const yours = yoursToday(
+      input({
+        today: [done, evening, noTime, noon, reminded, housemate],
+        overdue: [late],
+        jobs: [myJob, theirJob],
+        requests: [request],
+      }),
+    )
+
+    expect(yours.items.map((item) => item.id)).toEqual([
+      "reminded",
+      "q1",
+      "late",
+      "noon",
+      "evening",
+      "no-time",
+      "job",
+      "done",
+    ])
+    expect(yours.label).toBe("7 LEFT")
+    expect(yours.items[0]).toMatchObject({
+      tone: "asked",
+      statusText: "Sam reminded you 30 min ago",
+    })
+    expect(yours.items[1]).toMatchObject({ tone: "asked", statusText: "Sam asked you to take it" })
+    expect(yours.items[2]).toMatchObject({ tone: "overdue" })
+    expect(yours.items[7]).toMatchObject({ done: true, canUndo: true, doneLabel: "Done 2:00 PM" })
+  })
+
+  it("says ALL DONE when only done lines are left, and 0 LEFT when there is nothing", () => {
+    const done = a("done", { status: "COMPLETED", completedAt: "2026-12-04T18:59:30Z" })
+    expect(yoursToday(input({ today: [done] }))).toMatchObject({ label: "ALL DONE", allDone: true })
+    expect(yoursToday(input({ today: [done] })).items[0]).toMatchObject({
+      doneLabel: "Done just now",
+    })
+    expect(yoursToday(input())).toMatchObject({ label: "0 LEFT", allDone: false, items: [] })
+  })
+
+  it("keeps a housemate's chore the viewer took over as their done line, with Undo", () => {
+    const takenOver = a("taken", {
+      assignees: [SAM],
+      status: "COMPLETED",
+      completedAt: "2026-12-04T15:00:00Z",
+      completedByDisplayName: "Alex",
+      actions: { canUndo: true } as AssignmentDTO["actions"],
+    })
+    expect(yoursToday(input({ today: [takenOver] })).items).toMatchObject([
+      { id: "taken", done: true, canUndo: true },
+    ])
+    expect(houseToday(input({ today: [takenOver] }))?.rows).toEqual([])
+  })
+
+  it("keeps the done line of a job the viewer finished today", () => {
+    const job = a("job", {
+      kind: "AS_NEEDED",
+      status: "COMPLETED",
+      completedAt: "2026-12-04T15:00:00Z",
+      actions: { canUndo: true } as AssignmentDTO["actions"],
+    })
+    expect(yoursToday(input({ jobsDoneToday: [job] })).items).toMatchObject([
+      { id: "job", surface: "job", done: true, canUndo: true },
+    ])
+  })
+})
+
+describe("The house today", () => {
+  it("lists everyone else's chores today: overdue, then by time, then done", () => {
+    const later = a("later", { assignees: [SAM], dueAt: "2026-12-04T23:00:00Z" })
+    const overdue = a("overdue", {
+      assignees: [KAZI],
+      dueAt: "2026-12-04T17:00:00Z",
+      overdue: true,
+      flag: { at: "2026-12-04T18:00:00Z", byUserId: "me", byDisplayName: "Alex" },
+    })
+    const done = a("done", {
+      assignees: [SAM],
+      status: "COMPLETED",
+      completedAt: "2026-12-04T16:20:00Z",
+      completedByDisplayName: "Sam Lee",
+    })
+    const mine = a("mine")
+    const house = houseToday(input({ today: [done, later, mine, overdue] }))!
+
+    expect(house.label).toBe("1 OF 3 DONE")
+    expect(house.rows.map((row) => row.id)).toEqual(["overdue", "later", "done"])
+    expect(house.rows[0]).toMatchObject({
+      state: "overdue",
+      meta: "Overdue 2h",
+      whoLine: "Kazi · reminded 1h",
+      initial: "K",
+    })
+    expect(house.rows[2]).toMatchObject({
+      state: "done",
+      whoLine: expect.stringMatching(/^Sam · done /),
+    })
+  })
+
+  it("is hidden for someone living alone, and Up next drops the names", () => {
+    expect(
+      houseToday(input({ livingAlone: true, today: [a("x", { assignees: [SAM] })] })),
+    ).toBeNull()
+    expect(upcomingOwner(a("x"), ME.userId, true)).toBeNull()
+    expect(upcomingOwner(a("x"), ME.userId, false)).toEqual({ label: "You", mine: true })
+    expect(upcomingOwner(a("x", { assignees: [SAM] }), ME.userId, false)).toEqual({
+      label: "Sam",
+      mine: false,
+    })
+  })
+})
+
+describe("The house today: overdue from earlier days", () => {
+  it("shows a housemate's chore overdue since an earlier day, once, first, as Overdue <time>", () => {
+    const organic = a("organic", {
+      assignees: [SAM],
+      scheduledFor: "2026-12-02",
+      dueAt: "2026-12-02T19:00:00Z",
+      overdue: true,
+    })
+    const tonight = a("tonight", { assignees: [KAZI], dueAt: "2026-12-04T21:00:00Z" })
+    const house = houseToday(input({ today: [tonight], houseOverdue: [organic, organic] }))!
+    expect(house.rows.map((row) => [row.id, row.state, row.meta])).toEqual([
+      ["organic", "overdue", "Overdue 2d"],
+      ["tonight", "due", "9:00 PM"],
+    ])
+    expect(house.label).toBe("0 OF 2 DONE")
+  })
+})
+
+describe("one time and date format on Home", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("uses 12-hour times and Thu, Dec 3 dates even on a 24-hour device", () => {
+    // A device whose own locale says "18:00" and "Thu 3 Dec".
+    const RealFormat = Intl.DateTimeFormat
+    const device = Object.create(Intl) as typeof Intl
+    Object.defineProperty(device, "DateTimeFormat", {
+      value: function DateTimeFormat(
+        locale?: string | string[],
+        options?: Intl.DateTimeFormatOptions,
+      ) {
+        return new RealFormat(locale ?? "en-GB", options)
+      },
+    })
+    vi.stubGlobal("Intl", device)
+
+    const evening = a("evening", { scheduledFor: "2026-12-03", dueAt: "2026-12-03T18:00:00Z" })
+    expect(assignmentTime(evening, "UTC")).toBe("6:00 PM")
+    expect(assignmentDate(evening, "UTC")).toBe("Thu, Dec 3 · 6:00 PM")
+    // The household's zone, not the device's.
+    expect(assignmentTime(evening, "America/New_York")).toBe("1:00 PM")
+    expect(formatUpcomingDateLabel("2026-12-05", "2026-12-03")).toBe("Saturday, Dec 5")
+    const sam = a("sam", { assignees: [SAM], dueAt: "2026-12-04T23:00:00Z" })
+    expect(houseToday(input({ today: [sam] }))!.rows[0].meta).toBe("11:00 PM")
+  })
+})
+
+describe("Household jobs", () => {
+  it("summarises the jobs waiting on others in one row, and lists every open job", () => {
+    const mine = a("mine", { kind: "AS_NEEDED", turn: ME, title: "Recycling" })
+    const kazi = a("kazi", { kind: "AS_NEEDED", turn: KAZI, assignees: [KAZI], title: "Bins" })
+    const summary = jobsSummary(input({ jobs: [kazi, mine] }))!
+    expect(summary).toMatchObject({
+      count: 1,
+      label: "1 WAITING",
+      line: "1 waiting · Bins (Kazi)",
+    })
+    expect(summary.rows.map((row) => row.id)).toEqual(["kazi", "mine"])
+    expect(jobsSummary(input({ jobs: [mine] }))).toBeNull()
+  })
+})
+
+describe("the housemate sheet", () => {
+  const flaggable = (flagAt: string | null) =>
+    a("organic", {
+      assignees: [SAM],
+      dueAt: "2026-12-04T17:00:00Z",
+      overdue: true,
+      flag: flagAt ? { at: flagAt, byUserId: "me", byDisplayName: "Alex" } : null,
+      actions: { canFlag: true } as AssignmentDTO["actions"],
+    })
+  const sheet = (assignment: AssignmentDTO) =>
+    housemateSheetView(assignment, ME.userId, "UTC", NOW, (item) => item.title)
+
+  it("offers I did it and Remind, then Reminder sent until the 2-hour window ends", () => {
+    expect(sheet(flaggable(null))).toMatchObject({
+      whose: "Sam's chore",
+      tone: "overdue",
+      canComplete: true,
+      remindLabel: "Remind Sam",
+      reminder: { state: "needs-doing" },
+      footnote: "Sends Sam a push. One reminder every 2 hours.",
+    })
+    expect(sheet(flaggable("2026-12-04T18:30:00Z"))).toMatchObject({
+      reminder: { state: "reminder-sent" },
+      footnote: expect.stringMatching(/^You can remind again at .*\.$/),
+    })
+    expect(sheet(flaggable("2026-12-04T16:30:00Z"))).toMatchObject({
+      reminder: { state: "remind-again" },
+      footnote: "Your last reminder was 3 hours ago.",
+    })
+  })
+
+  it("has no Remind when the server doesn't allow one", () => {
+    const later = a("later", {
+      assignees: [SAM],
+      actions: { canFlag: false } as AssignmentDTO["actions"],
+    })
+    expect(sheet(later)).toMatchObject({ remindLabel: null, reminder: null, footnote: null })
+  })
+})

@@ -40,6 +40,17 @@ public class ProgressCompletionListener {
     this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
 
+  /**
+   * After an undo commits, medals for everyone it touched, each in its own transaction, so the
+   * rebuild never holds the household lock the undo took.
+   */
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onCompletionUndone(CompletionUndo.Undone event) {
+    for (java.util.UUID user : event.userIds()) {
+      badgeService.reconcileQuietly(user, event.householdId());
+    }
+  }
+
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onChoreCompleted(ChoreCompletedEvent event) {
     try {

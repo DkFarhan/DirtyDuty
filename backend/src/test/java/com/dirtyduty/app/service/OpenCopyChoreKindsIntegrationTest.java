@@ -852,6 +852,124 @@ class OpenCopyChoreKindsIntegrationTest {
 
   // ---- Helpers ---------------------------------------------------------------------------------
 
+  // ---- Undo ------------------------------------------------------------------------------------
+
+  @Test
+  void undoTakesBackTheNextCopyAndTheTurnGoesBackToWhoeverHadIt() {
+    // One instant for doing and undoing, so a run across midnight can't hit the cutoff.
+    occurrenceService.useClock(java.time.Clock.fixed(java.time.Instant.now(), ZoneOffset.UTC));
+    UUID chore = whenNeeded("Garbage", 2, EIGHT_PM, List.of(home.owner(), home.ana()));
+    UUID open = openOf(chore);
+    OffsetDateTime due = dueAt(open);
+    assertThat(assignees(open)).containsExactly(home.owner());
+    complete(open, home.owner());
+    UUID next = openOf(chore);
+    assertThat(assignees(next)).containsExactly(home.ana());
+
+    AssignmentResponse undone =
+        occurrenceService.uncomplete(home.householdId(), open, auth(home.owner()));
+
+    assertThat(undone.status()).isEqualTo("PENDING");
+    assertThat(openOf(chore)).isEqualTo(open);
+    assertThat(openCount(chore)).isEqualTo(1);
+    assertThat(assignees(open)).containsExactly(home.owner());
+    assertThat(dueAt(open)).isEqualTo(due);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_assignments WHERE id=?", Integer.class, next))
+        .isZero();
+    // Done again, the turn passes on exactly as the first time.
+    complete(open, home.owner());
+    assertThat(assignees(openOf(chore))).containsExactly(home.ana());
+  }
+
+  @Test
+  void undoIsRefusedOnceTheNextCopyHasBeenDone() {
+    // One instant for doing and undoing, so a run across midnight can't hit the cutoff.
+    occurrenceService.useClock(java.time.Clock.fixed(java.time.Instant.now(), ZoneOffset.UTC));
+    UUID chore = whenNeeded("Garbage", 2, EIGHT_PM, List.of(home.owner(), home.ana()));
+    UUID open = openOf(chore);
+    complete(open, home.owner());
+    assertThat(view(open, home.owner()).actions().canUndo()).isTrue();
+    complete(openOf(chore), home.ana());
+
+    // The dashboard stops offering it too.
+    assertThat(view(open, home.owner()).actions().canUndo()).isFalse();
+    assertThatThrownBy(
+            () -> occurrenceService.uncomplete(home.householdId(), open, auth(home.owner())))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.UNDO_SERIES_MOVED);
+    assertThat(status(open)).isEqualTo("COMPLETED");
+  }
+
+  @Test
+  void undoNeverDeletesACopyTheCompletionDidNotRecord() {
+    occurrenceService.useClock(java.time.Clock.fixed(java.time.Instant.now(), ZoneOffset.UTC));
+    UUID chore = whenNeeded("Garbage", 2, EIGHT_PM, List.of(home.owner(), home.ana()));
+    UUID open = openOf(chore);
+    complete(open, home.owner());
+    UUID next = openOf(chore);
+    // Without a recorded successor the open copy can't be shown to be this completion's.
+    jdbc.update("UPDATE chore_assignments SET metadata=metadata - 'nextCopyId' WHERE id=?", open);
+
+    assertThat(view(open, home.owner()).actions().canUndo()).isFalse();
+    assertThatThrownBy(
+            () -> occurrenceService.uncomplete(home.householdId(), open, auth(home.owner())))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.UNDO_SERIES_MOVED);
+    assertThat(openOf(chore)).isEqualTo(next);
+    assertThat(status(open)).isEqualTo("COMPLETED");
+  }
+
+  @Test
+  void aCompletionThatOpensNoNextCopyStillRecordsItAndCanBeUndone() {
+    occurrenceService.useClock(java.time.Clock.fixed(java.time.Instant.now(), ZoneOffset.UTC));
+    UUID chore = whenNeeded("Garbage", null, EIGHT_PM, List.of(home.owner(), home.ana()));
+    UUID open = openOf(chore);
+    // The schedule's kind differs from the copy's snapshot, so the series doesn't continue.
+    jdbc.update(
+        "UPDATE chore_schedules SET kind='AFTER_COMPLETION', interval_count=3, interval_unit='DAY',"
+            + " backstop_days=NULL WHERE chore_id=?",
+        chore);
+    complete(open, home.owner());
+    assertThat(openCount(chore)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT metadata->>'nextCopyId' FROM chore_assignments WHERE id=?",
+                String.class,
+                open))
+        .isEqualTo("none");
+
+    assertThat(occurrenceService.uncomplete(home.householdId(), open, auth(home.owner())).status())
+        .isEqualTo("PENDING");
+  }
+
+  @Test
+  void aReminderOnAScheduledChoreNeverMovesItsDeadlineOnAnEdit() {
+    UUID vacuum =
+        afterChore("Vacuum", 3, IntervalUnit.DAY, today.plusDays(1), EIGHT_PM, fixed(), anaOnly());
+    complete(openOf(vacuum), home.ana());
+    UUID open = openOf(vacuum);
+    OffsetDateTime due = dueAt(open);
+    // Reminded six hours before the deadline (the stored flag is only the reminder's cooldown).
+    jdbc.update(
+        "UPDATE chore_assignments SET flagged_at=?, flagged_by_user_id=? WHERE id=?",
+        due.minusHours(6),
+        home.owner(),
+        open);
+
+    choreService.updateChore(
+        home.householdId(),
+        vacuum,
+        request(
+            "Vacuum chore",
+            afterSchedule(3, IntervalUnit.DAY, today.plusDays(1), EIGHT_PM, fixed(), anaOnly())),
+        auth(home.owner()));
+
+    assertThat(openOf(vacuum)).isEqualTo(open);
+    assertThat(dueAt(open)).isEqualTo(due);
+  }
+
   // ---- When needed: rolling deadline from the completion ---------------------------------------
 
   @Test

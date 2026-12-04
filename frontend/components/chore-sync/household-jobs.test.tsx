@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppShell } from "./app-shell"
 import { clearCsrfToken } from "@/lib/auth/api"
@@ -160,7 +160,7 @@ function deferred() {
 
 async function startAtHome() {
   render(<AppShell initialScreen="dashboard" />)
-  await screen.findByRole("heading", { name: "Today" }, { timeout: 3_000 })
+  await screen.findByRole("heading", { name: "Yours today" }, { timeout: 3_000 })
 }
 
 const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString()
@@ -201,19 +201,23 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     clearCsrfToken()
   })
 
-  it("shows every member the Household jobs section, with Needs doing but no Done for non-participants", async () => {
+  it("collapses the household jobs on Home and opens a job in the I did it / Remind sheet", async () => {
     serve({ dashboard: { ...dashboardWith([]), householdJobs: [job()] }, upcoming: [] })
     await startAtHome()
 
     const section = await screen.findByRole("region", { name: "Household jobs" })
-    const card = within(section).getByRole("article", { name: "Garbage" })
-    expect(within(card).getByText("Ben's turn")).toBeTruthy()
-    expect(within(card).getByText("Last done 2 days ago by Abubakar")).toBeTruthy()
-    expect(within(card).getByText("Due by 11:30 PM today")).toBeTruthy()
-    expect(within(card).getByRole("button", { name: "Needs doing: Garbage" })).toBeTruthy()
-    expect(within(card).queryByRole("button", { name: /^(Done|I did it) Garbage$/ })).toBeNull()
-  })
+    fireEvent.click(
+      within(section).getByRole("button", { name: "Household jobs, 1 waiting · Garbage (Ben)" }),
+    )
+    fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
 
+    const sheet = screen.getByRole("dialog", { name: "Garbage" })
+    expect(within(sheet).getByText("Ben's turn")).toBeTruthy()
+    expect(within(sheet).getByText("Last done 2 days ago by Abubakar")).toBeTruthy()
+    expect(within(sheet).getByRole("button", { name: "Remind Ben" })).toBeTruthy()
+    // Not in the rotation: nothing to do but remind.
+    expect(within(sheet).queryByRole("button", { name: "I did it" })).toBeNull()
+  })
   it("hides the section when the household has no When needed chores", async () => {
     serve({ dashboard: dashboardWith([]), upcoming: [] })
     await startAtHome()
@@ -243,29 +247,23 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     })
     await startAtHome()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Needs doing: Garbage" }))
-    expect(await screen.findByText("You asked just now")).toBeTruthy()
-    expect(screen.getByText("Due now")).toBeTruthy()
+    const section = await screen.findByRole("region", { name: "Household jobs" })
+    fireEvent.click(within(section).getByRole("button", { name: /waiting · Garbage/ }))
+    fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
+    const sheet = screen.getByRole("dialog", { name: "Garbage" })
+    fireEvent.click(within(sheet).getByRole("button", { name: "Remind Ben" }))
     expect(
-      screen.getByRole("button", { name: "Reminder sent: Garbage" }).getAttribute("aria-disabled"),
-    ).toBe("true")
-    expect(calls.at(-1)).toMatch(/\/assignments\/garbage\/flag$/)
+      (within(sheet).getByRole("button", { name: "Reminder sent" }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    await waitFor(() => expect(calls.at(-1)).toMatch(/\/assignments\/garbage\/flag$/))
 
     conflicted = true
     response.resolve(json({ message: "Already flagged at 2:59 PM." }, 409))
-    const alert = await screen.findByText("Already asked at 2:59 PM.")
+    expect(await within(sheet).findByText("Already asked at 2:59 PM.")).toBeTruthy()
     expect(
-      alert.closest("[data-card-feedback]")?.previousElementSibling?.getAttribute("aria-label"),
-    ).toBe("Garbage")
-    expect(await screen.findByText("Ben asked 1 min ago")).toBeTruthy()
-    const sent = screen.getByRole("button", { name: "Reminder sent: Garbage" })
-    expect(sent.getAttribute("aria-disabled")).toBe("true")
-    expect(document.getElementById(sent.getAttribute("aria-describedby")!)?.textContent).toBe(
-      "You can remind again at 4:59 PM",
-    )
-    expect(screen.queryByRole("button", { name: "Needs doing: Garbage" })).toBeNull()
+      await within(sheet).findByText("You can remind again at 4:59 PM.", {}, { timeout: 3_000 }),
+    ).toBeTruthy()
   })
-
   it("lets a participant whose turn it is not do the job with I did it from My Chores", async () => {
     const theirTurn = job({ canComplete: true })
     const completed = { ...theirTurn, status: "COMPLETED" as const, canComplete: false }
@@ -323,20 +321,18 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     vi.setSystemTime(new Date(`${today}T15:00:00Z`))
     let flagged: AssignmentDTO | null = null
     serve({
-      dashboard: { ...dashboardWith([]), householdJobs: [job()] },
-      upcoming: [],
+      dashboard: dashboardWith([]),
+      upcoming: [job()],
       action: async () => {
         flagged = job({
           flag: { at: new Date().toISOString(), byUserId: "owner", byDisplayName: "Olive" },
         })
         return json(flagged)
       },
-      after: () => ({
-        dashboard: { ...dashboardWith([]), householdJobs: [flagged ?? job()] },
-        upcoming: [],
-      }),
+      after: () => ({ dashboard: dashboardWith([]), upcoming: [flagged ?? job()] }),
     })
     await startAtHome()
+    fireEvent.click(screen.getAllByRole("button", { name: /My chores/i })[0])
 
     fireEvent.click(await screen.findByRole("button", { name: "Needs doing: Garbage" }))
     const confirmation = await screen.findByRole("status")
@@ -352,7 +348,6 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     ).toBe("true")
     expect(within(card).getByText("You can remind again at 5:00 PM")).toBeTruthy()
   })
-
   it("shows Already done next to the job's new open copy after someone else did it", async () => {
     let done = false
     const fresh = job({ id: "garbage-next", turn: { userId: "owner", displayName: "Olive" } })
@@ -422,8 +417,9 @@ describe("household jobs (When needed) on Home and My Chores", () => {
       canComplete: true,
       actions: { ...allActions, canMove: false, canSkip: false, canReassign: true, canFlag: true },
     })
-    serve({ dashboard: { ...dashboardWith([]), householdJobs: [owned] }, upcoming: [] })
+    serve({ dashboard: dashboardWith([]), upcoming: [owned] })
     await startAtHome()
+    fireEvent.click(screen.getAllByRole("button", { name: /My chores/i })[0])
 
     fireEvent.click(await screen.findByRole("button", { name: "More actions for Garbage" }))
     const dialog = screen.getByRole("dialog", { name: "Garbage" })
@@ -449,45 +445,181 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     const group = await within(dialog).findByRole("radiogroup", { name: "Household members" })
     expect(within(group).getAllByRole("radio")).toHaveLength(3)
   })
-  it("shows a result only under the card that was pressed when a job is on Home twice", async () => {
-    // Asked three hours ago, so the window has ended and Remind again is back.
+  it("shows a failed I did it once, under the card in Yours today", async () => {
     const flaggedMine = job({
       assignees: [{ userId: "owner", displayName: "Olive" }],
       canComplete: true,
       overdue: true,
-      flag: {
-        at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
-        byUserId: "ben",
-        byDisplayName: "Ben",
-      },
     })
     serve({
       dashboard: { ...dashboardWith([]), overdue: [flaggedMine], householdJobs: [flaggedMine] },
       upcoming: [],
-      action: async (url) =>
-        url.endsWith("/flag")
-          ? json({ message: "Already flagged at 5:01 AM." }, 409)
-          : json({ message: "Already done by Ben." }, 409),
+      action: async () => json({ message: "Already done by Ben." }, 409),
     })
     await startAtHome()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Remind again: Garbage" }))
-    await screen.findByText("Already asked at 5:01 AM.")
-    expect(screen.getAllByText("Already asked at 5:01 AM.")).toHaveLength(1)
-    expect(
-      screen
-        .getByText("Already asked at 5:01 AM.")
-        .closest("[data-card-feedback]")
-        ?.previousElementSibling?.getAttribute("data-household-job"),
-    ).toBe("garbage")
-
-    const attention = screen.getByRole("region", { name: "Needs attention" })
-    fireEvent.click(within(attention).getByRole("button", { name: "Mark complete" }))
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    fireEvent.click(within(yours).getByRole("button", { name: "I did it" }))
     await screen.findByText("Already done by Ben.", {}, { timeout: 3_000 })
     expect(screen.getAllByText("Already done by Ben.")).toHaveLength(1)
-    // The section left during the optimistic completion and came back on rollback.
-    const restored = screen.getByRole("region", { name: "Needs attention" })
+    const restored = screen.getByRole("region", { name: "Yours today" })
     expect(within(restored).getByText("Already done by Ben.")).toBeTruthy()
-    expect(screen.queryByText("Already asked at 5:01 AM.")).toBeNull()
+  })
+
+  it("keeps a job done when its response is lost but a refresh shows it in jobsDoneToday", async () => {
+    const mine = job({
+      assignees: [{ userId: "owner", displayName: "Olive" }],
+      turn: { userId: "owner", displayName: "Olive" },
+      canComplete: true,
+    })
+    const kitchen = chore()
+    const lost = deferred()
+    let refreshed = false
+    serve({
+      dashboard: { ...dashboardWith([kitchen]), householdJobs: [mine] },
+      upcoming: [],
+      action: async (url) => {
+        if (url.includes("/garbage/")) return lost.promise
+        refreshed = true
+        return json({ ...kitchen, status: "COMPLETED", canComplete: false })
+      },
+      after: () =>
+        refreshed
+          ? {
+              upcoming: [],
+              dashboard: {
+                ...dashboardWith([{ ...kitchen, status: "COMPLETED", canComplete: false }]),
+                householdJobs: [],
+                // The server did record it: now only in the viewer's jobs done today.
+                jobsDoneToday: [
+                  {
+                    ...mine,
+                    status: "COMPLETED",
+                    canComplete: false,
+                    completedAt: new Date().toISOString(),
+                    completedByDisplayName: "Olive",
+                    actions: { ...mine.actions!, canUndo: true },
+                  },
+                ],
+              },
+            }
+          : { dashboard: { ...dashboardWith([kitchen]), householdJobs: [mine] }, upcoming: [] },
+    })
+    // After the refresh that shows it done, later refreshes fail, so nothing hides a roll back.
+    const served = fetchMock.getMockImplementation()!
+    let confirmingLoads = 0
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/dashboard") && refreshed && ++confirmingLoads > 1) {
+        return json({ message: "Try again." }, 500)
+      }
+      return served(input, init)
+    })
+    await startAtHome()
+
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    const [garbageDone, kitchenDone] = within(yours).getAllByRole("button", { name: "I did it" })
+    fireEvent.click(garbageDone)
+    fireEvent.click(kitchenDone)
+    await waitFor(() => expect(refreshed).toBe(true))
+    await screen.findByRole("button", { name: "Undo Garbage" }, { timeout: 3_000 })
+    // The lost response fails, but the refresh already confirmed it: no roll back.
+    await act(async () => {
+      lost.resolve(json({ message: "Network went away." }, 503))
+      await new Promise((settle) => setTimeout(settle, 100))
+    })
+    const after = screen.getByRole("region", { name: "Yours today" })
+    expect(within(after).getByRole("button", { name: "Undo Garbage" })).toBeTruthy()
+    expect(within(after).queryByRole("button", { name: "I did it" })).toBeNull()
+  })
+
+  it("turns Reminder sent into Remind again when the 2-hour window ends, with the sheet open", async () => {
+    // A controlled clock: the window ends ten minutes from now, whatever the machine's speed.
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true })
+    const now = new Date(`${today}T15:00:00Z`).getTime()
+    vi.setSystemTime(now)
+    const remindedAt = new Date(now - 2 * 60 * 60 * 1000 + 10 * 60 * 1000).toISOString()
+    serve({
+      dashboard: {
+        ...dashboardWith([]),
+        householdJobs: [
+          job({ flag: { at: remindedAt, byUserId: "owner", byDisplayName: "Olive" } }),
+        ],
+      },
+      upcoming: [],
+    })
+    await startAtHome()
+
+    const section = await screen.findByRole("region", { name: "Household jobs" })
+    fireEvent.click(within(section).getByRole("button", { name: /waiting · Garbage/ }))
+    fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
+    const sheet = screen.getByRole("dialog", { name: "Garbage" })
+    expect(
+      (within(sheet).getByRole("button", { name: "Reminder sent" }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(within(sheet).getByText("You can remind again at 3:10 PM.")).toBeTruthy()
+    expect(within(sheet).queryByRole("button", { name: "Remind again" })).toBeNull()
+
+    // No tap, no refresh: once the window ends the button comes back.
+    await act(async () => {
+      vi.advanceTimersByTime(10 * 60 * 1000 + 1_000)
+    })
+    const again = within(sheet).getByRole("button", { name: "Remind again" })
+    expect((again as HTMLButtonElement).disabled).toBe(false)
+    expect(within(sheet).queryByRole("button", { name: "Reminder sent" })).toBeNull()
+  })
+
+  it("gives a second completion's Undo toast its own six seconds", async () => {
+    const kitchen = chore()
+    const bath = chore({ id: "bath", choreId: "chore-bath", title: "Bathroom" })
+    const done = new Map<string, AssignmentDTO>()
+    const completed = (item: AssignmentDTO): AssignmentDTO => ({
+      ...item,
+      status: "COMPLETED",
+      canComplete: false,
+      completedAt: new Date().toISOString(),
+      completedByDisplayName: "Olive",
+      actions: { ...allActions, canUndo: true },
+    })
+    const state = () => [kitchen, bath].map((item) => done.get(item.id) ?? item)
+    serve({
+      dashboard: dashboardWith([kitchen, bath]),
+      upcoming: [],
+      action: async (url) => {
+        const item = url.includes("/bath/") ? bath : kitchen
+        done.set(item.id, completed(item))
+        return json(done.get(item.id))
+      },
+      after: () => ({ dashboard: dashboardWith(state()), upcoming: [] }),
+    })
+    await startAtHome()
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true })
+
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    fireEvent.click(within(yours).getAllByRole("button", { name: "I did it" })[0])
+    await screen.findByText("Marked done")
+    await act(async () => {
+      vi.advanceTimersByTime(4_000)
+    })
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Yours today" })).getByRole("button", {
+        name: "I did it",
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Yours today" })).queryByRole("button", {
+          name: "I did it",
+        }),
+      ).toBeNull(),
+    )
+    // Past the first toast's six seconds, the second one is still up.
+    await act(async () => {
+      vi.advanceTimersByTime(3_000)
+    })
+    expect(screen.getByText("Marked done")).toBeTruthy()
+    await act(async () => {
+      vi.advanceTimersByTime(3_500)
+    })
+    expect(screen.queryByText("Marked done")).toBeNull()
   })
 })

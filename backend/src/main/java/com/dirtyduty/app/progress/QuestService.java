@@ -25,6 +25,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -35,8 +36,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Progress is never stored: it is derived from the ledger (chores, by the week each one counts
  * for), the member's counted chores and the thanks they sent, so it always matches the data. A
  * quest whose progress reaches its target becomes DONE once and pays one QUEST_COMPLETED ledger row
- * (the ledger's unique key on the quest id keeps it to one). Quest points count toward the total
- * and the level only; every weekly ranking and "this week" query leaves them out.
+ * (the ledger's unique key on the quest id keeps it to one); undoing a completion can take it back
+ * ({@link #revertUnearned}) while its week is open. Quest points count toward the total and the
+ * level only; every weekly ranking and "this week" query leaves them out.
  *
  * <p>Every write runs in its own transaction ({@code ...Quietly}), failures only logged, so a quest
  * can never fail a completion, a thanks or a read. Lock order: the household row (FOR KEY SHARE,
@@ -598,6 +600,76 @@ public class QuestService {
         quest.type().name(),
         quest.title());
     return true;
+  }
+
+  /**
+   * After a completion is undone: each of the member's DONE quests in a week the household hasn't
+   * closed is derived again, and one whose progress no longer reaches its target goes back to
+   * ACTIVE (its toast unseen again) and loses its QUEST_COMPLETED ledger row. Quests of closed
+   * weeks are final. Joins the caller's transaction, which must already hold the household row.
+   * Returns whether any quest went back.
+   */
+  @Transactional
+  public boolean revertUnearned(UUID householdId, UUID userId) {
+    List<String> zones =
+        jdbc.queryForList(
+            "SELECT timezone FROM households WHERE id=? FOR KEY SHARE", String.class, householdId);
+    if (zones.isEmpty()) {
+      return false;
+    }
+    LocalDate lastClosed =
+        jdbc
+            .queryForList(
+                "SELECT last_closed_week FROM household_progress WHERE household_id=?",
+                LocalDate.class,
+                householdId)
+            .stream()
+            .filter(java.util.Objects::nonNull)
+            .findFirst()
+            .orElse(null);
+    List<Quest> done =
+        jdbc.query(
+            "SELECT "
+                + COLUMNS
+                + """
+                FROM quests WHERE household_id=? AND user_id=? AND status='DONE'
+                  AND (CAST(? AS date) IS NULL OR week_start > CAST(? AS date))
+                ORDER BY week_start, id FOR UPDATE
+                """,
+            (rs, row) -> quest(rs),
+            householdId,
+            userId,
+            lastClosed,
+            lastClosed);
+    ZoneId zone = ProgressScoringService.zone(zones.getFirst());
+    Map<LocalDate, Progress> weeks = new HashMap<>();
+    boolean reverted = false;
+    for (Quest quest : done) {
+      Progress progress =
+          weeks.computeIfAbsent(
+              quest.weekStart(), week -> new Progress(householdId, userId, zone, week));
+      int target = progress.target(quest);
+      if (target > 0 && progress.of(quest) >= target) {
+        continue;
+      }
+      jdbc.update(
+          """
+              UPDATE quests SET status='ACTIVE', completed_at=NULL, seen_at=NULL
+              WHERE id=? AND status='DONE'
+              """,
+          quest.id());
+      jdbc.update(
+          """
+              DELETE FROM progress_events
+              WHERE source_type=? AND source_id=? AND event_type=? AND user_id=?
+              """,
+          QUEST_SOURCE,
+          quest.id(),
+          QUEST_COMPLETED,
+          userId);
+      reverted = true;
+    }
+    return reverted;
   }
 
   /** After a completion commits: settles the completer's and the chore's assignees' quests. */

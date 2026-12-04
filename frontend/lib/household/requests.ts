@@ -286,6 +286,8 @@ export type RequestItemView = {
   type: "HANDOFF" | "SWAP"
   name: string
   initial: string
+  /** The requester's chore. */
+  title: string
   /** Follows the bold name: " asks if you can take Wash dishes". */
   sentence: string
   detail: string
@@ -301,6 +303,7 @@ export function requestItem(request: ChoreRequestDTO, timeZone: string): Request
       type: "SWAP",
       name,
       initial: initial(name),
+      title: mine.title,
       sentence: " wants to swap",
       detail: `You do ${mine.title} (${weekdayShort(mine.scheduledFor)}), ${name} does ${
         request.swapOccurrence.title
@@ -313,6 +316,7 @@ export function requestItem(request: ChoreRequestDTO, timeZone: string): Request
     type: "HANDOFF",
     name,
     initial: initial(name),
+    title: mine.title,
     sentence:
       mine.kind === "AS_NEEDED"
         ? ` asks if you can take their turn for ${mine.title}`

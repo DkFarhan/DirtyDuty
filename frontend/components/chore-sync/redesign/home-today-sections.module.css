@@ -1,0 +1,585 @@
+/* Home's chore sections (Figma 539:925 / 544:2). Tokens come from .screen in
+   home-screen-view.module.css, which sets them per theme. */
+
+.section {
+  position: relative;
+  z-index: 1;
+  margin: 24px 25px 0;
+}
+
+/* Same as .listSectionHeading. */
+.heading {
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--quiet-line);
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.2;
+}
+
+.heading > span {
+  margin-top: 7px;
+  color: var(--secondary-text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  white-space: nowrap;
+}
+
+/* Same as .todayEmpty. */
+.empty {
+  display: flex;
+  min-height: 86px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 25px 3px 20px;
+}
+
+.emptyCheck {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--check-surface);
+  color: var(--accent);
+}
+
+.empty p {
+  margin: -1px 0 0;
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.empty span:not(.emptyCheck) {
+  display: block;
+  margin-top: 2px;
+  color: var(--secondary-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.list {
+  display: grid;
+  gap: 12px;
+  padding-block: 16px;
+}
+
+.allDone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+/* Chore card · Yours */
+.card {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--card-border);
+  border-radius: 22px;
+  background: var(--card-surface);
+  color: var(--detail-text);
+}
+
+.accentBar {
+  position: absolute;
+  top: 19px;
+  bottom: 23px;
+  left: -1px;
+  width: 3px;
+  border-radius: 1px;
+  background: var(--card-accent-bar);
+}
+
+.card[data-yours-tone="overdue"] .accentBar {
+  background: var(--danger);
+}
+
+.card[data-yours-tone="asked"] .accentBar {
+  background: var(--asked);
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.titleRow h3 {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  color: var(--main-text);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+.more {
+  margin: -12px -12px -12px 0;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--status-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 17px;
+}
+
+.status svg {
+  flex: 0 0 auto;
+}
+
+.card[data-yours-tone="overdue"] .status {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.card[data-yours-tone="asked"] .status {
+  color: var(--asked);
+  font-weight: 600;
+}
+
+.moved {
+  color: var(--accent);
+}
+
+.detail {
+  margin: -4px 0 0;
+  color: var(--detail-text);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+.chips:empty {
+  display: none;
+}
+
+.primary,
+.secondary,
+.primaryCompact {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 14px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.primary,
+.primaryCompact {
+  border: 0;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+.secondary {
+  border: 1px solid var(--outline);
+  background: transparent;
+  color: var(--outline-text);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.actionPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+/* Done: one slim line with Undo. */
+.doneLine {
+  display: flex;
+  min-height: 64px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 22px;
+  background: var(--card-surface);
+}
+
+.doneCheck {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 15px;
+  background: var(--check-surface);
+  color: var(--accent);
+}
+
+.doneText {
+  min-width: 0;
+  flex: 1;
+}
+
+.doneText h3,
+.doneText p {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doneText h3 {
+  color: var(--status-text);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.doneText p {
+  margin-top: 2px;
+  color: var(--detail-text);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+.undoButton {
+  display: flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Case 06: a brand-new home. */
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 16px;
+  padding: 33px 24px 29px;
+  border: 1px dashed var(--card-border);
+  border-radius: 22px;
+  text-align: center;
+}
+
+.welcomeIcon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--check-surface);
+  color: var(--accent);
+}
+
+.welcome h3 {
+  margin: 16px 0 0;
+  color: var(--main-text);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 28px;
+}
+
+.welcome p {
+  max-width: 288px;
+  margin: 8px 0 0;
+  color: var(--detail-text);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+
+.primaryCompact {
+  width: auto;
+  margin-top: 20px;
+  padding: 0 20px 0 18px;
+}
+
+/* Chore row · House, in one rounded list card. */
+.rows {
+  margin: 16px 0 0;
+  padding: 4px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 22px;
+  background: var(--card-surface);
+  list-style: none;
+}
+
+.row + .row {
+  border-top: 1px solid color-mix(in srgb, var(--card-border) 60%, transparent);
+}
+
+.rowInner {
+  display: flex;
+  width: 100%;
+  min-height: 60px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.rowInner {
+  cursor: pointer;
+}
+
+.avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #05171c;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.avatar[data-size="38"] {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+}
+
+.rowText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rowTitle,
+.rowWho {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTitle {
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.rowWho {
+  color: var(--detail-text);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+.row[data-house-state="done"] .rowTitle {
+  color: var(--detail-text);
+}
+
+.rowMeta {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  color: var(--status-text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rowMeta svg {
+  color: var(--detail-text);
+}
+
+.rowMeta[data-house-state="overdue"] {
+  color: var(--danger);
+}
+
+/* Thank pill on a done house row (Figma 539:1020): mint text and heart, 10% mint fill, 45% mint
+   border, 28px tall. The screen's own theme sets the mint, so it never falls back to the other
+   theme's colour. */
+.houseThanks {
+  --pg-mint: var(--thank-mint);
+  --pg-mint-ink: var(--thank-ink);
+}
+
+/* Household jobs · collapsed (Figma 539:1022 / 544:173): its own row, 12px under the house list. */
+.jobsSection {
+  position: relative;
+  z-index: 1;
+  margin: 12px 25px 0;
+}
+
+.jobsRow {
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 14px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  background: var(--card-surface);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.jobsTile {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--jobs-tile);
+  color: var(--accent);
+}
+
+.jobsText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jobsTitle {
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.jobsLine {
+  overflow: hidden;
+  color: var(--detail-text);
+  font-size: 12.5px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jobsChevron {
+  flex: 0 0 auto;
+  color: var(--detail-text);
+  transition: transform var(--dur-quick, 160ms) var(--ease-settle, ease-out);
+}
+
+.jobsChevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.footnote {
+  margin: 16px 0 0;
+  color: var(--hint);
+  font-size: 12.5px;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* Undo toast, above the bottom navigation. */
+.toast {
+  position: fixed;
+  z-index: 60;
+  right: 0;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 0;
+  display: flex;
+  width: min(calc(100% - 40px), 390px);
+  min-height: 56px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  margin: 0 auto;
+  padding: 14px 18px 14px 16px;
+  border: 1px solid var(--toast-border);
+  border-radius: 18px;
+  background: var(--toast-bg);
+  color: var(--accent);
+  filter: drop-shadow(0 12px 14px rgb(0 8 13 / 45%));
+}
+
+.toast p {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  color: var(--main-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.toast button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.card :is(button):focus-visible,
+.doneLine button:focus-visible,
+.rowInner:focus-visible,
+.jobsRow:focus-visible,
+.toast button:focus-visible,
+.welcome button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

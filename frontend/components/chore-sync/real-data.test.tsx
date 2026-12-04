@@ -101,7 +101,7 @@ async function startAtDashboard(
     return jsonResponse({}, 404)
   })
   render(<AppShell />)
-  await screen.findByRole("heading", { name: "Today" }, { timeout: 3_000 })
+  await screen.findByRole("heading", { name: "Yours today" }, { timeout: 3_000 })
 }
 
 describe("server-backed chore data", () => {
@@ -143,8 +143,9 @@ describe("server-backed chore data", () => {
     })
 
     expect(screen.getByText("1 of 2 chores completed")).toBeTruthy()
-    expect(screen.getAllByText("Assigned to You, Ahmed")).toHaveLength(1)
-    expect(screen.getAllByText("OVERDUE").length).toBeGreaterThan(0)
+    // Shown once, in Yours today, even though it is both today's and overdue.
+    expect(screen.getAllByRole("heading", { name: "Clean Kitchen" })).toHaveLength(1)
+    expect(screen.getAllByText(/^Overdue · was due /)).toHaveLength(1)
     const scheduledDay = new Intl.DateTimeFormat(undefined, {
       weekday: "short",
       month: "short",
@@ -180,7 +181,7 @@ describe("server-backed chore data", () => {
           overdue: [],
         }),
       )
-    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }))
+    fireEvent.click(screen.getByRole("button", { name: "I did it" }))
 
     expect(await screen.findByText("2 of 2 chores completed")).toBeTruthy()
     expect(
@@ -218,11 +219,11 @@ describe("server-backed chore data", () => {
       "Something went wrong. Please try again.",
     )
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
-    expect(screen.queryByRole("heading", { name: "Today" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Yours today" })).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }))
 
-    expect(await screen.findByRole("heading", { name: "Today" })).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "Yours today" })).toBeTruthy()
     expect(screen.getByText("1 of 2 chores completed")).toBeTruthy()
     expect(dashboardRequests).toBe(2)
   })
@@ -239,16 +240,16 @@ describe("server-backed chore data", () => {
           }),
       )
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }))
+    fireEvent.click(screen.getByRole("button", { name: "I did it" }))
 
     await waitFor(() => expect(finishCompletion).toBeTypeOf("function"))
     expect(screen.getByText("2 of 2 chores completed")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Mark complete" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "I did it" })).toBeNull()
 
     finishCompletion(jsonResponse({ message: "Completion rejected." }, 500))
     await waitFor(() => {
       expect(screen.getByText("1 of 2 chores completed")).toBeTruthy()
-      expect(screen.getByRole("button", { name: "Mark complete" })).toBeTruthy()
+      expect(screen.getByRole("button", { name: "I did it" })).toBeTruthy()
       expect(screen.getByRole("alert").textContent).toContain("Something went wrong.")
     })
   })
@@ -262,11 +263,11 @@ describe("server-backed chore data", () => {
       )
       .mockResolvedValueOnce(jsonResponse({ message: "Refresh failed." }, 500))
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }))
+    fireEvent.click(screen.getByRole("button", { name: "I did it" }))
 
     await waitFor(() => {
       expect(screen.getByText("2 of 2 chores completed")).toBeTruthy()
-      expect(screen.queryByRole("button", { name: "Mark complete" })).toBeNull()
+      expect(screen.queryByRole("button", { name: "I did it" })).toBeNull()
     })
   })
 
@@ -310,7 +311,7 @@ describe("server-backed chore data", () => {
     })
 
     render(<AppShell initialScreen="dashboard" />)
-    await screen.findByRole("heading", { name: "Today" }, { timeout: 3_000 })
+    await screen.findByRole("heading", { name: "Yours today" }, { timeout: 3_000 })
     const status = await screen.findByRole("region", { name: "Push notification status" })
     expect(within(status).getByText(/no longer has a push subscription/i)).toBeTruthy()
     expect(pushMocks.create).not.toHaveBeenCalled()
@@ -434,14 +435,10 @@ describe("server-backed chore data", () => {
       }),
     ).toBe(true)
 
-    const attention = screen.getByRole("region", { name: "Needs attention" })
-    expect(within(attention).getByRole("heading", { name: "Laundry" })).toBeTruthy()
-    expect(within(attention).getByText("1 OVERDUE")).toBeTruthy()
-    expect(
-      within(screen.getByRole("region", { name: "Today" })).queryByRole("heading", {
-        name: "Laundry",
-      }),
-    ).toBeNull()
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    expect(within(yours).getByRole("heading", { name: "Laundry" })).toBeTruthy()
+    expect(within(yours).getByText("1 LEFT")).toBeTruthy()
+    expect(within(yours).getByText(/^Overdue · was due /)).toBeTruthy()
     expect(
       within(screen.getByRole("region", { name: "Up next" })).queryByRole("heading", {
         name: "Laundry",
@@ -462,9 +459,13 @@ describe("server-backed chore data", () => {
           overdue: [],
         }),
       )
-    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }))
+    fireEvent.click(screen.getByRole("button", { name: "I did it" }))
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull(),
+      expect(
+        within(screen.getByRole("region", { name: "Yours today" })).queryByRole("heading", {
+          name: "Laundry",
+        }),
+      ).toBeNull(),
     )
     expect(
       within(personalWeekSection()).getByText("Overdue").previousElementSibling?.textContent,
@@ -496,7 +497,7 @@ describe("server-backed chore data", () => {
       overdue: [],
     })
 
-    const todayHeadings = within(screen.getByRole("region", { name: "Today" }))
+    const todayHeadings = within(screen.getByRole("region", { name: "Yours today" }))
       .getAllByRole("heading", { level: 3 })
       .map((heading) => heading.textContent)
     expect(todayHeadings).toEqual(["Laundry", "Clean Washroom"])
@@ -556,7 +557,7 @@ describe("server-backed chore data", () => {
       thisWeek: [todayAssignment, tomorrowAssignment],
     })
 
-    const today = screen.getByRole("region", { name: "Today" })
+    const today = screen.getByRole("region", { name: "Yours today" })
     const upNext = screen.getByRole("region", { name: "Up next" })
     expect(within(today).getByText("Take out recycling")).toBeTruthy()
     expect(within(upNext).getByText("Clean the hallway")).toBeTruthy()
@@ -593,7 +594,7 @@ describe("server-backed chore data", () => {
     })
 
     render(<AppShell />)
-    await screen.findByRole("heading", { name: "Today" }, { timeout: 3_000 })
+    await screen.findByRole("heading", { name: "Yours today" }, { timeout: 3_000 })
     fireEvent.click(screen.getByRole("button", { name: "Profile" }))
     await screen.findByRole("heading", { name: user.displayName })
     expect(await screen.findByText(user.email)).toBeTruthy()
@@ -678,7 +679,7 @@ describe("server-backed chore data", () => {
       )
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse([completed]))
-    const completionButton = screen.getByRole("button", { name: "Mark complete" })
+    const completionButton = screen.getByRole("button", { name: "I did it" })
     fireEvent.click(completionButton)
     fireEvent.click(completionButton)
 
@@ -970,7 +971,7 @@ describe("server-backed chore data", () => {
       .getByRole("heading", { name: "Clean Kitchen" })
       .closest("article")
     expect(deniedChoreCard).not.toBeNull()
-    expect(within(deniedChoreCard!).queryByRole("button", { name: "Mark complete" })).toBeNull()
+    expect(within(deniedChoreCard!).queryByRole("button", { name: "I did it" })).toBeNull()
     fetchMock
       .mockRejectedValueOnce(new TypeError("offline"))
       .mockResolvedValueOnce(jsonResponse([]))
@@ -982,7 +983,7 @@ describe("server-backed chore data", () => {
     expect(screen.queryByText("All caught up.")).toBeNull()
   })
 
-  it("shows only the scheduled local date when no due time is provided", async () => {
+  it("says Due today without a time when no due time is provided", async () => {
     const todayKey = getLocalDateKey(new Date(), household.timezone)
     const assignment = {
       ...pendingAssignment,
@@ -995,14 +996,8 @@ describe("server-backed chore data", () => {
       today: [assignment],
       thisWeek: [],
     })
-    const scheduledDay = new Intl.DateTimeFormat(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    }).format(new Date(`${todayKey}T12:00:00Z`))
     const assignmentCard = screen.getByRole("heading", { name: "Clean Kitchen" }).closest("article")
-    expect(assignmentCard?.textContent).toContain(scheduledDay)
+    expect(assignmentCard?.textContent).toContain("Due today")
     expect(assignmentCard?.textContent).not.toMatch(/\d{1,2}:\d{2}/)
   })
 
@@ -1096,7 +1091,7 @@ describe("server-backed chore data", () => {
     })
 
     expect(screen.getByRole("heading", { name: "Jahid." })).toBeTruthy()
-    const homeCompleteButtons = screen.getAllByRole("button", { name: "Mark complete" })
+    const homeCompleteButtons = screen.getAllByRole("button", { name: "I did it" })
     expect(homeCompleteButtons).toHaveLength(2)
     fireEvent.click(homeCompleteButtons[0])
     fireEvent.click(homeCompleteButtons[0])

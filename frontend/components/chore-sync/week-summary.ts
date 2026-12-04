@@ -254,7 +254,8 @@ export function formatUpcomingDateLabel(dateKey: string, todayKey: string) {
   const today = new Date(`${todayKey}T12:00:00Z`)
   const daysUntil = (date.getTime() - today.getTime()) / 86_400_000
   if (daysUntil === 1) return "Tomorrow"
-  return new Intl.DateTimeFormat(undefined, {
+  // "Saturday, Dec 5" on every device, as on the rest of Home.
+  return new Intl.DateTimeFormat("en-US", {
     weekday: "long",
     month: "short",
     day: "numeric",

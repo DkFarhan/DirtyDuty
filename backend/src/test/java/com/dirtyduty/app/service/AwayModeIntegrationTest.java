@@ -404,6 +404,24 @@ class AwayModeIntegrationTest {
     assertThat(column(open, "scheduled_for", LocalDate.class)).isEqualTo(today.plusDays(1));
   }
 
+  @Test
+  void aReminderOnTheirAfterItsDoneChoreDoesntStopItWaitingForTheReturnDay() {
+    UUID chore = afterChore("Vacuum", ana, today.plusDays(1));
+    UUID open = openOf(chore);
+    OffsetDateTime planned = today.plusDays(1).atTime(EIGHT_PM).atOffset(ZoneOffset.UTC);
+    // A housemate reminded Ana: on a scheduled chore that is only the reminder's cooldown.
+    jdbc.update(
+        "UPDATE chore_assignments SET flagged_at=?, flagged_by_user_id=? WHERE id=?",
+        planned.minusHours(6),
+        ben,
+        open);
+
+    away(ana, ana, today, today.plusDays(2));
+
+    assertThat(column(open, "due_at", OffsetDateTime.class))
+        .isEqualTo(today.plusDays(3).atTime(EIGHT_PM).atOffset(ZoneOffset.UTC));
+  }
+
   // ---- Overrides, ending early, editing
   // ----------------------------------------------------------
 

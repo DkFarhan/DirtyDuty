@@ -36,7 +36,6 @@ import {
 } from "@/lib/household/occurrence-actions"
 import { OccurrenceActionSheet } from "../occurrence-action-sheet"
 import { useChoreSteps } from "../use-chore-steps"
-import { RequestsCard } from "../requests/requests-card"
 import { useChoreRequests } from "../requests/use-chore-requests"
 import { takeRequestFocus } from "@/lib/household/requests"
 import { getLocalDateKey } from "../week-summary"
@@ -46,7 +45,13 @@ import {
   type HomeNavigationDestination,
   type HomeVisualTheme,
 } from "../redesign/home-screen-view"
-import { createHomeApplicationViewModel } from "../redesign/home-application-adapter"
+import {
+  createHomeApplicationViewModel,
+  thanksDetailFor,
+} from "../redesign/home-application-adapter"
+import { housemateSheetView } from "../redesign/home-today"
+import { HousemateChoreSheet } from "../redesign/housemate-chore-sheet"
+import { useProgress } from "@/lib/progress/progress-context"
 import { homeBoardRows } from "@/lib/board/board-view"
 import { HomeBoardSection } from "../board/home-board-section"
 import { useBoard } from "../board/use-board"
@@ -77,6 +82,12 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
   const [inviteHousehold, setInviteHousehold] = useState<Household | null>(null)
   const [actionTargetId, setActionTargetId] = useState<string | null>(null)
   const [actionSurface, setActionSurface] = useState<CardSurface>("card")
+  // Someone else's chore or a household job: the I did it / Remind sheet.
+  const [houseTarget, setHouseTarget] = useState<{ id: string; surface: CardSurface } | null>(null)
+  // "Marked done · Undo" for six seconds after "I did it", and Undo requests in flight.
+  const [undoToast, setUndoToast] = useState<{ id: string; surface: CardSurface } | null>(null)
+  const [undoingIds, setUndoingIds] = useState<Set<string>>(() => new Set())
+  const { refresh: refreshProgress } = useProgress()
   const [unreadCount, setUnreadCount] = useState(0)
   const dashboardRef = useRef<HouseholdDashboard | null>(null)
   const dashboardHouseholdIdRef = useRef<string | null>(null)
@@ -145,13 +156,9 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       let reconciledDashboard = nextDashboard
       for (const pending of pendingCompletions.current.values()) {
         if (pending.householdId !== household.id) continue
-        const serverAssignment = [
-          reconciledDashboard.today,
-          reconciledDashboard.thisWeek,
-          reconciledDashboard.overdue,
-        ]
-          .flat()
-          .find((assignment) => assignment.id === pending.assignmentId)
+        // Every list the server can return it in: a When needed job done today is only in
+        // jobsDoneToday, so a lost response is still confirmed rather than rolled back.
+        const serverAssignment = findDashboardAssignment(reconciledDashboard, pending.assignmentId)
         if (serverAssignment?.status === "COMPLETED") {
           pending.serverConfirmed = true
         } else {
@@ -241,6 +248,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       const confirmed = await choreApi.complete(household.id, assignmentId)
       requestSequence.current += 1
       progressMoments.completionConfirmed(confirmed)
+      if (confirmed.actions?.canUndo) setUndoToast({ id: assignmentId, surface })
       if (dashboardHouseholdIdRef.current === household.id && dashboardRef.current) {
         const reconciled = updateDashboardAssignment(dashboardRef.current, confirmed)
         dashboardRef.current = reconciled
@@ -379,6 +387,53 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       invalidateChores()
     } finally {
       releaseCompletion(operation)
+    }
+  }
+
+  /**
+   * Undo "I did it": the server puts the chore back as it was (its points, quests, medals and the
+   * turn too), then Home reloads, since an "After it's done" or "When needed" chore's next copy goes.
+   */
+  const uncompleteAssignment = async (assignmentId: string, surface: CardSurface = "card") => {
+    if (!household) return
+    const operation = `undo:${assignmentId}`
+    const previous =
+      dashboardHouseholdIdRef.current === household.id
+        ? findDashboardAssignment(dashboardRef.current, assignmentId)
+        : null
+    if (!previous || !claimCompletion(operation)) return
+    setUndoToast(null)
+    setCardFeedback(null)
+    setUndoingIds((current) => new Set(current).add(assignmentId))
+    try {
+      const restored = await choreApi.uncomplete(household.id, assignmentId)
+      requestSequence.current += 1
+      if (dashboardHouseholdIdRef.current === household.id && dashboardRef.current) {
+        dashboardRef.current = updateDashboardAssignment(dashboardRef.current, restored)
+        setDashboard(dashboardRef.current)
+      }
+      refreshProgress()
+      invalidateChores()
+      void loadDashboard()
+    } catch (cause) {
+      if (dashboardHouseholdIdRef.current === household.id) {
+        setCardFeedback(
+          cardFeedback(
+            previous,
+            cause instanceof ApiError ? cause.message : "Unable to undo this. Please try again.",
+            "error",
+            surface,
+          ),
+        )
+      }
+      invalidateChores()
+    } finally {
+      releaseCompletion(operation)
+      setUndoingIds((current) => {
+        const next = new Set(current)
+        next.delete(assignmentId)
+        return next
+      })
     }
   }
 
@@ -524,7 +579,44 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     flaggingIds,
     pushHealth,
     basics: { canManage: basics.canManage, adding: basics.adding, error: basics.error },
+    requests: requests.items,
+    requestBusyId: requests.busyId,
+    requestError:
+      requests.feedback?.tone === "error"
+        ? { requestId: requests.feedback.requestId, message: requests.feedback.message }
+        : null,
+    undoingIds,
   })
+  const houseAssignment = houseTarget
+    ? findDashboardAssignment(currentDashboard, houseTarget.id)
+    : null
+  const houseFeedback =
+    houseTarget && cardFeedbackState?.assignmentId === houseTarget.id ? cardFeedbackState : null
+  const houseView =
+    household && houseTarget && houseAssignment
+      ? housemateSheetView(
+          houseAssignment,
+          state.currentUser.id,
+          household.timezone,
+          Date.now(),
+          (assignment) => thanksDetailFor(assignment, household.timezone),
+        )
+      : null
+  // The sheet's "Reminder sent" is worked out from the time of the render: re-render when the
+  // 2-hour window ends, so it turns into "Remind again" while the sheet stays open.
+  const [, setReminderTick] = useState(0)
+  const remindAgainAt =
+    houseView?.reminder?.state === "reminder-sent" ? houseView.reminder.remindAgainAt : null
+  useEffect(() => {
+    if (remindAgainAt === null) return
+    const timer = window.setTimeout(
+      () => setReminderTick((tick) => tick + 1),
+      Math.max(0, remindAgainAt - Date.now()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [remindAgainAt])
+  const dismissUndoToast = useCallback(() => setUndoToast(null), [])
+  const undoTarget = undoToast ? findDashboardAssignment(currentDashboard, undoToast.id) : null
   const { board } = useBoard(household?.id ?? null)
   const onNavigate = (destination: HomeNavigationDestination) =>
     navigate(destination === "home" ? "dashboard" : destination)
@@ -557,28 +649,33 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
         onCompleteChore={(id, surface) => choreSteps.requestComplete(id, surface)}
         onOpenSteps={(id, surface) => choreSteps.openSteps(id, surface)}
         onCancelRequest={(requestId, choreId) => void cancelRequest(requestId, choreId, "card")}
-        requestsSection={
-          <RequestsCard
-            busyId={requests.busyId}
-            feedback={requests.feedback}
-            items={requests.items}
-            onAccept={requests.accept}
-            onDecline={requests.decline}
-            theme={theme === "dark" ? "dark" : "light"}
-          />
+        onAcceptRequest={requests.accept}
+        onDeclineRequest={requests.decline}
+        onUndoChore={(id, surface) => void uncompleteAssignment(id, surface)}
+        onOpenHouseChore={(id, surface) => {
+          setCardFeedback(null)
+          setHouseTarget({ id, surface })
+        }}
+        undoToast={
+          undoToast && undoTarget?.status === "COMPLETED"
+            ? {
+                id: undoToast.id,
+                message: "Marked done",
+                onUndo: () => void uncompleteAssignment(undoToast.id, undoToast.surface),
+                onDismiss: dismissUndoToast,
+              }
+            : null
         }
         onOpenChoreActions={(id, surface = "card") => {
           setActionSurface(surface)
           setActionTargetId(id)
         }}
-        onFlagJob={(id) => void flagAssignment(id)}
         onNavigate={onNavigate}
         onOpenNotifications={() => openNotifications("dashboard")}
         onPushAction={onPushAction}
         onRetry={() => void loadDashboard()}
         onRetryNotificationCount={() => void loadUnreadCount()}
-        onAddBasics={() => void basics.add()}
-        onMakeOwnChore={basics.makeOwn}
+        onAddChore={basics.makeOwn}
         theme={theme}
         viewModel={viewModel}
       />
@@ -613,6 +710,22 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
             void cancelRequest(requestId, target, actionSurface)
           }}
           theme={theme}
+        />
+      )}
+      {household && houseTarget && houseAssignment && houseView && (
+        <HousemateChoreSheet
+          completing={completingIds.has(`${household.id}:${houseTarget.id}`)}
+          error={houseFeedback?.tone === "error" ? houseFeedback.message : null}
+          onClose={() => setHouseTarget(null)}
+          onComplete={() => {
+            const target = houseTarget
+            setHouseTarget(null)
+            choreSteps.requestComplete(target.id, target.surface)
+          }}
+          onRemind={() => void flagAssignment(houseTarget.id)}
+          reminding={flaggingIds.has(houseTarget.id)}
+          theme={theme}
+          view={houseView}
         />
       )}
       {choreSteps.elements}

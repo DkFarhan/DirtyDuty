@@ -82,15 +82,14 @@ describe("Home application adapter", () => {
     })
     expect(viewModel.greeting).toBe("Good afternoon,")
     expect(viewModel.dateLabel).toBe("Wednesday, October 28")
-    expect(viewModel.attentionChore?.id).toBe("late-a")
-    expect(viewModel.additionalAttentionChores?.map(({ id }) => id)).toEqual(["late-b"])
-    expect(viewModel.todayChores.map(({ id }) => id)).toEqual(["today", "done"])
-    expect(viewModel.todayChores[0]).toMatchObject({ canComplete: true, completing: true })
-    expect(viewModel.todayChores[1]).toMatchObject({
-      status: "COMPLETED",
-      canComplete: false,
-      completedBy: "Alex",
-    })
+    // Yours today: overdue first (oldest first), then due today, then done.
+    expect(
+      viewModel.yoursToday.items.map((item) => (item.kind === "chore" ? item.id : item.id)),
+    ).toEqual(["late-a", "late-b", "today", "done"])
+    expect(viewModel.yoursToday.label).toBe("3 LEFT")
+    const due = viewModel.yoursToday.items[2]
+    expect(due.kind === "chore" && due.card).toMatchObject({ canComplete: true, completing: true })
+    expect(viewModel.yoursToday.items[3]).toMatchObject({ done: true, canUndo: false })
     expect(viewModel.upcomingGroups?.map((group) => group.chores.map(({ id }) => id))).toEqual([
       ["tomorrow"],
       ["friday"],
@@ -219,4 +218,57 @@ describe("Home application adapter", () => {
       expect(viewModel.pushNotice).toEqual({ heading, message, actionLabel })
     },
   )
+})
+
+describe("request errors", () => {
+  const request = {
+    id: "q1",
+    type: "HANDOFF" as const,
+    name: "Sam",
+    initial: "S",
+    title: "Water plants",
+    sentence: " asks if you can take Water plants",
+    detail: "Today by 5:00 PM",
+    acceptLabel: "Take it" as const,
+  }
+  function viewModelWith(
+    requestError: { requestId: string | null; message: string },
+    requests = [request],
+  ) {
+    return createHomeApplicationViewModel({
+      dashboard: {
+        weekSummary: { completedCount: 0, totalCount: 0, completionPercentage: 0 },
+        today: [],
+        thisWeek: [],
+        overdue: [],
+      },
+      householdId: "household-1",
+      householdName: "Home",
+      householdTimezone: "UTC",
+      currentUserId: userId,
+      displayName: "Alex",
+      notificationCount: 0,
+      status: "loaded",
+      errorMessage: null,
+      refreshError: null,
+      actionError: null,
+      notificationCountError: null,
+      completingIds: new Set(),
+      pushHealth: { status: "healthy", reason: null, message: null },
+      requests,
+      requestError,
+      now: new Date("2026-10-28T15:00:00Z"),
+    })
+  }
+
+  it("shows an error with no request to sit on (a 409 that removed it) in the notice", () => {
+    const viewModel = viewModelWith({ requestId: null, message: "Sam already took it back." }, [])
+    expect(viewModel.actionError).toBe("Sam already took it back.")
+  })
+
+  it("keeps a request's own error on that request", () => {
+    const viewModel = viewModelWith({ requestId: "q1", message: "Couldn't take it." })
+    expect(viewModel.actionError).toBeUndefined()
+    expect(viewModel.yoursToday?.items[0]).toMatchObject({ id: "q1", error: "Couldn't take it." })
+  })
 })

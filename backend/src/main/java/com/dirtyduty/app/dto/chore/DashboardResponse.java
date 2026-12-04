@@ -7,7 +7,11 @@ import java.util.List;
  * every member (participants or not); those chores are not repeated in {@code today} or {@code
  * thisWeek}. Week numbers follow the week credit rules in OccurrenceService. {@code myWeeks} lists
  * the Week by week chores the viewer has this period. {@code hasChores}: whether the household has
- * any chore (active or paused).
+ * any chore (active or paused). {@code jobsDoneToday}: the "When needed" occurrences the viewer
+ * finished today (household time), so Home can keep their Undo until midnight. {@code memberCount}:
+ * active members, so Home can tell someone living alone. {@code houseOverdue}: housemates' open
+ * chores whose deadline has passed (from any earlier day), the viewer's own and "When needed" jobs
+ * left out, so The house today shows them as overdue.
  */
 public record DashboardResponse(
     WeekSummary weekSummary,
@@ -17,7 +21,10 @@ public record DashboardResponse(
     List<AssignmentResponse> overdue,
     List<AssignmentResponse> householdJobs,
     List<MyWeek> myWeeks,
-    boolean hasChores) {
+    boolean hasChores,
+    List<AssignmentResponse> jobsDoneToday,
+    long memberCount,
+    List<AssignmentResponse> houseOverdue) {
   public record WeekSummary(long completedCount, long totalCount, double completionPercentage) {}
 
   /**

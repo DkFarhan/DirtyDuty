@@ -172,7 +172,10 @@ export type AssignmentDTO = {
     /** That completion's thanks while Progress is on (the household job card). */
     thanks?: ThanksSummary | null
   } | null
-  /** "Needs doing" flag on an open "When needed" occurrence. */
+  /**
+   * "Needs doing" on an open "When needed" occurrence, or "Remind" on a housemate's chore due
+   * today: who pressed it and when (one every two hours per chore).
+   */
   flag?: { at: string; byUserId: string; byDisplayName: string } | null
   repeat?: {
     intervalCount: number | null
@@ -219,8 +222,13 @@ export type OccurrenceActions = {
   /** Last day the viewer may move it to, or null for no limit. */
   moveLatest: string | null
   maxAssignees: number
-  /** "Needs doing": any member, on an open "When needed" occurrence. */
+  /**
+   * "Needs doing": any member, on an open "When needed" occurrence. "Remind": a housemate's other
+   * chore, open, due today or overdue.
+   */
   canFlag?: boolean
+  /** Undo "I did it": whoever did it, until midnight household time that day. */
+  canUndo?: boolean
 }
 
 export type HouseholdDashboard = {
@@ -247,6 +255,15 @@ export type HouseholdDashboard = {
   myWeeks?: MyWeek[]
   /** Whether the household has any chore (active or paused). Absent from older responses. */
   hasChores?: boolean
+  /** "When needed" occurrences the viewer finished today (keeps their Undo). Absent from older responses. */
+  jobsDoneToday?: AssignmentDTO[]
+  /** Active members; 1 means the viewer lives alone. Absent from older responses. */
+  memberCount?: number
+  /**
+   * Housemates' open chores past their deadline, from any day (not the viewer's, not When needed
+   * jobs). Absent from older responses.
+   */
+  houseOverdue?: AssignmentDTO[]
 }
 
 /** A Week by week chore the viewer has until {@link until}; {@link next} takes over after. */
@@ -298,6 +315,11 @@ export const choreApi = {
   complete: (householdId: string, assignmentId: string) =>
     api.post<AssignmentDTO>(
       `${householdPath(householdId)}/assignments/${encodeURIComponent(assignmentId)}/complete`,
+    ),
+  /** Undoes "I did it" (the person who did it, until midnight household time). */
+  uncomplete: (householdId: string, assignmentId: string) =>
+    api.post<AssignmentDTO>(
+      `${householdPath(householdId)}/assignments/${encodeURIComponent(assignmentId)}/uncomplete`,
     ),
   move: (householdId: string, assignmentId: string, date: string, time: string | null) =>
     api.post<AssignmentDTO>(
