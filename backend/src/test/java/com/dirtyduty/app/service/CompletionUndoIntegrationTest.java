@@ -51,7 +51,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
       "app.progress.week-close.enabled=false"
     })
 class CompletionUndoIntegrationTest {
-  private static final String PASSWORD = "undo-test-pw-1";
+  // Only hashed into the scratch database; nobody signs in with it.
+  private static final String PASSWORD = UUID.randomUUID().toString();
   private static final Instant NOW = Instant.parse("2026-11-25T15:00:00Z");
   private static final LocalDate THIS_WEEK = LocalDate.parse("2026-11-23");
 
