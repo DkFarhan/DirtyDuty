@@ -531,4 +531,90 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     expect(within(after).getByRole("button", { name: "Undo Garbage" })).toBeTruthy()
     expect(within(after).queryByRole("button", { name: "I did it" })).toBeNull()
   })
+
+  it("turns Reminder sent into Remind again when the 2-hour window ends, with the sheet open", async () => {
+    // Olive reminded Ben just under two hours ago.
+    const remindedAt = new Date(Date.now() - 2 * 60 * 60 * 1000 + 1_500).toISOString()
+    serve({
+      dashboard: {
+        ...dashboardWith([]),
+        householdJobs: [
+          job({ flag: { at: remindedAt, byUserId: "owner", byDisplayName: "Olive" } }),
+        ],
+      },
+      upcoming: [],
+    })
+    await startAtHome()
+
+    const section = await screen.findByRole("region", { name: "Household jobs" })
+    fireEvent.click(within(section).getByRole("button", { name: /waiting · Garbage/ }))
+    fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
+    const sheet = screen.getByRole("dialog", { name: "Garbage" })
+    expect(
+      (within(sheet).getByRole("button", { name: "Reminder sent" }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+
+    // No tap, no refresh: the window ends and the button comes back.
+    const again = await within(sheet).findByRole(
+      "button",
+      { name: "Remind again" },
+      { timeout: 4_000 },
+    )
+    expect((again as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it("gives a second completion's Undo toast its own six seconds", async () => {
+    const kitchen = chore()
+    const bath = chore({ id: "bath", choreId: "chore-bath", title: "Bathroom" })
+    const done = new Map<string, AssignmentDTO>()
+    const completed = (item: AssignmentDTO): AssignmentDTO => ({
+      ...item,
+      status: "COMPLETED",
+      canComplete: false,
+      completedAt: new Date().toISOString(),
+      completedByDisplayName: "Olive",
+      actions: { ...allActions, canUndo: true },
+    })
+    const state = () => [kitchen, bath].map((item) => done.get(item.id) ?? item)
+    serve({
+      dashboard: dashboardWith([kitchen, bath]),
+      upcoming: [],
+      action: async (url) => {
+        const item = url.includes("/bath/") ? bath : kitchen
+        done.set(item.id, completed(item))
+        return json(done.get(item.id))
+      },
+      after: () => ({ dashboard: dashboardWith(state()), upcoming: [] }),
+    })
+    await startAtHome()
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true })
+
+    const yours = screen.getByRole("region", { name: "Yours today" })
+    fireEvent.click(within(yours).getAllByRole("button", { name: "I did it" })[0])
+    await screen.findByText("Marked done")
+    await act(async () => {
+      vi.advanceTimersByTime(4_000)
+    })
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Yours today" })).getByRole("button", {
+        name: "I did it",
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Yours today" })).queryByRole("button", {
+          name: "I did it",
+        }),
+      ).toBeNull(),
+    )
+    // Past the first toast's six seconds, the second one is still up.
+    await act(async () => {
+      vi.advanceTimersByTime(3_000)
+    })
+    expect(screen.getByText("Marked done")).toBeTruthy()
+    await act(async () => {
+      vi.advanceTimersByTime(3_500)
+    })
+    expect(screen.queryByText("Marked done")).toBeNull()
+  })
 })

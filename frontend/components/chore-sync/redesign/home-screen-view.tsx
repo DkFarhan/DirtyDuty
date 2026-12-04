@@ -171,7 +171,8 @@ export interface HomeScreenViewProps {
   onAcceptRequest?: (requestId: string) => void
   onDeclineRequest?: (requestId: string) => void
   /** "Marked done · Undo" for six seconds after "I did it". */
-  undoToast?: { message: string; onUndo: () => void; onDismiss: () => void } | null
+  /** {@link id} is the chore it undoes: a new one gets its own toast and a fresh 6 s. */
+  undoToast?: { id: string; message: string; onUndo: () => void; onDismiss: () => void } | null
   /** Opens a chore's checklist tick sheet (E12). */
   onOpenSteps?: (choreId: string, surface?: CardSurface) => void
   onRetry: () => void
@@ -618,6 +619,7 @@ export function HomeScreenView({
 
       {undoToast && (
         <UndoToast
+          key={undoToast.id}
           message={undoToast.message}
           onDismiss={undoToast.onDismiss}
           onUndo={undoToast.onUndo}

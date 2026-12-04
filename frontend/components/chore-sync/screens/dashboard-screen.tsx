@@ -592,6 +592,29 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     : null
   const houseFeedback =
     houseTarget && cardFeedbackState?.assignmentId === houseTarget.id ? cardFeedbackState : null
+  const houseView =
+    household && houseTarget && houseAssignment
+      ? housemateSheetView(
+          houseAssignment,
+          state.currentUser.id,
+          household.timezone,
+          Date.now(),
+          (assignment) => thanksDetailFor(assignment, household.timezone),
+        )
+      : null
+  // The sheet's "Reminder sent" is worked out from the time of the render: re-render when the
+  // 2-hour window ends, so it turns into "Remind again" while the sheet stays open.
+  const [, setReminderTick] = useState(0)
+  const remindAgainAt =
+    houseView?.reminder?.state === "reminder-sent" ? houseView.reminder.remindAgainAt : null
+  useEffect(() => {
+    if (remindAgainAt === null) return
+    const timer = window.setTimeout(
+      () => setReminderTick((tick) => tick + 1),
+      Math.max(0, remindAgainAt - Date.now()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [remindAgainAt])
   const dismissUndoToast = useCallback(() => setUndoToast(null), [])
   const undoTarget = undoToast ? findDashboardAssignment(currentDashboard, undoToast.id) : null
   const { board } = useBoard(household?.id ?? null)
@@ -636,6 +659,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
         undoToast={
           undoToast && undoTarget?.status === "COMPLETED"
             ? {
+                id: undoToast.id,
                 message: "Marked done",
                 onUndo: () => void uncompleteAssignment(undoToast.id, undoToast.surface),
                 onDismiss: dismissUndoToast,
@@ -688,7 +712,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
           theme={theme}
         />
       )}
-      {household && houseTarget && houseAssignment && (
+      {household && houseTarget && houseAssignment && houseView && (
         <HousemateChoreSheet
           completing={completingIds.has(`${household.id}:${houseTarget.id}`)}
           error={houseFeedback?.tone === "error" ? houseFeedback.message : null}
@@ -701,13 +725,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
           onRemind={() => void flagAssignment(houseTarget.id)}
           reminding={flaggingIds.has(houseTarget.id)}
           theme={theme}
-          view={housemateSheetView(
-            houseAssignment,
-            state.currentUser.id,
-            household.timezone,
-            Date.now(),
-            (assignment) => thanksDetailFor(assignment, household.timezone),
-          )}
+          view={houseView}
         />
       )}
       {choreSteps.elements}

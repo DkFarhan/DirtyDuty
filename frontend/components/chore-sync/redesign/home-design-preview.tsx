@@ -156,7 +156,12 @@ export function HomeDesignPreview() {
             theme={theme}
             undoToast={
               toast
-                ? { message: "Marked done", onUndo: () => setToast(false), onDismiss: dismissToast }
+                ? {
+                    id: "preview",
+                    message: "Marked done",
+                    onUndo: () => setToast(false),
+                    onDismiss: dismissToast,
+                  }
                 : null
             }
             viewModel={viewModel}

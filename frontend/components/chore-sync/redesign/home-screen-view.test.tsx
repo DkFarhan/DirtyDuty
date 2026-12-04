@@ -224,7 +224,7 @@ describe("HomeScreenView", () => {
         onOpenNotifications={vi.fn()}
         onRetry={vi.fn()}
         theme="dark"
-        undoToast={{ message: "Marked done", onUndo, onDismiss: vi.fn() }}
+        undoToast={{ id: "trash", message: "Marked done", onUndo, onDismiss: vi.fn() }}
         viewModel={homePreviewFixture}
       />,
     )
