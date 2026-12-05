@@ -17,7 +17,9 @@ import com.dirtyduty.app.progress.ThanksService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -112,6 +114,31 @@ class ThanksIntegrationTest {
     userIds.clear();
   }
 
+  /**
+   * The window runs to the end of the day after the completion in the household's time zone (UTC+14
+   * here, so a UTC day would give a different answer): yesterday's first second is in, the second
+   * before it is out, for canThank and the send alike.
+   */
+  @Test
+  void windowEndsAtTheEndOfTheDayAfterInHouseholdTime() {
+    ZoneId zone = ZoneId.of("Pacific/Kiritimati");
+    jdbc.update("UPDATE households SET timezone=? WHERE id=?", zone.getId(), householdId);
+    Instant yesterdayStarts =
+        LocalDate.ofInstant(NOW, zone).minusDays(1).atStartOfDay(zone).toInstant();
+    UUID inside = completion("Clean the bathroom", ben, yesterdayStarts);
+    UUID outside = completion("Clean the bathroom", ben, yesterdayStarts.minusSeconds(1));
+
+    Map<UUID, ThanksSummary> summaries =
+        thanksService.forCompletions(householdId, ana, List.of(inside, outside));
+    assertThat(summaries.get(inside).canThank()).isTrue();
+    assertThat(summaries.get(outside).canThank()).isFalse();
+
+    assertThatThrownBy(() -> send(ana, "COMPLETION", outside, "sparkling"))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage("Thanks can be sent until the end of the day after it's done.");
+    assertThat(send(ana, "COMPLETION", inside, "sparkling").viewerThanked()).isTrue();
+  }
+
   @Test
   void sendRulesSelfDuplicateWindowStickerSetAndMembership() {
     UUID washroom = completion("Clean the bathroom", ben, NOW.minus(Duration.ofHours(2)));
@@ -132,7 +159,7 @@ class ThanksIntegrationTest {
         .hasMessageContaining("yourself");
     assertThatThrownBy(() -> send(cal, "COMPLETION", old, "sparkling"))
         .isInstanceOf(InvalidHouseholdException.class)
-        .hasMessageContaining("7 days");
+        .hasMessageContaining("end of the day after");
     // Chef's kiss is a kitchen sticker, not a bathroom one.
     assertThatThrownBy(() -> send(cal, "COMPLETION", washroom, "chefs_kiss"))
         .isInstanceOf(InvalidHouseholdException.class)

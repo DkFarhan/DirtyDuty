@@ -334,10 +334,10 @@ class QuestsIntegrationTest {
     for (int i = 1; i <= 3; i++) {
       occurrence("Misc item " + i, NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
     }
-    // Bea finished one two hours ago. Cam's, last Saturday, is still thankable today but leaves
-    // the 7-day window before the week ends, so it doesn't count.
+    // Bea finished one two hours ago. Cam's, on Monday, is in this week but its thanks window
+    // closed at the end of Tuesday (household time), so it doesn't count.
     completion("Misc item", bea, NOW.minusSeconds(7200));
-    completion("Misc item", cam, NOW.minusSeconds(86400L * 4));
+    completion("Misc item", cam, NOW.minusSeconds(86400L * 2));
 
     questService.ensureQuietly(householdId, alex);
 

@@ -4,18 +4,21 @@ import { useEffect, useState } from "react"
 import {
   ArrowLeftRight,
   Bell,
+  CalendarDays,
   Check,
   ChevronRight,
   CircleAlert,
+  CircleX,
   Clock,
   House,
+  ListChecks,
   Plus,
   Repeat,
   Undo2,
 } from "lucide-react"
 import type { CardSurface } from "@/lib/household/card-feedback"
-import { useProgress, useProgressEnabled } from "@/lib/progress/progress-context"
-import { faceFor } from "@/lib/progress/view-model"
+import type { StepsChipView } from "@/lib/household/steps"
+import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import { CardChips } from "../card-chips"
 import { CardFeedbackMessage } from "../card-feedback"
@@ -27,34 +30,13 @@ import type {
   HomeYoursEntryViewModel,
   HomeYoursTodayViewModel,
 } from "./home-screen-view"
+import { AvatarCluster } from "./avatar-cluster"
 import styles from "./home-today-sections.module.css"
-
-/** The member's face colour, as on Progress and Thanks; neutral while Progress loads or is off. */
-function Avatar({
-  initial,
-  userId,
-  size = 32,
-}: {
-  initial: string
-  userId: string | null
-  size?: 32 | 38
-}) {
-  const { colorFor } = useProgress()
-  const [from, to] = faceFor(userId ? colorFor(userId) : "neutral")
-  return (
-    <span
-      aria-hidden="true"
-      className={styles.avatar}
-      data-size={size}
-      style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-    >
-      {initial}
-    </span>
-  )
-}
 
 function StatusIcon({ tone, swap }: { tone: HomeStatusTone; swap?: boolean }) {
   if (tone === "overdue") return <CircleAlert aria-hidden="true" size={15} strokeWidth={2.2} />
+  if (tone === "upcoming") return <CalendarDays aria-hidden="true" size={15} strokeWidth={2.2} />
+  if (tone === "cancelled") return <CircleX aria-hidden="true" size={15} strokeWidth={2.2} />
   if (tone === "asked")
     return swap ? (
       <ArrowLeftRight aria-hidden="true" size={15} strokeWidth={2.2} />
@@ -145,22 +127,72 @@ export interface YoursTodayHandlers {
   onDeclineRequest?: (requestId: string) => void
 }
 
-function YoursCard({
+/** "2 of 6 steps · View steps" (Figma 552:471): the checklist, opened from its link. */
+function StepsLine({
+  steps,
+  title,
+  onOpen,
+}: {
+  steps: StepsChipView | null | undefined
+  title: string
+  onOpen?: () => void
+}) {
+  if (!steps) return null
+  return (
+    <p className={styles.stepsLine} data-testid="steps-line">
+      <ListChecks aria-hidden="true" size={14} strokeWidth={2.2} />
+      <span>{steps.text}</span>
+      {steps.interactive && onOpen && (
+        <>
+          <span aria-hidden="true">·</span>
+          <button
+            aria-haspopup="dialog"
+            aria-label={`View steps for ${title}`}
+            className={styles.viewSteps}
+            data-steps-chip
+            onClick={onOpen}
+            type="button"
+          >
+            View steps
+          </button>
+        </>
+      )}
+    </p>
+  )
+}
+
+/**
+ * Chore card · Yours (Figma 525:73), on Home and My Chores. Due now: the filled "I did it" with the
+ * accent bar. Upcoming (a later day): calendar status, outline "I did it", no bar. Cancelled: a
+ * quiet card with no button.
+ */
+export function ChoreCard({
   entry,
   theme,
   handlers,
+  anchored = false,
 }: {
   entry: Extract<HomeYoursEntryViewModel, { kind: "chore" }>
   theme: HomeVisualTheme
   handlers: YoursTodayHandlers
+  /** My Chores: the card carries its list anchor (#assignment-id), for opening it in view. */
+  anchored?: boolean
 }) {
   const chore = entry.card
   const showActions = Boolean(chore.hasActions && handlers.onOpenActions)
   const cancelRequestId = handlers.onCancelRequest ? (chore.request?.cancelRequestId ?? null) : null
-  const canComplete = chore.canComplete !== false
+  const canComplete = chore.canComplete !== false && entry.tone !== "cancelled"
+  // Thanks belong to Progress: shown only when the household has it on.
+  const progressEnabled = useProgressEnabled()
   return (
     <>
-      <article className={styles.card} data-occurrence-card={entry.id} data-yours-tone={entry.tone}>
+      <article
+        className={styles.card}
+        data-chore-id={anchored ? entry.id : undefined}
+        data-occurrence-card={entry.id}
+        data-yours-tone={entry.tone}
+        id={anchored ? `assignment-${entry.id}` : undefined}
+      >
         <span aria-hidden="true" className={styles.accentBar} />
         <div className={styles.titleRow}>
           <h3>{entry.title}</h3>
@@ -184,43 +216,54 @@ function YoursCard({
             )}
           </span>
         </p>
-        {entry.detail && <p className={styles.detail}>{entry.detail}</p>}
+        {entry.detail &&
+          (entry.lastDoneThanks && progressEnabled ? (
+            <div className={styles.detailRow}>
+              <p className={styles.detail}>{entry.detail}</p>
+              <ThanksRow
+                className={styles.houseThanks}
+                detail={entry.lastDoneThanks.detail}
+                summary={entry.lastDoneThanks.summary}
+                variant="inline"
+              />
+            </div>
+          ) : (
+            <p className={styles.detail}>{entry.detail}</p>
+          ))}
         <CardChips
           awayNote={entry.detail?.startsWith("Covering for") ? null : chore.awayNote}
           className={styles.chips}
-          onOpenSteps={
-            handlers.onOpenSteps && (() => handlers.onOpenSteps?.(entry.id, entry.surface))
-          }
-          steps={chore.steps}
           title={chore.title}
           weekChip={chore.weekChip}
+        />
+        <StepsLine
+          onOpen={handlers.onOpenSteps && (() => handlers.onOpenSteps?.(entry.id, entry.surface))}
+          steps={chore.steps}
+          title={chore.title}
         />
         <RequestNote kind={chore.request?.noteKind} label={chore.request?.noteLabel} />
         {chore.request?.waitingLabel && (
           <p className={styles.detail}>{chore.request.waitingLabel}</p>
         )}
-        {(canComplete || cancelRequestId) && (
-          <div className={cancelRequestId ? styles.actionPair : undefined}>
-            {canComplete && (
-              <button
-                aria-busy={chore.completing}
-                className={styles.primary}
-                disabled={chore.completing}
-                onClick={() => handlers.onComplete(entry.id, entry.surface)}
-                type="button"
-              >
-                {!chore.completing && <Check aria-hidden="true" size={18} strokeWidth={2.6} />}
-                {chore.completing ? "Completing..." : "I did it"}
-              </button>
-            )}
-            {cancelRequestId && (
-              <CancelRequestButton
-                className={styles.secondary}
-                onCancel={() => handlers.onCancelRequest?.(cancelRequestId, entry.id)}
-                title={entry.title}
-              />
-            )}
-          </div>
+        {cancelRequestId && (
+          <CancelRequestButton
+            className={styles.cancelLine}
+            onCancel={() => handlers.onCancelRequest?.(cancelRequestId, entry.id)}
+            title={entry.title}
+          />
+        )}
+        {canComplete && (
+          <button
+            aria-busy={chore.completing}
+            aria-label={`${chore.completing ? "Completing" : "I did it"}: ${entry.title}`}
+            className={styles.primary}
+            disabled={chore.completing}
+            onClick={() => handlers.onComplete(entry.id, entry.surface)}
+            type="button"
+          >
+            {!chore.completing && <Check aria-hidden="true" size={18} strokeWidth={2.6} />}
+            {chore.completing ? "Completing..." : "I did it"}
+          </button>
         )}
       </article>
       <CardFeedbackMessage feedback={chore.feedback} theme={theme} />
@@ -333,7 +376,7 @@ export function YoursTodaySection({
                 onUndo={handlers.onUndo}
               />
             ) : (
-              <YoursCard entry={entry} handlers={handlers} key={entry.id} theme={theme} />
+              <ChoreCard entry={entry} handlers={handlers} key={entry.id} theme={theme} />
             ),
           )}
         </div>
@@ -353,7 +396,7 @@ function HouseRowItem({
   const done = row.state === "done"
   const body = (
     <>
-      <Avatar initial={row.initial} userId={row.ownerId} />
+      <AvatarCluster people={row.people} size={32} />
       <span className={styles.rowText}>
         <span className={styles.rowTitle}>{row.title}</span>
         <span className={styles.rowWho}>{row.whoLine}</span>

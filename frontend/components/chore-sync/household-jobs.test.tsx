@@ -214,9 +214,9 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     const sheet = screen.getByRole("dialog", { name: "Garbage" })
     expect(within(sheet).getByText("Ben's turn")).toBeTruthy()
     expect(within(sheet).getByText("Last done 2 days ago by Abubakar")).toBeTruthy()
-    expect(within(sheet).getByRole("button", { name: "Remind Ben" })).toBeTruthy()
+    expect(within(sheet).getByRole("button", { name: "Needs doing" })).toBeTruthy()
     // Not in the rotation: nothing to do but remind.
-    expect(within(sheet).queryByRole("button", { name: "I did it" })).toBeNull()
+    expect(within(sheet).queryByRole("button", { name: /^I did it/ })).toBeNull()
   })
   it("hides the section when the household has no When needed chores", async () => {
     serve({ dashboard: dashboardWith([]), upcoming: [] })
@@ -251,7 +251,7 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     fireEvent.click(within(section).getByRole("button", { name: /waiting · Garbage/ }))
     fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
     const sheet = screen.getByRole("dialog", { name: "Garbage" })
-    fireEvent.click(within(sheet).getByRole("button", { name: "Remind Ben" }))
+    fireEvent.click(within(sheet).getByRole("button", { name: "Needs doing" }))
     expect(
       (within(sheet).getByRole("button", { name: "Reminder sent" }) as HTMLButtonElement).disabled,
     ).toBe(true)
@@ -264,12 +264,12 @@ describe("household jobs (When needed) on Home and My Chores", () => {
       await within(sheet).findByText("You can remind again at 4:59 PM.", {}, { timeout: 3_000 }),
     ).toBeTruthy()
   })
-  it("lets a participant whose turn it is not do the job with I did it from My Chores", async () => {
+  it("lets a participant whose turn it is not do the job from Home, not My Chores", async () => {
     const theirTurn = job({ canComplete: true })
     const completed = { ...theirTurn, status: "COMPLETED" as const, canComplete: false }
     const calls: string[] = []
     serve({
-      dashboard: dashboardWith([]),
+      dashboard: { ...dashboardWith([]), householdJobs: [theirTurn] },
       upcoming: [theirTurn],
       action: async (url) => {
         calls.push(url)
@@ -277,12 +277,23 @@ describe("household jobs (When needed) on Home and My Chores", () => {
       },
     })
     await startAtHome()
-    fireEvent.click(screen.getAllByRole("button", { name: /My chores/i })[0])
 
     const section = await screen.findByRole("region", { name: "Household jobs" })
-    expect(within(section).getByText("Ben's turn")).toBeTruthy()
-    fireEvent.click(within(section).getByRole("button", { name: "I did it Garbage" }))
+    fireEvent.click(within(section).getByRole("button", { name: /waiting · Garbage/ }))
+    fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
+    const sheet = screen.getByRole("dialog", { name: "Garbage" })
+    expect(within(sheet).getByRole("button", { name: "Needs doing" })).toBeTruthy()
+    fireEvent.click(within(sheet).getByRole("button", { name: /^I did it/ }))
     await waitFor(() => expect(calls.at(-1)).toMatch(/\/assignments\/garbage\/complete$/))
+  })
+
+  it("lists household jobs on My Chores only on the viewer's turn", async () => {
+    serve({ dashboard: dashboardWith([]), upcoming: [job({ canComplete: true })] })
+    await startAtHome()
+    fireEvent.click(screen.getAllByRole("button", { name: /My chores/i })[0])
+    await screen.findByRole("heading", { name: "My chores." })
+    expect(screen.queryByRole("region", { name: "Household jobs" })).toBeNull()
+    expect(screen.queryByText("Garbage")).toBeNull()
   })
 
   it("puts a flagged job first with a full-width I did it and no reminder button on the viewer's turn", async () => {
@@ -305,76 +316,46 @@ describe("household jobs (When needed) on Home and My Chores", () => {
 
     const section = await screen.findByRole("region", { name: "Household jobs" })
     const cards = within(section).getAllByRole("article")
-    expect(cards[0].getAttribute("aria-label")).toBe("Recycling")
-    expect(within(cards[0]).getByText("Your turn")).toBeTruthy()
-    expect(within(cards[0]).getByText("Not done yet")).toBeTruthy()
-    expect(within(cards[0]).getByText("Ben asked 10 min ago")).toBeTruthy()
-    expect(within(cards[0]).getByRole("button", { name: "I did it Recycling" })).toBeTruthy()
+    // Only the viewer's turn: Ben's Garbage waits on Home.
+    expect(cards).toHaveLength(1)
+    expect(within(cards[0]).getByRole("heading", { name: "Recycling" })).toBeTruthy()
+    expect(cards[0].textContent).toContain("Ben")
+    expect(within(cards[0]).getByRole("button", { name: "I did it: Recycling" })).toBeTruthy()
     expect(
       within(cards[0]).queryByRole("button", {
         name: /^(Needs doing|Reminder sent|Remind again):/,
       }),
     ).toBeNull()
   })
-  it("puts the Needs doing confirmation under the job card, then holds Reminder sent", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] })
-    vi.setSystemTime(new Date(`${today}T15:00:00Z`))
-    let flagged: AssignmentDTO | null = null
-    serve({
-      dashboard: dashboardWith([]),
-      upcoming: [job()],
-      action: async () => {
-        flagged = job({
-          flag: { at: new Date().toISOString(), byUserId: "owner", byDisplayName: "Olive" },
-        })
-        return json(flagged)
-      },
-      after: () => ({ dashboard: dashboardWith([]), upcoming: [flagged ?? job()] }),
-    })
-    await startAtHome()
-    fireEvent.click(screen.getAllByRole("button", { name: /My chores/i })[0])
-
-    fireEvent.click(await screen.findByRole("button", { name: "Needs doing: Garbage" }))
-    const confirmation = await screen.findByRole("status")
-    expect(confirmation.textContent).toBe("Flagged. Ben has been told.")
-    expect(confirmation.previousElementSibling?.getAttribute("aria-label")).toBe("Garbage")
-
-    const card = screen.getByRole("article", { name: "Garbage" })
-    expect(within(card).getByText("You asked just now")).toBeTruthy()
-    expect(
-      within(card)
-        .getByRole("button", { name: "Reminder sent: Garbage" })
-        .getAttribute("aria-disabled"),
-    ).toBe("true")
-    expect(within(card).getByText("You can remind again at 5:00 PM")).toBeTruthy()
-  })
   it("shows Already done next to the job's new open copy after someone else did it", async () => {
     let done = false
-    const fresh = job({ id: "garbage-next", turn: { userId: "owner", displayName: "Olive" } })
+    const olive = { userId: "owner", displayName: "Olive" }
+    const mine = job({ canComplete: true, turn: olive, assignees: [olive] })
+    const fresh = job({ id: "garbage-next", turn: olive, assignees: [olive] })
     serve({
       dashboard: dashboardWith([]),
-      upcoming: [job({ canComplete: true })],
+      upcoming: [mine],
       action: async () => {
         done = true
         return json({ message: "Already done by Ben." }, 409)
       },
       after: () => ({
         dashboard: dashboardWith([]),
-        upcoming: [done ? fresh : job({ canComplete: true })],
+        upcoming: [done ? fresh : mine],
       }),
     })
     await startAtHome()
     fireEvent.click(screen.getAllByRole("button", { name: /My chores/i })[0])
     const section = await screen.findByRole("region", { name: "Household jobs" })
-    fireEvent.click(within(section).getByRole("button", { name: "I did it Garbage" }))
+    fireEvent.click(within(section).getByRole("button", { name: "I did it: Garbage" }))
 
     const alert = await screen.findByRole("alert")
     expect(alert.textContent).toBe("Already done by Ben.")
     await waitFor(() =>
-      expect(document.querySelector('[data-household-job="garbage-next"]')).toBeTruthy(),
+      expect(document.querySelector('[data-occurrence-card="garbage-next"]')).toBeTruthy(),
     )
     expect(
-      document.querySelector('[data-household-job="garbage-next"]')?.nextElementSibling
+      document.querySelector('[data-occurrence-card="garbage-next"]')?.nextElementSibling
         ?.textContent,
     ).toBe("Already done by Ben.")
   })
@@ -415,6 +396,8 @@ describe("household jobs (When needed) on Home and My Chores", () => {
   it("offers only the rotation, in rotation order, when reassigning a When needed chore", async () => {
     const owned = job({
       canComplete: true,
+      turn: { userId: "owner", displayName: "Olive" },
+      assignees: [{ userId: "owner", displayName: "Olive" }],
       actions: { ...allActions, canMove: false, canSkip: false, canReassign: true, canFlag: true },
     })
     serve({ dashboard: dashboardWith([]), upcoming: [owned] })
@@ -459,7 +442,7 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     await startAtHome()
 
     const yours = screen.getByRole("region", { name: "Yours today" })
-    fireEvent.click(within(yours).getByRole("button", { name: "I did it" }))
+    fireEvent.click(within(yours).getByRole("button", { name: /^I did it/ }))
     await screen.findByText("Already done by Ben.", {}, { timeout: 3_000 })
     expect(screen.getAllByText("Already done by Ben.")).toHaveLength(1)
     const restored = screen.getByRole("region", { name: "Yours today" })
@@ -517,7 +500,7 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     await startAtHome()
 
     const yours = screen.getByRole("region", { name: "Yours today" })
-    const [garbageDone, kitchenDone] = within(yours).getAllByRole("button", { name: "I did it" })
+    const [garbageDone, kitchenDone] = within(yours).getAllByRole("button", { name: /^I did it/ })
     fireEvent.click(garbageDone)
     fireEvent.click(kitchenDone)
     await waitFor(() => expect(refreshed).toBe(true))
@@ -529,7 +512,7 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     })
     const after = screen.getByRole("region", { name: "Yours today" })
     expect(within(after).getByRole("button", { name: "Undo Garbage" })).toBeTruthy()
-    expect(within(after).queryByRole("button", { name: "I did it" })).toBeNull()
+    expect(within(after).queryByRole("button", { name: /^I did it/ })).toBeNull()
   })
 
   it("turns Reminder sent into Remind again when the 2-hour window ends, with the sheet open", async () => {
@@ -595,20 +578,20 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true })
 
     const yours = screen.getByRole("region", { name: "Yours today" })
-    fireEvent.click(within(yours).getAllByRole("button", { name: "I did it" })[0])
+    fireEvent.click(within(yours).getAllByRole("button", { name: /^I did it/ })[0])
     await screen.findByText("Marked done")
     await act(async () => {
       vi.advanceTimersByTime(4_000)
     })
     fireEvent.click(
       within(screen.getByRole("region", { name: "Yours today" })).getByRole("button", {
-        name: "I did it",
+        name: /^I did it/,
       }),
     )
     await waitFor(() =>
       expect(
         within(screen.getByRole("region", { name: "Yours today" })).queryByRole("button", {
-          name: "I did it",
+          name: /^I did it/,
         }),
       ).toBeNull(),
     )

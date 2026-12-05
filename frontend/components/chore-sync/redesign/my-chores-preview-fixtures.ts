@@ -1,139 +1,203 @@
-import type { MyChoreUpcomingViewModel, MyChoresViewModel } from "./my-chores-screen-view"
+import type { AssignmentDTO } from "@/lib/household/chores"
+import type { ThanksSummary } from "@/lib/progress/thanks"
+import { createMyChoresApplicationViewModel } from "./my-chores-application-adapter"
+import { PREVIEW_NOW, PREVIEW_TIME_ZONE, PREVIEW_VIEWER } from "./home-preview-fixtures"
+import type { MyChoresViewModel } from "./my-chores-screen-view"
 
-export const upcomingChoresFixture: MyChoreUpcomingViewModel[] = [
-  {
-    id: "preview-kitchen-floor",
-    title: "Kitchen Floor",
-    category: "Kitchen",
-    dateLabel: "Fri, Oct 30  ·  6:00 PM",
-    durationLabel: "About 30 min",
-    assignedTo: "You",
-    categoryIcon: 1,
-    priority: true,
-  },
-  {
-    id: "preview-trash",
-    title: "Trash",
-    category: "Trash",
-    dateLabel: "Mon, Nov 2  ·  6:00 PM",
-    durationLabel: "About 5 min",
-    assignedTo: "You",
-    categoryIcon: 2,
-  },
-  {
-    id: "preview-laundry",
-    title: "Laundry",
-    category: "Laundry",
-    dateLabel: "Tue, Nov 3  ·  7:00 PM",
-    durationLabel: "About 35 min",
-    assignedTo: "You, Sam",
-    categoryIcon: 3,
-  },
-  {
-    id: "preview-dishes",
-    title: "Dishes",
-    category: "Kitchen",
-    dateLabel: "Wed, Nov 4  ·  6:00 PM",
-    durationLabel: "About 20 min",
-    assignedTo: "You",
-    categoryIcon: 4,
-  },
-  {
-    id: "preview-vacuum-living-room",
-    title: "Vacuum Living Room",
-    category: "Living Room",
-    dateLabel: "Thu, Nov 5  ·  5:00 PM",
-    durationLabel: "About 25 min",
-    assignedTo: "You",
-    categoryIcon: 5,
-  },
-  {
-    id: "preview-bathroom-mirror",
-    title: "Bathroom Mirror",
-    category: "Bathroom",
-    dateLabel: "Fri, Nov 6  ·  6:00 PM",
-    durationLabel: "About 10 min",
-    assignedTo: "You",
-    categoryIcon: 6,
-  },
-  {
-    id: "preview-recycling",
-    title: "Recycling",
-    category: "Trash",
-    dateLabel: "Sat, Nov 7  ·  9:00 AM",
-    durationLabel: "About 10 min",
-    assignedTo: "You, Sam",
-    categoryIcon: 2,
-  },
-  {
-    id: "preview-dust-shelves",
-    title: "Dust Shelves",
-    category: "Living Room",
-    dateLabel: "Sun, Nov 8  ·  2:00 PM",
-    durationLabel: "About 20 min",
-    assignedTo: "You",
-    categoryIcon: 5,
-  },
-  {
-    id: "preview-mop-entryway",
-    title: "Mop Entryway",
-    category: "Floor",
-    dateLabel: "Mon, Nov 9  ·  6:00 PM",
-    durationLabel: "About 15 min",
-    assignedTo: "You",
-    categoryIcon: 1,
-  },
-]
+/**
+ * Design-preview data for My Chores (Figma 553:331 Upcoming, 553:721 Completed). It runs through
+ * the real adapter, so the preview shows what the app would. "Now" is Home's preview clock: Friday,
+ * Dec 4, 2:00 PM in New York.
+ */
 
-export const attentionChoreFixture: MyChoreUpcomingViewModel = {
-  id: "preview-washroom",
-  title: "Washroom",
-  category: "Bathroom",
-  dateLabel: "Mon, Oct 26  ·  6:00 PM",
-  durationLabel: "About 60 min",
-  assignedTo: "You, Sam",
-  categoryIcon: 6,
-  overdue: true,
+const SAM = { userId: "sam", displayName: "Sam" }
+const MATTHEW = { userId: "matthew", displayName: "Matthew" }
+const ABUBAKAR = { userId: "abubakar", displayName: "Abubakar" }
+const MAYA = { userId: "maya", displayName: "Maya" }
+const KAZI = { userId: "kazi", displayName: "Kazi" }
+
+const NO_ACTIONS = {
+  canMove: false,
+  canSkip: false,
+  canUnskip: false,
+  canReassign: false,
+  moveEarliest: null,
+  moveLatest: null,
+  maxAssignees: 1,
 }
 
-export const completedChoresFixture = [
-  {
-    id: "preview-completed-garbage-1",
-    title: "Garbage",
-    category: "Trash",
-    dateLabel: "Fri, Oct 23 · 9:00 AM",
-    durationLabel: "About 5 min",
-    assignedTo: "You",
-    completedBy: "Salman",
-  },
-  {
-    id: "preview-completed-garbage-2",
-    title: "Garbage",
-    category: "Trash",
-    dateLabel: "Sun, Oct 25 · 9:00 AM",
-    durationLabel: "About 5 min",
-    assignedTo: "You",
-    completedBy: "Salman",
-  },
-  {
-    id: "preview-completed-trash",
-    title: "Trash",
-    category: "Trash",
-    dateLabel: "Mon, Oct 26 · 6:00 PM",
-    durationLabel: "About 5 min",
-    assignedTo: "You",
-    completedBy: "Salman",
-  },
+function chore(id: string, title: string, overrides: Partial<AssignmentDTO> = {}): AssignmentDTO {
+  return {
+    id,
+    householdId: "preview",
+    choreId: `chore-${id}`,
+    categoryName: "Kitchen",
+    categoryIcon: "🍽️",
+    title,
+    scheduledFor: "2026-12-04",
+    dueAt: "2026-12-04T23:00:00Z",
+    status: "PENDING",
+    priority: "NORMAL",
+    difficulty: 1,
+    estimatedMinutes: null,
+    assignees: [PREVIEW_VIEWER],
+    canComplete: true,
+    completedAt: null,
+    completedByDisplayName: null,
+    overdue: false,
+    kind: "CALENDAR",
+    actions: { ...NO_ACTIONS, canMove: true, canSkip: true },
+    ...overrides,
+  }
+}
+
+function thanks(
+  recipient: { userId: string; displayName: string },
+  sourceId: string,
+  parts: Partial<ThanksSummary> = {},
+): ThanksSummary {
+  return {
+    sourceType: "COMPLETION",
+    sourceId,
+    recipient: { ...recipient, avatarUrl: null },
+    count: 0,
+    senders: [],
+    topSticker: null,
+    viewerThanked: false,
+    viewerSticker: null,
+    canThank: false,
+    set: "kitchen",
+    setName: "Kitchen set",
+    stickers: ["appreciated", "lifesaver", "spotless", "legend"],
+    ...parts,
+  }
+}
+
+const upcoming: AssignmentDTO[] = [
+  chore("toilet-paper", "Restock toilet paper", {
+    kind: "AS_NEEDED",
+    categoryName: "Bathroom",
+    categoryIcon: "🛁",
+    scheduledFor: "2026-12-01",
+    dueAt: null,
+    assignees: [PREVIEW_VIEWER],
+    turn: PREVIEW_VIEWER,
+    lastDone: {
+      at: "2026-12-03T22:00:00Z",
+      byUserId: MAYA.userId,
+      byDisplayName: MAYA.displayName,
+      completionId: "c-toilet-paper",
+      thanks: thanks(MAYA, "c-toilet-paper", { canThank: true }),
+    },
+    actions: { ...NO_ACTIONS, canFlag: true },
+  }),
+  chore("bathroom", "Clean bathroom", {
+    categoryName: "Bathroom",
+    categoryIcon: "🛁",
+    scheduledFor: "2026-12-02",
+    dueAt: "2026-12-03T04:00:00Z",
+    estimatedMinutes: 60,
+    assignees: [PREVIEW_VIEWER, ABUBAKAR],
+    overdue: true,
+    steps: { total: 6, ticked: 2, canTick: true, items: [] },
+  }),
+  chore("kitchen-floor", "Kitchen floor", {
+    scheduledFor: "2026-12-05",
+    dueAt: "2026-12-05T23:00:00Z",
+    estimatedMinutes: 30,
+    priority: "HIGH",
+  }),
+  chore("vacuum", "Vacuum living room", {
+    categoryName: "Living room",
+    categoryIcon: "🏠",
+    scheduledFor: "2026-12-06",
+    dueAt: "2026-12-06T22:00:00Z",
+    estimatedMinutes: 25,
+    originalDate: "2026-12-05",
+    moved: true,
+    awayFrom: SAM,
+  }),
+  chore("laundry", "Laundry", {
+    categoryName: "Laundry",
+    categoryIcon: "🧺",
+    scheduledFor: "2026-12-07",
+    dueAt: "2026-12-08T00:00:00Z",
+    estimatedMinutes: 35,
+    assignees: [PREVIEW_VIEWER, SAM],
+  }),
+  chore("plants", "Water the plants", {
+    categoryName: "Plants",
+    categoryIcon: "🪴",
+    scheduledFor: "2026-12-08",
+    dueAt: "2026-12-08T14:00:00Z",
+    estimatedMinutes: 10,
+  }),
 ]
 
-export const myChoresPreviewFixture: MyChoresViewModel = {
+const done = (
+  id: string,
+  title: string,
+  at: string,
+  by: { userId: string; displayName: string },
+  overrides: Partial<AssignmentDTO> = {},
+) =>
+  chore(id, title, {
+    status: "COMPLETED",
+    canComplete: false,
+    completedAt: at,
+    completedByDisplayName: by.displayName,
+    completedByUserId: by.userId,
+    actions: NO_ACTIONS,
+    thanks: thanks(by, `c-${id}`),
+    ...overrides,
+  })
+
+const completed: AssignmentDTO[] = [
+  done("organic", "Take out organic", "2026-12-04T15:57:00Z", PREVIEW_VIEWER, {
+    categoryName: "Trash",
+    categoryIcon: "🗑️",
+    assignees: [MATTHEW],
+    thanks: thanks(PREVIEW_VIEWER, "c-organic", {
+      count: 1,
+      senders: [{ ...ABUBAKAR, avatarUrl: null }],
+      topSticker: { key: "lifesaver", count: 1 },
+    }),
+  }),
+  done("microwave", "Clean microwave", "2026-12-04T14:40:00Z", PREVIEW_VIEWER),
+  done("laundry-done", "Laundry", "2026-12-04T01:10:00Z", SAM, {
+    categoryName: "Laundry",
+    categoryIcon: "🧺",
+    thanks: thanks(SAM, "c-laundry-done", { canThank: true }),
+  }),
+  done("plants-done", "Water the plants", "2026-12-03T14:00:00Z", PREVIEW_VIEWER, {
+    categoryName: "Plants",
+    categoryIcon: "🪴",
+  }),
+  done("garbage", "Take out garbage", "2026-12-02T02:21:00Z", PREVIEW_VIEWER, {
+    categoryName: "Trash",
+    categoryIcon: "🗑️",
+    assignees: [MATTHEW],
+  }),
+  done("shower", "Clean shower tub", "2026-12-01T23:00:00Z", KAZI, {
+    categoryName: "Bathroom",
+    categoryIcon: "🛁",
+  }),
+]
+
+export const myChoresPreviewFixture: MyChoresViewModel = createMyChoresApplicationViewModel({
+  upcoming,
+  completed,
+  currentUserId: PREVIEW_VIEWER.userId,
+  currentUserName: PREVIEW_VIEWER.displayName,
+  householdTimezone: PREVIEW_TIME_ZONE,
+  householdId: "preview",
+  completingIds: new Set(),
+  now: PREVIEW_NOW.getTime(),
   status: "loaded",
-  attentionChore: attentionChoreFixture,
-  upcomingChores: upcomingChoresFixture,
-  completedChores: completedChoresFixture,
-  completedHeading: "Three things, taken care of.",
-  completingIds: [],
-}
+  errorMessage: null,
+  refreshError: null,
+  actionError: null,
+})
 
 export type MyChoresPreviewScenario =
   | "upcoming"
@@ -152,17 +216,16 @@ export function createMyChoresScenario(scenario: MyChoresPreviewScenario): MyCho
         ...myChoresPreviewFixture,
         attentionChore: null,
         upcomingChores: [],
+        householdJobs: [],
       }
     case "empty-completed":
       return {
         ...myChoresPreviewFixture,
         completedChores: [],
+        completedGroups: [],
       }
     case "loading":
-      return {
-        ...myChoresPreviewFixture,
-        status: "loading",
-      }
+      return { ...myChoresPreviewFixture, status: "loading" }
     case "error":
       return {
         ...myChoresPreviewFixture,
@@ -177,7 +240,12 @@ export function createMyChoresScenario(scenario: MyChoresPreviewScenario): MyCho
     case "pending":
       return {
         ...myChoresPreviewFixture,
-        completingIds: ["preview-kitchen-floor"],
+        upcomingChores: myChoresPreviewFixture.upcomingChores.map((chore) =>
+          chore.id === "kitchen-floor"
+            ? { ...chore, card: { ...chore.card, completing: true } }
+            : chore,
+        ),
+        completingIds: ["kitchen-floor"],
       }
     case "completed":
     case "upcoming":

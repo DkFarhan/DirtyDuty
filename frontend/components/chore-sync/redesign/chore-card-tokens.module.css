@@ -1,0 +1,62 @@
+/* The chore card system's tokens (Figma 525:73-105, 550:1033, 551:1240): Home's Yours today, The
+   house today and the Undo toast, and My Chores' cards and Completed rows. One set, applied by
+   both screens' roots, so the two never drift. Same values as the household job card's tokens. */
+
+.dark {
+  --card-surface: linear-gradient(137deg, #0e2c36 0%, #0c2630 71.43%);
+  --card-border: #2a5059;
+  --status-text: #d3e9e7;
+  --detail-text: #98b3b9;
+  --asked: #ffc98a;
+  --card-accent-bar: rgb(118 233 222 / 56%);
+  --primary-bg: #79e7de;
+  --primary-text: #06222a;
+  --outline: #2f6168;
+  --outline-text: #c2fcf4;
+  --quiet-surface: #11323a;
+  --quiet-text: #7fa7a9;
+  --hint: #6f9196;
+  --check-surface: rgb(121 231 222 / 16%);
+  --toast-bg: #163740;
+  --toast-border: #2a5059;
+  /* The Thank pill on a done house row, and the Household jobs tile. */
+  --thank-mint: #76e9de;
+  --thank-ink: #76e9de;
+  --jobs-tile: #163f47;
+  /* Faces in a house row (Figma 525:104): the ring matches the list behind them. */
+  --face-ring: #0d2933;
+  --face-badge: #1b3a42;
+  --face-badge-text: #d3e9e7;
+  /* A Completed row's category tile (Figma 550:1033). */
+  --tile-surface: rgb(118 233 222 / 10%);
+  --tile-border: rgb(118 233 222 / 22%);
+  --received-border: rgb(211 233 231 / 22%);
+}
+
+.light {
+  --card-surface: linear-gradient(180deg, #eff7f4 0%, #fbfefc 55%, #eff7f4 100%);
+  --card-border: rgb(13 112 108 / 22%);
+  --status-text: #2f5055;
+  --detail-text: #4a6569;
+  --asked: #8a4b06;
+  --card-accent-bar: rgb(13 112 108 / 48%);
+  --primary-bg: #10756f;
+  --primary-text: #ffffff;
+  --outline: rgb(13 112 108 / 35%);
+  --outline-text: #0d706c;
+  --quiet-surface: #eaf4f1;
+  --quiet-text: #5f7d80;
+  --hint: #698487;
+  --check-surface: rgb(13 112 108 / 14%);
+  --toast-bg: #e3efec;
+  --toast-border: rgb(13 112 108 / 22%);
+  --thank-mint: #168d86;
+  --thank-ink: #0d706c;
+  --jobs-tile: #fbfefc;
+  --face-ring: #e3efec;
+  --face-badge: #e3efec;
+  --face-badge-text: #2f5055;
+  --tile-surface: rgb(13 112 108 / 9%);
+  --tile-border: rgb(13 112 108 / 19%);
+  --received-border: rgb(47 80 85 / 22%);
+}

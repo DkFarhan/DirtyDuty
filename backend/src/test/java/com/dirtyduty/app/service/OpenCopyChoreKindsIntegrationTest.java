@@ -300,11 +300,15 @@ class OpenCopyChoreKindsIntegrationTest {
                 UUID.class,
                 open))
         .isEqualTo(home.ana());
-    // Completed lists it for whoever did it, not for whose turn it was.
+    // Completed lists it for whoever did it, and for whose turn it was ("Ana did it for you", to
+    // thank her); not for Ben.
     assertThat(occurrenceService.myChores(home.householdId(), "COMPLETED", auth(home.ana())))
         .extracting(AssignmentResponse::id)
         .containsExactly(open);
     assertThat(occurrenceService.myChores(home.householdId(), "COMPLETED", auth(home.owner())))
+        .extracting(AssignmentResponse::id)
+        .containsExactly(open);
+    assertThat(occurrenceService.myChores(home.householdId(), "COMPLETED", auth(home.ben())))
         .isEmpty();
     // Covering for the owner leaves the turn with the owner.
     UUID next = openOf(chore);

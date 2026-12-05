@@ -1,4 +1,4 @@
-/* Chore sheet · Someone else's (Figma 531:375, light 543:242). Same values as Home's tokens. */
+/* Chore sheet · Someone else's v2 (Figma 551:1240, light 561:1174). Same values as Home's tokens. */
 
 .darkTheme {
   --sheet-bg: #102f38;
@@ -18,6 +18,10 @@
   --quiet-surface: #11323a;
   --quiet-text: #7fa7a9;
   --hint: #6f9196;
+  /* The faces' ring is the sheet behind them. */
+  --face-ring: var(--sheet-bg);
+  --face-badge: #1b3a42;
+  --face-badge-text: #d3e9e7;
 }
 
 .lightTheme {
@@ -38,6 +42,9 @@
   --quiet-surface: #eaf4f1;
   --quiet-text: #5f7d80;
   --hint: #698487;
+  --face-ring: var(--sheet-bg);
+  --face-badge: #e3efec;
+  --face-badge-text: #2f5055;
 }
 
 .backdrop {
@@ -88,16 +95,8 @@
   gap: 12px;
 }
 
-.avatar {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  color: #05171c;
-  font-size: 15px;
-  font-weight: 700;
+.whoText {
+  min-width: 0;
 }
 
 .whose,
@@ -106,10 +105,13 @@
 }
 
 .whose {
+  overflow: hidden;
   color: var(--status-text);
   font-size: 14px;
   font-weight: 600;
-  line-height: 17px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sub {
@@ -136,12 +138,13 @@
   margin: 0;
   color: var(--status-text);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 18px;
 }
 
 .status[data-sheet-tone="overdue"] {
   color: var(--danger);
+  font-weight: 600;
 }
 
 .status svg {
@@ -156,6 +159,12 @@
   background: var(--rule);
 }
 
+.infoList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .info {
   display: flex;
   min-height: 28px;
@@ -163,6 +172,27 @@
   gap: 8px;
   color: var(--status-text);
   font-size: 13.5px;
+  line-height: 18px;
+}
+
+.link {
+  display: inline-flex;
+  min-height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--outline-text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .info > span {
@@ -237,6 +267,6 @@
   margin: 0;
   color: var(--hint);
   font-size: 12.5px;
-  line-height: 16px;
+  line-height: 17px;
   text-align: center;
 }

@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest"
 import type { AssignmentDTO } from "@/lib/household/chores"
 import { createMyChoresApplicationViewModel } from "./my-chores-application-adapter"
 
+const ME = { userId: "user-1", displayName: "Alex" }
+const SAM = { userId: "user-2", displayName: "Sam" }
+const MATTHEW = { userId: "user-3", displayName: "Matthew" }
+/** Friday, Dec 4, 2:00 PM in New York. */
+const NOW = new Date("2026-12-04T19:00:00Z").getTime()
+const ZONE = "America/New_York"
+
 function assignment(id: string, overrides: Partial<AssignmentDTO> = {}): AssignmentDTO {
   return {
     id,
@@ -10,16 +17,13 @@ function assignment(id: string, overrides: Partial<AssignmentDTO> = {}): Assignm
     categoryName: "Kitchen",
     categoryIcon: "🍽️",
     title: `Chore ${id}`,
-    scheduledFor: "2026-10-28T18:00:00Z",
-    dueAt: "2026-10-28T18:00:00Z",
+    scheduledFor: "2026-12-04",
+    dueAt: "2026-12-04T23:00:00Z",
     status: "PENDING",
     priority: "NORMAL",
     difficulty: 2,
     estimatedMinutes: 20,
-    assignees: [
-      { userId: "user-1", displayName: "Alex" },
-      { userId: "user-2", displayName: "Sam" },
-    ],
+    assignees: [ME],
     canComplete: true,
     completedAt: null,
     completedByDisplayName: null,
@@ -28,55 +32,144 @@ function assignment(id: string, overrides: Partial<AssignmentDTO> = {}): Assignm
   }
 }
 
+function viewModel(upcoming: AssignmentDTO[], completed: AssignmentDTO[] = []) {
+  return createMyChoresApplicationViewModel({
+    upcoming,
+    completed,
+    currentUserId: ME.userId,
+    currentUserName: ME.displayName,
+    householdTimezone: ZONE,
+    householdId: "household-1",
+    completingIds: new Set(),
+    now: NOW,
+    status: "loaded",
+    errorMessage: null,
+    refreshError: null,
+    actionError: null,
+  })
+}
+
 describe("My Chores application adapter", () => {
-  it("maps server assignments, category data, real metadata, permissions, and pending completion", () => {
-    const overdue = assignment("overdue", { overdue: true, categoryIcon: "Bathroom" })
-    const denied = assignment("denied", {
-      canComplete: false,
-      categoryIcon: "Laundry",
-      priority: "URGENT",
+  it("draws every Upcoming item as the Home chore card: due now, later days and cancelled", () => {
+    const overdue = assignment("overdue", {
+      scheduledFor: "2026-12-02",
+      dueAt: "2026-12-03T04:00:00Z",
+      overdue: true,
+      assignees: [ME, SAM],
+      estimatedMinutes: 60,
+    })
+    const today = assignment("today")
+    const later = assignment("later", {
+      scheduledFor: "2026-12-06",
+      dueAt: "2026-12-06T22:00:00Z",
+      originalDate: "2026-12-05",
+      moved: true,
+      priority: "HIGH",
+      awayFrom: SAM,
     })
     const cancelled = assignment("cancelled", {
       status: "CANCELLED",
-      canComplete: true,
+      scheduledFor: "2026-12-07",
+      dueAt: "2026-12-07T23:00:00Z",
     })
-    const completed = assignment("completed", {
-      status: "COMPLETED",
-      canComplete: false,
-      completedByDisplayName: "Sam",
-    })
+    const model = viewModel([overdue, today, later, cancelled])
 
-    const viewModel = createMyChoresApplicationViewModel({
-      upcoming: [overdue, denied, cancelled],
-      completed: [completed],
-      currentUserId: "user-1",
-      householdTimezone: "America/Sao_Paulo",
+    expect(model.attentionChore).toMatchObject({
+      id: "overdue",
+      tone: "overdue",
+      detail: "Kitchen · About 60 min · with Sam",
+    })
+    expect(model.upcomingChores.map((chore) => [chore.id, chore.tone])).toEqual([
+      ["today", "due"],
+      ["later", "upcoming"],
+      ["cancelled", "cancelled"],
+    ])
+    expect(model.upcomingChores[1]).toMatchObject({
+      statusText: "Sun, Dec 6 · 5:00 PM",
+      detail: "Kitchen · About 20 min · covering for Sam · High priority",
+      card: { movedFrom: "moved from Sat", canComplete: true },
+    })
+    expect(model.upcomingChores[2].card.canComplete).toBe(false)
+  })
+
+  it("lists household jobs only on the viewer's turn", () => {
+    const job = (id: string, turn: typeof ME) =>
+      assignment(id, { kind: "AS_NEEDED", dueAt: null, assignees: [turn], turn })
+    const model = viewModel([job("mine", ME), job("sams", SAM)])
+    expect(model.householdJobs?.map((item) => [item.id, item.surface])).toEqual([["mine", "job"]])
+    expect(model.upcomingChores).toEqual([])
+  })
+
+  it("groups Completed by day in household time, newest first, with who did it", () => {
+    const done = (id: string, at: string, by: typeof ME, overrides: Partial<AssignmentDTO> = {}) =>
+      assignment(id, {
+        status: "COMPLETED",
+        canComplete: false,
+        completedAt: at,
+        completedByDisplayName: by.displayName,
+        completedByUserId: by.userId,
+        ...overrides,
+      })
+    const model = viewModel(
+      [],
+      [
+        done("tub", "2026-12-01T23:00:00Z", SAM, { categoryIcon: "🛁", categoryName: "Bathroom" }),
+        done("microwave", "2026-12-04T14:40:00Z", ME),
+        // 8:10 PM on Thursday in New York, already Friday in UTC.
+        done("laundry", "2026-12-04T01:10:00Z", SAM, { categoryIcon: "🧺" }),
+        done("organic", "2026-12-04T15:57:00Z", ME, { assignees: [MATTHEW] }),
+      ],
+    )
+
+    expect(model.completedGroups?.map((group) => group.label)).toEqual([
+      "Today",
+      "Yesterday",
+      "Tue, Dec 1",
+    ])
+    expect(model.completedGroups?.[0].chores).toMatchObject([
+      { id: "organic", sub: "Done 10:57 AM · for Matthew" },
+      { id: "microwave", sub: "Done 9:40 AM · Kitchen", categoryIcon: 4 },
+    ])
+    expect(model.completedGroups?.[1].chores).toMatchObject([
+      { id: "laundry", sub: "Sam did it for you · 8:10 PM", categoryIcon: 3 },
+    ])
+    expect(model.completedGroups?.[2].chores[0]).toMatchObject({ id: "tub", categoryIcon: 6 })
+    for (const chore of model.completedChores) expect(chore.sub).not.toMatch(/Alex/)
+  })
+
+  it("counts every overdue chore in the Needs attention badge", () => {
+    const late = (id: string) =>
+      assignment(id, { scheduledFor: "2026-12-02", dueAt: "2026-12-03T04:00:00Z", overdue: true })
+    const model = viewModel([late("first"), late("second"), assignment("today")])
+    expect(model.attentionChore?.id).toBe("first")
+    expect(model.attentionCount).toBe(2)
+  })
+
+  it("labels Yesterday by the household calendar day near midnight across DST", () => {
+    // 11:30 PM on Sunday, Nov 1, 2026 in New York, the day clocks fell back: 24 hours earlier
+    // is still Nov 1 there, so subtracting a day from the instant would miss Saturday.
+    const now = new Date("2026-11-02T04:30:00Z").getTime()
+    const model = createMyChoresApplicationViewModel({
+      upcoming: [],
+      completed: [
+        assignment("sat", {
+          status: "COMPLETED",
+          canComplete: false,
+          completedAt: "2026-10-31T22:00:00Z",
+          completedByDisplayName: ME.displayName,
+          completedByUserId: ME.userId,
+        }),
+      ],
+      currentUserId: ME.userId,
+      householdTimezone: ZONE,
       householdId: "household-1",
-      completingIds: new Set(["household-1:completed"]),
+      completingIds: new Set(),
+      now,
       status: "loaded",
       errorMessage: null,
       refreshError: null,
-      actionError: "Unable to complete.",
+      actionError: null,
     })
-
-    expect(viewModel.attentionChore).toMatchObject({
-      id: "overdue",
-      overdue: true,
-      categoryIcon: 6,
-      canComplete: true,
-    })
-    expect(viewModel.upcomingChores).toMatchObject([
-      { id: "denied", categoryIcon: 3, priority: true, canComplete: false },
-      { id: "cancelled", status: "CANCELLED", canComplete: false },
-    ])
-    expect(viewModel.completedChores[0]).toMatchObject({
-      id: "completed",
-      assignedTo: "You, Sam",
-      completedBy: "Sam",
-      completing: true,
-    })
-    expect(viewModel.completedHeading).toBe("1 thing, taken care of.")
-    expect(viewModel.actionError).toBe("Unable to complete.")
-    expect(viewModel.completingIds).toEqual(["completed"])
+    expect(model.completedGroups?.map((group) => group.label)).toEqual(["Yesterday"])
   })
 })

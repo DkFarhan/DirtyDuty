@@ -8,7 +8,6 @@ import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -37,15 +36,17 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Rules, all checked here so the client never repeats them ({@code canThank}): the source is a
  * current completion (its occurrence still COMPLETED, the latest attempt) or a fixed PROBLEM post,
- * finished within the last 7 days; the sender is an active member and isn't who finished it; that
- * person is still an active member; one thanks per sender per source; the sticker is in the
+ * finished today or yesterday in the household's time zone (so open until the end of the day after
+ * it was done, {@link #windowStart}); the sender is an active member and isn't who finished it;
+ * that person is still an active member; one thanks per sender per source; the sticker is in the
  * source's set.
  */
 @Service
 public class ThanksService {
   public static final String COMPLETION = "COMPLETION";
   public static final String BOARD_FIX = "BOARD_FIX";
-  static final Duration WINDOW = Duration.ofDays(7);
+  static final String OUTSIDE_WINDOW =
+      "Thanks can be sent until the end of the day after it's done.";
 
   private final JdbcTemplate jdbc;
   private final ProgressService progressService;
@@ -117,8 +118,8 @@ public class ThanksService {
     if (source.recipientId().equals(senderId)) {
       throw new InvalidHouseholdException("You can't thank yourself.");
     }
-    if (!withinWindow(source.finishedAt())) {
-      throw new InvalidHouseholdException("Thanks can be sent for 7 days after it's done.");
+    if (!withinWindow(source.finishedAt(), householdZone(householdId))) {
+      throw new InvalidHouseholdException(OUTSIDE_WINDOW);
     }
     if (!members.contains(source.recipientId())) {
       throw new InvalidHouseholdException("They're no longer in this household.");
@@ -378,6 +379,7 @@ public class ThanksService {
         uuidArray(sources.keySet()));
     Set<UUID> members = activeMembers(householdId);
     boolean viewerMember = members.contains(viewerId);
+    ZoneId zone = householdZone(householdId);
 
     Map<UUID, ThanksSummary> summaries = new HashMap<>();
     for (Source source : sources.values()) {
@@ -402,7 +404,7 @@ public class ThanksService {
               && source.recipientId() != null
               && !source.recipientId().equals(viewerId)
               && members.contains(source.recipientId())
-              && withinWindow(source.finishedAt());
+              && withinWindow(source.finishedAt(), zone);
       summaries.put(
           source.id(),
           new ThanksSummary(
@@ -433,8 +435,25 @@ public class ThanksService {
     return List.copyOf(keys);
   }
 
-  private boolean withinWindow(OffsetDateTime finishedAt) {
-    return finishedAt != null && !finishedAt.toInstant().isBefore(clock.instant().minus(WINDOW));
+  /**
+   * The earliest finish that can still be thanked at {@code now}: the start of yesterday in the
+   * household's time zone, so a chore stays thankable until the end of the day after it was done.
+   */
+  static Instant windowStart(Instant now, ZoneId zone) {
+    return LocalDate.ofInstant(now, zone).minusDays(1).atStartOfDay(zone).toInstant();
+  }
+
+  private boolean withinWindow(OffsetDateTime finishedAt, ZoneId zone) {
+    return finishedAt != null
+        && !finishedAt.toInstant().isBefore(windowStart(clock.instant(), zone));
+  }
+
+  private ZoneId householdZone(UUID householdId) {
+    return ProgressScoringService.zone(
+        jdbc.query(
+            "SELECT timezone FROM households WHERE id=?",
+            rs -> rs.next() ? rs.getString(1) : null,
+            householdId));
   }
 
   private boolean enabled(UUID householdId) {

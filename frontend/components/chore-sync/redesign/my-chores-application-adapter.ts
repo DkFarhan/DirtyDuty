@@ -6,20 +6,20 @@ import {
   unplacedFeedbackError,
   type CardFeedback,
 } from "@/lib/household/card-feedback"
-import {
-  categoryWithRepeat,
-  householdJobView,
-  isHouseholdJob,
-} from "@/lib/household/household-jobs"
+import { categoryWithRepeat, isHouseholdJob, isViewersTurn } from "@/lib/household/household-jobs"
+import type { CardSurface } from "@/lib/household/card-feedback"
 import { hasOccurrenceActions, movedFromLabel } from "@/lib/household/occurrence-actions"
-import { awayNote } from "@/lib/household/away"
 import { weekChip } from "@/lib/household/week-by-week"
 import { stepsChip } from "@/lib/household/steps"
 import { showBasics } from "@/lib/household/basics"
 import { assignmentAssigneeNames, assignmentDate } from "../chore-card"
+import { firstName, yoursChore, type HomeStatusTone } from "./home-today"
+import type { HomeChoreViewModel } from "./home-screen-view"
 import type {
+  MyChoreCardViewModel,
+  MyChoreCategoryIcon,
   MyChoreCompletedViewModel,
-  MyChoreUpcomingViewModel,
+  MyChoresCompletedGroup,
   MyChoresViewModel,
   MyChoresViewStatus,
 } from "./my-chores-screen-view"
@@ -39,13 +39,17 @@ export interface MyChoresApplicationViewModelInput {
   hasChores?: boolean | null
   /** Start with the basics: whether the viewer may add chores, and the add request's state. */
   basics?: { canManage: boolean; adding: boolean; error: string | null }
+  /** The viewer's name, for a completion the server sent without who did it. */
+  currentUserName?: string
+  /** The clock (epoch ms); Date.now() when absent. */
+  now?: number
   status: MyChoresViewStatus
   errorMessage: string | null
   refreshError: string | null
   actionError: string | null
 }
 
-function categoryIconFor(icon: string | null): MyChoreUpcomingViewModel["categoryIcon"] {
+function categoryIconFor(icon: string | null): MyChoreCategoryIcon {
   switch (categoryEmoji(icon)) {
     case "🗑️":
     case "♻️":
@@ -81,73 +85,243 @@ function durationLabel(assignment: AssignmentDTO) {
     : undefined
 }
 
-function mapUpcoming(
+/** "2026-12-04" for an instant, in the household's time zone. */
+function dayKey(at: number, timeZone: string) {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      timeZone,
+    }).format(new Date(at))
+  } catch {
+    return new Date(at).toISOString().slice(0, 10)
+  }
+}
+
+/** The calendar day before a "2026-12-04" key, so DST and late-evening clocks don't shift it. */
+function previousDayKey(key: string) {
+  const [year, month, day] = key.split("-").map(Number)
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10)
+}
+
+function clockTime(iso: string | null, timeZone: string) {
+  if (!iso) return null
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return null
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(at)
+  } catch {
+    return null
+  }
+}
+
+/** "with Sam", "with Sam & Ali", "with 3 others": who else is on it. */
+function withOthers(assignment: AssignmentDTO, viewerId: string) {
+  const others = assignment.assignees
+    .filter((assignee) => assignee.userId !== viewerId)
+    .map((assignee) => firstName(assignee.displayName))
+  if (others.length === 0) return null
+  if (others.length > 2) return `with ${others.length} others`
+  return `with ${others.join(" & ")}`
+}
+
+/**
+ * The card's small neutral line (Figma 553:331): category · duration · with Sam · covering for Sam
+ * · High priority · the week. The category is left out when the status line already says it.
+ */
+function detailLine(assignment: AssignmentDTO, viewerId: string, categoryInStatus: boolean) {
+  const away =
+    assignment.awayFrom && assignment.awayFrom.userId !== viewerId ? assignment.awayFrom : null
+  const parts = [
+    categoryInStatus ? null : assignment.categoryName,
+    durationLabel(assignment),
+    withOthers(assignment, viewerId),
+    away ? `covering for ${firstName(away.displayName)}` : null,
+    assignment.priority === "HIGH" || assignment.priority === "URGENT" ? "High priority" : null,
+    weekChip(assignment, viewerId)?.text ?? null,
+  ].filter((part): part is string => Boolean(part))
+  return parts.length ? parts.join(" · ") : null
+}
+
+function cardViewModel(
   assignment: AssignmentDTO,
   input: MyChoresApplicationViewModelInput,
-): MyChoreUpcomingViewModel {
+  surface: CardSurface,
+): HomeChoreViewModel {
+  const moved = movedFromLabel(assignment)
   return {
     id: assignment.id,
     title: assignment.title,
     category: categoryWithRepeat(assignment),
-    dateLabel: assignmentDate(assignment, input.householdTimezone),
+    scheduledLabel: assignmentDate(assignment, input.householdTimezone),
     durationLabel: durationLabel(assignment),
     assignedTo: assignmentAssigneeNames(assignment, input.currentUserId),
-    categoryIcon: categoryIconFor(assignment.categoryIcon),
-    priority: assignment.priority === "HIGH" || assignment.priority === "URGENT",
-    overdue: assignment.status === "PENDING" && assignment.overdue,
     status: assignment.status,
-    movedFrom: movedFromLabel(assignment),
-    awayNote: awayNote(assignment, input.currentUserId),
-    weekChip: weekChip(assignment, input.currentUserId),
+    // Mid-sentence on the status line: "Sat, Dec 5 · 6:00 PM · moved from Sat".
+    movedFrom: moved ? moved.charAt(0).toLowerCase() + moved.slice(1) : null,
+    // The away and week notes are part of the detail line here.
+    awayNote: null,
+    weekChip: null,
     steps: stepsChip(assignment),
     request: cardRequestView(assignment, input.currentUserId),
     hasActions: hasOccurrenceActions(assignment),
+    overdue: assignment.overdue && assignment.status === "PENDING",
     canComplete:
       assignment.status === "PENDING" &&
       assignment.canComplete &&
       assignment.assignees.some((assignee) => assignee.userId === input.currentUserId),
-    feedback: feedbackFor(assignment, input.cardFeedback ?? null, "card"),
+    completing: input.completingIds.has(`${input.householdId}:${assignment.id}`),
+    feedback: feedbackFor(assignment, input.cardFeedback ?? null, surface),
   }
+}
+
+/**
+ * One of the viewer's chores as the Home chore card (Figma 525:73). Due now (overdue, a job on
+ * their turn, due today) keeps Home's status and the filled "I did it"; a later day is "Upcoming"
+ * (its date, an outline "I did it"); a cancelled day is quiet.
+ */
+function cardEntry(
+  assignment: AssignmentDTO,
+  input: MyChoresApplicationViewModelInput,
+  surface: CardSurface,
+  now: number,
+): MyChoreCardViewModel {
+  const timeZone = input.householdTimezone
+  const base = yoursChore(
+    assignment,
+    {
+      viewerId: input.currentUserId,
+      timeZone,
+      now,
+      thanksDetail: (item) => thanksDetailFor(item, timeZone),
+    },
+    surface,
+  )
+  const job = isHouseholdJob(assignment)
+  const today = dayKey(now, timeZone)
+  const day = assignment.scheduledFor.slice(0, 10)
+  let tone: HomeStatusTone = base.tone
+  let statusText = base.statusText
+  if (assignment.status === "CANCELLED") {
+    tone = "cancelled"
+    statusText = `Cancelled · was ${assignmentDate({ ...assignment, dueAt: null }, timeZone)}`
+  } else if (assignment.status === "COMPLETED") {
+    tone = "cancelled"
+    statusText = base.doneLabel ?? "Done"
+  } else if (!job && base.tone === "due" && day > today) {
+    tone = "upcoming"
+    statusText = assignmentDate(assignment, timeZone)
+  }
+  return {
+    ...base,
+    tone,
+    statusText,
+    // A job keeps "Last done … by …" with its Thank pill; a chore gets its detail line.
+    detail: job ? base.detail : detailLine(assignment, input.currentUserId, tone === "due"),
+    card: cardViewModel(assignment, input, surface),
+    undoing: false,
+  }
+}
+
+/** "Today", "Yesterday", "Tue, Dec 1": a Completed group's day, household time. */
+function dayLabel(key: string, today: string, yesterday: string) {
+  if (key === today) return "Today"
+  if (key === yesterday) return "Yesterday"
+  const [year, month, day] = key.split("-").map(Number)
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day, 12)))
 }
 
 function mapCompleted(
   assignment: AssignmentDTO,
   input: MyChoresApplicationViewModelInput,
 ): MyChoreCompletedViewModel {
+  const viewerId = input.currentUserId
   const completing = input.completingIds.has(`${input.householdId}:${assignment.id}`)
+  const time = clockTime(assignment.completedAt, input.householdTimezone)
+  const byViewer =
+    completing ||
+    (assignment.completedByUserId
+      ? assignment.completedByUserId === viewerId
+      : Boolean(input.currentUserName) &&
+        assignment.completedByDisplayName === input.currentUserName)
+  const others = assignment.assignees.filter((assignee) => assignee.userId !== viewerId)
+  const theirs = assignment.assignees.length > 0 && others.length === assignment.assignees.length
+  let sub: string
+  if (completing) sub = "Completing..."
+  else if (!byViewer)
+    // The viewer's own chore, done by a housemate: never "Completed by <your own name>".
+    sub = `${firstName(assignment.completedByDisplayName ?? "Someone")} did it for you${
+      time ? ` · ${time}` : ""
+    }`
+  else if (theirs)
+    sub = `Done${time ? ` ${time}` : ""} · for ${others
+      .map((assignee) => firstName(assignee.displayName))
+      .join(" & ")}`
+  else sub = [`Done${time ? ` ${time}` : ""}`, assignment.categoryName].filter(Boolean).join(" · ")
   return {
     id: assignment.id,
     title: assignment.title,
-    category: assignment.categoryName ?? "Chore",
-    dateLabel: assignmentDate(assignment, input.householdTimezone),
-    durationLabel: durationLabel(assignment),
-    assignedTo: assignmentAssigneeNames(assignment, input.currentUserId),
-    completedBy: assignment.completedByDisplayName ?? (completing ? "You" : "Household member"),
+    categoryIcon: categoryIconFor(assignment.categoryIcon),
+    sub,
     completing,
-    stepsLabel: stepsChip(assignment)?.text ?? null,
     thanks: assignment.thanks ?? null,
     thanksDetail: thanksDetailFor(assignment, input.householdTimezone),
   }
 }
 
+/** Completed, newest first, in day groups (household time). */
+function completedGroups(
+  completed: MyChoreCompletedViewModel[],
+  assignments: AssignmentDTO[],
+  timeZone: string,
+  now: number,
+): MyChoresCompletedGroup[] {
+  const today = dayKey(now, timeZone)
+  const yesterday = previousDayKey(today)
+  const byId = new Map(assignments.map((assignment) => [assignment.id, assignment]))
+  const when = (id: string) => {
+    const assignment = byId.get(id)
+    const at = assignment?.completedAt ? new Date(assignment.completedAt).getTime() : Number.NaN
+    return Number.isNaN(at) ? now : at
+  }
+  const groups = new Map<string, MyChoreCompletedViewModel[]>()
+  for (const chore of [...completed].sort((left, right) => when(right.id) - when(left.id))) {
+    const key = dayKey(when(chore.id), timeZone)
+    groups.set(key, [...(groups.get(key) ?? []), chore])
+  }
+  return [...groups.entries()]
+    .sort(([left], [right]) => (left < right ? 1 : left > right ? -1 : 0))
+    .map(([key, chores]) => ({ key, label: dayLabel(key, today, yesterday), chores }))
+}
+
 export function createMyChoresApplicationViewModel(
   input: MyChoresApplicationViewModelInput,
 ): MyChoresViewModel {
-  // "When needed" jobs have their own list: everyone in the rotation sees them, flagged and
-  // overdue ones for whoever's turn it is first.
-  const jobAssignments = input.upcoming.filter(
-    (assignment) => isHouseholdJob(assignment) && assignment.status === "PENDING",
-  )
-  const jobs = jobAssignments
-    .map((assignment) => ({
-      ...householdJobView(assignment, input.currentUserId, input.householdTimezone),
-      feedback: feedbackFor(assignment, input.cardFeedback ?? null, "job"),
-    }))
+  const now = input.now ?? Date.now()
+  // "When needed" jobs have their own list: only those on the viewer's turn (the rest wait on
+  // someone else, on Home), flagged and overdue ones first.
+  const jobAssignments = input.upcoming
+    .filter(
+      (assignment) =>
+        isHouseholdJob(assignment) &&
+        assignment.status === "PENDING" &&
+        isViewersTurn(assignment, input.currentUserId),
+    )
     .sort(
       (left, right) =>
-        Number(right.yourTurn && (right.flagged || right.overdue)) -
-        Number(left.yourTurn && (left.flagged || left.overdue)),
+        Number(Boolean(right.flag) || right.overdue) - Number(Boolean(left.flag) || left.overdue),
     )
+  const jobs = jobAssignments.map((assignment) => cardEntry(assignment, input, "job", now))
   // My Chores lists what is still to do; a skipped day is not.
   const toDo = input.upcoming.filter(
     (assignment) => assignment.status !== "SKIPPED" && !isHouseholdJob(assignment),
@@ -155,6 +329,7 @@ export function createMyChoresApplicationViewModel(
   const overdue = toDo.filter((assignment) => assignment.status === "PENDING" && assignment.overdue)
   const attentionAssignment = overdue[0]
   const upcoming = toDo.filter((assignment) => assignment.id !== attentionAssignment?.id)
+  const completedChores = input.completed.map((assignment) => mapCompleted(assignment, input))
   const completingIds = [...input.completingIds]
     .filter((key) => key.startsWith(`${input.householdId}:`))
     .map((key) => key.slice(`${input.householdId}:`.length))
@@ -174,11 +349,18 @@ export function createMyChoresApplicationViewModel(
         input.cardFeedback ?? null,
       ) ??
       undefined,
-    attentionChore: attentionAssignment ? mapUpcoming(attentionAssignment, input) : null,
-    upcomingChores: upcoming.map((assignment) => mapUpcoming(assignment, input)),
+    attentionChore: attentionAssignment ? cardEntry(attentionAssignment, input, "card", now) : null,
+    attentionCount: overdue.length,
+    upcomingChores: upcoming.map((assignment) => cardEntry(assignment, input, "card", now)),
     householdJobs: jobs,
     flaggingIds: [...(input.flaggingIds ?? [])],
-    completedChores: input.completed.map((assignment) => mapCompleted(assignment, input)),
+    completedChores,
+    completedGroups: completedGroups(
+      completedChores,
+      input.completed,
+      input.householdTimezone,
+      now,
+    ),
     completedHeading: `${input.completed.length} ${
       input.completed.length === 1 ? "thing" : "things"
     }, taken care of.`,

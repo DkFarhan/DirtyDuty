@@ -192,6 +192,28 @@ class AwayModeIntegrationTest {
   }
 
   @Test
+  void whoeverCoversAnAwayHousematesTurnCanCompleteItAndTheAwayOneCant() {
+    UUID chore = calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana, ben), 1);
+    away(ana, ana, today, today.plusDays(3));
+    UUID covered =
+        jdbc.queryForObject(
+            "SELECT id FROM chore_assignments WHERE chore_id=? AND away_from_user_id=? "
+                + "ORDER BY scheduled_for LIMIT 1",
+            UUID.class,
+            chore,
+            ana);
+
+    assertThat(occurrenceService.occurrence(householdId, covered, auth(ben)).canComplete())
+        .isTrue();
+    assertThat(occurrenceService.occurrence(householdId, covered, auth(ana)).canComplete())
+        .isFalse();
+    assertThatThrownBy(() -> occurrenceService.complete(householdId, covered, auth(ana)))
+        .isInstanceOf(HouseholdAccessDeniedException.class);
+    occurrenceService.complete(householdId, covered, auth(ben));
+    assertThat(status(covered)).isEqualTo("COMPLETED");
+  }
+
+  @Test
   void levellingRaisesTheStandingAndNeverLowersIt() {
     AwayPeriods.Period period =
         new AwayPeriods.Period(UUID.randomUUID(), ana, today, today.plusDays(2), false);

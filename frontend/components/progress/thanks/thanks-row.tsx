@@ -23,9 +23,11 @@ export type ThanksRowProps = {
   className?: string
   /**
    * "row" (default): its own row under the card's buttons. "inline": a compact pill at the end of
-   * a When-needed job's "Last done … by …" line, which it belongs to.
+   * a When-needed job's "Last done … by …" line, which it belongs to. "completed": the inline pill
+   * at the end of a My Chores Completed row (Figma 550:1033): "Thanked" without the sticker, and
+   * thanks received as the sticker chip alone (the row says who in its own line).
    */
-  variant?: "row" | "inline"
+  variant?: "row" | "inline" | "completed"
 }
 
 function firstName(name: string) {
@@ -50,7 +52,8 @@ export function ThanksRow({
   const error = summary ? thanks.errorFor(summary) : null
   if (!summary || (!state && !error)) return null
 
-  if (variant === "inline") {
+  if (variant === "inline" || variant === "completed") {
+    const completed = variant === "completed"
     return (
       <div className={cn(styles.inline, className)} data-thanks={state ?? "error"}>
         {state === "button" && summary.recipient && (
@@ -71,32 +74,41 @@ export function ThanksRow({
             <span>
               Thanked<span className={styles.srOnly}>, {stickerName(summary.viewerSticker)}</span>
             </span>
-            <Sticker kind={stickerKind(summary.viewerSticker)} label="" size={16} />
+            {!completed && <Sticker kind={stickerKind(summary.viewerSticker)} label="" size={16} />}
           </span>
         )}
         {state === "received" && (
           <span className={styles.receivedInline}>
-            <span className={styles.srOnly}>{thankedYouLine(summary)}</span>
-            <span aria-hidden="true" className={styles.faces}>
-              {summary.senders.slice(0, 3).map((sender) => {
-                const [from, to] = faceFor(colorFor(sender.userId))
-                return (
-                  <span
-                    className={cn(styles.face, styles.faceSmall)}
-                    key={sender.userId}
-                    style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-                  >
-                    {initialOf(sender.displayName)}
-                  </span>
-                )
-              })}
-            </span>
+            {/* Completed rows already show who thanked you in their own visible line. */}
+            {!completed && <span className={styles.srOnly}>{thankedYouLine(summary)}</span>}
+            {!completed && (
+              <span aria-hidden="true" className={styles.faces}>
+                {summary.senders.slice(0, 3).map((sender) => {
+                  const [from, to] = faceFor(colorFor(sender.userId))
+                  return (
+                    <span
+                      className={cn(styles.face, styles.faceSmall)}
+                      key={sender.userId}
+                      style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
+                    >
+                      {initialOf(sender.displayName)}
+                    </span>
+                  )
+                })}
+              </span>
+            )}
             {summary.topSticker && (
               <span
                 aria-label={`${stickerName(summary.topSticker.key)} ×${summary.topSticker.count}`}
                 className={cn(styles.chip, styles.chipSmall)}
+                data-completed={completed || undefined}
+                role="img"
               >
-                <Sticker kind={stickerKind(summary.topSticker.key)} label="" size={16} />
+                <Sticker
+                  kind={stickerKind(summary.topSticker.key)}
+                  label=""
+                  size={completed ? 20 : 16}
+                />
                 <span aria-hidden="true">×{summary.topSticker.count}</span>
               </span>
             )}

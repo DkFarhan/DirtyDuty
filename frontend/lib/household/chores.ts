@@ -144,6 +144,8 @@ export type AssignmentDTO = {
   canComplete: boolean
   completedAt: string | null
   completedByDisplayName: string | null
+  /** Who completed it, on a COMPLETED occurrence. */
+  completedByUserId?: string | null
   overdue: boolean
   /** The day it was originally due, when it has been moved to another day. */
   originalDate?: string | null

@@ -27,7 +27,8 @@ const SCENARIOS: HomePreviewScenario[] = ["busy", "all-done", "no-chores", "firs
 
 /**
  * Dev-only Home preview from fixtures. Query: theme=light, capture=1 (no controls),
- * scenario=busy|all-done|no-chores|first|alone, sheet=remind|sent (opens Matthew's chore),
+ * scenario=busy|all-done|no-chores|first|alone, sheet=remind|sent (opens Matthew and Abubakar's
+ * chore) or sheet=job (Kazi's turn on Bins to the curb),
  * toast=1 (the Undo toast).
  */
 export function HomeDesignPreview() {
@@ -47,7 +48,8 @@ export function HomeDesignPreview() {
     const requested = params.get("scenario") as HomePreviewScenario | null
     if (requested && SCENARIOS.includes(requested)) setScenario(requested)
     const sheetParam = params.get("sheet")
-    if (sheetParam) setSheet({ id: "organic", surface: "card" })
+    if (sheetParam === "job") setSheet({ id: "bins", surface: "job" })
+    else if (sheetParam) setSheet({ id: "organic", surface: "card" })
     if (sheetParam === "remind") setFresh(true)
     if (sheetParam === "sent") setSentAt(new Date(PREVIEW_NOW.getTime() - 3 * 60_000).toISOString())
     setToast(params.get("toast") === "1")

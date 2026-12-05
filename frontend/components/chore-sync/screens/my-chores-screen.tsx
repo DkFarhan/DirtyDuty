@@ -11,16 +11,10 @@ import { optimisticAssignmentCompletion } from "@/lib/household/assignment-state
 import {
   cardFeedback,
   CONFIRMATION_MS,
-  flagConfirmation,
   type CardFeedback,
   type CardSurface,
 } from "@/lib/household/card-feedback"
-import {
-  flagErrorWording,
-  isHouseholdJob,
-  optimisticFlag,
-  replaceJob,
-} from "@/lib/household/household-jobs"
+import { isHouseholdJob } from "@/lib/household/household-jobs"
 import {
   optimisticOccurrence,
   runOccurrenceAction,
@@ -47,7 +41,6 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [cardFeedbackState, setCardFeedback] = useState<CardFeedback | null>(null)
   const [completingIds, setCompletingIds] = useState<Set<string>>(() => new Set())
-  const [flaggingIds, setFlaggingIds] = useState<Set<string>>(() => new Set())
   const [targetAssignmentId, setTargetAssignmentId] = useState<string | null>(null)
   const [actionTargetId, setActionTargetId] = useState<string | null>(null)
   const [actionSurface, setActionSurface] = useState<CardSurface>("card")
@@ -323,64 +316,6 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       release(operation)
     }
   }
-  /** "Needs doing": shows the flag at once, then the server's answer, or rolls back with its message. */
-  const flagAssignment = async (assignmentId: string) => {
-    if (!household || loadedHouseholdId.current !== household.id) return
-    const operation = `flag:${assignmentId}`
-    const previous = upcomingRef.current.find((assignment) => assignment.id === assignmentId)
-    if (!previous || !claim(operation)) return
-    const apply = (next: AssignmentDTO) => {
-      if (loadedHouseholdId.current !== household.id) return
-      upcomingRef.current = replaceJob(upcomingRef.current, next)
-      setUpcoming(upcomingRef.current)
-    }
-    requestSequence.current += 1
-    apply(
-      optimisticFlag(previous, {
-        userId: state.currentUser.id,
-        displayName: state.currentUser.name,
-      }),
-    )
-    setFlaggingIds((current) => new Set(current).add(assignmentId))
-    setCardFeedback(null)
-    try {
-      const confirmed = await choreApi.flag(household.id, assignmentId)
-      requestSequence.current += 1
-      apply(confirmed)
-      setCardFeedback(
-        cardFeedback(
-          confirmed,
-          flagConfirmation(confirmed, state.currentUser.id),
-          "success",
-          "job",
-        ),
-      )
-      invalidate()
-    } catch (cause) {
-      requestSequence.current += 1
-      apply(previous)
-      if (loadedHouseholdId.current === household.id) {
-        setCardFeedback(
-          cardFeedback(
-            previous,
-            cause instanceof ApiError
-              ? flagErrorWording(cause.message)
-              : "Unable to flag this job. Please try again.",
-            "error",
-            "job",
-          ),
-        )
-      }
-      invalidate()
-    } finally {
-      release(operation)
-      setFlaggingIds((current) => {
-        const next = new Set(current)
-        next.delete(assignmentId)
-        return next
-      })
-    }
-  }
   // Confirmations clear themselves; errors stay until the next action.
   useEffect(() => {
     if (cardFeedbackState?.tone !== "success") return
@@ -448,7 +383,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     householdTimezone: household?.timezone ?? "UTC",
     householdId: household?.id ?? null,
     completingIds,
-    flaggingIds,
+    currentUserName: state.currentUser.name,
     status: visibleStatus,
     errorMessage: error,
     refreshError,
@@ -467,7 +402,6 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
           setActionSurface(surface)
           setActionTargetId(id)
         }}
-        onFlagJob={(id) => void flagAssignment(id)}
         onCancelRequest={(requestId, choreId) => void cancelRequest(requestId, choreId, "card")}
         requestsSection={
           <RequestsCard

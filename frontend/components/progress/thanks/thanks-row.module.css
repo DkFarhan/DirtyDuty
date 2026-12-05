@@ -180,3 +180,14 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* A My Chores Completed row's received thanks (Figma 550:1033): the sticker and count, outlined. */
+.chipSmall[data-completed] {
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border-color: var(--received-border, var(--pg-line));
+  background: transparent;
+  color: var(--status-text, var(--pg-ink));
+  font-size: 13px;
+  line-height: 16px;
+}

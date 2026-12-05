@@ -504,6 +504,38 @@ class ChoreRequestIntegrationTest {
     assertThat(effort).containsKey(taker).doesNotContainKey(asker);
   }
 
+  // ---- Who may complete after a request
+  // ----------------------------------------------------------------------------------
+
+  @Test
+  void anAcceptedHandOffOrSwapLetsTheNewPersonCompleteItAndNotTheOldOne() {
+    UUID trash = weekly("Trash", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana), 1);
+    UUID dishes = weekly("Dishes", AssignmentStrategy.ROUND_ROBIN, null, List.of(ben), 1);
+
+    UUID handed = occurrenceOn(trash, tomorrow);
+    requests.accept(householdId, handOff(ana, handed, ben).id(), auth(ben));
+    assertThat(card(handed, ben).canComplete()).isTrue();
+    assertThat(card(handed, ana).canComplete()).isFalse();
+    assertThatThrownBy(() -> occurrenceService.complete(householdId, handed, auth(ana)))
+        .isInstanceOf(HouseholdAccessDeniedException.class);
+    assertThat(occurrenceService.complete(householdId, handed, auth(ben)).status())
+        .isEqualTo("COMPLETED");
+
+    UUID mine = occurrenceOn(trash, tomorrow.plusWeeks(1));
+    UUID theirs = occurrenceOn(dishes, tomorrow.plusWeeks(1));
+    ChoreRequestResponse swap =
+        requests.create(householdId, new ChoreRequestCreate("SWAP", mine, ben, theirs), auth(ana));
+    requests.accept(householdId, swap.id(), auth(ben));
+    assertThat(card(theirs, ana).canComplete()).isTrue();
+    assertThat(card(mine, ana).canComplete()).isFalse();
+    assertThatThrownBy(() -> occurrenceService.complete(householdId, mine, auth(ana)))
+        .isInstanceOf(HouseholdAccessDeniedException.class);
+    assertThat(occurrenceService.complete(householdId, theirs, auth(ana)).status())
+        .isEqualTo("COMPLETED");
+    assertThat(occurrenceService.complete(householdId, mine, auth(ben)).status())
+        .isEqualTo("COMPLETED");
+  }
+
   // ---- Fixtures
   // ----------------------------------------------------------------------------------
 

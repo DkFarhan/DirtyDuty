@@ -2,18 +2,19 @@
 
 import { useId, useRef } from "react"
 import { createPortal } from "react-dom"
-import { Bell, BellRing, Check, CircleAlert, Clock } from "lucide-react"
-import { useProgress, useProgressEnabled } from "@/lib/progress/progress-context"
-import { faceFor } from "@/lib/progress/view-model"
+import { Bell, BellRing, Check, CircleAlert, Clock, ListChecks } from "lucide-react"
+import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import { useDialogFocus } from "../use-dialog-focus"
+import { AvatarCluster } from "./avatar-cluster"
 import type { HousemateSheetView } from "./home-today"
 import type { HomeVisualTheme } from "./home-screen-view"
 import styles from "./housemate-chore-sheet.module.css"
 
 /**
- * Someone else's chore or a household job (Figma 531:375): "I did it" takes it over (the doer
- * gets the credit); "Remind Sam" sends a push, one every two hours per chore.
+ * Someone else's chore or a household job (Figma 551:1240). A job: "I did it" (anyone in the
+ * rotation) and "Needs doing", any time. A housemate's scheduled chore: no "I did it", and "Needs
+ * doing" only once it is overdue, to everyone on it. One reminder every two hours per chore.
  */
 export function HousemateChoreSheet({
   view,
@@ -23,6 +24,7 @@ export function HousemateChoreSheet({
   error,
   onComplete,
   onRemind,
+  onOpenSteps,
   onClose,
   inline = false,
 }: {
@@ -33,20 +35,21 @@ export function HousemateChoreSheet({
   error?: string | null
   onComplete: () => void
   onRemind: () => void
+  /** "View steps": the chore's checklist sheet. */
+  onOpenSteps?: () => void
   onClose: () => void
   /** Draws the sheet in place, without the backdrop or portal (the design preview). */
   inline?: boolean
 }) {
-  const { colorFor } = useProgress()
   const progressEnabled = useProgressEnabled()
   const dialogRef = useRef<HTMLElement | null>(null)
   const titleId = `${useId()}-title`
   useDialogFocus(dialogRef, !inline, onClose, () =>
     document.querySelector<HTMLElement>(`[data-occurrence-card="${view.id}"] button`),
   )
-  const [from, to] = faceFor(view.ownerId ? colorFor(view.ownerId) : "neutral")
   const reminder = view.reminder
   const sent = reminder?.state === "reminder-sent"
+  const hasInfo = Boolean(view.stepsLabel || view.lastDone)
 
   const sheet = (
     <section
@@ -59,14 +62,8 @@ export function HousemateChoreSheet({
     >
       <span aria-hidden="true" className={styles.handle} />
       <div className={styles.who}>
-        <span
-          aria-hidden="true"
-          className={styles.avatar}
-          style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-        >
-          {view.initial}
-        </span>
-        <div>
+        <AvatarCluster people={view.people} size={38} />
+        <div className={styles.whoText}>
           <p className={styles.whose}>{view.whose}</p>
           <p className={styles.sub}>{view.sub}</p>
         </div>
@@ -82,23 +79,45 @@ export function HousemateChoreSheet({
         )}
         {view.statusText}
       </p>
-      {view.lastDone && (
+      {hasInfo && (
         <>
           <hr className={styles.divider} />
-          <div className={styles.info}>
-            <Clock aria-hidden="true" size={16} strokeWidth={2} />
-            <span>{view.lastDone.label}</span>
-            {progressEnabled && (
-              <ThanksRow
-                detail={view.lastDone.detail}
-                summary={view.lastDone.thanks}
-                variant="inline"
-              />
+          <div className={styles.infoList}>
+            {view.stepsLabel && (
+              <div className={styles.info}>
+                <ListChecks aria-hidden="true" size={16} strokeWidth={2} />
+                <span>{view.stepsLabel}</span>
+                {onOpenSteps && (
+                  <button
+                    aria-haspopup="dialog"
+                    aria-label={`View steps for ${view.title}`}
+                    className={styles.link}
+                    onClick={onOpenSteps}
+                    type="button"
+                  >
+                    View steps
+                  </button>
+                )}
+              </div>
+            )}
+            {view.lastDone && (
+              <div className={styles.info}>
+                <Clock aria-hidden="true" size={16} strokeWidth={2} />
+                <span>{view.lastDone.label}</span>
+                {/* Thanks belong to Progress: shown only when the household has it on. */}
+                {progressEnabled && (
+                  <ThanksRow
+                    detail={view.lastDone.detail}
+                    summary={view.lastDone.thanks}
+                    variant="inline"
+                  />
+                )}
+              </div>
             )}
           </div>
         </>
       )}
-      {(view.canComplete || view.remindLabel) && (
+      {(view.canComplete || view.canRemind) && (
         <div className={styles.actions}>
           {view.canComplete && (
             <button
@@ -112,7 +131,7 @@ export function HousemateChoreSheet({
               {completing ? "Completing..." : "I did it"}
             </button>
           )}
-          {view.remindLabel && (
+          {view.canRemind && (
             <button
               aria-busy={reminding}
               className={sent ? styles.quiet : styles.secondary}
@@ -129,7 +148,7 @@ export function HousemateChoreSheet({
                 ? "Reminder sent"
                 : reminder?.state === "remind-again"
                   ? "Remind again"
-                  : view.remindLabel}
+                  : "Needs doing"}
             </button>
           )}
         </div>

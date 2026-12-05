@@ -1,0 +1,95 @@
+/* One face, or two overlapping faces with a "+N" badge for three or more (Figma 525:104 rows at
+   32px, 551:1240 sheet at 38px). The ring and badge colours come from the surface behind them:
+   --face-ring, --face-badge, --face-badge-text. */
+
+.cluster {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  border-radius: 50%;
+  color: #05171c;
+  font-weight: 700;
+}
+
+.badge {
+  position: absolute;
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border: 2px solid var(--face-ring);
+  background: var(--face-badge);
+  color: var(--face-badge-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Rows: 32px faces, the second 24px in (56px wide); an 18px badge. */
+.cluster[data-size="32"] {
+  width: 32px;
+  height: 32px;
+}
+
+.cluster[data-size="32"][data-count="2"] {
+  width: 56px;
+}
+
+.cluster[data-size="32"] .face {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+
+.cluster[data-size="32"] .face + .face {
+  left: 24px;
+  border: 2px solid var(--face-ring);
+}
+
+.cluster[data-size="32"] .badge {
+  top: 18px;
+  left: 36px;
+  height: 18px;
+  border-radius: 9px;
+  font-size: 10.5px;
+  line-height: 18px;
+}
+
+/* The sheet: 38px faces, the second 32px in (70px wide); a 20px badge. */
+.cluster[data-size="38"] {
+  width: 38px;
+  height: 38px;
+}
+
+.cluster[data-size="38"][data-count="2"] {
+  width: 70px;
+}
+
+.cluster[data-size="38"] .face {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+}
+
+.cluster[data-size="38"] .face + .face {
+  left: 32px;
+  border: 2.5px solid var(--face-ring);
+}
+
+.cluster[data-size="38"] .badge {
+  top: 22px;
+  left: 48px;
+  height: 20px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 20px;
+}

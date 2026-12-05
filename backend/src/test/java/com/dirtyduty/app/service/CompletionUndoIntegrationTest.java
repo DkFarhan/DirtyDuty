@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dirtyduty.app.dto.chore.AssignmentResponse;
+import com.dirtyduty.app.dto.chore.ChoreRequest;
+import com.dirtyduty.app.dto.chore.ChoreScheduleRequest;
 import com.dirtyduty.app.dto.progress.ThanksRequest;
+import com.dirtyduty.app.entity.enums.AssignmentStrategy;
+import com.dirtyduty.app.entity.enums.ScheduleKind;
 import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
@@ -15,6 +19,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -43,10 +48,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Home clarity: "I did it" on a housemate's chore (a takeover, credited to the doer), Undo (who,
- * until when, everything it reverses, repeat and concurrent presses) and Remind (the two-hour
- * limit). The completion and Progress clocks are pinned to Wednesday Nov 25 2026 15:00 UTC, in the
- * open week of Nov 23; the household is on UTC.
+ * Home clarity: who may do a housemate's chore (only a When needed job on their turn, a takeover
+ * credited to the doer; never a scheduled chore), Undo (who, until when, everything it reverses,
+ * repeat and concurrent presses) and "Needs doing" on a housemate's chore (only once overdue, every
+ * assignee notified, the two-hour limit). The completion and Progress clocks are pinned to
+ * Wednesday Nov 25 2026 15:00 UTC, in the open week of Nov 23; the household is on UTC.
  */
 @SpringBootTest(
     properties = {
@@ -72,6 +78,7 @@ class CompletionUndoIntegrationTest {
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private OccurrenceService occurrenceService;
+  @Autowired private ChoreService choreService;
   @Autowired private ThanksService thanksService;
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private BadgeService badgeService;
@@ -82,6 +89,7 @@ class CompletionUndoIntegrationTest {
   private UUID householdId;
   private UUID alex;
   private UUID bea;
+  private UUID cal;
 
   @BeforeEach
   void setUp() {
@@ -96,6 +104,8 @@ class CompletionUndoIntegrationTest {
         alex);
     addMember(alex, "OWNER");
     addMember(bea, "MEMBER");
+    cal = createUser("Cal");
+    addMember(cal, "MEMBER");
   }
 
   @AfterEach
@@ -110,6 +120,11 @@ class CompletionUndoIntegrationTest {
     jdbc.update("DELETE FROM chore_completions WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM chore_assignment_assignees WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM chore_assignments WHERE household_id=?", householdId);
+    jdbc.update(
+        "DELETE FROM recurring_chore_assignment_announcements WHERE schedule_id IN "
+            + "(SELECT id FROM chore_schedules WHERE household_id=?)",
+        householdId);
+    jdbc.update("DELETE FROM chore_schedules WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM chores WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM household_weeks WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM household_memberships WHERE household_id=?", householdId);
@@ -128,20 +143,36 @@ class CompletionUndoIntegrationTest {
   // ---- I did it on a housemate's chore ---------------------------------------------------------
 
   @Test
-  void doingAHousematesChoreCreditsTheDoer() {
-    UUID laundry = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
-    AssignmentResponse beaView = view(laundry, bea);
+  void aHousematesScheduledChoreCanNotBeCompletedByAnyoneElseEvenOnceOverdue() {
+    UUID today = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
+    UUID overdue = occurrence("Dishes", NOW.minus(Duration.ofDays(2)), alex);
+    for (UUID chore : List.of(today, overdue)) {
+      assertThat(view(chore, bea).canComplete()).isFalse();
+      assertThatThrownBy(() -> complete(chore, bea))
+          .isInstanceOf(HouseholdAccessDeniedException.class)
+          .hasMessage("Only an assigned household member may complete this chore.");
+      assertThat(column(chore, "status")).isEqualTo("PENDING");
+    }
+    assertThat(view(overdue, alex).canComplete()).isTrue();
+  }
+
+  @Test
+  void doingAHousematesWhenNeededTurnCreditsTheDoer() {
+    UUID bins = job("Bins");
+    AssignmentResponse beaView = view(bins, bea);
+    assertThat(beaView.turn().userId()).isEqualTo(alex);
     assertThat(beaView.canComplete()).isTrue();
+    // A When needed job can be flagged any time, overdue or not.
     assertThat(beaView.actions().canFlag()).isTrue();
 
-    complete(laundry, bea);
+    complete(bins, bea);
 
-    assertThat(column(laundry, "status")).isEqualTo("COMPLETED");
+    assertThat(column(bins, "status")).isEqualTo("COMPLETED");
     assertThat(
             jdbc.queryForObject(
                 "SELECT completed_by_user_id FROM chore_completions WHERE assignment_id=?",
                 UUID.class,
-                laundry))
+                bins))
         .isEqualTo(bea);
     // Bea gets the points, as a takeover; Alex gets nothing for it.
     assertThat(points(bea)).isEqualTo(20);
@@ -154,6 +185,16 @@ class CompletionUndoIntegrationTest {
                 bea))
         .isFalse();
     assertThat(tiers(bea, "takeovers")).containsExactly(1);
+    // It shows in Bea's Completed (she did it) and in Alex's (his turn, done for him), so he can
+    // thank her; not in Cal's.
+    for (UUID member : List.of(bea, alex)) {
+      assertThat(occurrenceService.myChores(householdId, "COMPLETED", auth(member)))
+          .extracting(AssignmentResponse::id)
+          .contains(bins);
+    }
+    assertThat(occurrenceService.myChores(householdId, "COMPLETED", auth(cal)))
+        .extracting(AssignmentResponse::id)
+        .doesNotContain(bins);
   }
 
   @Test
@@ -171,23 +212,22 @@ class CompletionUndoIntegrationTest {
   }
 
   @Test
-  void aHousematesChoreDueLaterCanNotBeTakenOverOrReminded() {
-    UUID later = occurrence("Laundry", NOW.plus(Duration.ofDays(3)), alex);
-    AssignmentResponse beaView = view(later, bea);
-    assertThat(beaView.canComplete()).isFalse();
-    assertThat(beaView.actions().canFlag()).isFalse();
-    assertThatThrownBy(() -> complete(later, bea))
-        .isInstanceOf(HouseholdAccessDeniedException.class);
-    assertThatThrownBy(() -> flag(later, bea))
-        .isInstanceOf(InvalidHouseholdException.class)
-        .hasMessage(OccurrenceService.REMIND_NOT_TODAY);
+  void aHousematesChoreThatIsNotOverdueCanNotBeReminded() {
+    // Due later today, and due in three days: neither is overdue yet.
+    for (Instant due : List.of(NOW.plus(Duration.ofHours(3)), NOW.plus(Duration.ofDays(3)))) {
+      UUID later = occurrence("Laundry", due, alex);
+      assertThat(view(later, bea).actions().canFlag()).isFalse();
+      assertThatThrownBy(() -> flag(later, bea))
+          .isInstanceOf(InvalidHouseholdException.class)
+          .hasMessage(OccurrenceService.REMIND_NOT_OVERDUE);
+    }
   }
 
   // ---- Undo ------------------------------------------------------------------------------------
 
   @Test
   void undoReversesEveryProgressEffectOfTheCompletion() {
-    UUID laundry = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
+    UUID laundry = job("Laundry");
     // A Lend a hand quest that this one takeover finishes for Bea.
     UUID quest = quest(bea, "LEND_A_HAND", 1, 30);
     complete(laundry, bea);
@@ -262,7 +302,7 @@ class CompletionUndoIntegrationTest {
         bea,
         UUID.randomUUID(),
         UUID.randomUUID());
-    UUID laundry = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
+    UUID laundry = job("Laundry");
     complete(laundry, bea);
     assertThat(tiers(bea, "takeovers")).containsExactly(1, 2);
 
@@ -393,8 +433,8 @@ class CompletionUndoIntegrationTest {
 
   @Test
   void remindingAHousemateIsLimitedToOncePerTwoHoursPerChore() {
-    UUID laundry = occurrence("Laundry", NOW.plus(Duration.ofHours(3)), alex);
-    UUID own = occurrence("Dishes", NOW.plus(Duration.ofHours(3)), bea);
+    UUID laundry = occurrence("Laundry", NOW.minus(Duration.ofHours(1)), alex);
+    UUID own = occurrence("Dishes", NOW.minus(Duration.ofHours(1)), bea);
     assertThatThrownBy(() -> flag(own, bea))
         .isInstanceOf(InvalidHouseholdException.class)
         .hasMessage(OccurrenceService.REMIND_YOUR_OWN);
@@ -403,7 +443,7 @@ class CompletionUndoIntegrationTest {
     assertThat(reminded.flag()).isNotNull();
     assertThat(reminded.flag().byUserId()).isEqualTo(bea);
     // The deadline stays put (only a When needed chore is brought forward).
-    assertThat(reminded.dueAt()).isEqualTo(NOW.plus(Duration.ofHours(3)).atOffset(ZoneOffset.UTC));
+    assertThat(reminded.dueAt()).isEqualTo(NOW.minus(Duration.ofHours(1)).atOffset(ZoneOffset.UTC));
     assertThat(
             jdbc.queryForObject(
                 """
@@ -427,6 +467,30 @@ class CompletionUndoIntegrationTest {
     assertThat(flag(laundry, bea).flag()).isNotNull();
   }
 
+  @Test
+  void needsDoingOnASharedChoreNotifiesEveryAssigneeButTheSender() {
+    UUID bathroom = occurrence("Clean bathroom", NOW.minus(Duration.ofHours(1)), alex);
+    jdbc.update(
+        "INSERT INTO chore_assignment_assignees (household_id, assignment_id, user_id) "
+            + "VALUES (?, ?, ?)",
+        householdId,
+        bathroom,
+        cal);
+    // An assignee has nobody to remind: it is theirs too.
+    assertThatThrownBy(() -> flag(bathroom, cal))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.REMIND_YOUR_OWN);
+    assertThat(view(bathroom, bea).actions().canFlag()).isTrue();
+
+    AssignmentResponse reminded = flag(bathroom, bea);
+
+    assertThat(reminded.flag().byUserId()).isEqualTo(bea);
+    assertThat(needsDoingRecipients(bathroom)).containsExactlyInAnyOrder(alex, cal);
+    // One press is one reminder for the chore: the same two-hour limit for everyone.
+    assertThatThrownBy(() -> flag(bathroom, bea)).isInstanceOf(DuplicateResourceException.class);
+    assertThat(needsDoingRecipients(bathroom)).containsExactlyInAnyOrder(alex, cal);
+  }
+
   // ---- Helpers ---------------------------------------------------------------------------------
 
   private AssignmentResponse complete(UUID occurrence, UUID user) {
@@ -439,6 +503,55 @@ class CompletionUndoIntegrationTest {
 
   private AssignmentResponse flag(UUID occurrence, UUID user) {
     return occurrenceService.flag(householdId, occurrence, auth(user));
+  }
+
+  private List<UUID> needsDoingRecipients(UUID occurrence) {
+    return jdbc.queryForList(
+        """
+            SELECT n.recipient_user_id FROM notifications n
+            JOIN notification_events e ON e.id=n.event_id
+            WHERE e.event_type='CHORE_NEEDS_DOING' AND n.reference_id=?
+            """,
+        UUID.class,
+        occurrence);
+  }
+
+  /** A When needed job for Alex and Bea; its open copy, Alex's turn first. */
+  private UUID job(String title) {
+    UUID chore =
+        choreService
+            .createChore(
+                householdId,
+                new ChoreRequest(
+                    title,
+                    null,
+                    null,
+                    null,
+                    2,
+                    null,
+                    false,
+                    new ChoreScheduleRequest(
+                        null,
+                        null,
+                        null,
+                        null,
+                        LocalTime.of(20, 0),
+                        AssignmentStrategy.ROUND_ROBIN,
+                        null,
+                        List.of(alex, bea),
+                        1,
+                        ScheduleKind.AS_NEEDED,
+                        null,
+                        null,
+                        true,
+                        2),
+                    List.of()),
+                auth(alex))
+            .id();
+    return jdbc.queryForObject(
+        "SELECT id FROM chore_assignments WHERE chore_id=? AND status='PENDING'",
+        UUID.class,
+        chore);
   }
 
   private AssignmentResponse view(UUID occurrence, UUID user) {

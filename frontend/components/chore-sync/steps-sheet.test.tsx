@@ -109,7 +109,7 @@ describe("checklist tick sheet", () => {
     expect(within(sheet()).getAllByRole("checkbox")).toHaveLength(3)
     expect(stepRow("Mirror").getAttribute("aria-checked")).toBe("true")
     expect(within(sheet()).getByText("Rubayet · 2:14 PM")).toBeTruthy()
-    expect(within(sheet()).getByRole("button", { name: "I did it" })).toBeTruthy()
+    expect(within(sheet()).getByRole("button", { name: /^I did it/ })).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(stepRow("Mirror")))
   })
 
@@ -161,13 +161,13 @@ describe("checklist tick sheet", () => {
     expect(
       within(sheet()).getByText("Only the people doing this chore can tick its steps."),
     ).toBeTruthy()
-    expect(within(sheet()).queryByRole("button", { name: "I did it" })).toBeNull()
+    expect(within(sheet()).queryByRole("button", { name: /^I did it/ })).toBeNull()
   })
 
   it("asks once before marking done with steps unticked", () => {
     render(<Harness initial={assignment()} />)
     fireEvent.click(screen.getByTestId("steps-chip"))
-    fireEvent.click(within(sheet()).getByRole("button", { name: "I did it" }))
+    fireEvent.click(within(sheet()).getByRole("button", { name: /^I did it/ }))
     const confirm = screen.getByRole("alertdialog", {
       name: "2 steps not ticked. Mark done anyway?",
     })

@@ -37,12 +37,16 @@ const progress = {
   householdId: "household-1",
 }
 
-function tree(value: ThanksSummary, householdId = "household-1") {
+function tree(
+  value: ThanksSummary,
+  householdId = "household-1",
+  variant?: "row" | "inline" | "completed",
+) {
   return (
     <StaticProgressProvider value={{ ...progress, householdId }}>
       <ThanksProvider theme="dark">
         <div data-app-root="">
-          <ThanksRow detail="Washroom, done today on time" summary={value} />
+          <ThanksRow detail="Washroom, done today on time" summary={value} variant={variant} />
         </div>
       </ThanksProvider>
     </StaticProgressProvider>
@@ -96,6 +100,22 @@ describe("ThanksRow", () => {
     )
     expect(screen.getByText("Sam and Maya thanked you")).toBeTruthy()
     expect(screen.getByLabelText("Sparkling ×2")).toBeTruthy()
+  })
+
+  it("leaves the sender to the Completed row and names the sticker chip as one image", () => {
+    const received = summary({
+      recipient: ALEX,
+      canThank: false,
+      count: 2,
+      senders: [SAM, MAYA],
+      topSticker: { key: "sparkling", count: 2 },
+    })
+    const { rerender } = render(tree(received, "household-1", "completed"))
+    expect(screen.queryByText("Sam and Maya thanked you")).toBeNull()
+    expect(screen.getByRole("img", { name: "Sparkling ×2" })).toBeTruthy()
+
+    rerender(tree(received, "household-1", "inline"))
+    expect(screen.getByText("Sam and Maya thanked you")).toBeTruthy()
   })
 
   it("thanks optimistically, then rolls back when the send fails", async () => {
