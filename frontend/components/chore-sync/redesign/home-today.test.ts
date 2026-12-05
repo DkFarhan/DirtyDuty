@@ -182,12 +182,35 @@ describe("The house today", () => {
       state: "overdue",
       meta: "Overdue 2h",
       whoLine: "Kazi · reminded 1h",
-      initial: "K",
+      people: { faces: [{ userId: "kazi", initial: "K" }], more: 0 },
+    })
+    const pair = houseToday(
+      input({ today: [a("pair", { assignees: [SAM, KAZI], dueAt: "2026-12-04T23:00:00Z" })] }),
+    )!
+    expect(pair.rows[0]).toMatchObject({
+      whoLine: "Sam, Kazi",
+      people: { faces: [{ userId: "sam" }, { userId: "kazi" }], more: 0 },
     })
     expect(house.rows[2]).toMatchObject({
       state: "done",
       whoLine: expect.stringMatching(/^Sam · done /),
     })
+  })
+
+  it("says how many are overdue when it only lists earlier days' overdue chores", () => {
+    const earlier = (id: string) =>
+      a(id, {
+        assignees: [SAM],
+        scheduledFor: "2026-12-02",
+        dueAt: "2026-12-02T23:00:00Z",
+        overdue: true,
+      })
+    const onlyEarlier = houseToday(input({ houseOverdue: [earlier("one"), earlier("two")] }))!
+    expect(onlyEarlier.label).toBe("2 OVERDUE")
+    const mixed = houseToday(
+      input({ houseOverdue: [earlier("one")], today: [a("today", { assignees: [SAM] })] }),
+    )!
+    expect(mixed.label).toBe("0 OF 2 DONE")
   })
 
   it("is hidden for someone living alone, and Up next drops the names", () => {
@@ -276,14 +299,14 @@ describe("the housemate sheet", () => {
   const sheet = (assignment: AssignmentDTO) =>
     housemateSheetView(assignment, ME.userId, "UTC", NOW, (item) => item.title)
 
-  it("offers I did it and Remind, then Reminder sent until the 2-hour window ends", () => {
+  it("offers only Needs doing on an overdue chore, then Reminder sent until the 2-hour window ends", () => {
     expect(sheet(flaggable(null))).toMatchObject({
       whose: "Sam's chore",
       tone: "overdue",
-      canComplete: true,
-      remindLabel: "Remind Sam",
+      canComplete: false,
+      canRemind: true,
       reminder: { state: "needs-doing" },
-      footnote: "Sends Sam a push. One reminder every 2 hours.",
+      footnote: "Sends Sam a reminder. One every 2 hours.",
     })
     expect(sheet(flaggable("2026-12-04T18:30:00Z"))).toMatchObject({
       reminder: { state: "reminder-sent" },
@@ -295,11 +318,51 @@ describe("the housemate sheet", () => {
     })
   })
 
-  it("has no Remind when the server doesn't allow one", () => {
+  it("says a chore that is not overdue can be reminded once it is", () => {
     const later = a("later", {
       assignees: [SAM],
       actions: { canFlag: false } as AssignmentDTO["actions"],
     })
-    expect(sheet(later)).toMatchObject({ remindLabel: null, reminder: null, footnote: null })
+    expect(sheet(later)).toMatchObject({
+      canComplete: false,
+      canRemind: false,
+      reminder: null,
+      footnote: "You can send a reminder if it becomes overdue.",
+    })
+  })
+
+  it("names every assignee of a shared chore, and reminds them all", () => {
+    const MATTHEW = { userId: "matthew", displayName: "Matthew" }
+    const ABUBAKAR = { userId: "abubakar", displayName: "Abubakar Khan" }
+    const shared = (assignees: AssignmentDTO["assignees"]) =>
+      sheet({ ...flaggable(null), assignees: [ME, ...assignees] })
+    expect(shared([MATTHEW, ABUBAKAR])).toMatchObject({
+      whose: "Matthew & Abubakar's chore",
+      people: { faces: [{ userId: "matthew" }, { userId: "abubakar" }], more: 0 },
+      footnote: "Sends them both a reminder. One every 2 hours.",
+    })
+    expect(shared([MATTHEW, ABUBAKAR, SAM, KAZI])).toMatchObject({
+      whose: "Shared by 4",
+      people: { faces: [{ userId: "matthew" }, { userId: "abubakar" }], more: 2 },
+      footnote: "Sends all 4 a reminder. One every 2 hours.",
+    })
+  })
+
+  it("offers I did it and Needs doing on a household job, with its steps", () => {
+    const job = a("job", {
+      kind: "AS_NEEDED",
+      assignees: [KAZI],
+      turn: KAZI,
+      dueAt: null,
+      steps: { total: 6, ticked: 2, canTick: true, items: [] },
+      actions: { canFlag: true } as AssignmentDTO["actions"],
+    })
+    expect(sheet(job)).toMatchObject({
+      whose: "Kazi's turn",
+      canComplete: true,
+      canRemind: true,
+      stepsLabel: "2 of 6 steps",
+      footnote: "Sends Kazi a reminder. One every 2 hours.",
+    })
   })
 })

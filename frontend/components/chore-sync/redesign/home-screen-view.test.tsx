@@ -76,12 +76,12 @@ describe("HomeScreenView", () => {
     ])
     expect(within(yours).getByText("Maya asked 25 min ago")).toBeTruthy()
     expect(within(yours).getByText("Done 9:40 AM")).toBeTruthy()
-    expect(within(yours).getAllByRole("button", { name: "I did it" })).toHaveLength(3)
+    expect(within(yours).getAllByRole("button", { name: /^I did it/ })).toHaveLength(3)
 
     const house = screen.getByRole("region", { name: "The house today" })
     expect(within(house).getByText("2 OF 3 DONE")).toBeTruthy()
     expect(within(house).getByText("Overdue 2h")).toBeTruthy()
-    expect(within(house).getByText("Matthew · reminded 1h")).toBeTruthy()
+    expect(within(house).getByText("Matthew, Abubakar · reminded 1h")).toBeTruthy()
 
     // One collapsed row, no section heading of its own (Figma 539:1022).
     expect(screen.queryByRole("heading", { name: "Household jobs" })).toBeNull()
@@ -113,7 +113,7 @@ describe("HomeScreenView", () => {
     const yours = screen.getByRole("region", { name: "Yours today" })
     expect(within(yours).getByText("ALL DONE")).toBeTruthy()
     expect(within(yours).getByText("All done for today. Nice work.")).toBeTruthy()
-    expect(within(yours).queryByRole("button", { name: "I did it" })).toBeNull()
+    expect(within(yours).queryByRole("button", { name: /^I did it/ })).toBeNull()
     fireEvent.click(within(yours).getByRole("button", { name: "Undo Take out trash" }))
     expect(onUndoChore).toHaveBeenCalledWith("trash", "card")
   })
@@ -176,12 +176,12 @@ describe("HomeScreenView", () => {
     expect(sections).toMatch(
       /\.houseThanks \{[^}]*--pg-mint: var\(--thank-mint\);[^}]*--pg-mint-ink: var\(--thank-ink\);/,
     )
-    const screenCss = readFileSync(
-      "components/chore-sync/redesign/home-screen-view.module.css",
+    const tokens = readFileSync(
+      "components/chore-sync/redesign/chore-card-tokens.module.css",
       "utf8",
     )
-    expect(screenCss).toMatch(/\.screen \{[^}]*--thank-mint: #76e9de;[^}]*--thank-ink: #76e9de;/)
-    expect(screenCss).toMatch(/\.lightTheme \{[^}]*--thank-ink: #0d706c;/)
+    expect(tokens).toMatch(/\.dark \{[^}]*--thank-mint: #76e9de;[^}]*--thank-ink: #76e9de;/)
+    expect(tokens).toMatch(/\.light \{[^}]*--thank-ink: #0d706c;/)
   })
 
   it("opens a housemate's chore, the jobs list and its rows in the sheet", () => {
@@ -342,7 +342,7 @@ describe("HomeScreenView", () => {
     const onNavigate = vi.fn()
     renderHome({ onCompleteChore, onRetry, onOpenNotifications, onNavigate })
 
-    fireEvent.click(screen.getAllByRole("button", { name: "I did it" })[0])
+    fireEvent.click(screen.getAllByRole("button", { name: /^I did it/ })[0])
     fireEvent.click(screen.getByRole("button", { name: "Notifications, 3 unread" }))
     fireEvent.click(screen.getByRole("button", { name: "Household" }))
     expect(onCompleteChore).toHaveBeenCalledWith("garbage", "job")

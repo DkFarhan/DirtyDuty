@@ -18,6 +18,7 @@ const SAM = { userId: "sam", displayName: "Sam" }
 const MATTHEW = { userId: "matthew", displayName: "Matthew" }
 const MAYA = { userId: "maya", displayName: "Maya" }
 const KAZI = { userId: "kazi", displayName: "Kazi" }
+const ABUBAKAR = { userId: "abubakar", displayName: "Abubakar" }
 
 export const PREVIEW_COLORS: Record<string, string> = {
   alex: "teal",
@@ -25,6 +26,7 @@ export const PREVIEW_COLORS: Record<string, string> = {
   matthew: "blue",
   maya: "amber",
   kazi: "green",
+  abubakar: "violet",
 }
 
 const NO_ACTIONS = {
@@ -95,7 +97,7 @@ const doneByYou = (id: string, title: string, at: string, category = "Kitchen") 
 
 const houseRows: AssignmentDTO[] = [
   chore("organic", "Take out organic", {
-    assignees: [MATTHEW],
+    assignees: [MATTHEW, ABUBAKAR],
     dueAt: "2026-12-04T17:00:00Z",
     overdue: true,
     canComplete: true,

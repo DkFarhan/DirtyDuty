@@ -31,6 +31,7 @@ import {
   YoursTodaySection,
 } from "./home-today-sections"
 import { ThanksTodayCard } from "@/components/progress/thanks/thanks-today-card"
+import cardTokens from "./chore-card-tokens.module.css"
 import styles from "./home-screen-view.module.css"
 
 export type HomeVisualTheme = "dark" | "light"
@@ -272,7 +273,9 @@ export function HomeScreenView({
 
   return (
     <div
-      className={`${styles.screen} ${theme === "dark" ? styles.darkTheme : styles.lightTheme}`}
+      className={`${styles.screen} ${theme === "dark" ? styles.darkTheme : styles.lightTheme} ${
+        theme === "dark" ? cardTokens.dark : cardTokens.light
+      }`}
       data-preview-theme={theme}
     >
       <main

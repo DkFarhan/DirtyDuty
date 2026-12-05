@@ -2734,11 +2734,13 @@ class HouseholdControllerIntegrationTest {
                 Integer.class,
                 assignmentIds.getFirst()))
         .isZero();
-    // Done lists it for the member who completed it, not for the co-assignee.
+    // Done lists it for the member who completed it, and for the co-assignee it was done for
+    // ("Test User did it for you", to thank them).
     mockMvc
         .perform(get(base + "/my-chores").param("status", "COMPLETED").cookie(owner.cookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.length()").value(0));
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].completedByDisplayName").value("Test User"));
     mockMvc
         .perform(get(base + "/my-chores").param("status", "COMPLETED").cookie(member.cookie()))
         .andExpect(status().isOk())

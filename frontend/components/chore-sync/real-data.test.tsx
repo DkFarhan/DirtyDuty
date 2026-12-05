@@ -181,7 +181,7 @@ describe("server-backed chore data", () => {
           overdue: [],
         }),
       )
-    fireEvent.click(screen.getByRole("button", { name: "I did it" }))
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
 
     expect(await screen.findByText("2 of 2 chores completed")).toBeTruthy()
     expect(
@@ -240,16 +240,16 @@ describe("server-backed chore data", () => {
           }),
       )
 
-    fireEvent.click(screen.getByRole("button", { name: "I did it" }))
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
 
     await waitFor(() => expect(finishCompletion).toBeTypeOf("function"))
     expect(screen.getByText("2 of 2 chores completed")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "I did it" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^I did it/ })).toBeNull()
 
     finishCompletion(jsonResponse({ message: "Completion rejected." }, 500))
     await waitFor(() => {
       expect(screen.getByText("1 of 2 chores completed")).toBeTruthy()
-      expect(screen.getByRole("button", { name: "I did it" })).toBeTruthy()
+      expect(screen.getByRole("button", { name: /^I did it/ })).toBeTruthy()
       expect(screen.getByRole("alert").textContent).toContain("Something went wrong.")
     })
   })
@@ -263,11 +263,11 @@ describe("server-backed chore data", () => {
       )
       .mockResolvedValueOnce(jsonResponse({ message: "Refresh failed." }, 500))
 
-    fireEvent.click(screen.getByRole("button", { name: "I did it" }))
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
 
     await waitFor(() => {
       expect(screen.getByText("2 of 2 chores completed")).toBeTruthy()
-      expect(screen.queryByRole("button", { name: "I did it" })).toBeNull()
+      expect(screen.queryByRole("button", { name: /^I did it/ })).toBeNull()
     })
   })
 
@@ -459,7 +459,7 @@ describe("server-backed chore data", () => {
           overdue: [],
         }),
       )
-    fireEvent.click(screen.getByRole("button", { name: "I did it" }))
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
     await waitFor(() =>
       expect(
         within(screen.getByRole("region", { name: "Yours today" })).queryByRole("heading", {
@@ -659,7 +659,7 @@ describe("server-backed chore data", () => {
     expect(await screen.findByText("Clean Kitchen")).toBeTruthy()
     expect(screen.getByLabelText("Chore totals").textContent).toContain("1UPCOMING")
     expect(screen.getByLabelText("Chore totals").textContent).toContain("0DONE")
-    expect(screen.getByText("Assigned to You, Ahmed")).toBeTruthy()
+    expect(screen.getByText(/with Ahmed/)).toBeTruthy()
 
     const completed = {
       ...pendingAssignment,
@@ -679,7 +679,7 @@ describe("server-backed chore data", () => {
       )
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse([completed]))
-    const completionButton = screen.getByRole("button", { name: "I did it" })
+    const completionButton = screen.getByRole("button", { name: /^I did it/ })
     fireEvent.click(completionButton)
     fireEvent.click(completionButton)
 
@@ -695,10 +695,12 @@ describe("server-backed chore data", () => {
     ).toHaveLength(1)
     fireEvent.click(screen.getByRole("tab", { name: "Completed" }))
     expect(screen.getByText("Clean Kitchen")).toBeTruthy()
-    expect(screen.queryByText("Completed by Jahid")).toBeNull()
+    expect(screen.getByText("Completing...")).toBeTruthy()
 
     finishCompletion(jsonResponse(completed))
-    await waitFor(() => expect(screen.getByText("Completed by Jahid")).toBeTruthy())
+    // The viewer did it: "Done <time> · Kitchen", never "Completed by <your own name>".
+    await waitFor(() => expect(screen.getByText(/^Done.* · Kitchen$/)).toBeTruthy())
+    expect(screen.queryByText(/Completed by/)).toBeNull()
     expect(
       fetchMock.mock.calls.some(
         ([url]) => url === "http://localhost:8080/api/households/home-1/my-chores?status=UPCOMING",
@@ -971,7 +973,7 @@ describe("server-backed chore data", () => {
       .getByRole("heading", { name: "Clean Kitchen" })
       .closest("article")
     expect(deniedChoreCard).not.toBeNull()
-    expect(within(deniedChoreCard!).queryByRole("button", { name: "I did it" })).toBeNull()
+    expect(within(deniedChoreCard!).queryByRole("button", { name: /^I did it/ })).toBeNull()
     fetchMock
       .mockRejectedValueOnce(new TypeError("offline"))
       .mockResolvedValueOnce(jsonResponse([]))
@@ -1091,7 +1093,7 @@ describe("server-backed chore data", () => {
     })
 
     expect(screen.getByRole("heading", { name: "Jahid." })).toBeTruthy()
-    const homeCompleteButtons = screen.getAllByRole("button", { name: "I did it" })
+    const homeCompleteButtons = screen.getAllByRole("button", { name: /^I did it/ })
     expect(homeCompleteButtons).toHaveLength(2)
     fireEvent.click(homeCompleteButtons[0])
     fireEvent.click(homeCompleteButtons[0])
@@ -1110,10 +1112,10 @@ describe("server-backed chore data", () => {
     fireEvent.click(screen.getByRole("button", { name: "My Chores" }))
     expect(await screen.findByRole("heading", { name: "My chores." })).toBeTruthy()
     expect(await screen.findByText("Sweep Living Room")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Complete Sweep Living Room" }))
+    fireEvent.click(screen.getByRole("button", { name: "I did it: Sweep Living Room" }))
     await waitFor(() => expect(completedIds.has("assignment-2")).toBe(true))
     fireEvent.click(screen.getByRole("tab", { name: "Completed" }))
-    expect(await screen.findAllByText("Completed by Jahid")).toHaveLength(2)
+    expect(await screen.findAllByText(/^Done /)).toHaveLength(2)
 
     fireEvent.click(screen.getByRole("button", { name: "Home" }))
     expect(await screen.findByText("2 of 2 chores completed")).toBeTruthy()
@@ -1162,11 +1164,11 @@ describe("server-backed chore data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "My Chores" }))
     expect(await screen.findByRole("heading", { name: "My chores." })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Complete Clean Kitchen" }))
+    fireEvent.click(screen.getByRole("button", { name: "I did it: Clean Kitchen" }))
 
     expect(await screen.findByRole("alert")).toBeTruthy()
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Complete Clean Kitchen" })).toBeTruthy()
+      expect(screen.getByRole("button", { name: "I did it: Clean Kitchen" })).toBeTruthy()
       expect(screen.getByText("1")).toBeTruthy()
     })
     expect(

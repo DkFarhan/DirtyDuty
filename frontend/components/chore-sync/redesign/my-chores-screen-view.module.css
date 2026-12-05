@@ -496,198 +496,6 @@
   line-height: 12px;
 }
 
-.attentionCard {
-  position: relative;
-  box-sizing: border-box;
-  margin: 0 16px 0 17px;
-  overflow: hidden;
-  border: 1px solid var(--attention-border);
-  border-radius: 24px;
-  background: var(--attention-surface);
-  box-shadow: var(--attention-shadow);
-}
-
-/* The attention card has its own surface; the More button follows its text colours. */
-.attentionCard {
-  --more-text: var(--attention-body);
-  --more-accent: var(--attention-accent);
-}
-
-.attentionAccent {
-  position: absolute;
-  top: 23px;
-  bottom: 27px;
-  left: -1px;
-  width: 3px;
-  border-radius: 1px;
-  background: var(--attention-rail);
-}
-
-.overdueBadge {
-  position: absolute;
-  top: 17px;
-  left: 17px;
-  display: flex;
-  width: 86px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  background: var(--overdue-surface);
-  color: var(--overdue);
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 12px;
-}
-
-.attentionIconGlass {
-  position: absolute;
-  top: 17px;
-  right: 20px;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: var(--attention-icon-glass);
-}
-
-.attentionBath {
-  position: absolute;
-  top: 28px;
-  right: 32px;
-  display: block;
-  width: 20px;
-  height: 20px;
-  background: url("./assets/my-chores/dark-attention-bath.svg") no-repeat;
-}
-
-.lightTheme .attentionBath {
-  background-image: url("./assets/my-chores/light-attention-bath.svg");
-}
-
-/* The text column flows: without chips or a request it ends where the footer used to start
-   (104px), so the card is 228px as before; a chip row makes it taller. */
-.attentionText {
-  padding: 50px 15px 0 17px;
-}
-
-/* Widths as before, when they were measured from the card's edges (90px and 40px). */
-.attentionCard h3 {
-  overflow: hidden;
-  width: calc(100% - 58px);
-  margin: 0;
-  color: var(--attention-heading);
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 30px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.attentionMeta {
-  overflow: hidden;
-  width: calc(100% - 8px);
-  margin: 8px 0 0;
-  color: var(--attention-body);
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Clock, duration, Assigned to and Mark complete, at their old offsets. */
-.attentionFooter {
-  position: relative;
-  height: 122px;
-}
-
-/* The attention card is dark in both themes, so its chips take the card's colours (as the More
-   button does); the away note takes the dark theme's ink. Dark mode is unchanged. */
-.attentionChips {
-  --secondary-text: var(--attention-body);
-  --main-text: var(--attention-heading);
-  --accent: var(--attention-accent);
-  --away-ink: #c9b8ff;
-
-  margin-top: 8px;
-}
-
-.attentionClock {
-  position: absolute;
-  top: 12px;
-  left: 17px;
-  display: block;
-  width: 14px;
-  height: 14px;
-  background: url("./assets/my-chores/dark-attention-clock.svg") no-repeat;
-}
-
-.lightTheme .attentionClock {
-  background-image: url("./assets/my-chores/light-attention-clock.svg");
-}
-
-.attentionDuration {
-  position: absolute;
-  top: 11px;
-  left: 38px;
-  margin: 0;
-  color: var(--attention-body);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.attentionAssignees {
-  position: absolute;
-  top: 39px;
-  left: 17px;
-  overflow: hidden;
-  width: calc(100% - 34px);
-  margin: 0;
-  color: var(--attention-heading);
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.attentionCompleteButton {
-  position: absolute;
-  top: 64px;
-  right: 16px;
-  left: 16px;
-  display: flex;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border: 0;
-  border-radius: 15px;
-  background: var(--attention-button);
-  color: var(--attention-button-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 17px;
-}
-
-.attentionCompleteButton:disabled,
-.inlineCompleteButton:disabled {
-  cursor: wait;
-  opacity: 0.82;
-}
-
-.attentionCheck {
-  display: block;
-  width: 17px;
-  height: 17px;
-  flex: 0 0 auto;
-  background: url("./assets/my-chores/dark-check.svg") no-repeat;
-}
-
-.lightTheme .attentionCheck {
-  background-image: url("./assets/my-chores/light-check.svg");
-}
-
 .upNextSection {
   margin-top: 24px;
 }
@@ -726,43 +534,8 @@
 
 .upcomingList {
   display: grid;
-  gap: 13px;
-  margin-top: 35px;
-}
-
-.upcomingCard {
-  position: relative;
-  box-sizing: border-box;
-  margin-right: 16px;
-  margin-left: 17px;
-  overflow: hidden;
-  border: 1px solid var(--upcoming-border);
-  border-radius: 20px;
-  background: var(--upcoming-surface);
-}
-
-.alternateUpcomingCard {
-  background: var(--upcoming-surface-alt);
-}
-
-.categoryGlass {
-  position: absolute;
-  top: 17px;
-  left: 13px;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--category-glass);
-}
-
-.categoryGlyph {
-  position: absolute;
-  top: 26px;
-  left: 22px;
-  display: block;
-  width: 20px;
-  height: 20px;
-  background-repeat: no-repeat;
+  gap: 12px;
+  margin: 20px 20px 0;
 }
 
 .darkTheme .category1 {
@@ -813,178 +586,6 @@
   background-image: url("./assets/my-chores/light-category-6.svg");
 }
 
-/* The text column, beside the icon. It flows: without chips or a request it ends at the divider's
-   old fixed spot (87px), so the card is 140px as before; a chip row makes it taller. */
-.upcomingText {
-  padding: 13px 15px 9px 63px;
-}
-
-/* Title row: title, then the status badge or priority dot at the right end. */
-.upcomingHeading {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.upcomingTitle {
-  overflow: hidden;
-  min-width: 0;
-  /* Ends 49px from the card edge, as before, when nothing sits beside it. */
-  max-width: calc(100% - 34px);
-  flex: 0 1 auto;
-  margin: 0;
-  color: var(--upcoming-title);
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 22px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.priorityIndicator {
-  display: block;
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  margin: 13px 7px 0 auto;
-  background: url("./assets/my-chores/dark-priority.svg") no-repeat;
-}
-
-.upcomingStatus {
-  max-width: 100px;
-  flex: 0 0 auto;
-  margin: 1px 0 0 auto;
-  overflow: hidden;
-  padding: 3px 8px;
-  border-radius: 10px;
-  background: var(--overdue-surface);
-  color: var(--overdue);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cancelledStatus {
-  background: var(--tabs-surface);
-  color: var(--body-text);
-}
-
-.lightTheme .priorityIndicator {
-  background-image: url("./assets/my-chores/light-priority.svg");
-}
-
-.upcomingCategory,
-.upcomingDate {
-  overflow: hidden;
-  margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Widths as before, when they were measured from the card's edges (112px and 84px). */
-.upcomingCategory {
-  margin-top: 5px;
-  max-width: calc(100% - 34px);
-  color: var(--body-text);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.upcomingDate {
-  margin-top: 6px;
-  max-width: calc(100% - 6px);
-  color: var(--body-text);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.upcomingAssignees,
-.upcomingDuration {
-  position: absolute;
-  left: 13px;
-  overflow: hidden;
-  margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Divider, Assigned to, duration and Complete, at their old offsets from the divider. */
-.upcomingFooter {
-  position: relative;
-  height: 51px;
-}
-
-.upcomingChips {
-  margin-top: 6px;
-}
-
-.upcomingDivider {
-  position: absolute;
-  top: 0;
-  right: 14px;
-  left: 13px;
-  height: 1px;
-  background: #21434c;
-}
-
-.lightTheme .upcomingDivider {
-  background: #c7dfd8;
-}
-
-.upcomingAssignees {
-  top: 14px;
-  max-width: calc(100% - 136px);
-  color: var(--upcoming-title);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-}
-
-.upcomingDuration {
-  top: 34px;
-  max-width: 180px;
-  color: var(--muted-text);
-  font-size: 10px;
-  line-height: 13px;
-}
-
-.inlineCompleteButton {
-  position: absolute;
-  top: 2px;
-  right: 15px;
-  display: flex;
-  width: 104px;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 13px;
-  background: var(--upcoming-button);
-  color: var(--upcoming-button-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-}
-
-.listCheck {
-  display: block;
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
-  background: url("./assets/my-chores/dark-list-check.svg") no-repeat;
-}
-
-.lightTheme .listCheck {
-  background-image: url("./assets/my-chores/light-list-check.svg");
-}
-
 .upcomingFootnote {
   margin: 20px 25px 0;
   color: var(--muted-text);
@@ -1011,136 +612,115 @@
   line-height: 26px;
 }
 
+/* Completed (Figma 553:721): the rows of each day in one house-list card, under the day. */
 .completedList {
   display: grid;
-  gap: 13px;
-  margin-top: 37px;
+  margin: 8px 25px 0;
 }
 
-.completedCard {
-  position: relative;
+.completedDay {
+  margin: 0;
+  padding: 20px 0 10px 2px;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  line-height: 14px;
+}
+
+.completedRows.completedRows {
+  margin: 0;
+  padding: 5px 17px;
+}
+
+/* Completed row (Figma 550:1033). */
+.completedRow {
+  display: flex;
+  min-height: 60px;
   box-sizing: border-box;
-  height: 163px;
-  margin-right: 16px;
-  margin-left: 17px;
-  overflow: hidden;
-  border: 1px solid var(--completed-border);
-  border-radius: 21px;
-  background: var(--completed-surface);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
 }
 
-.alternateCompletedCard {
-  background: var(--completed-surface-alt);
+.completedTile {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--tile-border);
+  border-radius: 11px;
+  background: var(--tile-surface);
 }
 
-.completedIconGlass {
-  position: absolute;
-  top: 20px;
-  left: 14px;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--completed-icon-glass);
-}
-
-.completedSymbol {
-  position: absolute;
-  top: 30px;
-  left: 24px;
+.completedGlyph {
   display: block;
   width: 20px;
   height: 20px;
-  background: url("./assets/my-chores/dark-completed-symbol.svg") no-repeat;
+  background-repeat: no-repeat;
+  background-size: 20px 20px;
 }
 
-.lightTheme .completedSymbol {
-  background-image: url("./assets/my-chores/light-completed-symbol.svg");
-}
-
-.completedCard h3 {
-  position: absolute;
-  top: 14px;
-  left: 68px;
-  overflow: hidden;
-  max-width: calc(100% - 90px);
-  margin: 0;
-  color: var(--main-text);
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 24px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.completedMeta,
-.completedDuration {
-  position: absolute;
-  left: 68px;
-  overflow: hidden;
-  max-width: calc(100% - 86px);
-  margin: 0;
-  color: var(--body-text);
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.completedMeta {
-  top: 44px;
-}
-
-.completedDuration {
-  top: 65px;
-}
-
-.completedDivider {
-  position: absolute;
-  top: 97px;
-  right: 15px;
-  left: 14px;
-  height: 1px;
-  background: var(--completed-divider);
-}
-
-.completedAssignees {
-  position: absolute;
-  top: 109px;
-  left: 15px;
-  overflow: hidden;
-  max-width: calc(100% - 225px);
-  margin: 0;
-  color: var(--body-text);
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.completedBy {
-  position: absolute;
-  top: 110px;
-  right: 16px;
+.completedText {
   display: flex;
-  width: 190px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.completedTitle {
   overflow: hidden;
-  border-radius: 12px;
-  background: var(--completed-badge);
-  color: var(--completed-badge-text);
-  font-size: 10px;
+  color: var(--main-text);
+  font-size: 15px;
   font-weight: 500;
-  line-height: 13px;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.completedBy > span {
+.completedSub,
+.completedNote {
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.completedSub {
+  color: var(--detail-text);
+}
+
+.completedNote {
+  color: var(--thank-ink);
+  font-weight: 500;
+}
+
+.completedThanks {
   flex: 0 0 auto;
-  font-size: 10px;
+  --pg-mint: var(--thank-mint);
+  --pg-mint-ink: var(--thank-ink);
+  --pg-muted: var(--detail-text);
+}
+
+/* The chore cards (Home's, Figma 525:73) read Home's base tokens, so they look the same here. */
+.cards {
+  --main-text: #f7f7f0;
+  --secondary-text: #98b3b9;
+  --accent: #76e9de;
+  --danger: #ffad99;
+  --quiet-line: #32535a;
+  --more-text: var(--secondary-text);
+  --more-accent: var(--accent);
+}
+
+.lightTheme .cards {
+  --main-text: #17383d;
+  --secondary-text: #4a6569;
+  --accent: #0d706c;
+  --danger: #9b4050;
+  --quiet-line: #c7dfd8;
 }
 
 .completedFootnote {
@@ -1473,46 +1053,6 @@
   }
 }
 
-/* Single-occurrence actions: a quiet icon button in the card's top-right corner. */
-.upcomingMoreButton {
-  position: absolute;
-  top: 2px;
-  right: 3px;
-}
-
-/* The heading row stops 4px short of the button's 44px hit area (51px from the edge). */
-.upcomingCardWithActions .upcomingHeading {
-  margin-right: 36px;
-}
-
-.upcomingCardWithActions .upcomingTitle {
-  max-width: none;
-}
-
-.upcomingCardWithActions .priorityIndicator {
-  margin-right: 0;
-}
-
-/* Corner of the OVERDUE row; the decorative icon moves left to make room. */
-.attentionMoreButton {
-  position: absolute;
-  top: 17px;
-  right: 12px;
-}
-
-.attentionCardWithActions .attentionIconGlass {
-  right: 60px;
-}
-
-.attentionCardWithActions .attentionBath {
-  right: 72px;
-}
-
-.movedHint {
-  color: var(--accent);
-  font-weight: 600;
-}
-
 /* "When needed" household jobs: stacked cards with their own height. */
 .jobsSection {
   margin-top: 29px;
@@ -1523,87 +1063,12 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 18px 16px 0 17px;
-}
-
-/* Inline action result under a card, on the same gutters as the cards. */
-.cardFeedback {
-  margin: 8px 16px 0 17px;
+  margin: 18px 20px 0;
 }
 
 .jobList > .cardFeedback,
 .jobList > p[data-card-feedback] {
   margin: -4px 0 0;
-}
-
-/* Hand-off and swap requests (E11): the note or "Waiting for…" chip gets its own 28px line under
-   the date (and chips), everything below moves down, and Cancel request gets a full-width row at
-   the bottom. The chip may hang a little below its line, as before. */
-.upcomingRequest {
-  min-height: 28px;
-}
-
-.attentionRequest {
-  /* The attention card is dark in both themes, so the "Taken over from…" / "Swapped with…" note
-     takes the dark theme's ink, not the page's light teal (1.4:1 there): at least 5.8:1 against
-     every stop of the card's gradient, in both themes. */
-  --request-note-ink: #7ae8da;
-
-  min-height: 24px;
-  margin: 4px 0 0 -1px;
-}
-
-.upcomingRequest > p,
-.attentionRequest > p {
-  margin: 0;
-}
-
-/* A card with a request. The request block is a flex column: the note's top margin stays inside
-   it (as when the block was absolutely placed) instead of collapsing through it and moving
-   everything under it by 4px, and the inline chip gets no line box below it. The last item may
-   hang below the line by as much as before (2px, 6px); when the note and the Waiting chip are
-   both shown the block grows, so the chip no longer covers the divider, duration and Complete. */
-.upcomingCardWithRequest .upcomingRequest,
-.attentionCardWithRequest .attentionRequest {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.upcomingCardWithRequest .upcomingRequest > :last-child {
-  margin-bottom: -2px;
-}
-
-.attentionCardWithRequest .attentionRequest > :last-child {
-  margin-bottom: -6px;
-}
-
-.upcomingCardWithCancel .upcomingFooter {
-  height: 105px;
-}
-
-.upcomingCancelRequest,
-.attentionCancelRequest {
-  --request-cancel-border: var(--upcoming-border);
-  --request-cancel-text: var(--upcoming-title);
-
-  position: absolute;
-  right: 15px;
-  bottom: 13px;
-  left: 13px;
-}
-
-.attentionCardWithCancel .attentionFooter {
-  height: 176px;
-}
-
-.attentionCancelRequest {
-  --request-cancel-border: var(--attention-border);
-  --request-cancel-text: var(--attention-body);
-
-  right: 16px;
-  bottom: 14px;
-  left: 16px;
 }
 
 /* "Requests for you" (E11): under the header, above the tabs. Hidden when there is none. */
@@ -1630,13 +1095,8 @@
   top: calc(var(--tab-header-top) + (48px - 44px) / 2);
 }
 
-/* Progress phase 7: who thanked you, under the completed card's footer. */
-.completedCard:has(.completedThanks) {
-  height: auto;
-  min-height: 163px;
-}
-
-/* The card's other parts are placed absolutely; the row flows below them. */
-.completedThanks {
-  margin: 140px 18px 14px;
+.attentionSection > .cards {
+  display: grid;
+  gap: 12px;
+  margin: 12px 20px 0;
 }

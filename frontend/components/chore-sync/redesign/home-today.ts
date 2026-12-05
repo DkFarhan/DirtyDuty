@@ -18,7 +18,8 @@ import { assignmentDate, assignmentTime } from "../chore-card"
  * Household jobs row, and the owner shown on Up next.
  */
 
-export type HomeStatusTone = "due" | "overdue" | "asked"
+/** Due now, overdue, asked by someone; on My Chores also a later day, or cancelled. */
+export type HomeStatusTone = "due" | "overdue" | "asked" | "upcoming" | "cancelled"
 
 /** A chore of the viewer's today: a full card while open, a slim done line once done. */
 export interface HomeYoursChore {
@@ -31,6 +32,8 @@ export interface HomeYoursChore {
   statusText: string
   /** Small neutral extra: "Last done 2 days ago by Sam", "Covering for Sam". */
   detail: string | null
+  /** A job's last completion: its Thank pill goes after "Last done … by …" (Figma 525:36). */
+  lastDoneThanks?: { summary: ThanksSummary | null; detail: string } | null
   done: boolean
   /** "Done 9:40 AM" / "Done just now" / "Done by Sam 9:40 AM". */
   doneLabel: string | null
@@ -59,14 +62,29 @@ export interface HomeYoursToday {
   allDone: boolean
 }
 
+/** One person's face: their initial, coloured by the member colour system. */
+export interface HomeFace {
+  userId: string | null
+  initial: string
+}
+
+/**
+ * Who a chore belongs to, as faces: one face, or two overlapping ones; with three or more people
+ * the second carries a "+N" badge for the rest (Figma 525:104 / 551:1240).
+ */
+export interface HomeFaces {
+  faces: HomeFace[]
+  /** People beyond the two faces shown; 0 for one or two. */
+  more: number
+}
+
 /** One housemate's chore today, or one household job in the opened jobs list. */
 export interface HomeHouseRow {
   id: string
   surface: CardSurface
   title: string
-  initial: string
-  ownerId: string | null
-  /** "Matthew · reminded 1h", "Maya · done 11:20 AM", "Kazi's turn". */
+  people: HomeFaces
+  /** "Matthew · reminded 1h", "Matthew, Abubakar", "Shared by 5", "Kazi's turn". */
   whoLine: string
   state: "due" | "overdue" | "done"
   /** "7:00 PM", "Overdue 2h", "Waiting 2d"; empty for done rows (the Thank pill goes there). */
@@ -77,7 +95,7 @@ export interface HomeHouseRow {
 }
 
 export interface HomeHouseToday {
-  /** "1 OF 3 DONE", or "" when nobody has anything. */
+  /** "1 OF 3 DONE"; "2 OVERDUE" when it only lists earlier days' overdue chores; "" when empty. */
   label: string
   rows: HomeHouseRow[]
 }
@@ -122,6 +140,25 @@ export function firstName(name: string) {
 
 function initialOf(name: string) {
   return (name.trim()[0] ?? "?").toUpperCase()
+}
+
+type Person = { userId: string; displayName: string }
+
+/** Up to two faces, and how many more people share it. */
+export function facesFor(people: Person[]): HomeFaces {
+  if (people.length === 0) return { faces: [{ userId: null, initial: "?" }], more: 0 }
+  return {
+    faces: people
+      .slice(0, 2)
+      .map((person) => ({ userId: person.userId, initial: initialOf(person.displayName) })),
+    more: Math.max(0, people.length - 2),
+  }
+}
+
+/** The house row's who: "Sam", "Matthew, Abubakar", "Shared by 5". */
+export function sharedNames(people: Person[]) {
+  if (people.length > 2) return `Shared by ${people.length}`
+  return people.map((person) => firstName(person.displayName)).join(", ")
 }
 
 function isMine(assignment: AssignmentDTO, viewerId: string) {
@@ -183,9 +220,14 @@ function doneLabel(assignment: AssignmentDTO, byViewer: boolean, timeZone: strin
   return `Done${by}${time ? ` ${time}` : ""}`
 }
 
-function yoursChore(
+/** What a chore card needs to know about the viewer and the household. */
+export type ChoreCardContext = Pick<HomeTodayInput, "viewerId" | "timeZone" | "now"> &
+  Partial<Pick<HomeTodayInput, "viewerName" | "thanksDetail">>
+
+/** One chore as a card (Figma 525:73): its status line, its small detail, and its done line. */
+export function yoursChore(
   assignment: AssignmentDTO,
-  input: HomeTodayInput,
+  input: ChoreCardContext,
   surface: CardSurface,
 ): HomeYoursChore {
   const { viewerId, timeZone, now } = input
@@ -230,6 +272,10 @@ function yoursChore(
     title: assignment.title,
     tone,
     statusText,
+    lastDoneThanks:
+      !covering && lastDone && input.thanksDetail
+        ? { summary: lastDone.thanks ?? null, detail: input.thanksDetail(assignment) }
+        : null,
     detail:
       covering ??
       (lastDone
@@ -350,7 +396,8 @@ export function houseToday(input: HomeTodayInput): HomeHouseToday | null {
     listed.add(assignment.id)
     return true
   })
-  const rows = [...input.today, ...earlier]
+  const earlierIds = new Set(earlier.map((assignment) => assignment.id))
+  const listedRows = [...input.today, ...earlier]
     .filter(
       (assignment) =>
         assignment.kind !== "AS_NEEDED" &&
@@ -359,18 +406,20 @@ export function houseToday(input: HomeTodayInput): HomeHouseToday | null {
         !isMine(assignment, viewerId) &&
         !(assignment.status === "COMPLETED" && assignment.actions?.canUndo),
     )
-    .map((assignment): { row: HomeHouseRow; order: number; due: number } => {
+    .map((assignment): { row: HomeHouseRow; order: number; due: number; earlier: boolean } => {
       const done = assignment.status === "COMPLETED"
       const overdue = isOverdue(assignment, now)
-      const owner = assignment.assignees[0]
       const flag = assignment.status === "PENDING" ? assignment.flag : null
       const doneBy =
         done && assignment.completedByDisplayName
           ? firstName(assignment.completedByDisplayName)
           : null
-      const names = ownerNames(assignment)
+      const names = sharedNames(assignment.assignees)
+      const doneByOwner = assignment.assignees.some(
+        (assignee) => firstName(assignee.displayName) === doneBy,
+      )
       const whoLine = done
-        ? `${doneBy && doneBy !== firstName(owner.displayName) ? `${names} · done by ${doneBy}` : `${names} · done`}${
+        ? `${doneBy && !doneByOwner ? `${names} · done by ${doneBy}` : `${names} · done`}${
             clock(assignment.completedAt, timeZone)
               ? ` ${clock(assignment.completedAt, timeZone)}`
               : ""
@@ -384,8 +433,7 @@ export function houseToday(input: HomeTodayInput): HomeHouseToday | null {
         id: assignment.id,
         surface: "card",
         title: assignment.title,
-        initial: initialOf(owner.displayName),
-        ownerId: owner.userId,
+        people: facesFor(assignment.assignees),
         whoLine,
         state: done ? "done" : overdue ? "overdue" : "due",
         meta: done
@@ -399,15 +447,29 @@ export function houseToday(input: HomeTodayInput): HomeHouseToday | null {
         thanksDetail: input.thanksDetail(assignment),
         canUndo: false,
       }
-      return { row, order: done ? 2 : overdue ? 0 : 1, due: dueMillis(assignment) }
+      return {
+        row,
+        order: done ? 2 : overdue ? 0 : 1,
+        due: dueMillis(assignment),
+        earlier: earlierIds.has(assignment.id),
+      }
     })
     .sort(
       (left, right) =>
         left.order - right.order || (left.due < right.due ? -1 : left.due > right.due ? 1 : 0),
     )
-    .map(({ row }) => row)
+  const rows = listedRows.map(({ row }) => row)
   const done = rows.filter((row) => row.state === "done").length
-  return { label: rows.length ? `${done} OF ${rows.length} DONE` : "", rows }
+  // Nothing of today's, only chores left over from earlier days: say how many are overdue.
+  const onlyEarlier = rows.length > 0 && listedRows.every((entry) => entry.earlier)
+  return {
+    label: !rows.length
+      ? ""
+      : onlyEarlier
+        ? `${rows.length} OVERDUE`
+        : `${done} OF ${rows.length} DONE`,
+    rows,
+  }
 }
 
 /** The jobs list's right side: "Asked 1h" when someone asked, else how long it has waited. */
@@ -421,8 +483,7 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
     id: assignment.id,
     surface: "job",
     title: assignment.title,
-    initial: turn ? initialOf(turn.displayName) : "?",
-    ownerId: turn?.userId ?? null,
+    people: facesFor(turn ? [turn] : []),
     whoLine: !turn
       ? "Nobody's turn yet"
       : yourTurn
@@ -466,28 +527,46 @@ export function upcomingOwner(
   return { label: ownerNames(assignment), mine: false }
 }
 
-/** The sheet for a housemate's chore or a household job (Figma 531:375). */
+/** The sheet for a housemate's chore or a household job (Figma 551:1240). */
 export interface HousemateSheetView {
   id: string
   surface: CardSurface
   title: string
-  initial: string
-  ownerId: string | null
-  /** "Matthew's turn" / "Matthew's chore". */
+  /** Whose it is: the person whose turn a job is, or every assignee of a chore. */
+  people: HomeFaces
+  /** "Kazi's turn" / "Sam's chore" / "Matthew & Abubakar's chore" / "Shared by 5". */
   whose: string
   /** "When needed · turns rotate" / "Kitchen · Every week". */
   sub: string
   tone: "due" | "overdue"
-  /** "Overdue · was due Wed 10:57 PM" / "Due 7:00 PM today". */
+  /** "Overdue · was due Wed, Dec 2 by 11:00 PM" / "Due by 7:00 PM today". */
   statusText: string
+  /** "2 of 6 steps", for a chore with a checklist (View steps opens it). */
+  stepsLabel: string | null
   /** "Last done Sun by Kazi" with its thanks, for a job that has been done before. */
   lastDone: { label: string; thanks: ThanksSummary | null; detail: string } | null
+  /** "I did it": only on a household job (anyone in the rotation), never a scheduled chore. */
   canComplete: boolean
-  /** "Remind Matthew", or null when the viewer can't remind anyone. */
-  remindLabel: string | null
+  /** "Needs doing" is offered: a job any time, a housemate's chore once it is overdue. */
+  canRemind: boolean
   reminder: JobReminderView | null
   /** The footnote under the buttons. */
   footnote: string | null
+}
+
+/** "Sam's chore", "Matthew & Abubakar's chore", "Shared by 5". */
+function choreOwners(people: Person[]) {
+  if (people.length > 2) return `Shared by ${people.length}`
+  if (people.length === 2)
+    return `${firstName(people[0].displayName)} & ${firstName(people[1].displayName)}'s chore`
+  return `${firstName(people[0].displayName)}'s chore`
+}
+
+/** "Sends Sam a reminder.", "Sends them both a reminder.", "Sends all 5 a reminder." */
+function sendsReminderTo(people: Person[]) {
+  if (people.length > 2) return `Sends all ${people.length} a reminder.`
+  if (people.length === 2) return "Sends them both a reminder."
+  return `Sends ${firstName(people[0].displayName)} a reminder.`
 }
 
 export function housemateSheetView(
@@ -498,30 +577,41 @@ export function housemateSheetView(
   thanksDetail: (assignment: AssignmentDTO) => string,
 ): HousemateSheetView {
   const job = assignment.kind === "AS_NEEDED"
-  const owner = job ? jobTurn(assignment) : (assignment.assignees[0] ?? null)
-  const ownerName = owner ? firstName(owner.displayName) : null
-  const yours = owner?.userId === viewerId
+  const turn = job ? jobTurn(assignment) : null
+  // Everyone it notifies: whose turn a job is, or all of a chore's assignees but the viewer.
+  const people: Person[] = job
+    ? turn
+      ? [turn]
+      : []
+    : assignment.assignees.filter((assignee) => assignee.userId !== viewerId)
+  const yours = job ? turn?.userId === viewerId : people.length === 0
   const overdue = isOverdue(assignment, now)
   const due = assignment.dueAt ? deadlineWords(assignment.dueAt, timeZone, now) : null
-  const canRemind = Boolean(assignment.actions?.canFlag) && !yours && Boolean(ownerName)
+  const canRemind = Boolean(assignment.actions?.canFlag) && !yours && people.length > 0
   const reminder = canRemind ? jobReminder(assignment.flag?.at ?? null, timeZone, now) : null
   const lastDone = assignment.lastDone ?? null
+  const steps = assignment.steps && assignment.steps.total > 0 ? assignment.steps : null
   let footnote: string | null = null
   if (reminder?.state === "reminder-sent") footnote = `${reminder.remindAgainLabel}.`
   else if (reminder?.state === "remind-again" && assignment.flag)
     footnote = `Your last reminder was ${timeAgo(assignment.flag.at, now)}.`
-  else if (reminder) footnote = `Sends ${ownerName} a push. One reminder every 2 hours.`
+  else if (reminder) footnote = `${sendsReminderTo(people)} One every 2 hours.`
+  else if (!job && !overdue && !yours && assignment.status === "PENDING")
+    footnote = "You can send a reminder if it becomes overdue."
   return {
     id: assignment.id,
     surface: job ? "job" : "card",
     title: assignment.title,
-    initial: owner ? initialOf(owner.displayName) : "?",
-    ownerId: owner?.userId ?? null,
-    whose: !owner
-      ? "Nobody's turn yet"
-      : yours
-        ? "Your turn"
-        : `${ownerName}'s ${job ? "turn" : "chore"}`,
+    people: facesFor(people),
+    whose: job
+      ? !turn
+        ? "Nobody's turn yet"
+        : yours
+          ? "Your turn"
+          : `${firstName(turn.displayName)}'s turn`
+      : people.length === 0
+        ? "Your chore"
+        : choreOwners(people),
     sub: job ? "When needed · turns rotate" : categoryWithRepeat(assignment),
     tone: overdue ? "overdue" : "due",
     statusText: overdue
@@ -531,6 +621,7 @@ export function housemateSheetView(
         : job
           ? "Whenever it's needed"
           : "Due today",
+    stepsLabel: steps ? `${steps.ticked} of ${steps.total} steps` : null,
     lastDone: lastDone
       ? {
           label: `Last done ${timeAgo(lastDone.at, now)} by ${
@@ -540,8 +631,8 @@ export function housemateSheetView(
           detail: thanksDetail(assignment),
         }
       : null,
-    canComplete: assignment.status === "PENDING" && assignment.canComplete,
-    remindLabel: canRemind ? `Remind ${ownerName}` : null,
+    canComplete: job && assignment.status === "PENDING" && assignment.canComplete,
+    canRemind,
     reminder,
     footnote,
   }

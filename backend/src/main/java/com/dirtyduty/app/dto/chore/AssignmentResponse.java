@@ -31,6 +31,9 @@ import java.util.UUID;
  * <p>{@code reminderMode} is the chore's reminder level (E13): OFF, FRIENDLY, STANDARD, AGGRESSIVE
  * or INTENSE.
  *
+ * <p>{@code completedByUserId} is who completed it (with {@code completedByDisplayName}), on a
+ * COMPLETED occurrence.
+ *
  * <p>{@code thanks} (Progress phase 7) is set on a COMPLETED occurrence while the household has
  * Progress on, and null otherwise.
  */
@@ -52,6 +55,7 @@ public record AssignmentResponse(
     boolean overdue,
     OffsetDateTime completedAt,
     String completedByDisplayName,
+    UUID completedByUserId,
     LocalDate originalDate,
     boolean moved,
     boolean reassigned,
@@ -88,6 +92,7 @@ public record AssignmentResponse(
         overdue,
         completedAt,
         completedByDisplayName,
+        completedByUserId,
         originalDate,
         moved,
         reassigned,
@@ -180,6 +185,7 @@ public record AssignmentResponse(
         overdue,
         completedAt,
         completedByDisplayName,
+        completedByUserId,
         originalDate,
         moved,
         reassigned,
@@ -212,8 +218,8 @@ public record AssignmentResponse(
    * @param moveEarliest first date the viewer may move to (inclusive), when {@code canMove}
    * @param moveLatest last date the viewer may move to (inclusive), or null for no limit
    * @param maxAssignees how many people a reassign may choose (the chore's people needed)
-   * @param canFlag whether the viewer may press "Needs doing" (any member, AS_NEEDED, open) or
-   *     "Remind" (a housemate's other chore, open, due today or overdue)
+   * @param canFlag whether the viewer may press "Needs doing" (any member, AS_NEEDED, open) or on a
+   *     housemate's other chore (open and overdue)
    * @param canUndo whether the viewer may undo its completion (they did it, today)
    */
   public record Actions(

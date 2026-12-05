@@ -198,7 +198,7 @@ describe("single-occurrence actions on Home and My Chores", () => {
     const yours = screen.getByRole("region", { name: "Yours today" })
     expect(within(yours).getByText("Skipped")).toBeTruthy()
     expect(screen.getByText("0 of 0 chores completed")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "I did it" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^I did it/ })).toBeNull()
 
     server.dashboard = dashboardWith([skipped])
     server.upcoming = []
@@ -250,7 +250,7 @@ describe("single-occurrence actions on Home and My Chores", () => {
       ),
     )
     expect(screen.queryByText(/^Moved from /)).toBeNull()
-    expect(screen.getByRole("button", { name: "I did it" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /^I did it/ })).toBeTruthy()
   })
 
   it("shows the moved hint and offers More only where the viewer may act", async () => {
@@ -286,7 +286,7 @@ describe("single-occurrence actions on Home and My Chores", () => {
     ).toEqual(["Move to another day"])
   })
 
-  it("puts More after the title block and before Complete on Home and My Chores cards", async () => {
+  it("puts More after the title block and before I did it on Home and My Chores cards", async () => {
     const pending = chore({ title: "Water plants" })
     serve({ dashboard: dashboardWith([pending]), upcoming: [pending] })
     await startAtHome()
@@ -309,10 +309,10 @@ describe("single-occurrence actions on Home and My Chores", () => {
       await waitFor(() => expect(document.activeElement).toBe(more))
     }
 
-    await expectCornerOrder("I did it")
+    await expectCornerOrder("I did it: Water plants")
     fireEvent.click(screen.getByRole("button", { name: "My Chores" }))
     expect(await screen.findByRole("heading", { name: "My chores." })).toBeTruthy()
-    await expectCornerOrder("Complete Water plants")
+    await expectCornerOrder("I did it: Water plants")
   })
 
   it("removes a chore reassigned away from My Chores at once and refreshes Home", async () => {

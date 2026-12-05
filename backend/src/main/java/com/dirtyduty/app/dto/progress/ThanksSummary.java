@@ -13,8 +13,8 @@ import java.util.UUID;
  * @param senders everyone who thanked, oldest first
  * @param topSticker the sticker sent most (ties: the first sent), or null with no thanks
  * @param viewerSticker the sticker the viewer sent, or null
- * @param canThank the viewer may send one now: someone else did it, within 7 days, both still
- *     members, and the viewer hasn't yet
+ * @param canThank the viewer may send one now: someone else did it, today or yesterday in the
+ *     household's time zone, both still members, and the viewer hasn't yet
  * @param set the sticker set's key; {@code stickers} are its four keys in order
  */
 public record ThanksSummary(

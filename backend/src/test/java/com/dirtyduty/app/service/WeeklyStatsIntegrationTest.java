@@ -146,11 +146,17 @@ class WeeklyStatsIntegrationTest {
     assertThat(dashboard(ana).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(1, 0));
     assertThat(dashboard(ana).weekSummary().completedCount()).isEqualTo(1);
     assertThat(dashboard(ana).weekSummary().totalCount()).isEqualTo(1);
-    // My Chores' Done lists it for Ben, who did it, not for Ana.
+    // My Chores' Done lists it for Ben, who did it, and for Ana, whose chore it was ("Ben did it
+    // for you"); the stats above still credit only Ben.
     assertThat(occurrenceService.myChores(householdId, "COMPLETED", auth(ben)))
         .extracting(AssignmentResponse::id)
         .containsExactly(dishes);
-    assertThat(occurrenceService.myChores(householdId, "COMPLETED", auth(ana))).isEmpty();
+    assertThat(occurrenceService.myChores(householdId, "COMPLETED", auth(ana)))
+        .extracting(AssignmentResponse::id)
+        .containsExactly(dishes);
+    assertThat(occurrenceService.myChores(householdId, "COMPLETED", auth(ana)).getFirst())
+        .extracting(AssignmentResponse::completedByUserId)
+        .isEqualTo(ben);
   }
 
   @Test

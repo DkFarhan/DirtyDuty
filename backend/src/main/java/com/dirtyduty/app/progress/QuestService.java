@@ -380,13 +380,13 @@ public class QuestService {
    * Housemates the member could thank right now, by the Thanks rules (an active member other than
    * them, with a current completion or a fixed Board problem from the Thanks window they haven't
    * thanked yet), plus those they already thanked in the quest week: exactly who THANKS progress
-   * can count. Only sources from the quest week count: an older one leaves the 7-day window during
-   * the week, while one from this week stays thankable until the week's thanks cutoff.
+   * can count. Only sources from the quest week count, and only those still in the Thanks window
+   * (until the end of the day after they were done).
    */
   private int thankableHousemates(
       UUID householdId, UUID userId, ZoneId zone, LocalDate week, Instant now) {
     Instant opens = ProgressWeeks.opensAt(week, zone);
-    Instant windowStart = now.minus(ThanksService.WINDOW);
+    Instant windowStart = ThanksService.windowStart(now, zone);
     OffsetDateTime since = utc(windowStart.isAfter(opens) ? windowStart : opens);
     return jdbc.queryForObject(
         """

@@ -22,28 +22,7 @@
   /* Quiet "More" icon button on occurrence cards. */
   --more-text: var(--secondary-text);
   --more-accent: var(--accent);
-  /* Yours today, The house today, the sheet and the Undo toast (Figma 525:73-105). Same values as
-     the household job card's tokens. */
-  --card-surface: linear-gradient(137deg, #0e2c36 0%, #0c2630 71.43%);
-  --card-border: #2a5059;
-  --status-text: #d3e9e7;
-  --detail-text: #98b3b9;
-  --asked: #ffc98a;
-  --card-accent-bar: rgb(118 233 222 / 56%);
-  --primary-bg: #79e7de;
-  --primary-text: #06222a;
-  --outline: #2f6168;
-  --outline-text: #c2fcf4;
-  --quiet-surface: #11323a;
-  --quiet-text: #7fa7a9;
-  --hint: #6f9196;
-  --check-surface: rgb(121 231 222 / 16%);
-  --toast-bg: #163740;
-  --toast-border: #2a5059;
-  /* The Thank pill on a done house row, and the Household jobs tile. */
-  --thank-mint: #76e9de;
-  --thank-ink: #76e9de;
-  --jobs-tile: #163f47;
+  /* The chore cards' own tokens: chore-card-tokens.module.css, applied with this class. */
   position: relative;
   width: 100%;
   height: 100vh;
@@ -78,25 +57,6 @@
   --orbit-center: #0a303c;
   --progress-fill: #168d86;
   --danger-surface: #f9ddd8;
-  --card-surface: linear-gradient(180deg, #eff7f4 0%, #fbfefc 55%, #eff7f4 100%);
-  --card-border: rgb(13 112 108 / 22%);
-  --status-text: #2f5055;
-  --detail-text: #4a6569;
-  --asked: #8a4b06;
-  --card-accent-bar: rgb(13 112 108 / 48%);
-  --primary-bg: #10756f;
-  --primary-text: #ffffff;
-  --outline: rgb(13 112 108 / 35%);
-  --outline-text: #0d706c;
-  --quiet-surface: #eaf4f1;
-  --quiet-text: #5f7d80;
-  --hint: #698487;
-  --check-surface: rgb(13 112 108 / 14%);
-  --toast-bg: #e3efec;
-  --toast-border: rgb(13 112 108 / 22%);
-  --thank-mint: #168d86;
-  --thank-ink: #0d706c;
-  --jobs-tile: #fbfefc;
   background-image: linear-gradient(99.65deg, #edf8f4 7.563%, #e2f1ed 63.025%, #f5faf6 91.597%);
 }
 

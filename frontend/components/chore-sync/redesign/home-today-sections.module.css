@@ -583,3 +583,94 @@ button.rowInner {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Upcoming (a later day, My Chores): no accent bar, an outline "I did it" (Figma 549:937). */
+.card[data-yours-tone="upcoming"] .accentBar,
+.card[data-yours-tone="cancelled"] .accentBar {
+  display: none;
+}
+
+.card[data-yours-tone="upcoming"] .primary {
+  border: 1px solid var(--outline);
+  background: transparent;
+  color: var(--outline-text);
+}
+
+/* Cancelled: a quiet card, its name dimmed and no button (Figma 549:963). */
+.card[data-yours-tone="cancelled"] .titleRow h3 {
+  color: color-mix(in srgb, var(--main-text) 60%, transparent);
+}
+
+.card[data-yours-tone="cancelled"] .status {
+  color: var(--detail-text);
+}
+
+/* Steps row (Figma 552:471): "2 of 6 steps · View steps". */
+.stepsLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--detail-text);
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.stepsLine svg {
+  flex: 0 0 auto;
+}
+
+.viewSteps {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--outline-text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.viewSteps:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Hand-off sent: "Cancel request" on its own line, above "I did it" (Figma 530:271). */
+.card .cancelLine {
+  display: flex;
+  min-height: 24px;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  margin: -8px 0 -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--status-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.card .cancelLine svg {
+  display: none;
+}
+
+/* "Last done Mon by Kazi" with its Thank pill (Figma 525:50). */
+.detailRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: -4px;
+}
+
+.detailRow .detail {
+  margin: 0;
+}

@@ -722,6 +722,11 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
             setHouseTarget(null)
             choreSteps.requestComplete(target.id, target.surface)
           }}
+          onOpenSteps={() => {
+            const target = houseTarget
+            setHouseTarget(null)
+            choreSteps.openSteps(target.id, target.surface)
+          }}
           onRemind={() => void flagAssignment(houseTarget.id)}
           reminding={flaggingIds.has(houseTarget.id)}
           theme={theme}

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import navigationStyles from "../bottom-nav.module.css"
 import styles from "./my-chores-screen-view.module.css"
 import { MyChoresDesignPreview } from "./my-chores-design-preview"
-import { myChoresPreviewFixture } from "./my-chores-preview-fixtures"
+import { createMyChoresScenario, myChoresPreviewFixture } from "./my-chores-preview-fixtures"
+import { StaticProgressProvider } from "@/lib/progress/progress-context"
+import { StaticThanksProvider } from "@/lib/progress/thanks-context"
 import {
   MyChoresScreenView,
   type MyChoresScreenViewProps,
@@ -39,39 +41,35 @@ describe("MyChoresScreenView", () => {
     window.history.replaceState({}, "", "/")
   })
 
-  it("renders the verified Upcoming hierarchy and the complete nine-item list", () => {
+  it("draws Upcoming with the Home chore card: jobs on your turn, attention, then later days", () => {
     const { container } = renderScreen()
 
     expect(screen.getByRole("heading", { name: "My chores." })).toBeTruthy()
     expect(screen.getByText("YOUR ROUTINE / THE COMMON ROOM")).toBeTruthy()
-    expect(screen.getByText("Kitchen Floor")).toBeTruthy()
-    expect(screen.getByText("Washroom")).toBeTruthy()
-    expect(screen.getByText("9 MORE ON YOUR LIST")).toBeTruthy()
-    const laundryCard = container.querySelector('[data-chore-id="preview-laundry"]')
-    expect(laundryCard?.textContent).toContain("Assigned to You, Sam")
-    expect(laundryCard?.textContent).toContain("About 35 min")
-    expect(container.querySelectorAll("[data-chore-id^='preview-']")).toHaveLength(10)
-    expect(container.querySelectorAll(`.${styles.upcomingCard}`)).toHaveLength(9)
+    expect(screen.getByText("1 YOUR TURN")).toBeTruthy()
+    expect(screen.getByText("4 MORE ON YOUR LIST")).toBeTruthy()
+    const card = (id: string) => container.querySelector(`[data-chore-id="${id}"]`) as HTMLElement
+    expect(card("bathroom").getAttribute("data-yours-tone")).toBe("overdue")
+    expect(card("bathroom").textContent).toContain("Bathroom · About 60 min · with Abubakar")
+    expect(card("bathroom").textContent).toContain("2 of 6 steps")
+    expect(card("kitchen-floor").getAttribute("data-yours-tone")).toBe("upcoming")
+    expect(card("kitchen-floor").textContent).toContain("Sat, Dec 5 · 6:00 PM")
+    expect(card("kitchen-floor").textContent).toContain("Kitchen · About 30 min · High priority")
+    expect(card("vacuum").textContent).toContain("Sun, Dec 6 · 5:00 PM · moved from Sat")
+    expect(card("vacuum").textContent).toContain("covering for Sam")
+    expect(card("laundry").textContent).toContain("with Sam")
+    for (const id of ["toilet-paper", "bathroom", "kitchen-floor", "vacuum", "laundry", "plants"])
+      expect(within(card(id)).getByRole("button", { name: /I did it/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^Complete/ })).toBeNull()
   })
 
-  it("renders exact theme classes and Figma asset slots without reading app theme state", () => {
+  it("renders exact theme classes without reading app theme state", () => {
     const { container, rerender } = renderScreen({ theme: "light" })
 
     expect(container.firstElementChild?.getAttribute("data-preview-theme")).toBe("light")
-    for (const selector of [
-      styles.headerPlane,
-      styles.headerBloom,
-      styles.headerFade,
-      styles.attentionBath,
-      styles.attentionClock,
-      styles.attentionCheck,
-      styles.categoryGlyph,
-      styles.priorityIndicator,
-      styles.listCheck,
-    ]) {
+    for (const selector of [styles.headerPlane, styles.headerBloom, styles.headerFade]) {
       expect(container.querySelector(`.${selector}`)).not.toBeNull()
     }
-    expect(container.querySelectorAll(`.${styles.categoryGlyph}`)).toHaveLength(9)
     expect(container.querySelectorAll(`.${navigationStyles.icon}`)).toHaveLength(5)
 
     rerender(
@@ -118,66 +116,75 @@ describe("MyChoresScreenView", () => {
     }
   })
 
-  it("selects Completed with explicit counts, attribution, and no completion controls", () => {
+  it("groups Completed by day in rows, with who did it and no completion controls", () => {
     const onSelectTab = vi.fn()
-    const { rerender } = renderScreen({
-      onSelectTab,
-      tab: "completed",
-    })
+    const { container } = renderScreen({ onSelectTab, tab: "completed" })
 
-    expect(screen.getByRole("heading", { name: "Three things, taken care of." })).toBeTruthy()
-    expect(screen.getAllByText("Completed by Salman")).toHaveLength(3)
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual(["Today", "Yesterday", "Tue, Dec 1"])
+    const row = (id: string) => container.querySelector(`[data-chore-id="${id}"]`) as HTMLElement
+    expect(row("organic").textContent).toContain("Done 10:57 AM · for Matthew")
+    expect(row("microwave").textContent).toContain("Done 9:40 AM · Kitchen")
+    expect(row("laundry-done").textContent).toContain("Sam did it for you · 8:10 PM")
+    expect(row("shower").textContent).toContain("Kazi did it for you · 6:00 PM")
+    expect(row("microwave").querySelector(`.${styles.category4}`)).not.toBeNull()
+    expect(container.textContent).not.toMatch(/Completed by/)
     expect(screen.getByText("Small wins add up.")).toBeTruthy()
-    expect(screen.getByText("3")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /Complete/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /I did it/ })).toBeNull()
 
     fireEvent.click(screen.getByRole("tab", { name: "Upcoming" }))
     expect(onSelectTab).toHaveBeenCalledWith("upcoming")
-
-    rerender(
-      <MyChoresScreenView
-        activeDestination="my-chores"
-        onCompleteChore={vi.fn()}
-        onNavigate={vi.fn()}
-        onRetry={vi.fn()}
-        onSelectTab={vi.fn()}
-        tab="completed"
-        theme="light"
-        viewModel={myChoresPreviewFixture}
-      />,
-    )
-    expect(screen.getByRole("tab", { name: "Completed" }).getAttribute("aria-selected")).toBe(
-      "true",
-    )
   })
 
-  it("keeps denied and cancelled assignments visible without offering completion", () => {
+  it("shows Thank while the window is open and the thanks you received, with Progress on", () => {
+    const { container } = render(
+      <StaticProgressProvider
+        value={{ status: "enabled", viewerId: "alex", viewerName: "Alex", householdId: "preview" }}
+      >
+        <StaticThanksProvider value={{ viewerId: "alex" }}>
+          <MyChoresScreenView
+            activeDestination="my-chores"
+            onCompleteChore={vi.fn()}
+            onNavigate={vi.fn()}
+            onRetry={vi.fn()}
+            onSelectTab={vi.fn()}
+            tab="completed"
+            theme="dark"
+            viewModel={myChoresPreviewFixture}
+          />
+        </StaticThanksProvider>
+      </StaticProgressProvider>,
+    )
+    const row = (id: string) => container.querySelector(`[data-chore-id="${id}"]`) as HTMLElement
+    expect(within(row("laundry-done")).getByRole("button", { name: /Thank/ })).toBeTruthy()
+    expect(row("organic").textContent).toContain("Abubakar thanked you")
+    expect(within(row("shower")).queryByRole("button", { name: /Thank/ })).toBeNull()
+  })
+
+  it("keeps cancelled assignments visible without offering completion", () => {
+    const [first] = myChoresPreviewFixture.upcomingChores
     const { container } = renderScreen({
       viewModel: {
         ...myChoresPreviewFixture,
         attentionChore: null,
+        householdJobs: [],
         upcomingChores: [
           {
-            ...myChoresPreviewFixture.upcomingChores[0],
-            title: "Not completable",
-            canComplete: false,
-          },
-          {
-            ...myChoresPreviewFixture.upcomingChores[1],
+            ...first,
             title: "Cancelled chore",
-            status: "CANCELLED",
-            canComplete: true,
+            tone: "cancelled",
+            statusText: "Cancelled · was Sat, Dec 5",
+            card: { ...first.card, status: "CANCELLED", canComplete: false },
           },
         ],
       },
     })
 
-    expect(container.querySelector("#assignment-preview-kitchen-floor")).not.toBeNull()
-    expect(screen.getByText("Not completable")).toBeTruthy()
+    expect(container.querySelector(`#assignment-${first.id}`)).not.toBeNull()
     expect(screen.getByText("Cancelled chore")).toBeTruthy()
-    expect(screen.getByText("Cancelled")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Complete Not completable" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Complete Cancelled chore" })).toBeNull()
+    expect(screen.getByText("Cancelled · was Sat, Dec 5")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /I did it/ })).toBeNull()
   })
 
   it("renders empty Upcoming and Completed variants", () => {
@@ -186,6 +193,7 @@ describe("MyChoresScreenView", () => {
         ...myChoresPreviewFixture,
         attentionChore: null,
         upcomingChores: [],
+        householdJobs: [],
       },
     })
     expect(screen.getByRole("heading", { name: "All caught up." })).toBeTruthy()
@@ -201,7 +209,7 @@ describe("MyChoresScreenView", () => {
         onSelectTab={vi.fn()}
         tab="completed"
         theme="light"
-        viewModel={{ ...myChoresPreviewFixture, completedChores: [] }}
+        viewModel={{ ...myChoresPreviewFixture, completedChores: [], completedGroups: [] }}
       />,
     )
     expect(screen.getByRole("heading", { name: "A fresh start." })).toBeTruthy()
@@ -253,7 +261,7 @@ describe("MyChoresScreenView", () => {
       />,
     )
     expect(screen.getByRole("alert").textContent).toBe("Refresh failed; showing saved chores.")
-    expect(container.querySelectorAll(`.${styles.upcomingCard}`)).toHaveLength(9)
+    expect(container.querySelector('[data-chore-id="kitchen-floor"]')).not.toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     expect(onRetry).toHaveBeenCalledTimes(2)
   })
@@ -264,8 +272,10 @@ describe("MyChoresScreenView", () => {
     const onNavigate = vi.fn()
     const { rerender } = renderScreen({ onCompleteChore, onSelectTab, onNavigate })
 
-    fireEvent.click(screen.getByRole("button", { name: "Complete Kitchen Floor" }))
-    expect(onCompleteChore).toHaveBeenCalledWith("preview-kitchen-floor")
+    const kitchenFloor = () =>
+      document.querySelector('[data-chore-id="kitchen-floor"]') as HTMLElement
+    fireEvent.click(within(kitchenFloor()).getByRole("button", { name: /I did it/ }))
+    expect(onCompleteChore).toHaveBeenCalledWith("kitchen-floor", "card")
     fireEvent.click(screen.getByRole("tab", { name: "Completed" }))
     expect(onSelectTab).toHaveBeenCalledWith("completed")
     for (const [label, destination] of [
@@ -287,31 +297,28 @@ describe("MyChoresScreenView", () => {
         onSelectTab={onSelectTab}
         tab="upcoming"
         theme="dark"
-        viewModel={{
-          ...myChoresPreviewFixture,
-          completingIds: ["preview-kitchen-floor"],
-        }}
+        viewModel={createMyChoresScenario("pending")}
       />,
     )
-    const pendingButton = screen.getByRole("button", { name: "Completing Kitchen Floor" })
+    const pendingButton = within(kitchenFloor()).getByRole("button", { name: /Completing/ })
     expect(pendingButton.hasAttribute("disabled")).toBe(true)
-    expect(pendingButton.getAttribute("aria-busy")).toBe("true")
   })
 
-  it("simulates a completion locally and adds its attribution to the Completed tab", async () => {
+  it("simulates a completion locally in the design preview", async () => {
     vi.useFakeTimers()
     render(<MyChoresDesignPreview />)
 
-    fireEvent.click(screen.getByRole("button", { name: "Complete Kitchen Floor" }))
-    expect(screen.getByRole("button", { name: "Completing Kitchen Floor" })).toBeTruthy()
-
+    expect(screen.getByText("Kitchen floor")).toBeTruthy()
     await act(async () => {
+      fireEvent.click(
+        within(document.querySelector('[data-chore-id="kitchen-floor"]') as HTMLElement).getByRole(
+          "button",
+          { name: /I did it/ },
+        ),
+      )
       vi.advanceTimersByTime(850)
     })
-    expect(screen.queryByText("Kitchen Floor")).toBeNull()
-    fireEvent.click(screen.getByRole("tab", { name: "Completed" }))
-    expect(screen.getByText("Kitchen Floor")).toBeTruthy()
-    expect(screen.getByText("Completed by You")).toBeTruthy()
+    expect(screen.queryByText("Kitchen floor")).toBeNull()
   })
 
   it("keeps the fixed navigation outside the scroll container and marks My Chores active", () => {

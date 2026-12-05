@@ -1,71 +1,49 @@
 "use client"
 
-import type { CardRequestView } from "@/lib/household/requests"
-import { CardChips } from "../card-chips"
-import type { StepsChipView } from "@/lib/household/steps"
 import { StartWithBasics } from "../start-with-basics"
-import type { WeekChipView } from "@/lib/household/week-by-week"
-import { CancelRequestButton, RequestNote, WaitingChip } from "../requests/request-card-status"
 import type { ReactNode } from "react"
 import { CalendarDays } from "lucide-react"
 import type { HomeNavigationDestination, HomeVisualTheme } from "./home-screen-view"
 import { BottomNav } from "../bottom-nav"
-import type { HouseholdJobViewModel } from "@/lib/household/household-jobs"
-import type { CardFeedbackView, CardSurface } from "@/lib/household/card-feedback"
-import { CardFeedbackMessage } from "../card-feedback"
-import { HouseholdJobCard } from "../household-job-card"
-import { OccurrenceMoreButton } from "../occurrence-action-sheet"
+import type { CardSurface } from "@/lib/household/card-feedback"
 import { HeaderProgressRing } from "@/components/progress/header-ring"
 import type { ThanksSummary } from "@/lib/progress/thanks"
+import { thankedYouLine, thanksState } from "@/lib/progress/thanks"
+import { useThanks } from "@/lib/progress/thanks-context"
+import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
+import { ChoreCard, type YoursTodayHandlers } from "./home-today-sections"
+import type { HomeYoursEntryViewModel } from "./home-screen-view"
+import cardTokens from "./chore-card-tokens.module.css"
+import homeStyles from "./home-today-sections.module.css"
 import styles from "./my-chores-screen-view.module.css"
 
 export type MyChoresTab = "upcoming" | "completed"
 export type MyChoresViewStatus = "loading" | "loaded" | "error"
 export type MyChoreCategoryIcon = 1 | 2 | 3 | 4 | 5 | 6
 
-export interface MyChoreUpcomingViewModel {
-  id: string
-  title: string
-  category: string
-  dateLabel: string
-  durationLabel?: string
-  assignedTo: string
-  categoryIcon: MyChoreCategoryIcon
-  priority?: boolean
-  overdue?: boolean
-  status?: "PENDING" | "COMPLETED" | "CANCELLED" | "SKIPPED"
-  canComplete?: boolean
-  /** "Moved from Tue" when moved to another day. */
-  movedFrom?: string | null
-  /** "Sam is away, so it skipped to you" (Away mode). */
-  awayNote?: string | null
-  /** Week by week: "Your week · until Sun, Dec 7". */
-  weekChip?: WeekChipView | null
-  /** "2 of 5 steps" when the chore has a checklist (E12). */
-  steps?: StepsChipView | null
-  /** Hand-off and swap requests: waiting chip, accepted note, Cancel request (E11). */
-  request?: CardRequestView
-  /** The viewer may move, skip, undo or reassign this occurrence. */
-  hasActions?: boolean
-  /** The result of the last action taken from this card, shown under it. */
-  feedback?: CardFeedbackView
-}
+/** One of the viewer's chores or jobs as the Home chore card (Figma 525:73). */
+export type MyChoreCardViewModel = Extract<HomeYoursEntryViewModel, { kind: "chore" }>
 
+/** A Completed row (Figma 550:1033). */
 export interface MyChoreCompletedViewModel {
   id: string
   title: string
-  category: string
-  dateLabel: string
-  durationLabel?: string
-  assignedTo: string
-  completedBy: string
+  /** The chore's real category glyph. */
+  categoryIcon: MyChoreCategoryIcon
+  /** "Done 9:40 AM · Kitchen", "Done 10:57 AM · for Matthew", "Sam did it for you · 8:10 PM". */
+  sub: string
   completing?: boolean
-  /** "4 of 5 steps" when the chore had a checklist (E12). */
-  stepsLabel?: string | null
-  /** Thanks on it (Progress phase 7): who thanked you and the sticker sent most. */
+  /** Thanks on it (Progress phase 7): Thank / Thanked, or the thanks the viewer received. */
   thanks?: ThanksSummary | null
   thanksDetail?: string
+}
+
+/** Completed rows of one day: "Today", "Yesterday", "Tue, Dec 1" (household time). */
+export interface MyChoresCompletedGroup {
+  key: string
+  label: string
+  chores: MyChoreCompletedViewModel[]
 }
 
 export interface MyChoresViewModel {
@@ -74,13 +52,15 @@ export interface MyChoresViewModel {
   refreshError?: string
   actionError?: string
   attentionCount?: number
-  attentionChore: MyChoreUpcomingViewModel | null
-  upcomingChores: MyChoreUpcomingViewModel[]
+  attentionChore: MyChoreCardViewModel | null
+  upcomingChores: MyChoreCardViewModel[]
   completedChores: MyChoreCompletedViewModel[]
+  /** The same rows by day, newest first. */
+  completedGroups?: MyChoresCompletedGroup[]
   completedHeading: string
   completingIds: string[]
-  /** "When needed" chores the viewer is in the rotation for. */
-  householdJobs?: HouseholdJobViewModel[]
+  /** "When needed" jobs on the viewer's turn. */
+  householdJobs?: MyChoreCardViewModel[]
   flaggingIds?: string[]
   /** A household with no chores yet: "Start with the basics" instead of the empty states. */
   basics?: { canManage: boolean; adding: boolean; error: string | null } | null
@@ -95,8 +75,6 @@ export interface MyChoresScreenViewProps {
   onCompleteChore: (choreId: string, surface?: CardSurface) => void
   /** Opens the move, skip and reassign sheet for one occurrence. */
   onOpenChoreActions?: (choreId: string, surface?: CardSurface) => void
-  /** "Needs doing" on a household job. */
-  onFlagJob?: (choreId: string) => void
   /** Opens a chore's checklist tick sheet (E12). */
   onOpenSteps?: (choreId: string, surface?: CardSurface) => void
   onRetry: () => void
@@ -113,282 +91,47 @@ export interface MyChoresScreenViewProps {
   onOpenCalendar?: () => void
 }
 
-function UpcomingCard({
+/** A Completed row (Figma 550:1033): the category tile, what and when, and its thanks. */
+function CompletedRow({
   chore,
-  index,
-  theme,
-  completing,
-  onComplete,
-  onOpenActions,
-  onOpenSteps,
-  onCancelRequest,
-}: {
-  chore: MyChoreUpcomingViewModel
-  index: number
-  theme: HomeVisualTheme
-  completing: boolean
-  onComplete: (choreId: string) => void
-  onOpenActions?: (choreId: string) => void
-  onOpenSteps?: (choreId: string) => void
-  onCancelRequest?: (requestId: string, choreId: string) => void
-}) {
-  const cancelRequestId = onCancelRequest ? (chore.request?.cancelRequestId ?? null) : null
-  const withRequest = Boolean(chore.request)
-  const canComplete =
-    chore.canComplete !== false && chore.status !== "COMPLETED" && chore.status !== "CANCELLED"
-  const showActions = Boolean(chore.hasActions && onOpenActions)
-  return (
-    <>
-      <article
-        className={`${styles.upcomingCard} ${index % 2 === 1 ? styles.alternateUpcomingCard : ""} ${showActions ? styles.upcomingCardWithActions : ""} ${withRequest ? styles.upcomingCardWithRequest : ""} ${cancelRequestId ? styles.upcomingCardWithCancel : ""}`}
-        data-chore-id={chore.id}
-        data-occurrence-card={chore.id}
-        id={`assignment-${chore.id}`}
-      >
-        <span className={styles.categoryGlass} />
-        <span
-          aria-hidden="true"
-          className={`${styles.categoryGlyph} ${styles[`category${chore.categoryIcon}`]}`}
-          data-theme={theme}
-        />
-        {/* The text column flows, so a chip row makes the card taller and moves the footer down. */}
-        <div className={styles.upcomingText}>
-          {/* The title shrinks first, so it truncates before the status badge and the More button. */}
-          <div className={styles.upcomingHeading}>
-            <h3 className={styles.upcomingTitle}>{chore.title}</h3>
-            {chore.overdue && <span className={styles.upcomingStatus}>Overdue</span>}
-            {chore.status === "CANCELLED" && (
-              <span className={`${styles.upcomingStatus} ${styles.cancelledStatus}`}>
-                Cancelled
-              </span>
-            )}
-            {chore.status === "COMPLETED" && (
-              <span className={`${styles.upcomingStatus} ${styles.cancelledStatus}`}>
-                Completed
-              </span>
-            )}
-            {chore.priority &&
-              !chore.overdue &&
-              chore.status !== "CANCELLED" &&
-              chore.status !== "COMPLETED" && (
-                <span aria-hidden="true" className={styles.priorityIndicator} />
-              )}
-          </div>
-          <p className={styles.upcomingCategory}>{chore.category}</p>
-          <p className={styles.upcomingDate}>
-            {chore.dateLabel}
-            {chore.movedFrom && (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span className={styles.movedHint}>{chore.movedFrom}</span>
-              </>
-            )}
-          </p>
-          <CardChips
-            awayNote={chore.awayNote}
-            className={styles.upcomingChips}
-            onOpenSteps={onOpenSteps && (() => onOpenSteps(chore.id))}
-            steps={chore.steps}
-            title={chore.title}
-            weekChip={chore.weekChip}
-          />
-          {chore.request && (
-            <div className={styles.upcomingRequest}>
-              <RequestNote kind={chore.request.noteKind} label={chore.request.noteLabel} />
-              <WaitingChip label={chore.request.waitingLabel} />
-            </div>
-          )}
-        </div>
-        {showActions && (
-          <OccurrenceMoreButton
-            className={styles.upcomingMoreButton}
-            onClick={() => onOpenActions?.(chore.id)}
-            title={chore.title}
-          />
-        )}
-        <div className={styles.upcomingFooter}>
-          <span aria-hidden="true" className={styles.upcomingDivider} />
-          <p className={styles.upcomingAssignees}>Assigned to {chore.assignedTo}</p>
-          {chore.durationLabel && <p className={styles.upcomingDuration}>{chore.durationLabel}</p>}
-          {canComplete && (
-            <button
-              aria-busy={completing}
-              aria-label={`${completing ? "Completing" : "Complete"} ${chore.title}`}
-              className={styles.inlineCompleteButton}
-              disabled={completing}
-              onClick={() => onComplete(chore.id)}
-              type="button"
-            >
-              {!completing && (
-                <span aria-hidden="true" className={styles.listCheck} data-theme={theme} />
-              )}
-              {completing ? "Completing..." : "Complete"}
-            </button>
-          )}
-        </div>
-        {cancelRequestId && (
-          <CancelRequestButton
-            className={styles.upcomingCancelRequest}
-            onCancel={() => onCancelRequest?.(cancelRequestId, chore.id)}
-            title={chore.title}
-          />
-        )}
-      </article>
-      <CardFeedbackMessage
-        className={styles.cardFeedback}
-        feedback={chore.feedback}
-        theme={theme}
-      />
-    </>
-  )
-}
-
-function AttentionCard({
-  chore,
-  theme,
-  completing,
-  onComplete,
-  onOpenActions,
-  onOpenSteps,
-  onCancelRequest,
-}: {
-  chore: MyChoreUpcomingViewModel
-  theme: HomeVisualTheme
-  completing: boolean
-  onComplete: (choreId: string) => void
-  onOpenActions?: (choreId: string) => void
-  onOpenSteps?: (choreId: string) => void
-  onCancelRequest?: (requestId: string, choreId: string) => void
-}) {
-  const showActions = Boolean(chore.hasActions && onOpenActions)
-  const cancelRequestId = onCancelRequest ? (chore.request?.cancelRequestId ?? null) : null
-  return (
-    <>
-      <article
-        className={`${styles.attentionCard} ${showActions ? styles.attentionCardWithActions : ""} ${chore.request ? styles.attentionCardWithRequest : ""} ${cancelRequestId ? styles.attentionCardWithCancel : ""}`}
-        data-chore-id={chore.id}
-        data-occurrence-card={chore.id}
-        id={`assignment-${chore.id}`}
-      >
-        <span className={styles.attentionAccent} />
-        <span className={styles.overdueBadge}>OVERDUE</span>
-        <span className={styles.attentionIconGlass} />
-        <span aria-hidden="true" className={styles.attentionBath} data-theme={theme} />
-        <div className={styles.attentionText}>
-          <h3>{chore.title}</h3>
-          <p className={styles.attentionMeta}>
-            {chore.category}
-            <span aria-hidden="true"> · </span>
-            {chore.dateLabel}
-            {chore.movedFrom && (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span className={styles.movedHint}>{chore.movedFrom}</span>
-              </>
-            )}
-          </p>
-          <CardChips
-            awayNote={chore.awayNote}
-            className={styles.attentionChips}
-            onOpenSteps={onOpenSteps && (() => onOpenSteps(chore.id))}
-            steps={chore.steps}
-            title={chore.title}
-            weekChip={chore.weekChip}
-          />
-          {chore.request && (
-            <div className={styles.attentionRequest}>
-              <RequestNote kind={chore.request.noteKind} label={chore.request.noteLabel} />
-              <WaitingChip label={chore.request.waitingLabel} />
-            </div>
-          )}
-        </div>
-        {cancelRequestId && (
-          <CancelRequestButton
-            className={styles.attentionCancelRequest}
-            onCancel={() => onCancelRequest?.(cancelRequestId, chore.id)}
-            title={chore.title}
-          />
-        )}
-        {showActions && (
-          <OccurrenceMoreButton
-            className={styles.attentionMoreButton}
-            onClick={() => onOpenActions?.(chore.id)}
-            title={chore.title}
-          />
-        )}
-        <div className={styles.attentionFooter}>
-          <span aria-hidden="true" className={styles.attentionClock} data-theme={theme} />
-          {chore.durationLabel && <p className={styles.attentionDuration}>{chore.durationLabel}</p>}
-          <p className={styles.attentionAssignees}>Assigned to {chore.assignedTo}</p>
-          {chore.canComplete !== false &&
-            chore.status !== "COMPLETED" &&
-            chore.status !== "CANCELLED" && (
-              <button
-                aria-busy={completing}
-                className={styles.attentionCompleteButton}
-                disabled={completing}
-                onClick={() => onComplete(chore.id)}
-                type="button"
-              >
-                {!completing && (
-                  <span aria-hidden="true" className={styles.attentionCheck} data-theme={theme} />
-                )}
-                {completing ? "Completing..." : "I did it"}
-              </button>
-            )}
-        </div>
-      </article>
-      <CardFeedbackMessage
-        className={styles.cardFeedback}
-        feedback={chore.feedback}
-        theme={theme}
-      />
-    </>
-  )
-}
-
-function CompletedCard({
-  chore,
-  index,
   theme,
 }: {
   chore: MyChoreCompletedViewModel
-  index: number
   theme: HomeVisualTheme
 }) {
+  const progressEnabled = useProgressEnabled()
+  const thanks = useThanks()
+  const summary = progressEnabled ? thanks.resolve(chore.thanks ?? null) : null
+  const received = summary && thanksState(summary, thanks.viewerId) === "received"
   return (
-    <article
-      className={`${styles.completedCard} ${index % 2 === 1 ? styles.alternateCompletedCard : ""}`}
+    <li
+      className={`${homeStyles.row} ${styles.completedRow}`}
       data-chore-id={chore.id}
       id={`assignment-${chore.id}`}
     >
-      <span className={styles.completedIconGlass} />
-      <span aria-hidden="true" className={styles.completedSymbol} data-theme={theme} />
-      <h3>{chore.title}</h3>
-      <p className={styles.completedMeta}>
-        {chore.category}
-        <span aria-hidden="true"> · </span>
-        {chore.dateLabel}
-        {chore.stepsLabel && (
-          <>
-            <span aria-hidden="true"> · </span>
-            <span data-testid="completed-steps">{chore.stepsLabel}</span>
-          </>
-        )}
-      </p>
-      {chore.durationLabel && <p className={styles.completedDuration}>{chore.durationLabel}</p>}
-      <span aria-hidden="true" className={styles.completedDivider} />
-      <p className={styles.completedAssignees}>Assigned to {chore.assignedTo}</p>
-      <span className={styles.completedBy}>
-        {!chore.completing && <span aria-hidden="true">✓</span>}
-        {chore.completing ? "Completing..." : `Completed by ${chore.completedBy}`}
+      <span aria-hidden="true" className={styles.completedTile}>
+        <span
+          className={`${styles.completedGlyph} ${styles[`category${chore.categoryIcon}`]}`}
+          data-theme={theme}
+        />
       </span>
-      <ThanksRow
-        className={styles.completedThanks}
-        detail={chore.thanksDetail ?? chore.title}
-        summary={chore.thanks}
-      />
-    </article>
+      <span className={styles.completedText}>
+        <span className={styles.completedTitle}>{chore.title}</span>
+        <span className={styles.completedSub}>{chore.sub}</span>
+        {received && summary && (
+          <span className={styles.completedNote}>{thankedYouLine(summary)}</span>
+        )}
+      </span>
+      {/* Thanks belong to Progress: shown only when the household has it on. */}
+      {progressEnabled && (
+        <ThanksRow
+          className={styles.completedThanks}
+          detail={chore.thanksDetail ?? chore.title}
+          summary={chore.thanks}
+          variant="completed"
+        />
+      )}
+    </li>
   )
 }
 
@@ -451,7 +194,6 @@ export function MyChoresScreenView({
   onSelectTab,
   onCompleteChore,
   onOpenChoreActions,
-  onFlagJob,
   onOpenSteps,
   onRetry,
   onNavigate,
@@ -472,19 +214,28 @@ export function MyChoresScreenView({
   ) : null
   const jobs = viewModel.householdJobs ?? []
   const upcomingCount =
-    viewModel.upcomingChores.length +
-    (viewModel.attentionChore ? 1 : 0) +
-    jobs.filter((job) => job.yourTurn).length
+    viewModel.upcomingChores.length + (viewModel.attentionChore ? 1 : 0) + jobs.length
+  const handlers: YoursTodayHandlers = {
+    onComplete: (id, surface) => onCompleteChore(id, surface),
+    onOpenActions: onOpenChoreActions && ((id, surface) => onOpenChoreActions(id, surface)),
+    onOpenSteps: onOpenSteps && ((id, surface) => onOpenSteps(id, surface)),
+    onCancelRequest,
+  }
+  const completedGroups = viewModel.completedGroups ?? [
+    { key: "all", label: "", chores: viewModel.completedChores },
+  ]
   const attentionCount = viewModel.attentionCount ?? Number(viewModel.attentionChore !== null)
   const overdueCount =
-    viewModel.attentionCount ?? Number(viewModel.attentionChore?.overdue === true)
+    viewModel.attentionCount ?? Number(viewModel.attentionChore?.tone === "overdue")
   const completedCount = viewModel.completedChores.length
   const hasLoaded = viewModel.status === "loaded"
   const scheduledCount = viewModel.upcomingChores.length + (viewModel.attentionChore ? 1 : 0)
 
   return (
     <div
-      className={`${styles.screen} ${theme === "dark" ? styles.darkTheme : styles.lightTheme}`}
+      className={`${styles.screen} ${theme === "dark" ? styles.darkTheme : styles.lightTheme} ${
+        theme === "dark" ? cardTokens.dark : cardTokens.light
+      }`}
       data-preview-theme={theme}
       data-preview-tab={tab}
     >
@@ -586,21 +337,15 @@ export function MyChoresScreenView({
                       >
                         <div className={styles.upNextHeading}>
                           <h2 id="household-jobs-title">Household jobs</h2>
-                          <span>{jobs.filter((job) => job.yourTurn).length} YOUR TURN</span>
+                          <span>{jobs.length} YOUR TURN</span>
                         </div>
-                        <div className={styles.jobList}>
+                        <div className={`${styles.jobList} ${styles.cards}`}>
                           {jobs.map((job) => (
-                            <HouseholdJobCard
-                              completing={viewModel.completingIds.includes(job.id)}
-                              flagging={(viewModel.flaggingIds ?? []).includes(job.id)}
-                              job={job}
+                            <ChoreCard
+                              anchored
+                              entry={job}
+                              handlers={handlers}
                               key={job.id}
-                              onComplete={(id) => onCompleteChore(id, "job")}
-                              onFlag={onFlagJob}
-                              onOpenActions={
-                                onOpenChoreActions && ((id) => onOpenChoreActions(id, "job"))
-                              }
-                              onOpenSteps={onOpenSteps && ((id) => onOpenSteps(id, "job"))}
                               theme={theme}
                             />
                           ))}
@@ -623,17 +368,14 @@ export function MyChoresScreenView({
                               </h2>
                               <span>{overdueCount} OVERDUE</span>
                             </div>
-                            <AttentionCard
-                              chore={viewModel.attentionChore}
-                              completing={viewModel.completingIds.includes(
-                                viewModel.attentionChore.id,
-                              )}
-                              onComplete={onCompleteChore}
-                              onCancelRequest={onCancelRequest}
-                              onOpenActions={onOpenChoreActions}
-                              onOpenSteps={onOpenSteps}
-                              theme={theme}
-                            />
+                            <div className={styles.cards}>
+                              <ChoreCard
+                                anchored
+                                entry={viewModel.attentionChore}
+                                handlers={handlers}
+                                theme={theme}
+                              />
+                            </div>
                           </section>
                         )}
                         <section aria-labelledby="up-next-title" className={styles.upNextSection}>
@@ -641,17 +383,13 @@ export function MyChoresScreenView({
                             <h2 id="up-next-title">Up next</h2>
                             <span>{viewModel.upcomingChores.length} MORE ON YOUR LIST</span>
                           </div>
-                          <div className={styles.upcomingList}>
-                            {viewModel.upcomingChores.map((chore, index) => (
-                              <UpcomingCard
-                                chore={chore}
-                                completing={viewModel.completingIds.includes(chore.id)}
-                                index={index}
+                          <div className={`${styles.upcomingList} ${styles.cards}`}>
+                            {viewModel.upcomingChores.map((chore) => (
+                              <ChoreCard
+                                anchored
+                                entry={chore}
+                                handlers={handlers}
                                 key={chore.id}
-                                onComplete={onCompleteChore}
-                                onCancelRequest={onCancelRequest}
-                                onOpenActions={onOpenChoreActions}
-                                onOpenSteps={onOpenSteps}
                                 theme={theme}
                               />
                             ))}
@@ -675,9 +413,20 @@ export function MyChoresScreenView({
                     >
                       <p className={styles.completedEyebrow}>YOUR RECENT WINS</p>
                       <h2 id="recent-wins-title">{viewModel.completedHeading}</h2>
-                      <div className={styles.completedList}>
-                        {viewModel.completedChores.map((chore, index) => (
-                          <CompletedCard chore={chore} index={index} key={chore.id} theme={theme} />
+                      <div className={`${styles.completedList} ${styles.cards}`}>
+                        {completedGroups.map((group) => (
+                          <section
+                            aria-label={group.label || undefined}
+                            className={styles.completedGroup}
+                            key={group.key}
+                          >
+                            {group.label && <h3 className={styles.completedDay}>{group.label}</h3>}
+                            <ul className={`${homeStyles.rows} ${styles.completedRows}`}>
+                              {group.chores.map((chore) => (
+                                <CompletedRow chore={chore} key={chore.id} theme={theme} />
+                              ))}
+                            </ul>
+                          </section>
                         ))}
                       </div>
                       <div className={styles.completedFootnote}>
