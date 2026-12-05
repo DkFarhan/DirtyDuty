@@ -12,6 +12,7 @@ import {
 } from "./my-chores-preview-fixtures"
 import {
   MyChoresScreenView,
+  type MyChoreCardViewModel,
   type MyChoresTab,
   type MyChoresViewModel,
 } from "./my-chores-screen-view"
@@ -76,7 +77,16 @@ export function MyChoresDesignPreview() {
   const completeChore = (choreId: string) => {
     setViewModel((current) => {
       if (current.status !== "loaded" || current.completingIds.includes(choreId)) return current
-      return { ...current, completingIds: [...current.completingIds, choreId] }
+      // ChoreCard reads the entry's own card.completing for its disabled "Completing..." button.
+      const mark = (entry: MyChoreCardViewModel): MyChoreCardViewModel =>
+        entry.id === choreId ? { ...entry, card: { ...entry.card, completing: true } } : entry
+      return {
+        ...current,
+        attentionChore: current.attentionChore && mark(current.attentionChore),
+        upcomingChores: current.upcomingChores.map(mark),
+        householdJobs: current.householdJobs?.map(mark),
+        completingIds: [...current.completingIds, choreId],
+      }
     })
 
     const timer = window.setTimeout(() => {

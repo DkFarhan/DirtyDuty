@@ -136,4 +136,40 @@ describe("My Chores application adapter", () => {
     expect(model.completedGroups?.[2].chores[0]).toMatchObject({ id: "tub", categoryIcon: 6 })
     for (const chore of model.completedChores) expect(chore.sub).not.toMatch(/Alex/)
   })
+
+  it("counts every overdue chore in the Needs attention badge", () => {
+    const late = (id: string) =>
+      assignment(id, { scheduledFor: "2026-12-02", dueAt: "2026-12-03T04:00:00Z", overdue: true })
+    const model = viewModel([late("first"), late("second"), assignment("today")])
+    expect(model.attentionChore?.id).toBe("first")
+    expect(model.attentionCount).toBe(2)
+  })
+
+  it("labels Yesterday by the household calendar day near midnight across DST", () => {
+    // 11:30 PM on Sunday, Nov 1, 2026 in New York, the day clocks fell back: 24 hours earlier
+    // is still Nov 1 there, so subtracting a day from the instant would miss Saturday.
+    const now = new Date("2026-11-02T04:30:00Z").getTime()
+    const model = createMyChoresApplicationViewModel({
+      upcoming: [],
+      completed: [
+        assignment("sat", {
+          status: "COMPLETED",
+          canComplete: false,
+          completedAt: "2026-10-31T22:00:00Z",
+          completedByDisplayName: ME.displayName,
+          completedByUserId: ME.userId,
+        }),
+      ],
+      currentUserId: ME.userId,
+      householdTimezone: ZONE,
+      householdId: "household-1",
+      completingIds: new Set(),
+      now,
+      status: "loaded",
+      errorMessage: null,
+      refreshError: null,
+      actionError: null,
+    })
+    expect(model.completedGroups?.map((group) => group.label)).toEqual(["Yesterday"])
+  })
 })

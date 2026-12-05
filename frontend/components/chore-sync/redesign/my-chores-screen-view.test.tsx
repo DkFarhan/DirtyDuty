@@ -309,13 +309,14 @@ describe("MyChoresScreenView", () => {
     render(<MyChoresDesignPreview />)
 
     expect(screen.getByText("Kitchen floor")).toBeTruthy()
+    const kitchenFloor = () =>
+      document.querySelector('[data-chore-id="kitchen-floor"]') as HTMLElement
     await act(async () => {
-      fireEvent.click(
-        within(document.querySelector('[data-chore-id="kitchen-floor"]') as HTMLElement).getByRole(
-          "button",
-          { name: /I did it/ },
-        ),
-      )
+      fireEvent.click(within(kitchenFloor()).getByRole("button", { name: /I did it/ }))
+    })
+    const pending = within(kitchenFloor()).getByRole("button", { name: /Completing/ })
+    expect(pending.hasAttribute("disabled")).toBe(true)
+    await act(async () => {
       vi.advanceTimersByTime(850)
     })
     expect(screen.queryByText("Kitchen floor")).toBeNull()

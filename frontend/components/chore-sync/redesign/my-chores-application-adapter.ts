@@ -99,6 +99,12 @@ function dayKey(at: number, timeZone: string) {
   }
 }
 
+/** The calendar day before a "2026-12-04" key, so DST and late-evening clocks don't shift it. */
+function previousDayKey(key: string) {
+  const [year, month, day] = key.split("-").map(Number)
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10)
+}
+
 function clockTime(iso: string | null, timeZone: string) {
   if (!iso) return null
   const at = new Date(iso)
@@ -281,7 +287,7 @@ function completedGroups(
   now: number,
 ): MyChoresCompletedGroup[] {
   const today = dayKey(now, timeZone)
-  const yesterday = dayKey(now - 86_400_000, timeZone)
+  const yesterday = previousDayKey(today)
   const byId = new Map(assignments.map((assignment) => [assignment.id, assignment]))
   const when = (id: string) => {
     const assignment = byId.get(id)
@@ -344,6 +350,7 @@ export function createMyChoresApplicationViewModel(
       ) ??
       undefined,
     attentionChore: attentionAssignment ? cardEntry(attentionAssignment, input, "card", now) : null,
+    attentionCount: overdue.length,
     upcomingChores: upcoming.map((assignment) => cardEntry(assignment, input, "card", now)),
     householdJobs: jobs,
     flaggingIds: [...(input.flaggingIds ?? [])],

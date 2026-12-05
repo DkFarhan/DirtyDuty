@@ -79,7 +79,8 @@ export function ThanksRow({
         )}
         {state === "received" && (
           <span className={styles.receivedInline}>
-            <span className={styles.srOnly}>{thankedYouLine(summary)}</span>
+            {/* Completed rows already show who thanked you in their own visible line. */}
+            {!completed && <span className={styles.srOnly}>{thankedYouLine(summary)}</span>}
             {!completed && (
               <span aria-hidden="true" className={styles.faces}>
                 {summary.senders.slice(0, 3).map((sender) => {
@@ -101,6 +102,7 @@ export function ThanksRow({
                 aria-label={`${stickerName(summary.topSticker.key)} ×${summary.topSticker.count}`}
                 className={cn(styles.chip, styles.chipSmall)}
                 data-completed={completed || undefined}
+                role="img"
               >
                 <Sticker
                   kind={stickerKind(summary.topSticker.key)}
