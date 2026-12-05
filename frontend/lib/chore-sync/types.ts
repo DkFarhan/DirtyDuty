@@ -8,6 +8,7 @@ export type Screen =
   | "welcome"
   | "create-household"
   | "join-household"
+  | "join-link"
   | "dashboard"
   | "my-chores"
   | "calendar"

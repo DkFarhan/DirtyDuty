@@ -757,6 +757,18 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
           <p className={styles.progressFootnote}>Each person’s progress on assigned chores.</p>
         </section>
 
+        <section aria-label="Invite housemates" className={styles.inviteSection}>
+          <button className={styles.inviteTile} onClick={props.onOpenInvite} type="button">
+            <span aria-hidden="true" className={styles.inviteHalo} />
+            <span aria-hidden="true" className={styles.invitePlus} />
+            <span className={styles.inviteCopy}>
+              <strong>Invite housemates</strong>
+              <small>Share the household link</small>
+            </span>
+            <span aria-hidden="true" className={styles.inviteChevron} />
+          </button>
+        </section>
+
         {viewModel.canManage && (
           <section
             aria-labelledby="household-management-title"
@@ -766,15 +778,6 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
               <h2 id="household-management-title">Manage household</h2>
               <span>Admin tools</span>
             </div>
-            <button className={styles.inviteTile} onClick={props.onOpenInvite} type="button">
-              <span aria-hidden="true" className={styles.inviteHalo} />
-              <span aria-hidden="true" className={styles.invitePlus} />
-              <span className={styles.inviteCopy}>
-                <strong>Invite member</strong>
-                <small>Share an invite code</small>
-              </span>
-              <span aria-hidden="true" className={styles.inviteChevron} />
-            </button>
             <div className={styles.managementTiles}>
               <button
                 className={styles.managementTile}

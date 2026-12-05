@@ -392,6 +392,7 @@ public class HouseholdService {
     membership.setStatus(MembershipStatus.ACTIVE);
     membership.setJoinedAt(now);
     membership.setLeftAt(null);
+    membership.setRemovedAtLinkVersion(null);
     householdMembershipRepository.save(membership);
 
     invitation.setUsedAt(now);
@@ -530,6 +531,10 @@ public class HouseholdService {
     targetMembership.setStatus(MembershipStatus.REMOVED);
     targetMembership.setLeftAt(now);
     targetMembership.setRole(HouseholdRole.MEMBER);
+    // The household link current now stays closed to them; a reset opens the new one.
+    targetMembership.setRemovedAtLinkVersion(
+        jdbc.queryForObject(
+            "SELECT invite_link_version FROM households WHERE id=?", Integer.class, householdId));
     householdMembershipRepository.save(targetMembership);
     int pausedScheduleCount =
         membershipExitCleanupService.cleanupMembershipExit(householdId, targetUserId);

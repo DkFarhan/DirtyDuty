@@ -1,0 +1,217 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { AppShell } from "./app-shell"
+import { clearCsrfToken } from "../../lib/auth/api"
+import { readPendingLink } from "../../lib/household/pending-link"
+import { stubAuthFeatures } from "../../test/stub-auth-features"
+
+vi.mock("@/lib/board/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/board/api")>()
+  return {
+    ...actual,
+    boardApi: {
+      ...actual.boardApi,
+      board: () =>
+        Promise.resolve({
+          posts: [],
+          pastCount: 0,
+          unseenCount: 0,
+          viewerIsAdmin: false,
+          members: [],
+        }),
+      unseen: () => Promise.resolve({ unseenCount: 0 }),
+    },
+  }
+})
+
+const API = "http://localhost:8080/api"
+/** The launch animation hides the app for its first second or so. */
+const launch = { timeout: 4_000 }
+const fetchMock = vi.fn<typeof fetch>()
+const user = {
+  userId: "user-1",
+  displayName: "Sam",
+  email: "sam@example.com",
+  emailVerified: true,
+  hasPassword: true,
+  authProviders: ["PASSWORD"],
+}
+const household = {
+  id: "home-1",
+  name: "The Common Room",
+  timezone: "UTC",
+  currentUserRole: "MEMBER",
+  createdAt: "2026-09-25T12:00:00Z",
+}
+const dashboard = {
+  weekSummary: { completedCount: 0, totalCount: 0, completionPercentage: 0 },
+  today: [],
+  thisWeek: [],
+}
+
+function jsonResponse(payload: unknown, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
+}
+
+/** Shaped like a server token (43 base64url characters); generated, never a literal. */
+function randomLinkToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
+}
+
+type Server = {
+  signedIn: boolean
+  memberOf: (typeof household)[]
+  joinResult: { status: number; body: unknown }
+  previewResult: { status: number; body: unknown }
+}
+
+function serve(server: Server) {
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (url === `${API}/auth/me`) {
+      return server.signedIn ? jsonResponse(user) : jsonResponse({}, 401)
+    }
+    if (url === `${API}/auth/csrf`) {
+      return jsonResponse({ token: "link-csrf", headerName: "X-CSRF-TOKEN" })
+    }
+    if (url === `${API}/households` && method === "GET") return jsonResponse(server.memberOf)
+    if (url === `${API}/household-links/preview`) {
+      return jsonResponse(server.previewResult.body, server.previewResult.status)
+    }
+    if (url === `${API}/household-links/join`) {
+      if (server.joinResult.status === 200) server.memberOf = [household]
+      return jsonResponse(server.joinResult.body, server.joinResult.status)
+    }
+    if (url.endsWith("/dashboard")) return jsonResponse(dashboard)
+    if (url.endsWith("/unread-count")) return jsonResponse({ count: 0 })
+    if (url.endsWith("/requests")) return jsonResponse({ forMe: [], mine: [] })
+    return undefined as unknown as Response
+  })
+}
+
+function joinCalls() {
+  return fetchMock.mock.calls.filter(([url]) => url === `${API}/household-links/join`)
+}
+
+describe("household link join", () => {
+  let token: string
+  let server: Server
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    stubAuthFeatures(fetchMock)
+    clearCsrfToken()
+    localStorage.clear()
+    sessionStorage.clear()
+    token = randomLinkToken()
+    server = {
+      signedIn: false,
+      memberOf: [],
+      joinResult: { status: 200, body: { household, alreadyMember: false } },
+      previewResult: {
+        status: 200,
+        body: { householdName: "The Common Room", activeMemberCount: 4 },
+      },
+    }
+    serve(server)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    clearCsrfToken()
+  })
+
+  it("previews the household signed out and keeps the pending join through sign-up", async () => {
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+
+    expect(await screen.findByRole("heading", { name: "The Common Room" }, launch)).toBeTruthy()
+    expect(screen.getByText("4 members")).toBeTruthy()
+    expect(screen.getByText("You’ll join as a member")).toBeTruthy()
+    expect(screen.getByText("You’ll join The Common Room right after you sign in.")).toBeTruthy()
+    const preview = fetchMock.mock.calls.find(([url]) => url === `${API}/household-links/preview`)
+    expect(preview?.[1]?.body).toBe(JSON.stringify({ token }))
+
+    fireEvent.click(screen.getByRole("button", { name: "Create account to join" }))
+    expect(await screen.findByRole("button", { name: /Create account/i })).toBeTruthy()
+    expect(readPendingLink()).toMatchObject({ token, autoJoin: true })
+    expect(joinCalls()).toHaveLength(0)
+
+    // Sign-up, email verification or the Google redirect bring them back to "/" in a new page.
+    cleanup()
+    server.signedIn = true
+    render(<AppShell />)
+
+    expect(await screen.findByText("Welcome to The Common Room.", {}, launch)).toBeTruthy()
+    expect(joinCalls()).toHaveLength(1)
+    expect(joinCalls()[0][1]?.body).toBe(JSON.stringify({ token }))
+    expect(readPendingLink()).toBeNull()
+    expect(await screen.findByText("Yours today", {}, launch)).toBeTruthy()
+  })
+
+  it("asks a signed-in person to confirm before joining", async () => {
+    server.signedIn = true
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+
+    const join = await screen.findByRole("button", { name: "Join The Common Room" }, launch)
+    expect(screen.getByText(/Signed in as Sam\./)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Switch account" })).toBeTruthy()
+    expect(joinCalls()).toHaveLength(0)
+
+    fireEvent.click(join)
+    expect(await screen.findByText("Welcome to The Common Room.")).toBeTruthy()
+    expect(joinCalls()).toHaveLength(1)
+  })
+
+  it("takes someone already in the household home", async () => {
+    server.signedIn = true
+    server.memberOf = [household]
+    server.joinResult = { status: 200, body: { household, alreadyMember: true } }
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Join The Common Room" }, launch))
+    expect(
+      await screen.findByRole("heading", { name: "You’re already in The Common Room." }),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Go to Home" }))
+    expect(await screen.findByText("Yours today", {}, launch)).toBeTruthy()
+    expect(screen.queryByText("Welcome to The Common Room.")).toBeNull()
+  })
+
+  it("says a reset or unknown link doesn't work and offers the code flow", async () => {
+    server.previewResult = { status: 404, body: { message: "This invite link doesn't work." } }
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+
+    expect(
+      await screen.findByRole("heading", { name: "This link doesn’t work anymore." }, launch),
+    ).toBeTruthy()
+    expect(screen.getByText("Got an invite code instead? You can still enter it.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Enter an invite code" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Go to DirtyDuty" })).toBeTruthy()
+  })
+
+  it("opens the link flow when a link is pasted on Join Household", async () => {
+    server.signedIn = true
+    render(<AppShell initialScreen="join-household" />)
+
+    const field = await screen.findByLabelText("Invite link or code", {}, launch)
+    fireEvent.change(field, { target: { value: `  https://dirtyduty.example/join/${token} ` } })
+    fireEvent.click(await screen.findByRole("button", { name: "Join Household" }, launch))
+
+    expect(await screen.findByRole("button", { name: "Join The Common Room" })).toBeTruthy()
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => url === `${API}/households/join`)).toBe(false),
+    )
+  })
+})

@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useHouseholds } from "@/lib/household/household-context"
+import { useOptionalJoinLink } from "@/lib/household/join-link-context"
+import { parseJoinInput, savePendingLink } from "@/lib/household/pending-link"
 import { cn } from "@/lib/utils"
 import { ProductLogo } from "@/components/brand/product-logo"
 import { ChevronLeftIcon } from "../icons"
@@ -12,17 +14,25 @@ import styles from "./setup-screens.module.css"
 export function JoinHouseholdScreen() {
   const { navigate } = useChoreSync()
   const { join } = useHouseholds()
+  const joinLink = useOptionalJoinLink()
   const [code, setCode] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const handleJoin = async () => {
-    const inviteCode = code.trim()
-    if (submitting || !inviteCode) return
+    const input = parseJoinInput(code)
+    if (submitting || !input) return
+    if (input.kind === "link") {
+      // A pasted household link opens the link flow; they confirm on the next screen.
+      savePendingLink(input.token, false)
+      joinLink?.reload()
+      navigate("join-link")
+      return
+    }
     setSubmitting(true)
     setError(null)
     try {
-      await join(inviteCode)
+      await join(input.code)
       setCode("")
       navigate("dashboard")
     } catch (cause) {
@@ -48,24 +58,24 @@ export function JoinHouseholdScreen() {
             <p className={styles.eyebrow}>Find your people</p>
             <h1 className={styles.title}>Join Household</h1>
             <p className={styles.description}>
-              Enter the invite code your housemate shared with you to join their household.
+              Paste the invite link or enter the code your housemate shared.
             </p>
           </div>
           <div className={styles.formCard}>
             <label className={styles.field} htmlFor="invite-code">
-              Invite Code
+              Invite link or code
               <input
                 autoComplete="off"
-                className={cn(styles.input, styles.inviteInput)}
+                className={cn(styles.input, styles.linkOrCodeInput)}
                 id="invite-code"
                 onChange={(event) => setCode(event.target.value)}
-                placeholder="e.g. ABC123"
+                placeholder="Paste link or code"
                 value={code}
               />
             </label>
             <div className={styles.infoNote}>
               <Info aria-hidden="true" size={18} />
-              <p>Ask a household owner or admin to share an active invite code with you.</p>
+              <p>Ask anyone in the household to share the invite link with you.</p>
             </div>
             {error && (
               <p className={styles.error} role="alert">

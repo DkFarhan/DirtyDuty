@@ -60,6 +60,8 @@ app:
     origins: ${FRONTEND_ORIGINS:http://localhost:3000}
   households:
     invitation-expiration: ${HOUSEHOLD_INVITATION_EXPIRATION:7d}
+    # Derives every household's invite link (HMAC). Changing it retires all current links.
+    invite-link-secret: ${HOUSEHOLD_INVITE_LINK_SECRET:local-development-only-invite-link-key-change-before-production}
   chores:
     # Days of recurring chore occurrences kept generated ahead of today (1 to 90). One-time
     # chores are not capped by this horizon; their single occurrence is created immediately.

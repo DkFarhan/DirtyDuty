@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { Check, Copy, X } from "lucide-react"
-import { ApiError } from "@/lib/auth/api"
-import { householdApi, type Household, type HouseholdInvitation } from "@/lib/household/api"
+import { Check, Copy, Link2, QrCode, RotateCcw, Share, X } from "lucide-react"
+import { QRCodeSVG } from "qrcode.react"
+import { householdApi, type Household } from "@/lib/household/api"
+import { useDialogFocus } from "./use-dialog-focus"
 import householdStyles from "./redesign/household-screen-view.module.css"
 
 type InviteHousemateDialogProps = {
@@ -14,204 +15,331 @@ type InviteHousemateDialogProps = {
   theme?: "dark" | "light"
 }
 
-function expirationLabel(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return "Expiration time unavailable"
+type LinkState =
+  { status: "loading" } | { status: "error" } | { status: "ready"; url: string; token: string }
 
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date)
+type View = "link" | "qr" | "reset-confirm"
+
+const COPIED_MS = 1800
+
+/** The link as people should see and share it: on this app's own origin. */
+function shareableUrl(token: string) {
+  return `${window.location.origin}/join/${token}`
 }
 
+function displayUrl(url: string) {
+  return url.replace(/^https?:\/\//, "")
+}
+
+/**
+ * The household's one reusable invite link (Figma "Invite sheet"). Every member can copy, share
+ * or show it as a QR code; owners and admins can also reset it (after confirming). The QR code is
+ * drawn on the device: the link never goes to a third-party service.
+ */
 export function InviteHousemateDialog({
   household,
   open,
   onOpenChange,
   theme = "light",
 }: InviteHousemateDialogProps) {
-  const [invitation, setInvitation] = useState<HouseholdInvitation | null>(null)
-  const [isGenerating, setIsGenerating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [link, setLink] = useState<LinkState>({ status: "loading" })
+  const [view, setView] = useState<View>("link")
   const [copied, setCopied] = useState(false)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const [resetDone, setResetDone] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const dialogRef = useRef<HTMLElement>(null)
+  const requestSequence = useRef(0)
+  const canReset = household.currentUserRole === "OWNER" || household.currentUserRole === "ADMIN"
+  const close = useCallback(() => onOpenChange(false), [onOpenChange])
 
-  useEffect(() => {
-    setInvitation(null)
-    setError(null)
-    setCopied(false)
+  const loadLink = useCallback(async () => {
+    const requestId = ++requestSequence.current
+    setLink({ status: "loading" })
+    try {
+      const result = await householdApi.inviteLink(household.id)
+      if (requestId !== requestSequence.current) return
+      setLink({ status: "ready", url: shareableUrl(result.token), token: result.token })
+    } catch {
+      if (requestId === requestSequence.current) setLink({ status: "error" })
+    }
   }, [household.id])
 
   useEffect(() => {
     if (!open) return
+    setView("link")
+    setCopied(false)
+    setResetDone(false)
+    setNotice(null)
+    void loadLink()
+    return () => {
+      requestSequence.current += 1
+    }
+  }, [loadLink, open])
 
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null
+  useEffect(() => {
+    if (!open) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = "hidden"
-    closeButtonRef.current?.focus()
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onOpenChange(false)
-        return
-      }
-      if (event.key !== "Tab") return
-
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )
-      if (!focusable?.length) {
-        event.preventDefault()
-        return
-      }
-
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown)
     return () => {
-      document.removeEventListener("keydown", handleKeyDown)
       document.body.style.overflow = previousOverflow
-      previouslyFocused?.focus()
     }
-  }, [onOpenChange, open])
+  }, [open])
+
+  useDialogFocus(dialogRef, open, () => {
+    if (view === "reset-confirm") setView("link")
+    else close()
+  })
 
   useEffect(() => {
     if (!copied) return
-    const timeout = window.setTimeout(() => setCopied(false), 1800)
+    const timeout = window.setTimeout(() => setCopied(false), COPIED_MS)
     return () => window.clearTimeout(timeout)
   }, [copied])
 
-  const generateInvitation = async () => {
-    if (isGenerating) return
-    setIsGenerating(true)
-    setError(null)
+  const url = link.status === "ready" ? link.url : null
+
+  const copyLink = async () => {
+    if (!url) return
+    setNotice(null)
     try {
-      setInvitation(await householdApi.createInvitation(household.id))
-    } catch (cause) {
-      setError(
-        cause instanceof ApiError
-          ? cause.message
-          : "Unable to create an invite right now. Please try again.",
-      )
-    } finally {
-      setIsGenerating(false)
+      await navigator.clipboard.writeText(url)
+      setResetDone(false)
+      setCopied(true)
+    } catch {
+      setNotice("Copy isn’t available here. Select the link to copy it.")
     }
   }
 
-  const copyInvitation = async () => {
-    if (!invitation) return
-    setError(null)
+  const shareLink = async () => {
+    if (!url) return
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `Join ${household.name} on DirtyDuty`,
+          text: `Join ${household.name} on DirtyDuty`,
+          url,
+        })
+        return
+      } catch (cause) {
+        // Closing the share sheet is not an error; anything else falls back to copying.
+        if (cause instanceof DOMException && cause.name === "AbortError") return
+      }
+    }
+    await copyLink()
+  }
+
+  const resetLink = async () => {
+    if (resetting) return
+    setResetting(true)
+    setNotice(null)
     try {
-      await navigator.clipboard.writeText(invitation.inviteCode)
-      setCopied(true)
+      const result = await householdApi.resetInviteLink(household.id)
+      requestSequence.current += 1
+      setLink({ status: "ready", url: shareableUrl(result.token), token: result.token })
+      setCopied(false)
+      setResetDone(true)
+      setView("link")
     } catch {
-      setError("Copy is unavailable. Select the invite code to copy it.")
+      setView("link")
+      setNotice("The link couldn’t be reset. Nothing changed. Try again.")
+    } finally {
+      setResetting(false)
     }
   }
 
   if (!open) return null
 
+  const themeClass = theme === "dark" ? householdStyles.darkTheme : householdStyles.lightTheme
+  const loading = link.status === "loading"
+
   return createPortal(
-    <div className={householdStyles.dialogBackdrop} onClick={() => onOpenChange(false)}>
+    <div className={householdStyles.dialogBackdrop} onClick={close}>
       <section
-        aria-labelledby="invite-housemate-title"
         aria-describedby="invite-housemate-description"
+        aria-labelledby="invite-housemate-title"
         aria-modal="true"
-        className={`${householdStyles.dialogSheet} ${householdStyles.inviteDialogSheet} ${theme === "dark" ? householdStyles.darkTheme : householdStyles.lightTheme}`}
+        className={`${householdStyles.dialogSheet} ${householdStyles.inviteLinkSheet} ${themeClass}`}
+        data-invite-view={link.status === "ready" ? view : link.status}
         onClick={(event) => event.stopPropagation()}
         ref={dialogRef}
         role="dialog"
       >
-        {
+        <span aria-hidden="true" className={householdStyles.sheetHandle} />
+        <button
+          aria-label="Close invitation dialog"
+          className={householdStyles.sheetClose}
+          onClick={close}
+          type="button"
+        >
+          <X aria-hidden="true" size={20} />
+        </button>
+        <div className={householdStyles.inviteHeading}>
+          <p className={householdStyles.sheetEyebrow}>
+            {view === "reset-confirm" ? "Invite link" : "Household invitation"}
+          </p>
+          <h2 className={householdStyles.sheetTitle} id="invite-housemate-title">
+            {view === "reset-confirm" ? "Reset the invite link?" : "Invite a housemate."}
+          </h2>
+        </div>
+        <p className={householdStyles.inviteDescription} id="invite-housemate-description">
+          {view === "reset-confirm"
+            ? `The current link stops working right away. Everyone already in ${household.name} stays, and you’ll get a new link to share.`
+            : view === "qr" && url
+              ? "Point a phone camera at the code to open the invite."
+              : `Anyone with this link can join ${household.name}.`}
+        </p>
+
+        {link.status === "error" ? (
           <>
-            <span aria-hidden="true" className={householdStyles.sheetHandle} />
+            <div
+              className={`${householdStyles.inviteErrorNotice} ${householdStyles.inviteLinkError}`}
+              role="alert"
+            >
+              <strong>Couldn’t load the invite link.</strong>
+              Check your connection and try again.
+            </div>
             <button
-              aria-label="Close invitation dialog"
-              className={householdStyles.sheetClose}
-              onClick={() => onOpenChange(false)}
-              ref={closeButtonRef}
+              className={`${householdStyles.primaryButton} ${householdStyles.inviteAction}`}
+              onClick={() => void loadLink()}
               type="button"
             >
-              <X aria-hidden="true" size={20} />
+              Try again
             </button>
-            <p className={householdStyles.sheetEyebrow}>Household invitation</p>
-            <h2 className={householdStyles.sheetTitle} id="invite-housemate-title">
-              Invite a housemate.
-            </h2>
-            <p className={householdStyles.inviteDescription} id="invite-housemate-description">
-              Generate a secure, one-time code for someone joining <strong>{household.name}</strong>
-              .
-            </p>
           </>
-        }
-
-        {
-          <div className={householdStyles.inviteDialogContent}>
-            {invitation ? (
-              <>
-                <p className={householdStyles.sheetEyebrow}>Invitation code</p>
-                <div className={householdStyles.inviteCodePanel}>
-                  <code>{invitation.inviteCode}</code>
-                  <button
-                    aria-label={copied ? "Invitation code copied" : "Copy invitation code"}
-                    onClick={() => void copyInvitation()}
-                    type="button"
-                  >
-                    {copied ? (
-                      <Check aria-hidden="true" size={16} />
-                    ) : (
-                      <Copy aria-hidden="true" size={16} />
-                    )}
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-                <p className={householdStyles.inviteExpiry}>
-                  This code can be used once. Expires {expirationLabel(invitation.expiresAt)}.
-                </p>
-                {error && (
-                  <p className={householdStyles.dialogError} role="alert">
-                    {error}
-                  </p>
-                )}
-                <button
-                  className={`${householdStyles.primaryButton} ${householdStyles.invitePrimaryButton} ${householdStyles.inviteDoneButton}`}
-                  onClick={() => onOpenChange(false)}
-                  type="button"
-                >
-                  Done
-                </button>
-              </>
-            ) : (
-              <>
-                {error && (
-                  <p className={householdStyles.inviteErrorNotice} role="alert">
-                    <strong>Invite couldn’t be created</strong>
-                    No code was generated. {error}
-                  </p>
-                )}
-                <button
-                  className={`${householdStyles.primaryButton} ${householdStyles.invitePrimaryButton}`}
-                  disabled={isGenerating}
-                  onClick={() => void generateInvitation()}
-                  type="button"
-                >
-                  {isGenerating ? "Generating…" : error ? "Try again" : "Generate code"}
-                </button>
-              </>
-            )}
+        ) : view === "reset-confirm" ? (
+          <div className={householdStyles.inviteConfirmButtons}>
+            <button
+              className={householdStyles.secondaryButton}
+              disabled={resetting}
+              onClick={() => setView("link")}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              className={householdStyles.dangerButton}
+              disabled={resetting}
+              onClick={() => void resetLink()}
+              type="button"
+            >
+              {resetting ? "Resetting…" : "Reset link"}
+            </button>
           </div>
-        }
+        ) : view === "qr" && url ? (
+          <>
+            <div className={householdStyles.inviteQrWrap}>
+              <div className={householdStyles.inviteQrCard}>
+                <QRCodeSVG
+                  aria-label={`QR code for the ${household.name} invite link`}
+                  bgColor="#ffffff"
+                  fgColor="#061923"
+                  level="M"
+                  role="img"
+                  size={184}
+                  value={url}
+                />
+              </div>
+              <p className={householdStyles.inviteQrName}>{household.name}</p>
+            </div>
+            <div className={householdStyles.inviteActions}>
+              <button
+                className={`${householdStyles.primaryButton} ${householdStyles.inviteAction}`}
+                onClick={() => void shareLink()}
+                type="button"
+              >
+                <Share aria-hidden="true" size={16} />
+                Share link
+              </button>
+              <button
+                className={`${householdStyles.secondaryFullButton} ${householdStyles.inviteAction}`}
+                onClick={() => setView("link")}
+                type="button"
+              >
+                <Link2 aria-hidden="true" size={16} />
+                Show link
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div
+              className={`${householdStyles.inviteCodePanel} ${householdStyles.inviteLinkPanel}`}
+            >
+              <span className={householdStyles.inviteLinkText}>
+                <Link2 aria-hidden="true" size={15} />
+                {url ? (
+                  <code title={url}>{displayUrl(url)}</code>
+                ) : (
+                  <span aria-hidden="true" className={householdStyles.inviteLinkSkeleton} />
+                )}
+              </span>
+              <button
+                aria-label={copied ? "Invite link copied" : "Copy invite link"}
+                data-copied={copied ? "true" : undefined}
+                disabled={!url}
+                onClick={() => void copyLink()}
+                type="button"
+              >
+                {copied ? (
+                  <Check aria-hidden="true" size={16} />
+                ) : (
+                  <Copy aria-hidden="true" size={16} />
+                )}
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            {notice ? (
+              <p className={householdStyles.dialogError} role="alert">
+                {notice}
+              </p>
+            ) : resetDone ? (
+              <p className={householdStyles.inviteSuccess} role="status">
+                <Check aria-hidden="true" size={14} />
+                New link ready. The old link no longer works.
+              </p>
+            ) : (
+              <p className={householdStyles.inviteHint} role={copied ? "status" : undefined}>
+                {loading
+                  ? "Getting the household link…"
+                  : copied
+                    ? "Link copied. Paste it anywhere to share."
+                    : "Works until an owner or admin resets it."}
+              </p>
+            )}
+            <div className={householdStyles.inviteActions}>
+              <button
+                className={`${householdStyles.primaryButton} ${householdStyles.inviteAction}`}
+                disabled={!url}
+                onClick={() => void shareLink()}
+                type="button"
+              >
+                <Share aria-hidden="true" size={16} />
+                Share link
+              </button>
+              <button
+                className={`${householdStyles.secondaryFullButton} ${householdStyles.inviteAction}`}
+                disabled={!url}
+                onClick={() => setView("qr")}
+                type="button"
+              >
+                <QrCode aria-hidden="true" size={16} />
+                Show QR code
+              </button>
+              {canReset && (
+                <button
+                  className={`${householdStyles.textButton} ${householdStyles.inviteResetButton}`}
+                  disabled={!url}
+                  onClick={() => setView("reset-confirm")}
+                  type="button"
+                >
+                  <RotateCcw aria-hidden="true" size={15} />
+                  Reset link
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </section>
     </div>,
     document.body,

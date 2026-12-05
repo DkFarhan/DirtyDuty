@@ -192,6 +192,7 @@
 }
 
 .weekSection,
+.inviteSection,
 .managementSection,
 .leaveSection {
   position: relative;
@@ -687,9 +688,24 @@
   line-height: 15px;
 }
 
-.managementSection {
+/* Invite housemates: every member sees it, above Manage household. */
+.inviteSection {
   margin-top: 46px;
   padding: 0 17px;
+}
+
+.managementSection {
+  margin-top: 32px;
+  padding: 0 17px;
+}
+
+.managementHeading + .managementTiles {
+  margin-top: 0;
+}
+
+/* Members have no management section: the leave rule sits 44px under the invite panel. */
+.inviteSection + .leaveSection {
+  margin-top: 44px;
 }
 
 .managementHeading {
@@ -1421,6 +1437,7 @@
   }
 
   .weekSection,
+  .inviteSection,
   .managementSection {
     width: min(100%, 920px);
     box-sizing: border-box;
@@ -1494,4 +1511,177 @@
 .householdHeader:has([data-progress-ring]) .householdEyebrow,
 .householdHeader:has([data-progress-ring]) .householdTitle {
   padding-right: 60px;
+}
+
+/* Invite sheet: the household's one reusable invite link (Figma "Invite sheet", 573:648). */
+.inviteLinkSheet {
+  min-height: 438px;
+}
+
+.inviteHeading {
+  padding-right: 52px;
+}
+
+.inviteLinkPanel {
+  padding: 10px 10px 10px 14px;
+}
+
+.inviteLinkText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+
+.inviteLinkText svg {
+  flex: 0 0 auto;
+}
+
+.inviteLinkPanel code {
+  overflow: hidden;
+  font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inviteLinkPanel button {
+  flex: 0 0 auto;
+}
+
+.inviteLinkPanel button[data-copied="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--rule));
+  color: var(--accent);
+}
+
+.inviteLinkSkeleton {
+  display: block;
+  width: min(170px, 100%);
+  height: 10px;
+  border-radius: 999px;
+  background: var(--rule);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.inviteHint,
+.inviteSuccess {
+  margin: 12px 0 0;
+  color: var(--secondary-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.inviteSuccess {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.inviteActions {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+.inviteAction {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 0;
+  font-size: 14px;
+}
+
+.inviteActions .secondaryFullButton {
+  margin-top: 0;
+}
+
+.inviteResetButton {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.inviteResetButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.inviteResetButton:focus-visible,
+.inviteAction:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.inviteLinkError {
+  margin-top: 24px;
+}
+
+.inviteLinkError + .inviteAction {
+  margin-top: auto;
+}
+
+.inviteConfirmButtons {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 28px;
+}
+
+.inviteConfirmButtons button {
+  font-size: 14px;
+}
+
+.inviteQrWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.inviteQrCard {
+  display: grid;
+  padding: 16px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgb(0 10 16 / 14%);
+  place-items: center;
+}
+
+.inviteQrCard svg {
+  display: block;
+  width: 184px;
+  height: 184px;
+}
+
+.inviteQrName {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--main-text);
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 16px;
+  text-align: center;
+}
+
+.lightTheme .inviteLinkError {
+  border-color: rgb(155 64 80 / 30%);
+  background: #eff9f6;
+  color: #9b4050;
+}
+
+.darkTheme .inviteLinkError {
+  border-color: rgb(248 185 186 / 35%);
+  background: #20323b;
+  color: #f8b9ba;
 }

@@ -39,7 +39,6 @@ export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTh
   const [confirmText, setConfirmText] = useState("")
   const [memberActionError, setMemberActionError] = useState<string | null>(null)
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null)
-  const canManage = household?.currentUserRole === "OWNER" || household?.currentUserRole === "ADMIN"
 
   const setInviteDialogOpen = useCallback((open: boolean) => setInviteOpen(open), [])
 
@@ -291,7 +290,7 @@ export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTh
         theme={theme}
         viewModel={householdViewModel}
       />
-      {household && canManage && (
+      {household && (
         <InviteHousemateDialog
           household={household}
           onOpenChange={setInviteDialogOpen}

@@ -4,10 +4,12 @@ import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
 import com.dirtyduty.app.dto.household.CreateInvitationResponse;
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
 import com.dirtyduty.app.dto.household.HouseholdInvitationSummaryResponse;
+import com.dirtyduty.app.dto.household.HouseholdInviteLinkResponse;
 import com.dirtyduty.app.dto.household.HouseholdResponse;
 import com.dirtyduty.app.dto.household.JoinHouseholdRequest;
 import com.dirtyduty.app.dto.household.RemoveMemberResponse;
 import com.dirtyduty.app.dto.household.UpdateMemberRoleRequest;
+import com.dirtyduty.app.service.HouseholdInviteLinkService;
 import com.dirtyduty.app.service.HouseholdService;
 import com.dirtyduty.app.service.RecentReauthenticationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,12 +35,15 @@ public class HouseholdController {
 
   private final HouseholdService householdService;
   private final RecentReauthenticationService recentReauthenticationService;
+  private final HouseholdInviteLinkService inviteLinkService;
 
   public HouseholdController(
       HouseholdService householdService,
-      RecentReauthenticationService recentReauthenticationService) {
+      RecentReauthenticationService recentReauthenticationService,
+      HouseholdInviteLinkService inviteLinkService) {
     this.householdService = householdService;
     this.recentReauthenticationService = recentReauthenticationService;
+    this.inviteLinkService = inviteLinkService;
   }
 
   @GetMapping
@@ -51,6 +56,18 @@ public class HouseholdController {
       @Valid @RequestBody CreateHouseholdRequest request, Authentication authentication) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(householdService.createHousehold(request, authentication));
+  }
+
+  @GetMapping("/{householdId}/invite-link")
+  public HouseholdInviteLinkResponse getInviteLink(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return inviteLinkService.getLink(householdId, authentication);
+  }
+
+  @PostMapping("/{householdId}/invite-link/reset")
+  public HouseholdInviteLinkResponse resetInviteLink(
+      @PathVariable UUID householdId, Authentication authentication) {
+    return inviteLinkService.resetLink(householdId, authentication);
   }
 
   @PostMapping("/{householdId}/invitations")

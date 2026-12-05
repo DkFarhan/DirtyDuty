@@ -95,6 +95,9 @@ Configure an SMTP provider that supports STARTTLS, set `MAIL_HOST`, `MAIL_PORT`,
 - `AUTH_RATE_LIMIT_HMAC_SECRET` to a private, randomly generated value of at
   least 32 bytes; this key is required for login throttling even while password
   reset is disabled, and must remain stable across deployments
+- `HOUSEHOLD_INVITE_LINK_SECRET` to a different private, randomly generated value
+  of at least 32 characters; it derives every household's invite link, the backend
+  does not start without it, and changing it makes all current links stop working
 - optionally `PASSWORD_RESET_TTL` (default 30 minutes; maximum two hours)
 
 Reset requests have the same response whether an account exists or not. Tokens

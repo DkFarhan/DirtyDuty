@@ -53,6 +53,10 @@ public class HouseholdMembership {
   @Column(name = "left_at")
   private OffsetDateTime leftAt;
 
+  /** The household's invite-link version when this member was removed; set only while REMOVED. */
+  @Column(name = "removed_at_link_version")
+  private Integer removedAtLinkVersion;
+
   @Column(name = "created_at", nullable = false, updatable = false)
   private OffsetDateTime createdAt;
 
