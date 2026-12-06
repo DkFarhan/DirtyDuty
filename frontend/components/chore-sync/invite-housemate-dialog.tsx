@@ -51,7 +51,15 @@ export function InviteHousemateDialog({
   // Copying failed: show the whole link so it can be selected by hand.
   const [manualCopy, setManualCopy] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
+  // Link GETs: only the latest one may set the link.
   const requestSequence = useRef(0)
+  // Resets are tracked on their own, so a reload never makes a reset look stale. Each opening
+  // (and each household shown) gets a new id; each reset gets a new id; and a reset that
+  // settles for an earlier opening or after a newer reset started is counted, so the reset in
+  // progress knows the server's link may have moved under it.
+  const opening = useRef(0)
+  const latestReset = useRef(0)
+  const staleResetsSettled = useRef(0)
   // Where the dialog is now, for a reset that settles after it was closed or reopened.
   const current = useRef({ open, householdId: household.id })
   useEffect(() => {
@@ -74,6 +82,7 @@ export function InviteHousemateDialog({
 
   useEffect(() => {
     if (!open) return
+    opening.current += 1
     setView("link")
     setCopied(false)
     setResetDone(false)
@@ -145,34 +154,44 @@ export function InviteHousemateDialog({
 
   const resetLink = async () => {
     if (resetting) return
-    // A response that arrives after the dialog was closed (and maybe reopened) belongs to an
-    // earlier opening: it must not replace the link that opening loaded since.
-    const generation = requestSequence.current
+    const resetId = ++latestReset.current
+    const openingId = opening.current
+    const staleBefore = staleResetsSettled.current
     const householdId = household.id
     setResetting(true)
     setNotice(null)
     let token: string | null = null
     try {
-      const result = await householdApi.resetInviteLink(household.id)
+      const result = await householdApi.resetInviteLink(householdId)
       token = typeof result?.token === "string" && result.token ? result.token : null
     } catch {
       token = null
     }
-    if (generation !== requestSequence.current) {
-      // Still showing this household: the late reset may have committed after the reopened
-      // dialog loaded its link, so that link may no longer work. Ask the server for the current
-      // one rather than trusting either; a newer reset made meanwhile comes back as it is.
-      if (current.current.open && current.current.householdId === householdId) void loadLink()
+    const showingThisHousehold = current.current.open && current.current.householdId === householdId
+    const latest = resetId === latestReset.current
+    if (!latest || openingId !== opening.current) {
+      // An earlier reset: its answer belongs to an opening (or a reset) that has moved on. It
+      // may still have committed after the link shown now was loaded, so ask the server for the
+      // current link rather than trusting either. It never clears a newer reset's pending state.
+      staleResetsSettled.current += 1
+      if (latest) setResetting(false)
+      if (showingThisHousehold) void loadLink()
       return
     }
     setResetting(false)
     setCopied(false)
     setManualCopy(false)
     setView("link")
-    if (token) {
+    if (token && staleResetsSettled.current === staleBefore) {
       requestSequence.current += 1
       setLink({ status: "ready", url: shareableUrl(token), token })
       setResetDone(true)
+      return
+    }
+    if (token) {
+      // An earlier reset settled while this one ran; whichever committed last is the link now.
+      setResetDone(true)
+      void loadLink()
       return
     }
     // The server may have reset the link even though the answer didn't arrive: fetch the link

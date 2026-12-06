@@ -222,6 +222,69 @@ describe("household invite link sheet", () => {
     )
   })
 
+  it.each([
+    ["the earlier reset settles first", "earlier-first"],
+    ["the newer reset settles first", "newer-first"],
+  ] as const)(
+    "finishes a newer reset when one from an earlier opening is still out (%s)",
+    async (_label, order) => {
+      const earlierReset = deferred<LinkAnswer>()
+      const newerReset = deferred<LinkAnswer>()
+      const earlierToken = randomLinkToken()
+      const newerToken = randomLinkToken()
+      const serverNow = { token: randomLinkToken() }
+      vi.mocked(householdApi.inviteLink).mockImplementation(async () => linkFor(serverNow.token))
+      vi.mocked(householdApi.resetInviteLink)
+        .mockReturnValueOnce(earlierReset.promise)
+        .mockReturnValueOnce(newerReset.promise)
+      const { rerender } = render(
+        <InviteHousemateDialog household={owner} onOpenChange={vi.fn()} open />,
+      )
+      await settle()
+      await click(screen.getByRole("button", { name: /Reset link/ }))
+      await click(dangerResetButton())
+
+      rerender(<InviteHousemateDialog household={owner} onOpenChange={vi.fn()} open={false} />)
+      rerender(<InviteHousemateDialog household={owner} onOpenChange={vi.fn()} open />)
+      await settle()
+      await click(screen.getByRole("button", { name: /Reset link/ }))
+      await click(dangerResetButton())
+      expect(screen.getByRole("button", { name: "Resetting…" })).toHaveProperty("disabled", true)
+
+      if (order === "earlier-first") {
+        serverNow.token = earlierToken
+        earlierReset.resolve(linkFor(earlierToken))
+        await settle()
+        // The earlier reset must not end the newer one's pending state.
+        expect(screen.getByRole("button", { name: "Resetting…" })).toHaveProperty("disabled", true)
+        serverNow.token = newerToken
+        newerReset.resolve(linkFor(newerToken))
+        await settle()
+      } else {
+        serverNow.token = newerToken
+        newerReset.resolve(linkFor(newerToken))
+        await settle()
+        expect(shownLink(newerToken)).toBeTruthy()
+        // The earlier reset committed last on the server: its link is the one that works.
+        serverNow.token = earlierToken
+        earlierReset.resolve(linkFor(earlierToken))
+        await settle()
+      }
+
+      const working = order === "earlier-first" ? newerToken : earlierToken
+      expect(shownLink(working)).toBeTruthy()
+      expect(screen.queryByRole("button", { name: "Resetting…" })).toBeNull()
+      expect(screen.getByRole("button", { name: /Reset link/ })).toHaveProperty("disabled", false)
+      expect(screen.getByRole("button", { name: "Copy invite link" })).toHaveProperty(
+        "disabled",
+        false,
+      )
+      await click(screen.getByRole("button", { name: /Reset link/ }))
+      expect(dangerResetButton()).toHaveProperty("disabled", false)
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", false)
+    },
+  )
+
   it("does nothing with a late reset answer once the dialog is closed", async () => {
     const lateReset = deferred<LinkAnswer>()
     vi.mocked(householdApi.inviteLink).mockResolvedValueOnce(linkFor(randomLinkToken()))
