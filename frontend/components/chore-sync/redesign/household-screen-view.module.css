@@ -1552,6 +1552,19 @@
   flex: 0 0 auto;
 }
 
+/* Copy failed: show the whole link, selectable, so it can be copied by hand. */
+.inviteLinkPanel[data-manual-copy="true"] {
+  align-items: flex-start;
+}
+
+.inviteLinkPanel[data-manual-copy="true"] code {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  user-select: all;
+  white-space: normal;
+}
+
 .inviteLinkPanel button[data-copied="true"] {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--rule));
   color: var(--accent);

@@ -52,6 +52,7 @@ class HouseholdInviteLinkIntegrationTest {
   @Autowired private AuthService authService;
   @Autowired private UserRepository userRepository;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private javax.sql.DataSource dataSource;
 
   @MockitoBean private WebPushClient webPushClient;
 
@@ -102,6 +103,58 @@ class HouseholdInviteLinkIntegrationTest {
         .perform(get(linkPath(householdId)).cookie(stranger.cookie()))
         .andExpect(status().isForbidden());
     mockMvc.perform(get(linkPath(householdId))).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void aMemberRemovedWhileAskingForTheLinkGetsNoToken() throws Exception {
+    Session owner = login("owner");
+    UUID householdId = createHousehold(owner, "Locked Home");
+    Session member = login("member");
+    joinByLink(member, getLink(owner, householdId)).andExpect(status().isOk());
+
+    // Another transaction removes the member and resets the link while holding the household
+    // lock, as removeMember and resetLink do. Asking for the link meanwhile must wait for it.
+    var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    try (java.sql.Connection remover = dataSource.getConnection()) {
+      remover.setAutoCommit(false);
+      int removerPid;
+      try (var pid = remover.prepareStatement("SELECT pg_backend_pid()");
+          var rows = pid.executeQuery()) {
+        rows.next();
+        removerPid = rows.getInt(1);
+      }
+      try (var lock = remover.prepareStatement("SELECT id FROM households WHERE id=? FOR UPDATE");
+          var remove =
+              remover.prepareStatement(
+                  "UPDATE household_memberships SET status='REMOVED', left_at=NOW(),"
+                      + " removed_at_link_version=1 WHERE household_id=? AND user_id=?");
+          var resetLink =
+              remover.prepareStatement(
+                  "UPDATE households SET invite_link_version=invite_link_version+1,"
+                      + " invite_link_hash=NULL WHERE id=?")) {
+        lock.setObject(1, householdId);
+        lock.executeQuery().close();
+        remove.setObject(1, householdId);
+        remove.setObject(2, member.userId());
+        remove.executeUpdate();
+        resetLink.setObject(1, householdId);
+        resetLink.executeUpdate();
+      }
+
+      var asked =
+          executor.submit(
+              () ->
+                  mockMvc
+                      .perform(get(linkPath(householdId)).cookie(member.cookie()))
+                      .andReturn()
+                      .getResponse()
+                      .getStatus());
+      awaitBlockedBy(removerPid, asked);
+      remover.commit();
+      assertThat(asked.get(10, TimeUnit.SECONDS)).isEqualTo(403);
+    } finally {
+      executor.shutdownNow();
+    }
   }
 
   @Test
@@ -490,6 +543,27 @@ class HouseholdInviteLinkIntegrationTest {
       results.add(future.get(30, TimeUnit.SECONDS));
     }
     return results;
+  }
+
+  /** Waits until Postgres reports a session blocked by the given one (the request waiting). */
+  private void awaitBlockedBy(int blockerPid, java.util.concurrent.Future<?> request)
+      throws Exception {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (System.nanoTime() < deadline) {
+      assertThat(request.isDone())
+          .as("asking for the link must wait for the household lock, not answer at once")
+          .isFalse();
+      Integer blocked =
+          jdbc.queryForObject(
+              "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+              Integer.class,
+              blockerPid);
+      if (blocked != null && blocked > 0) {
+        return;
+      }
+      java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+    }
+    throw new AssertionError("The link request never waited on the household lock.");
   }
 
   private MockHttpServletRequestBuilder withSource(MockHttpServletRequestBuilder builder) {

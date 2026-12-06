@@ -89,7 +89,12 @@ function serve(server: Server) {
       return jsonResponse(server.previewResult.body, server.previewResult.status)
     }
     if (url === `${API}/household-links/join`) {
-      if (server.joinResult.status === 200) server.memberOf = [household]
+      if (
+        server.joinResult.status === 200 &&
+        !server.memberOf.some(({ id }) => id === household.id)
+      ) {
+        server.memberOf = [...server.memberOf, household]
+      }
       return jsonResponse(server.joinResult.body, server.joinResult.status)
     }
     if (url.endsWith("/dashboard")) return jsonResponse(dashboard)
@@ -174,6 +179,20 @@ describe("household link join", () => {
     expect(joinCalls()).toHaveLength(1)
   })
 
+  it("switches to the household they just joined when they already had another", async () => {
+    server.signedIn = true
+    server.memberOf = [{ ...household, id: "home-0", name: "Old Flat" }]
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Join The Common Room" }, launch))
+    expect(await screen.findByText("Welcome to The Common Room.", {}, launch)).toBeTruthy()
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) => url === `${API}/households/home-1/dashboard`),
+      ).toBe(true),
+    )
+  })
+
   it("takes someone already in the household home", async () => {
     server.signedIn = true
     server.memberOf = [household]
@@ -196,7 +215,7 @@ describe("household link join", () => {
     expect(
       await screen.findByRole("heading", { name: "This link doesn’t work anymore." }, launch),
     ).toBeTruthy()
-    expect(screen.getByText("Got an invite code instead? You can still enter it.")).toBeTruthy()
+    expect(screen.getByText("Got an invite code? You can still enter it.")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Enter an invite code" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Go to DirtyDuty" })).toBeTruthy()
   })

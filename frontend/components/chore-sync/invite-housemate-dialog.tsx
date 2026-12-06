@@ -48,6 +48,8 @@ export function InviteHousemateDialog({
   const [resetDone, setResetDone] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  // Copying failed: show the whole link so it can be selected by hand.
+  const [manualCopy, setManualCopy] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
   const requestSequence = useRef(0)
   const canReset = household.currentUserRole === "OWNER" || household.currentUserRole === "ADMIN"
@@ -70,7 +72,9 @@ export function InviteHousemateDialog({
     setView("link")
     setCopied(false)
     setResetDone(false)
+    setResetting(false)
     setNotice(null)
+    setManualCopy(false)
     void loadLink()
     return () => {
       requestSequence.current += 1
@@ -105,8 +109,13 @@ export function InviteHousemateDialog({
     try {
       await navigator.clipboard.writeText(url)
       setResetDone(false)
+      setManualCopy(false)
       setCopied(true)
     } catch {
+      // Show the full link (from the QR view too) so it can be selected and copied by hand.
+      setCopied(false)
+      setManualCopy(true)
+      setView("link")
       setNotice("Copy isn’t available here. Select the link to copy it.")
     }
   }
@@ -131,21 +140,34 @@ export function InviteHousemateDialog({
 
   const resetLink = async () => {
     if (resetting) return
+    // A response that arrives after the dialog was closed (and maybe reopened) belongs to an
+    // earlier opening: it must not replace the link that opening loaded since.
+    const generation = requestSequence.current
     setResetting(true)
     setNotice(null)
+    let token: string | null = null
     try {
       const result = await householdApi.resetInviteLink(household.id)
-      requestSequence.current += 1
-      setLink({ status: "ready", url: shareableUrl(result.token), token: result.token })
-      setCopied(false)
-      setResetDone(true)
-      setView("link")
+      token = typeof result?.token === "string" && result.token ? result.token : null
     } catch {
-      setView("link")
-      setNotice("The link couldn’t be reset. Nothing changed. Try again.")
-    } finally {
-      setResetting(false)
+      token = null
     }
+    if (generation !== requestSequence.current) return
+    setResetting(false)
+    setCopied(false)
+    setManualCopy(false)
+    setView("link")
+    if (token) {
+      requestSequence.current += 1
+      setLink({ status: "ready", url: shareableUrl(token), token })
+      setResetDone(true)
+      return
+    }
+    // The server may have reset the link even though the answer didn't arrive: fetch the link
+    // that works now, with Copy and Share disabled until it's here.
+    setResetDone(false)
+    setNotice("Couldn’t confirm the reset. Showing the household’s current link.")
+    void loadLink()
   }
 
   if (!open) return null
@@ -242,6 +264,11 @@ export function InviteHousemateDialog({
               </div>
               <p className={householdStyles.inviteQrName}>{household.name}</p>
             </div>
+            {copied && (
+              <p className={householdStyles.inviteHint} role="status">
+                Link copied. Paste it anywhere to share.
+              </p>
+            )}
             <div className={householdStyles.inviteActions}>
               <button
                 className={`${householdStyles.primaryButton} ${householdStyles.inviteAction}`}
@@ -265,6 +292,7 @@ export function InviteHousemateDialog({
           <>
             <div
               className={`${householdStyles.inviteCodePanel} ${householdStyles.inviteLinkPanel}`}
+              data-manual-copy={manualCopy ? "true" : undefined}
             >
               <span className={householdStyles.inviteLinkText}>
                 <Link2 aria-hidden="true" size={15} />

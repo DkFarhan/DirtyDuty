@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/auth/api"
 import { householdApi, type Household } from "@/lib/household/api"
@@ -33,6 +33,12 @@ function randomLinkToken() {
 
 function linkFor(token: string) {
   return { url: `https://elsewhere.example/join/${token}`, token }
+}
+
+function dangerResetButton() {
+  return screen
+    .getAllByRole("button", { name: "Reset link" })
+    .find((button) => button.className.includes("dangerButton"))!
 }
 
 function stubNavigator(value: Partial<Navigator>) {
@@ -136,5 +142,96 @@ describe("household invite link sheet", () => {
     expect(await screen.findByText("New link ready. The old link no longer works.")).toBeTruthy()
     expect(householdApi.resetInviteLink).toHaveBeenCalledWith("household-one")
     expect(screen.getByText(new RegExp(`/join/${newToken}$`))).toBeTruthy()
+  })
+
+  it("ignores a reset answer that arrives after the dialog was closed and opened again", async () => {
+    const reopenedToken = randomLinkToken()
+    let answerReset!: (value: { url: string; token: string }) => void
+    vi.mocked(householdApi.inviteLink)
+      .mockResolvedValueOnce(linkFor(randomLinkToken()))
+      .mockResolvedValueOnce(linkFor(reopenedToken))
+    vi.mocked(householdApi.resetInviteLink).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerReset = resolve
+      }),
+    )
+    const { rerender } = render(
+      <InviteHousemateDialog household={owner} onOpenChange={vi.fn()} open />,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: /Reset link/ }))
+    fireEvent.click(dangerResetButton())
+
+    rerender(<InviteHousemateDialog household={owner} onOpenChange={vi.fn()} open={false} />)
+    rerender(<InviteHousemateDialog household={owner} onOpenChange={vi.fn()} open />)
+    expect(await screen.findByText(new RegExp(`/join/${reopenedToken}$`))).toBeTruthy()
+
+    // The first opening's reset answers late; let it settle completely before checking.
+    await act(async () => {
+      answerReset(linkFor(randomLinkToken()))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(screen.getByText(new RegExp(`/join/${reopenedToken}$`))).toBeTruthy()
+    expect(screen.queryByText("New link ready. The old link no longer works.")).toBeNull()
+  })
+
+  it("reloads the current link when a reset gets no answer, sharing nothing until then", async () => {
+    const currentToken = randomLinkToken()
+    let answerReload!: (value: { url: string; token: string }) => void
+    vi.mocked(householdApi.inviteLink)
+      .mockResolvedValueOnce(linkFor(randomLinkToken()))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerReload = resolve
+        }),
+      )
+    vi.mocked(householdApi.resetInviteLink).mockRejectedValueOnce(
+      new ApiError("Unable to connect.", null, "network"),
+    )
+    render(<InviteHousemateDialog household={owner} onOpenChange={vi.fn()} open />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Reset link/ }))
+    fireEvent.click(dangerResetButton())
+
+    expect(
+      await screen.findByText("Couldn’t confirm the reset. Showing the household’s current link."),
+    ).toBeTruthy()
+    expect(screen.queryByText(/Nothing changed/)).toBeNull()
+    expect(householdApi.inviteLink).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole("button", { name: "Copy invite link" })).toHaveProperty(
+      "disabled",
+      true,
+    )
+    expect(screen.getByRole("button", { name: /Share link/ })).toHaveProperty("disabled", true)
+
+    answerReload(linkFor(currentToken))
+    expect(await screen.findByText(new RegExp(`/join/${currentToken}$`))).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Copy invite link" })).toHaveProperty(
+      "disabled",
+      false,
+    )
+    expect(screen.getByRole("button", { name: /Share link/ })).toHaveProperty("disabled", false)
+  })
+
+  it("shows copy feedback in the QR view and the full link when copying needs a hand", async () => {
+    const token = randomLinkToken()
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Clipboard blocked"))
+    stubNavigator({ clipboard: { writeText } as unknown as Clipboard })
+    vi.mocked(householdApi.inviteLink).mockResolvedValue(linkFor(token))
+    render(<InviteHousemateDialog household={member} onOpenChange={vi.fn()} open />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Show QR code/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Share link/ }))
+    expect(await screen.findByText("Link copied. Paste it anywhere to share.")).toBeTruthy()
+    expect(screen.getByRole("img", { name: /QR code/ })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: /Share link/ }))
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Copy isn’t available here. Select the link to copy it.",
+    )
+    const link = screen.getByText(new RegExp(`/join/${token}$`))
+    expect(link.closest("[data-manual-copy='true']")).toBeTruthy()
   })
 })

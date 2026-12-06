@@ -297,9 +297,40 @@ deployment credentials.
 
 The deployment workflow updates the digest references in the server's
 `.env.production` and uses the `docker-compose.production.yml` already
-installed on the protected host. The current UI has no runtime feature switches
-and requires no host Compose or environment-file changes. Do not edit or replace
-the protected host files as part of a frontend rollout.
+installed on the protected host. A routine release needs no host Compose or
+environment-file changes; do not edit or replace the protected host files as
+part of a frontend rollout. **Exception:** the first release with household
+invite links needs the one-time host preparation below before it is deployed.
+
+**One-time host preparation for household invite links.** That backend refuses
+to start without `HOUSEHOLD_INVITE_LINK_SECRET`. Setting it in `.env.production`
+alone is not enough: the workflow keeps the Compose file already installed on
+the host and changes only the two image lines, and the installed file from
+earlier releases does not pass this variable to the backend, so the new backend
+would start with an empty secret and fail. Before dispatching the deploy, as the
+operator on the protected host:
+
+1. Back up both protected files (`/opt/dirtyduty/docker-compose.production.yml`
+   and `/opt/dirtyduty/.env.production`), keeping owner `root:root` and the
+   `.env.production` mode `0600`.
+2. Install the reviewed `docker-compose.production.yml` from the release being
+   deployed, or add only this line to the `backend` service's `environment`
+   block of the installed file, next to `AUTH_RATE_LIMIT_HMAC_SECRET`:
+   `HOUSEHOLD_INVITE_LINK_SECRET: ${HOUSEHOLD_INVITE_LINK_SECRET:-}`. Keep it
+   root-owned and not writable by the deployment account.
+3. Append a new `HOUSEHOLD_INVITE_LINK_SECRET=` line to the existing
+   `.env.production` with a private, randomly generated value of at least 32
+   characters (for example from `openssl rand -base64 48`), different from every
+   other secret. Edit that one line only: keep every existing credential and
+   setting, and never replace the file with the template. Keep the value stable;
+   changing it later makes every household's current invite link stop working.
+4. Check that the variable resolves without printing secrets:
+   `sudo docker compose -p dirtyduty -f /opt/dirtyduty/docker-compose.production.yml --env-file /opt/dirtyduty/.env.production config --format json | python3 -c 'import json,sys; v=json.load(sys.stdin)["services"]["backend"]["environment"].get("HOUSEHOLD_INVITE_LINK_SECRET") or ""; print("ok" if len(v) >= 32 else "missing or too short")'`.
+   Proceed only on `ok`. Don't restart anything yet: the running backend ignores
+   the new variable, and the deploy recreates it with the new image.
+
+If the deploy needs recovery to an earlier backend image, these two additions
+are harmless to it and can stay.
 
 Perform the rollout in this order:
 

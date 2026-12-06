@@ -171,7 +171,7 @@ export function JoinLinkScreen() {
       >
         <div className={styles.infoNote}>
           <Info aria-hidden="true" size={18} />
-          <p>Got an invite code instead? You can still enter it.</p>
+          <p>Got an invite code? You can still enter it.</p>
         </div>
         <div className={styles.joinActions}>
           <button

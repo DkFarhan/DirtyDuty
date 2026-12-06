@@ -101,34 +101,19 @@ public class HouseholdInviteLinkService {
   @Transactional
   public HouseholdInviteLinkResponse getLink(UUID householdId, Authentication authentication) {
     User user = resolveUser(authentication);
+    // Under the household lock, like removeMember and resetLink: a member removed (and a reset
+    // made) while this runs is seen before any token is handed out. Only the household row is
+    // locked here, so this adds no new lock-order edge.
+    membershipExitCleanupService.lockHousehold(householdId);
     requireActiveMembership(householdId, user.getId());
     LinkState state = readLinkState(householdId).orElseThrow(this::notMember);
     String token = deriveToken(householdId, state.version());
-    if (hashToken(token).equals(state.hash())) {
-      return response(token);
+    String hash = hashToken(token);
+    if (!hash.equals(state.hash())) {
+      // First request (or a rotated secret): store the hash for lookup when the link is opened.
+      jdbc.update("UPDATE households SET invite_link_hash=? WHERE id=?", hash, householdId);
     }
-    // First request (or a rotated secret): store the hash under the household lock, reading the
-    // version again so a reset that committed meanwhile wins.
-    membershipExitCleanupService.lockHousehold(householdId);
-    // Check again with a fresh read: the entity above is cached, and a removal may have committed.
-    boolean stillActive =
-        !jdbc.queryForList(
-                "SELECT 1 FROM household_memberships WHERE household_id=? AND user_id=?"
-                    + " AND status='ACTIVE'",
-                Integer.class,
-                householdId,
-                user.getId())
-            .isEmpty();
-    if (!stillActive) {
-      throw notMember();
-    }
-    LinkState locked = readLinkState(householdId).orElseThrow(this::notMember);
-    String lockedToken = deriveToken(householdId, locked.version());
-    String lockedHash = hashToken(lockedToken);
-    if (!lockedHash.equals(locked.hash())) {
-      jdbc.update("UPDATE households SET invite_link_hash=? WHERE id=?", lockedHash, householdId);
-    }
-    return response(lockedToken);
+    return response(token);
   }
 
   /** Owners and admins replace the link; the old one stops working at once. Nobody is removed. */
