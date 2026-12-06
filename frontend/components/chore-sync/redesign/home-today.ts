@@ -1,3 +1,4 @@
+import { formatClockTime } from "@/lib/datetime"
 import type { AssignmentDTO } from "@/lib/household/chores"
 import type { CardSurface } from "@/lib/household/card-feedback"
 import {
@@ -169,15 +170,7 @@ function clock(iso: string | null | undefined, timeZone: string) {
   if (!iso) return null
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return null
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone,
-    }).format(at)
-  } catch {
-    return null
-  }
+  return formatClockTime(at, timeZone)
 }
 
 /** "2h", "45m", "3d": how long since {@link iso}. */

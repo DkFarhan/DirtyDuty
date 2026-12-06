@@ -1,3 +1,4 @@
+import { dayKeyIn, formatLongWeekdayDate } from "@/lib/datetime"
 import type { AssignmentDTO } from "@/lib/household/chores"
 
 export type WeekSummaryState =
@@ -144,26 +145,9 @@ export function getWeekSummaryState(counts: WeekSummaryCounts): WeekSummaryState
   return "NO_ASSIGNMENTS"
 }
 
+/** "2026-12-06" in {@link timeZone}, or the device's zone when it is missing or invalid. */
 export function getLocalDateKey(date = new Date(), timeZone?: string) {
-  if (timeZone) {
-    try {
-      const parts = new Intl.DateTimeFormat("en", {
-        day: "2-digit",
-        month: "2-digit",
-        timeZone,
-        year: "numeric",
-      }).formatToParts(date)
-      const part = (type: Intl.DateTimeFormatPartTypes) =>
-        parts.find((item) => item.type === type)?.value ?? ""
-      return `${part("year")}-${part("month")}-${part("day")}`
-    } catch {
-      // Fall back to the device's local date if the timezone is invalid.
-    }
-  }
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
+  return dayKeyIn(date, timeZone)
 }
 
 function stableHash(value: string) {
@@ -255,10 +239,5 @@ export function formatUpcomingDateLabel(dateKey: string, todayKey: string) {
   const daysUntil = (date.getTime() - today.getTime()) / 86_400_000
   if (daysUntil === 1) return "Tomorrow"
   // "Saturday, Dec 5" on every device, as on the rest of Home.
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(date)
+  return formatLongWeekdayDate(dateKey)
 }

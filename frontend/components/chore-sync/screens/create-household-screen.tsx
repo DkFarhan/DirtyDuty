@@ -1,5 +1,6 @@
 "use client"
 
+import { deviceTimeZone } from "@/lib/datetime"
 import { useState } from "react"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useHouseholds } from "@/lib/household/household-context"
@@ -27,7 +28,7 @@ export function CreateHouseholdScreen() {
     try {
       const created = await create({
         name: name.trim(),
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timezone: deviceTimeZone(),
         description: desc.trim() || null,
       })
       queueCreatedHouseholdInvite(created)

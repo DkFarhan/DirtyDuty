@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDateTime } from "@/lib/datetime"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { focusRequestOnHome } from "@/lib/household/requests"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -19,11 +20,9 @@ import type { Theme } from "@/components/theme/theme-provider"
 import { ProfileDestinationHeader, ProfileDestinationView } from "./profile-screen-view"
 import profileStyles from "./profile-screen-view.module.css"
 
+/** Notifications aren't tied to a household, so delivery times are in the device's zone. */
 function dateLabel(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date)
+  return formatDateTime(value)
 }
 
 const preferenceLabels: Array<

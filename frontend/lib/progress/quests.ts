@@ -2,6 +2,7 @@
  * Weekly quests: icons and the copy builders for the Quests card, Home's nudge, the quest-done
  * toast and the recap panel. Pure; no React state, no fetching.
  */
+import { formatWeekdayLong } from "@/lib/datetime"
 import {
   AppWindow,
   Bath,
@@ -151,14 +152,9 @@ export function summaryCopy(summary: ProgressQuests["summary"]) {
 /** "Done Wednesday", in the household's time zone. */
 export function doneLabel(completedAt: string | null, timeZone: string) {
   if (!completedAt) return "Done"
-  try {
-    const day = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone }).format(
-      new Date(completedAt),
-    )
-    return `Done ${day}`
-  } catch {
-    return "Done"
-  }
+  const date = new Date(completedAt)
+  if (Number.isNaN(date.getTime())) return "Done"
+  return `Done ${formatWeekdayLong(date, timeZone)}`
 }
 
 /** The medal row: "Quest medal · finish 5 quests" or "Quest medal · unlocked" at the top. */
