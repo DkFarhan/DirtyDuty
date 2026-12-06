@@ -67,6 +67,23 @@ public class GlobalExceptionHandler {
         request.getRequestURI());
   }
 
+  @ExceptionHandler(InvalidHouseholdLinkException.class)
+  public ResponseEntity<ApiErrorResponse> handleInvalidHouseholdLink(
+      InvalidHouseholdLinkException ex, HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.NOT_FOUND, "Not Found", ex.getMessage(), request.getRequestURI());
+  }
+
+  @ExceptionHandler(HouseholdLinkRateLimitException.class)
+  public ResponseEntity<ApiErrorResponse> handleHouseholdLinkRateLimit(
+      HouseholdLinkRateLimitException ex, HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.TOO_MANY_REQUESTS,
+        "Too Many Requests",
+        ex.getMessage(),
+        request.getRequestURI());
+  }
+
   @ExceptionHandler(HouseholdAccessDeniedException.class)
   public ResponseEntity<ApiErrorResponse> handleHouseholdAccessDenied(
       HouseholdAccessDeniedException ex, HttpServletRequest request) {

@@ -14,6 +14,9 @@ import { RegisterScreen } from "./screens/register-screen"
 import { WelcomeScreen } from "./screens/welcome-screen"
 import { CreateHouseholdScreen } from "./screens/create-household-screen"
 import { JoinHouseholdScreen } from "./screens/join-household-screen"
+import { JoinLinkScreen } from "./screens/join-link-screen"
+import { WelcomeToast } from "./welcome-toast"
+import { JoinLinkProvider, useJoinLink } from "@/lib/household/join-link-context"
 import { DashboardScreen } from "./screens/dashboard-screen"
 import { MyChoresScreen } from "./screens/my-chores-screen"
 import { HouseholdScreen } from "./screens/household-screen"
@@ -99,12 +102,14 @@ function ScreenRouter() {
   const emailVerified = !verificationEnabled || user?.emailVerified === true
   const requiresEmailVerification =
     isAuthenticated && verificationEnabled && user?.emailVerified === false
+  const { pending: pendingLink } = useJoinLink()
 
   useLayoutEffect(() => {
     setPresentationLight(
       authenticationScreens.has(screen) ||
         requiresEmailVerification ||
-        (!isAuthenticated && !isLoading),
+        // A household link page follows the theme even when signed out.
+        (!isAuthenticated && !isLoading && screen !== "join-link"),
     )
   }, [isAuthenticated, isLoading, requiresEmailVerification, screen, setPresentationLight])
 
@@ -186,6 +191,21 @@ function ScreenRouter() {
     user?.displayNamePersonalizationPending,
   ])
 
+  // Someone who signed up or signed in to join a household link joins as soon as they're through
+  // sign-in, email verification, the legal step and choosing a display name.
+  const readyForPendingJoin =
+    isAuthenticated &&
+    emailVerified &&
+    !user?.legalAcceptanceRequired &&
+    !user?.displayNamePersonalizationPending &&
+    householdStatus !== "loading" &&
+    householdStatus !== "error"
+  useEffect(() => {
+    if (pendingLink?.autoJoin && readyForPendingJoin && screen !== "join-link") {
+      navigate("join-link")
+    }
+  }, [navigate, pendingLink?.autoJoin, readyForPendingJoin, screen])
+
   useEffect(() => {
     if (isAuthenticated && screen === "legal-acceptance" && !user?.legalAcceptanceRequired) {
       navigate("welcome")
@@ -256,6 +276,8 @@ function ScreenRouter() {
       return <CreateHouseholdScreen />
     case "join-household":
       return <JoinHouseholdScreen />
+    case "join-link":
+      return <JoinLinkScreen />
     case "dashboard":
       return <DashboardScreen theme={resolvedTheme} />
     case "my-chores":
@@ -360,46 +382,56 @@ function ThemedThanksProvider({ children }: { children: React.ReactNode }) {
   return <ThanksProvider theme={resolvedTheme}>{children}</ThanksProvider>
 }
 
-export function AppShell({ initialScreen = "login" }: { initialScreen?: Screen }) {
+export function AppShell({
+  initialScreen = "login",
+  joinToken,
+}: {
+  initialScreen?: Screen
+  /** From /join/<token>: the household link to preview and join. */
+  joinToken?: string
+}) {
   return (
     <ThemeProvider>
       <AuthProvider>
         <DataSyncProvider>
           <HouseholdProvider>
-            <ChoreSyncProvider initialScreen={initialScreen}>
-              <ProgressProvider>
-                <ProgressStoriesProvider>
-                  <ProgressMomentsProvider>
-                    <ThemedThanksProvider>
-                      <PushSubscriptionHealthProvider>
-                        <BoardUnseenProvider>
-                          {/* Each screen paints its own background. The wrapper uses the theme-color
+            <JoinLinkProvider initialToken={joinToken}>
+              <ChoreSyncProvider initialScreen={initialScreen}>
+                <ProgressProvider>
+                  <ProgressStoriesProvider>
+                    <ProgressMomentsProvider>
+                      <ThemedThanksProvider>
+                        <PushSubscriptionHealthProvider>
+                          <BoardUnseenProvider>
+                            {/* Each screen paints its own background. The wrapper uses the theme-color
                       canvas so any edge it shows (landscape notch insets, overscroll) matches the
                       screens, and its side padding keeps landscape content clear of the notch now
                       that the viewport covers the whole display. */}
-                          <div className="min-h-screen flex items-start justify-center bg-[#edf8f4] dark:bg-[#061923]">
-                            {/* data-app-root: made inert behind an open Progress moment. */}
-                            <div
-                              className="w-full min-h-screen relative overflow-hidden max-w-none shadow-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-                              data-app-root=""
-                            >
-                              <AppLaunchGate>
-                                <HouseholdRefreshNotice />
-                                <ScreenTopInset>
-                                  <ScreenRouter />
-                                </ScreenTopInset>
-                              </AppLaunchGate>
+                            <div className="min-h-screen flex items-start justify-center bg-[#edf8f4] dark:bg-[#061923]">
+                              {/* data-app-root: made inert behind an open Progress moment. */}
+                              <div
+                                className="w-full min-h-screen relative overflow-hidden max-w-none shadow-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+                                data-app-root=""
+                              >
+                                <AppLaunchGate>
+                                  <HouseholdRefreshNotice />
+                                  <ScreenTopInset>
+                                    <ScreenRouter />
+                                  </ScreenTopInset>
+                                  <WelcomeToast />
+                                </AppLaunchGate>
+                              </div>
+                              <ProgressMomentLayer />
+                              <ProgressStoryLayer />
                             </div>
-                            <ProgressMomentLayer />
-                            <ProgressStoryLayer />
-                          </div>
-                        </BoardUnseenProvider>
-                      </PushSubscriptionHealthProvider>
-                    </ThemedThanksProvider>
-                  </ProgressMomentsProvider>
-                </ProgressStoriesProvider>
-              </ProgressProvider>
-            </ChoreSyncProvider>
+                          </BoardUnseenProvider>
+                        </PushSubscriptionHealthProvider>
+                      </ThemedThanksProvider>
+                    </ProgressMomentsProvider>
+                  </ProgressStoriesProvider>
+                </ProgressProvider>
+              </ChoreSyncProvider>
+            </JoinLinkProvider>
           </HouseholdProvider>
         </DataSyncProvider>
       </AuthProvider>

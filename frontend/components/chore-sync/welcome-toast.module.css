@@ -1,0 +1,66 @@
+/* J5: "Welcome to <household>." above the bottom navigation after joining by link. */
+.toast {
+  position: fixed;
+  z-index: 60;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: calc(94px + env(safe-area-inset-bottom));
+  left: max(24px, env(safe-area-inset-left));
+  display: flex;
+  max-width: 480px;
+  align-items: center;
+  gap: 10px;
+  margin-inline: auto;
+  padding: 14px 18px 14px 14px;
+  border: 1px solid #c7dfd8;
+  border-radius: 16px;
+  background: #fbfefc;
+  box-shadow: 0 10px 24px rgb(54 84 89 / 16%);
+  color: #17383d;
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+  animation: toast-in 220ms ease-out;
+}
+
+.check {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: rgb(13 112 108 / 12%);
+  color: #0d706c;
+}
+
+.message {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+:global(.dark) .toast {
+  border-color: #2a5059;
+  background: #0e2c35;
+  box-shadow: 0 12px 30px rgb(0 10 15 / 40%);
+  color: #f6f8f2;
+}
+
+:global(.dark) .check {
+  background: rgb(122 232 218 / 14%);
+  color: #7ae8da;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}

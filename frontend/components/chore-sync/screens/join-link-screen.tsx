@@ -1,0 +1,308 @@
+"use client"
+
+import { useCallback, useEffect, useRef, useState } from "react"
+import { House, Info, Users } from "lucide-react"
+import { ProductLogo } from "@/components/brand/product-logo"
+import { ApiError } from "@/lib/auth/api"
+import { useAuth } from "@/lib/auth/auth-context"
+import { useChoreSync } from "@/lib/chore-sync/store"
+import { householdApi, type HouseholdLinkPreview } from "@/lib/household/api"
+import { useHouseholds } from "@/lib/household/household-context"
+import { useJoinLink } from "@/lib/household/join-link-context"
+import { AppShellLoading } from "../app-shell-status"
+import styles from "./setup-screens.module.css"
+
+type Phase =
+  | { kind: "loading" }
+  | { kind: "preview"; preview: HouseholdLinkPreview }
+  | { kind: "joining"; preview: HouseholdLinkPreview | null }
+  | { kind: "already"; householdId: string; householdName: string }
+  | { kind: "invalid" }
+  | { kind: "error"; message: string; preview: HouseholdLinkPreview | null }
+
+function isInvalidLink(cause: unknown) {
+  return cause instanceof ApiError && cause.status === 404
+}
+
+function errorMessage(cause: unknown) {
+  if (cause instanceof ApiError && cause.status === 429) {
+    return "Too many attempts. Please wait a moment and try again."
+  }
+  return "Something went wrong. Check your connection and try again."
+}
+
+function memberCountLabel(count: number) {
+  return `${count} ${count === 1 ? "member" : "members"}`
+}
+
+/**
+ * /join/<token>: J1 signed out, J2 signed in, J3 already in, J4 doesn't work. After joining (J5)
+ * the person lands on Home with a welcome toast.
+ */
+export function JoinLinkScreen() {
+  const { navigate } = useChoreSync()
+  const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth()
+  const { refresh, selectHousehold } = useHouseholds()
+  const { pending, loaded, joinAfterSignIn, waitForConfirmation, finish, showWelcome } =
+    useJoinLink()
+  const [phase, setPhase] = useState<Phase>({ kind: "loading" })
+  const [switching, setSwitching] = useState(false)
+  const autoJoinStarted = useRef<string | null>(null)
+  const previewStarted = useRef<string | null>(null)
+  const token = pending?.token ?? null
+
+  const join = useCallback(
+    async (preview: HouseholdLinkPreview | null) => {
+      if (!token) return
+      setPhase({ kind: "joining", preview })
+      try {
+        const result = await householdApi.joinByLink(token)
+        await refresh().catch(() => undefined)
+        selectHousehold(result.household.id)
+        if (result.alreadyMember) {
+          setPhase({
+            kind: "already",
+            householdId: result.household.id,
+            householdName: result.household.name,
+          })
+          return
+        }
+        finish()
+        showWelcome(result.household.name)
+        navigate("dashboard")
+      } catch (cause) {
+        if (isInvalidLink(cause)) setPhase({ kind: "invalid" })
+        else setPhase({ kind: "error", message: errorMessage(cause), preview })
+      }
+    },
+    [finish, navigate, refresh, selectHousehold, showWelcome, token],
+  )
+
+  const loadPreview = useCallback(async () => {
+    if (!token) return
+    setPhase({ kind: "loading" })
+    try {
+      setPhase({ kind: "preview", preview: await householdApi.previewLink(token) })
+    } catch (cause) {
+      if (isInvalidLink(cause)) setPhase({ kind: "invalid" })
+      else setPhase({ kind: "error", message: errorMessage(cause), preview: null })
+    }
+  }, [token])
+
+  // The latest callbacks, so the effect below runs only when the link or sign-in state changes,
+  // not whenever the household list refreshes.
+  const actions = useRef({ join, loadPreview, navigate })
+  useEffect(() => {
+    actions.current = { join, loadPreview, navigate }
+  })
+
+  const autoJoin = pending?.autoJoin === true
+  useEffect(() => {
+    // Wait for sign-in state: it decides between preview and join, and the first anonymous
+    // request sets up the session the preview's CSRF token belongs to.
+    if (!loaded || authLoading) return
+    if (!token) {
+      // Joined, finished, or nothing to join (the link was cleared in another tab).
+      if (!autoJoinStarted.current) actions.current.navigate("welcome")
+      return
+    }
+    if (isAuthenticated && autoJoin) {
+      // They signed up or signed in to join: do it for them, once.
+      if (autoJoinStarted.current === token) return
+      autoJoinStarted.current = token
+      void actions.current.join(null)
+      return
+    }
+    // Signed out, or signed in and waiting for a tap (also after "Switch account"). Once per link
+    // and sign-in state: an effect re-run (React dev mode runs it twice) mustn't send a second
+    // preview alongside the first.
+    const previewKey = `${token}:${isAuthenticated}`
+    if (previewStarted.current === previewKey) return
+    previewStarted.current = previewKey
+    void actions.current.loadPreview()
+  }, [authLoading, autoJoin, isAuthenticated, loaded, token])
+
+  const leaveTo = (screen: "welcome" | "join-household" | "dashboard") => {
+    finish()
+    navigate(screen)
+  }
+
+  const switchAccount = async () => {
+    setSwitching(true)
+    waitForConfirmation()
+    try {
+      await logout()
+    } finally {
+      setSwitching(false)
+    }
+  }
+
+  if (!loaded || authLoading || phase.kind === "loading") return <AppShellLoading />
+
+  if (phase.kind === "already") {
+    return (
+      <JoinLayout
+        description="Everything’s where you left it."
+        eyebrow="Already in"
+        title={`You’re already in ${phase.householdName}.`}
+      >
+        <div className={`${styles.joinActions} ${styles.joinActionsSpaced}`}>
+          <button
+            className={styles.primaryButton}
+            onClick={() => {
+              selectHousehold(phase.householdId)
+              leaveTo("dashboard")
+            }}
+            type="button"
+          >
+            Go to Home
+          </button>
+        </div>
+      </JoinLayout>
+    )
+  }
+
+  if (phase.kind === "invalid") {
+    return (
+      <JoinLayout
+        description="Someone in the household may have reset it. Ask them to send you the new link."
+        eyebrow="Invite link"
+        title="This link doesn’t work anymore."
+      >
+        <div className={styles.infoNote}>
+          <Info aria-hidden="true" size={18} />
+          <p>Got an invite code? You can still enter it.</p>
+        </div>
+        <div className={styles.joinActions}>
+          <button
+            className={styles.secondaryButton}
+            onClick={() => leaveTo("join-household")}
+            type="button"
+          >
+            Enter an invite code
+          </button>
+          <button className={styles.primaryButton} onClick={() => leaveTo("welcome")} type="button">
+            Go to DirtyDuty
+          </button>
+        </div>
+      </JoinLayout>
+    )
+  }
+
+  const preview = phase.kind === "preview" ? phase.preview : phase.preview
+  const householdName = preview?.householdName ?? "this household"
+  const busy = phase.kind === "joining"
+
+  return (
+    <JoinLayout
+      description="You’ve been invited to share chores in this household."
+      eyebrow="You’re invited"
+      title={preview?.householdName ?? (busy ? "Joining…" : "Invite link")}
+    >
+      {preview && (
+        <div className={styles.joinFacts}>
+          <p className={styles.joinFact}>
+            <Users aria-hidden="true" size={17} />
+            {memberCountLabel(preview.activeMemberCount)}
+          </p>
+          <p className={styles.joinFact}>
+            <House aria-hidden="true" size={17} />
+            You’ll join as a member
+          </p>
+        </div>
+      )}
+      {phase.kind === "error" && (
+        <p className={styles.error} role="alert">
+          {phase.message}
+        </p>
+      )}
+      {isAuthenticated ? (
+        <>
+          <div className={styles.joinActions}>
+            <button
+              className={styles.primaryButton}
+              disabled={busy}
+              onClick={() => void (preview ? join(preview) : loadPreview())}
+              type="button"
+            >
+              {busy ? "Joining…" : preview ? `Join ${householdName}` : "Try again"}
+            </button>
+            <button
+              className={styles.secondaryButton}
+              disabled={busy}
+              onClick={() => leaveTo("welcome")}
+              type="button"
+            >
+              Not now
+            </button>
+          </div>
+          <p className={styles.joinFootnote}>
+            Signed in as {user?.displayName}.{" "}
+            <button
+              className={styles.inlineLink}
+              disabled={busy || switching}
+              onClick={() => void switchAccount()}
+              type="button"
+            >
+              Switch account
+            </button>
+          </p>
+        </>
+      ) : (
+        <>
+          <div className={styles.joinActions}>
+            <button
+              className={styles.primaryButton}
+              onClick={() => {
+                joinAfterSignIn()
+                navigate("register")
+              }}
+              type="button"
+            >
+              Create account to join
+            </button>
+            <button
+              className={styles.secondaryButton}
+              onClick={() => {
+                joinAfterSignIn()
+                navigate("login")
+              }}
+              type="button"
+            >
+              I already have an account
+            </button>
+          </div>
+          <p className={styles.joinFootnote}>
+            You’ll join {householdName} right after you sign in.
+          </p>
+        </>
+      )}
+    </JoinLayout>
+  )
+}
+
+function JoinLayout({
+  eyebrow,
+  title,
+  description,
+  children,
+}: {
+  eyebrow: string
+  title: string
+  description: string
+  children: React.ReactNode
+}) {
+  return (
+    <main className={styles.page}>
+      <div className={styles.shell}>
+        <section className={styles.joinContent}>
+          <ProductLogo className={styles.logo} themeAware />
+          <p className={styles.eyebrow}>{eyebrow}</p>
+          <h1 className={styles.title}>{title}</h1>
+          <p className={styles.description}>{description}</p>
+          {children}
+        </section>
+      </div>
+    </main>
+  )
+}

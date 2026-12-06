@@ -58,6 +58,23 @@ export type HouseholdMemberDTO = {
   awayEndsOn?: string | null
 }
 
+/** The household's reusable invite link; every active member gets the same one. */
+export type HouseholdInviteLink = {
+  url: string
+  token: string
+}
+
+/** What a household link shows before joining: only the name and the active member count. */
+export type HouseholdLinkPreview = {
+  householdName: string
+  activeMemberCount: number
+}
+
+export type HouseholdLinkJoinResult = {
+  household: Household
+  alreadyMember: boolean
+}
+
 export type HouseholdMemberRemovalResponse = {
   message: string
   pausedScheduleCount: number
@@ -67,6 +84,18 @@ export const householdApi = {
   list: () => api.get<Household[]>("/api/households"),
   create: (input: CreateHouseholdInput) => api.post<Household>("/api/households", input),
   join: (inviteCode: string) => api.post<Household>("/api/households/join", { inviteCode }),
+  inviteLink: (householdId: string) =>
+    api.get<HouseholdInviteLink>(`/api/households/${encodeURIComponent(householdId)}/invite-link`),
+  /** Owners and admins: the old link stops working at once. Nobody is removed. */
+  resetInviteLink: (householdId: string) =>
+    api.post<HouseholdInviteLink>(
+      `/api/households/${encodeURIComponent(householdId)}/invite-link/reset`,
+    ),
+  /** Public. The token goes in the body so it stays out of request logs. */
+  previewLink: (token: string) =>
+    api.post<HouseholdLinkPreview>("/api/household-links/preview", { token }),
+  joinByLink: (token: string) =>
+    api.post<HouseholdLinkJoinResult>("/api/household-links/join", { token }),
   createInvitation: (householdId: string) =>
     api.post<HouseholdInvitation>(`/api/households/${encodeURIComponent(householdId)}/invitations`),
   listInvitations: (householdId: string) =>

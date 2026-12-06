@@ -138,14 +138,13 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     setCreatedHouseholdInvite(household)
   }, [])
 
-  const selectHousehold = useCallback(
-    (householdId: string) => {
-      if (households.some((household) => household.id === householdId)) {
-        setSelectedHouseholdId(householdId)
-      }
-    },
-    [households],
-  )
+  // Checks the list as last committed (by refresh, update or remove), not this render's copy: a
+  // caller that just awaited refresh() can select a household that list has only now added.
+  const selectHousehold = useCallback((householdId: string) => {
+    if (householdsRef.current.some((household) => household.id === householdId)) {
+      setSelectedHouseholdId(householdId)
+    }
+  }, [])
 
   const updateHousehold = useCallback((updatedHousehold: Household) => {
     const nextHouseholds = householdsRef.current.map((household) =>

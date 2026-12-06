@@ -45,4 +45,68 @@ class DefaultNotificationGeneratorTest {
     assertThat(first.expiresAt()).isEqualTo(expiresAt);
     assertThat(first.deduplicationKey()).contains(assignmentId.toString(), userId.toString());
   }
+
+  @Test
+  void eachHouseholdJoinIsItsOwnNotificationButARedeliveryIsNot() {
+    NotificationTemplateResolver resolver = mock(NotificationTemplateResolver.class);
+    DefaultNotificationGenerator generator =
+        new DefaultNotificationGenerator(resolver, mock(JdbcTemplate.class));
+    UUID ownerId = UUID.randomUUID();
+    UUID householdId = UUID.randomUUID();
+    NotificationEvent firstJoin = joined(UUID.randomUUID(), householdId, ownerId);
+    NotificationEvent secondJoin = joined(UUID.randomUUID(), householdId, ownerId);
+    for (NotificationEvent event : List.of(firstJoin, secondJoin)) {
+      when(resolver.resolve(event, ownerId))
+          .thenReturn(
+              new NotificationTemplateResolver.ResolvedTemplate("Joined", "Someone joined"));
+    }
+    UUID firstEventId = UUID.randomUUID();
+    UUID secondEventId = UUID.randomUUID();
+
+    NotificationMessage first = generator.generate(firstJoin, firstEventId).getFirst();
+    NotificationMessage second = generator.generate(secondJoin, secondEventId).getFirst();
+    NotificationMessage redelivered = generator.generate(firstJoin, firstEventId).getFirst();
+
+    assertThat(first.deduplicationKey()).isNotEqualTo(second.deduplicationKey());
+    assertThat(redelivered.deduplicationKey()).isEqualTo(first.deduplicationKey());
+    assertThat(first.deduplicationKey()).contains(firstEventId.toString());
+    assertThat(first.referenceId()).isEqualTo(householdId);
+    assertThat(second.referenceId()).isEqualTo(householdId);
+  }
+
+  @Test
+  void otherEventTypesKeepTheirKeyWhateverTheEventId() {
+    NotificationTemplateResolver resolver = mock(NotificationTemplateResolver.class);
+    DefaultNotificationGenerator generator =
+        new DefaultNotificationGenerator(resolver, mock(JdbcTemplate.class));
+    UUID userId = UUID.randomUUID();
+    NotificationEvent event =
+        new NotificationEvent(
+            "INVITE_ACCEPTED",
+            UUID.randomUUID(),
+            null,
+            "INVITATION",
+            UUID.randomUUID(),
+            "HOUSEHOLD_UPDATE",
+            Map.of(),
+            List.of(userId));
+    when(resolver.resolve(event, userId))
+        .thenReturn(new NotificationTemplateResolver.ResolvedTemplate("Accepted", "Accepted"));
+
+    assertThat(generator.generate(event, UUID.randomUUID()).getFirst().deduplicationKey())
+        .isEqualTo(generator.generate(event, UUID.randomUUID()).getFirst().deduplicationKey());
+  }
+
+  /** A join event with no household id, so the generator doesn't query active members. */
+  private static NotificationEvent joined(UUID joinerId, UUID householdId, UUID recipientId) {
+    return new NotificationEvent(
+        "HOUSEHOLD_JOINED",
+        joinerId,
+        null,
+        "HOUSEHOLD",
+        householdId,
+        "HOUSEHOLD_UPDATE",
+        Map.of(),
+        List.of(recipientId));
+  }
 }

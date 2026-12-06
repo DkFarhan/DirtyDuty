@@ -23,7 +23,7 @@ public class NotificationEngine {
   }
 
   public void process(NotificationEvent event, UUID eventId) {
-    for (NotificationMessage message : generator.generate(event)) {
+    for (NotificationMessage message : generator.generate(event, eventId)) {
       // Away mode: no chore notifications for an away member's away days (E10).
       OffsetDateTime at =
           message.scheduledAt() == null

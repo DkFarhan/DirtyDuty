@@ -481,6 +481,13 @@
   box-shadow: 0 22px 54px rgb(3 23 30 / 8%);
 }
 
+/* A longer question than other setup titles: smaller and balanced so it sits on two lines on a
+   phone. */
+.personalizationCard .title {
+  font-size: clamp(28px, 7.2vw, 36px);
+  text-wrap: balance;
+}
+
 .personalizationIcon {
   display: grid;
   width: 54px;
@@ -1081,4 +1088,129 @@
   .emailSignOut {
     transition: none;
   }
+}
+
+/* Household link pages (/join/<token>): preview, already in, doesn't work. */
+.joinContent {
+  width: min(100%, 650px);
+  margin: 0 auto;
+  padding: 44px 0 32px;
+}
+
+.joinContent .logo {
+  width: 164px;
+  margin: 0 0 24px;
+}
+
+.joinContent .description {
+  margin-inline: 0;
+}
+
+.joinFacts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 22px;
+  padding: 20px;
+  border: 1px solid var(--page-line);
+  border-radius: 24px;
+  background: var(--page-surface);
+  box-shadow: 0 20px 50px rgb(3 23 30 / 7%);
+}
+
+.joinFact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--page-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.joinFact svg {
+  flex: 0 0 auto;
+  color: var(--page-muted);
+}
+
+.joinActions {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.joinActionsSpaced {
+  margin-top: 28px;
+}
+
+.joinContent .infoNote {
+  margin: 22px 0 0;
+}
+
+.secondaryButton {
+  display: inline-flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+  border: 1px solid var(--page-line);
+  border-radius: 15px;
+  background: var(--page-surface-strong);
+  color: var(--page-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--page-accent) 40%, var(--page-line));
+}
+
+.secondaryButton:focus-visible,
+.inlineLink:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--page-accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.secondaryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.joinFootnote {
+  margin: 14px 0 0;
+  color: var(--page-muted);
+  font-size: 13px;
+  line-height: 19px;
+  text-align: center;
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--page-accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.inlineLink:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+/* Join Household accepts a pasted link or a code. */
+.linkOrCodeInput {
+  min-height: 70px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: center;
 }

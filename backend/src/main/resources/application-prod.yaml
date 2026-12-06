@@ -62,6 +62,11 @@ app:
     origins: ${FRONTEND_ORIGINS:http://localhost:3000}
   households:
     invitation-expiration: ${HOUSEHOLD_INVITATION_EXPIRATION:7d}
+    # Required (32+ characters, private and stable): the backend refuses to start without it.
+    # On an existing host, the installed docker-compose.production.yml must pass this variable to
+    # the backend before the first release with invite links is deployed; the deploy only swaps
+    # image refs. See README "One-time host preparation for household invite links".
+    invite-link-secret: ${HOUSEHOLD_INVITE_LINK_SECRET:}
   security:
     session-cookie-secure: ${SESSION_COOKIE_SECURE:true}
   notifications:

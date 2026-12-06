@@ -38,6 +38,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.web.cors.CorsConfiguration;
@@ -73,7 +74,15 @@ public class SecurityConfig {
       LegalAcceptanceFilter legalAcceptanceFilter,
       EmailVerificationFilter emailVerificationFilter)
       throws Exception {
-    http.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
+    http.csrf(
+            csrf ->
+                csrf.csrfTokenRepository(csrfTokenRepository)
+                    // The household link preview is anonymous and read-only (a name and a count,
+                    // rate-limited): no state for a forged request to change, and it mustn't
+                    // depend on a signed-out visitor's session having settled.
+                    .ignoringRequestMatchers(
+                        PathPatternRequestMatcher.withDefaults()
+                            .matcher(HttpMethod.POST, "/api/household-links/preview")))
         .addFilterBefore(
             legalAcceptanceFilter,
             org.springframework.security.web.access.intercept.AuthorizationFilter.class)
@@ -109,6 +118,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/auth/email-verification/**")
                     .authenticated()
                     .requestMatchers(HttpMethod.POST, "/api/auth/google/link")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/household-links/preview")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/register")
                     .permitAll()

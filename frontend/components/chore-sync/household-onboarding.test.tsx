@@ -97,6 +97,26 @@ async function startAuthenticated(households: unknown[] = []) {
   )
 }
 
+/** A link token shaped like the server's (43 base64url characters), never a fixed literal. */
+function randomLinkToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
+}
+
+/** Answer the household link request whenever it comes, after queued responses run out. */
+function serveInviteLink(token: string) {
+  fetchMock.mockImplementation(async (input) => {
+    if (String(input).endsWith("/invite-link")) {
+      return jsonResponse({ url: `http://localhost:3000/join/${token}`, token })
+    }
+    // Same as an unqueued call before: no response.
+    return undefined as unknown as Response
+  })
+}
+
 async function openWelcome() {
   await startAuthenticated()
 }
@@ -189,7 +209,8 @@ describe("household onboarding", () => {
           theme === "dark" ? householdStyles.darkTheme : householdStyles.lightTheme,
         ),
       ).toBe(true)
-      expect(screen.getByRole("button", { name: "Generate code" })).toBeTruthy()
+      expect(inviteDialog.textContent).toContain("Anyone with this link can join Apartment 305.")
+      expect(screen.queryByRole("button", { name: "Generate code" })).toBeNull()
       expect(localStorage.length).toBe(1)
       expect(localStorage.key(0)).toBe(themeStorageKey)
       expect(sessionStorage.length).toBe(0)
@@ -249,54 +270,47 @@ describe("household onboarding", () => {
     ).toBe(false)
   })
 
-  it("generates and displays a secure invite from Household Admin Actions", async () => {
+  it("shows the household link from the Household screen and copies it", async () => {
+    const token = randomLinkToken()
     await startAuthenticated([household])
     expect(await screen.findByText("Yours today")).toBeTruthy()
+    serveInviteLink(token)
 
     fireEvent.click(screen.getByRole("button", { name: "Household" }))
-    fireEvent.click(screen.getByRole("button", { name: /Invite member/ }))
+    fireEvent.click(await screen.findByRole("button", { name: /Invite housemates/ }))
     expect(screen.getByRole("dialog", { name: "Invite a housemate." })).toBeTruthy()
-    expect(screen.queryByText("one-time-code-from-server")).toBeNull()
 
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ token: "invite-csrf", headerName: "X-CSRF-TOKEN" }))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          inviteCode: "one-time-code-from-server",
-          expiresAt: "2026-09-26T12:00:00Z",
-        }),
-      )
-    fireEvent.click(screen.getByRole("button", { name: "Generate code" }))
-
-    expect(await screen.findByText("one-time-code-from-server")).toBeTruthy()
-    expect(screen.getByText(/This code can be used once\./)).toBeTruthy()
-    expect(screen.getByText(/Expires/)).toBeTruthy()
-    const createRequest = fetchMock.mock.calls.find(
-      ([url, options]) =>
-        url === "http://localhost:8080/api/households/home-1/invitations" &&
-        options?.method === "POST",
-    )
-    expect(createRequest?.[1]).toMatchObject({ credentials: "include", method: "POST" })
-    expect(new Headers(createRequest?.[1]?.headers).get("X-CSRF-TOKEN")).toBe("invite-csrf")
+    const shownLink = await screen.findByText(`localhost:3000/join/${token}`)
+    expect(shownLink).toBeTruthy()
+    expect(screen.getByText("Works until an owner or admin resets it.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Reset link/ })).toBeTruthy()
+    expect(
+      fetchMock.mock.calls.some(
+        ([url]) => url === "http://localhost:8080/api/households/home-1/invite-link",
+      ),
+    ).toBe(true)
 
     const writeText = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal("navigator", { clipboard: { writeText } })
-    fireEvent.click(screen.getByRole("button", { name: "Copy invitation code" }))
-    expect(await screen.findByRole("button", { name: "Invitation code copied" })).toBeTruthy()
-    expect(writeText).toHaveBeenCalledWith("one-time-code-from-server")
-
-    fireEvent.click(screen.getByRole("button", { name: "Done" }))
-    expect(screen.queryByText("one-time-code-from-server")).toBeNull()
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }))
+    expect(await screen.findByRole("button", { name: "Invite link copied" })).toBeTruthy()
+    expect(writeText).toHaveBeenCalledWith(`http://localhost:3000/join/${token}`)
   })
 
-  it("does not show the invitation action to household members without invite permissions", async () => {
+  it("lets every member share the household link but not reset it", async () => {
+    const token = randomLinkToken()
     await startAuthenticated([{ ...household, currentUserRole: "MEMBER" }])
 
     expect(await screen.findByText("Yours today")).toBeTruthy()
+    serveInviteLink(token)
     fireEvent.click(screen.getByRole("button", { name: "Household" }))
     expect(await screen.findByRole("heading", { name: "Apartment 305" })).toBeTruthy()
-    expect(screen.queryByRole("region", { name: "Manage household" })).toBeNull()
-    expect(screen.queryByRole("button", { name: /Invite member/ })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Manage household" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: /Invite housemates/ }))
+    expect(await screen.findByText(`localhost:3000/join/${token}`)).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Share link/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Reset link/ })).toBeNull()
   })
 
   it("restores owner admin actions and routes secure invitations and chore management", async () => {
@@ -307,15 +321,15 @@ describe("household onboarding", () => {
     expect(await screen.findByRole("heading", { name: "Manage household" })).toBeTruthy()
     expect(screen.queryByText("APT305")).toBeNull()
 
-    fireEvent.click(screen.getByRole("button", { name: /Invite member/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Invite housemates/ }))
     expect(screen.getByRole("dialog", { name: "Invite a housemate." })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Generate code" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Generate code" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Close invitation dialog" }))
 
     fireEvent.click(screen.getByRole("button", { name: /Manage chores/ }))
     expect(await screen.findByRole("heading", { name: "Manage chores" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Create a chore" })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /Invite member/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Invite housemates/ })).toBeNull()
   })
 
   it("shows household admin actions to admins", async () => {
@@ -379,7 +393,9 @@ describe("household onboarding", () => {
       .mockResolvedValueOnce(jsonResponse(dashboard))
 
     fireEvent.click(screen.getByRole("button", { name: /Join a Household/ }))
-    fireEvent.change(screen.getByLabelText("Invite Code"), { target: { value: "  abCd12 \n" } })
+    fireEvent.change(screen.getByLabelText("Invite link or code"), {
+      target: { value: "  abCd12 \n" },
+    })
     expect(screen.queryByText(/Household found/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Join Household" }))
 
@@ -408,7 +424,7 @@ describe("household onboarding", () => {
       .mockResolvedValueOnce(jsonResponse(dashboard))
 
     fireEvent.click(screen.getByRole("button", { name: /Join a Household/ }))
-    fireEvent.change(screen.getByLabelText("Invite Code"), { target: { value: "AbC123" } })
+    fireEvent.change(screen.getByLabelText("Invite link or code"), { target: { value: "AbC123" } })
     const submit = screen.getByRole("button", { name: "Join Household" })
     fireEvent.click(submit)
     await waitFor(() =>
@@ -428,7 +444,7 @@ describe("household onboarding", () => {
       .mockResolvedValueOnce(jsonResponse({ message: "backend details" }, 400))
 
     fireEvent.click(screen.getByRole("button", { name: /Join a Household/ }))
-    fireEvent.change(screen.getByLabelText("Invite Code"), { target: { value: "Code123" } })
+    fireEvent.change(screen.getByLabelText("Invite link or code"), { target: { value: "Code123" } })
     fireEvent.click(screen.getByRole("button", { name: "Join Household" }))
 
     expect((await screen.findByRole("alert")).textContent).toBe(

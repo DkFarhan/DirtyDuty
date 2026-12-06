@@ -1,0 +1,44 @@
+package com.dirtyduty.app.controller;
+
+import com.dirtyduty.app.dto.household.HouseholdLinkJoinResponse;
+import com.dirtyduty.app.dto.household.HouseholdLinkPreviewResponse;
+import com.dirtyduty.app.dto.household.HouseholdLinkTokenRequest;
+import com.dirtyduty.app.service.HouseholdInviteLinkService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Opening a household link. The token travels in the body, not the path, so it stays out of request
+ * logs.
+ */
+@RestController
+@RequestMapping("/api/household-links")
+public class HouseholdLinkController {
+
+  private final HouseholdInviteLinkService inviteLinkService;
+
+  public HouseholdLinkController(HouseholdInviteLinkService inviteLinkService) {
+    this.inviteLinkService = inviteLinkService;
+  }
+
+  /** Public (no sign-in): household name and active member count. Rate-limited per IP. */
+  @PostMapping("/preview")
+  public HouseholdLinkPreviewResponse preview(
+      @RequestBody HouseholdLinkTokenRequest request, HttpServletRequest httpRequest) {
+    inviteLinkService.checkPreviewRate(httpRequest.getRemoteAddr());
+    return inviteLinkService.preview(request.token());
+  }
+
+  @PostMapping("/join")
+  public HouseholdLinkJoinResponse join(
+      @RequestBody HouseholdLinkTokenRequest request,
+      Authentication authentication,
+      HttpServletRequest httpRequest) {
+    inviteLinkService.checkJoinRate(authentication, httpRequest.getRemoteAddr());
+    return inviteLinkService.join(request.token(), authentication);
+  }
+}
