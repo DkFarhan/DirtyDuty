@@ -1,5 +1,6 @@
 "use client"
 
+import { formatClockTime } from "@/lib/datetime"
 import { useEffect, useId, useRef, useState } from "react"
 import {
   Bell,
@@ -41,16 +42,6 @@ import formStyles from "../chore-form/chore-form.module.css"
 import styles from "../board/board-post-form.module.css"
 
 type Action = "got-it" | "handle" | "release" | "fix" | "remind" | "delete"
-
-function clockTime(iso: string, timeZone: string) {
-  try {
-    return new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone }).format(
-      new Date(iso),
-    )
-  } catch {
-    return new Date(iso).toLocaleTimeString()
-  }
-}
 
 /** Board details (B4): what was posted, who has seen it, and what can be done with it. */
 export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
@@ -325,7 +316,7 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
                   ) : (
                     <>
                       You can remind {unseen.length === 1 ? unseen[0].displayName : "them"} again at{" "}
-                      {clockTime(post.viewer.remindAgainAt, timeZone)}.
+                      {formatClockTime(post.viewer.remindAgainAt, timeZone)}.
                     </>
                   )}
                 </p>

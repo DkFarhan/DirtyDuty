@@ -27,12 +27,12 @@ import {
   formatAwayDay,
   matchingQuickPick,
   quickPickDates,
-  todayIn,
   validateAwayDates,
   type AwayDates,
   type AwayEffect,
   type AwayStatus,
 } from "@/lib/household/away"
+import { todayIn } from "@/lib/datetime"
 import {
   HouseholdLiveDesignHeader,
   type PreviewTheme,

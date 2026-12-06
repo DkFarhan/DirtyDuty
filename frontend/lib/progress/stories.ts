@@ -2,6 +2,7 @@
  * Pure builders for the Progress stories (Figma "Progress · Stories"): the Monday recap's cards and
  * copy, the Welcome's lines and the streak-at-risk banner's rules. No React, no fetching.
  */
+import { formatMonthLong, formatShortDate, formatWeekdayLong, todayIn } from "@/lib/datetime"
 import type { ProgressMe, ProgressRecap, ProgressWelcome, RecapNextOrb, RevealMedal } from "./api"
 import { ORB_PALETTES } from "./orbs"
 
@@ -40,11 +41,7 @@ function capitalise(text: string) {
 
 /** "Nov 23" from "2026-11-23" (a calendar date, so no time zone shift). */
 export function shortDate(isoDate: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${isoDate}T00:00:00Z`))
+  return formatShortDate(isoDate)
 }
 
 function percent(rate: number | null | undefined) {
@@ -224,15 +221,13 @@ export function recordsCopy(records: ProgressRecap["records"]) {
 
 /** "today", "tomorrow" or the weekday, for a household-local date. */
 export function dueDay(isoDate: string, now: Date, timeZone: string) {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now)
+  const today = todayIn(timeZone, now)
   const days = Math.round(
     (Date.parse(`${isoDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
   )
   if (days <= 0) return "today"
   if (days === 1) return "tomorrow"
-  return `on ${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(
-    new Date(`${isoDate}T00:00:00Z`),
-  )}`
+  return `on ${formatWeekdayLong(isoDate)}`
 }
 
 /** The "This week" panel on card 4. */
@@ -261,9 +256,7 @@ export function thisWeekCopy(
 // ---- Welcome -------------------------------------------------------------------------------
 
 function monthOf(isoDate: string) {
-  return new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(
-    new Date(`${isoDate}T00:00:00Z`),
-  )
+  return formatMonthLong(isoDate)
 }
 
 /** Welcome 2's copy. */

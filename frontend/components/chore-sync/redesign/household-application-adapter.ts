@@ -1,5 +1,6 @@
+import { formatMonthYear, todayIn } from "@/lib/datetime"
 import type { HouseholdMemberDTO, Household } from "@/lib/household/api"
-import { awayTag, todayIn } from "@/lib/household/away"
+import { awayTag } from "@/lib/household/away"
 import type {
   HouseholdMemberViewModel,
   HouseholdScreenViewModel,
@@ -15,14 +16,11 @@ export interface HouseholdApplicationViewModelInput {
   refreshError: string | null
 }
 
-function joinedLabel(joinedAt: string) {
+function joinedLabel(joinedAt: string, timeZone: string | undefined) {
   const date = new Date(joinedAt)
   if (Number.isNaN(date.getTime())) return "Join date unavailable"
 
-  return `Joined ${new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    year: "numeric",
-  }).format(date)}`
+  return `Joined ${formatMonthYear(date, timeZone)}`
 }
 
 function progressPercent(completed: number, assigned: number) {
@@ -34,12 +32,13 @@ function mapMember(
   member: HouseholdMemberDTO,
   currentUserId: string,
   today: string,
+  timeZone: string | undefined,
 ): HouseholdMemberViewModel {
   return {
     ...member,
     awayTag: awayTag(member.awayStartsOn ?? null, member.awayEndsOn ?? null, today),
     isCurrentUser: member.userId === currentUserId,
-    joinedLabel: joinedLabel(member.joinedAt),
+    joinedLabel: joinedLabel(member.joinedAt, timeZone),
     progressPercent: progressPercent(member.completedThisWeek, member.assignedThisWeek),
   }
 }
@@ -58,7 +57,12 @@ export function createHouseholdApplicationViewModel(
     errorMessage: input.errorMessage ?? undefined,
     refreshError: input.refreshError ?? undefined,
     members: input.members.map((member) =>
-      mapMember(member, input.currentUserId, todayIn(input.household?.timezone ?? "UTC")),
+      mapMember(
+        member,
+        input.currentUserId,
+        todayIn(input.household?.timezone ?? "UTC"),
+        input.household?.timezone,
+      ),
     ),
   }
 }

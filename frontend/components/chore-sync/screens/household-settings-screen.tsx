@@ -1,5 +1,11 @@
 "use client"
 
+import {
+  formatDateTime,
+  formatLongDate,
+  formatMediumDate,
+  formatRelativeDays,
+} from "@/lib/datetime"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Bell, ChevronRight, LockKeyhole, UsersRound } from "lucide-react"
 import { ApiError } from "@/lib/auth/api"
@@ -42,36 +48,13 @@ function isNotificationStyle(value: string): value is NotificationStyle {
   return notificationStyles.some(([style]) => style === value)
 }
 
-function dateLabel(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "long" }).format(date)
-}
-
-function invitationCreatedLabel(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date)
-}
-
-function invitationExpiryLabel(value: string | null) {
+function invitationExpiryLabel(value: string | null, timeZone: string | undefined) {
   if (!value) return "No expiry date"
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return `Expires ${value}`
 
-  const dateText = new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date)
   const daysRemaining = Math.ceil((date.getTime() - Date.now()) / 86_400_000)
-  const remainingText = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(
-    daysRemaining,
-    "day",
-  )
-
-  return `Expires ${dateText} · ${remainingText}`
+  return `Expires ${formatDateTime(date, timeZone)} · ${formatRelativeDays(daysRemaining)}`
 }
 
 export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTheme }) {
@@ -604,7 +587,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                   {
                     <>
                       <span>STARTED</span>
-                      <strong>{dateLabel(settings.createdAt)}</strong>
+                      <strong>{formatLongDate(settings.createdAt, settings.timezone)}</strong>
                     </>
                   }
                 </div>
@@ -806,8 +789,12 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                                   {invitation.status}
                                 </span>
                               </div>
-                              <small>Created {invitationCreatedLabel(invitation.createdAt)}</small>
-                              <small>{invitationExpiryLabel(invitation.expiresAt)}</small>
+                              <small>
+                                Created {formatMediumDate(invitation.createdAt, settings?.timezone)}
+                              </small>
+                              <small>
+                                {invitationExpiryLabel(invitation.expiresAt, settings?.timezone)}
+                              </small>
                             </>
                           }
                         </div>

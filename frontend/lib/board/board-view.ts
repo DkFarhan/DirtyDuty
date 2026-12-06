@@ -1,5 +1,6 @@
+import { formatWeekdayShort, todayIn } from "@/lib/datetime"
 import { timeAgo } from "@/lib/household/household-jobs"
-import { shortDate, todayIn } from "@/lib/household/chore-quick-form"
+import { shortDate } from "@/lib/household/chore-quick-form"
 import type { BoardPost, BoardReader } from "./api"
 import { timeRangeLabel } from "./post-form"
 
@@ -70,12 +71,9 @@ export function seenByLabel(post: BoardPost) {
 
 /** "THU" and "27" for an event's date block. */
 export function dateBlock(isoDate: string) {
-  const [year, month, day] = isoDate.split("-").map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day))
+  const [, , day] = isoDate.split("-").map(Number)
   return {
-    weekday: new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" })
-      .format(date)
-      .toUpperCase(),
+    weekday: formatWeekdayShort(isoDate).toUpperCase(),
     day: String(day),
   }
 }
@@ -199,8 +197,7 @@ export function groupPast(posts: BoardPost[], now: number = Date.now()): PastGro
 
 /** "Fixed by Rubayet · Wed", "Event · Tue, Nov 18 · seen by 4 of 4", "Heads-up · Mon · …". */
 export function pastSubtitle(post: BoardPost, timeZone: string) {
-  const day = (iso: string) =>
-    new Intl.DateTimeFormat("en", { weekday: "short", timeZone }).format(new Date(iso))
+  const day = (iso: string) => formatWeekdayShort(iso, timeZone)
   if (post.type === "PROBLEM") {
     return post.fixedAt
       ? `Fixed by ${post.fixedByDisplayName ?? "Former member"} · ${day(post.fixedAt)}`

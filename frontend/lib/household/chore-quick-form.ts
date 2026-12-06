@@ -1,3 +1,4 @@
+import { clockIn, todayIn } from "@/lib/datetime"
 import type {
   AssignmentStrategy,
   Chore,
@@ -211,34 +212,9 @@ export const MAX_MINUTES = 1440
 export const MAX_TITLE_LENGTH = 160
 const DEFAULT_DUE_TIME = "18:00"
 
-/** Today's date (YYYY-MM-DD) in the household's timezone, falling back to the device's. */
-export function todayIn(timeZone: string, now: Date = new Date()): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      timeZone,
-    }).format(now)
-  } catch {
-    const offset = now.getTimezoneOffset() * 60_000
-    return new Date(now.getTime() - offset).toISOString().slice(0, 10)
-  }
-}
-
-/** The wall-clock time ("HH:mm") in the household's timezone, falling back to the device's. */
-export function clockIn(timeZone: string, now: Date = new Date()): string {
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-      timeZone,
-    }).format(now)
-  } catch {
-    return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
-  }
-}
+// Today ("YYYY-MM-DD") and the wall-clock time ("HH:mm") live in @/lib/datetime; re-exported for
+// existing imports.
+export { clockIn, todayIn }
 
 function addDays(isoDate: string, days: number) {
   const date = new Date(`${isoDate}T12:00:00Z`)
