@@ -23,6 +23,7 @@ import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -53,6 +54,7 @@ class HouseholdInviteLinkIntegrationTest {
   @Autowired private UserRepository userRepository;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private javax.sql.DataSource dataSource;
+  @Autowired private com.dirtyduty.app.notification.NotificationEngine notificationEngine;
 
   @MockitoBean private WebPushClient webPushClient;
 
@@ -364,6 +366,54 @@ class HouseholdInviteLinkIntegrationTest {
     // An already-active member opening the link again sends nothing.
     joinByLink(joiner, getLink(owner, householdId)).andExpect(status().isOk());
     assertThat(eventCount(householdId, "HOUSEHOLD_JOINED")).isEqualTo(1);
+
+    // A second person joining is a second notification for the owner, still pointing at the
+    // household; the first joiner hears about it too.
+    Session second = login("second");
+    joinByLink(second, getLink(owner, householdId)).andExpect(status().isOk());
+    assertThat(householdJoinedNotifications(householdId, owner.userId())).isEqualTo(2);
+    assertThat(householdJoinedNotifications(householdId, joiner.userId())).isEqualTo(1);
+    // An active member opening the link again publishes nothing.
+    joinByLink(second, getLink(owner, householdId)).andExpect(status().isOk());
+    assertThat(eventCount(householdId, "HOUSEHOLD_JOINED")).isEqualTo(2);
+    assertThat(householdJoinedNotifications(householdId, owner.userId())).isEqualTo(2);
+
+    // Delivering the second join's stored event again adds nothing for anyone.
+    UUID secondEventId =
+        jdbc.queryForObject(
+            """
+            SELECT id FROM notification_events
+            WHERE household_id=? AND event_type='HOUSEHOLD_JOINED' AND actor_user_id=?
+            """,
+            UUID.class,
+            householdId,
+            second.userId());
+    notificationEngine.process(
+        new com.dirtyduty.app.notification.NotificationEvent(
+            "HOUSEHOLD_JOINED",
+            second.userId(),
+            householdId,
+            "HOUSEHOLD",
+            householdId,
+            "HOUSEHOLD_UPDATE",
+            Map.of(),
+            List.of(owner.userId(), joiner.userId())),
+        secondEventId);
+    assertThat(householdJoinedNotifications(householdId, owner.userId())).isEqualTo(2);
+    assertThat(householdJoinedNotifications(householdId, joiner.userId())).isEqualTo(1);
+  }
+
+  /** HOUSEHOLD_JOINED notifications for one recipient that point at the household. */
+  private int householdJoinedNotifications(UUID householdId, UUID recipientId) {
+    return jdbc.queryForObject(
+        """
+        SELECT COUNT(*) FROM notifications
+        WHERE type='HOUSEHOLD_JOINED' AND reference_type='HOUSEHOLD' AND reference_id=?
+          AND recipient_user_id=?
+        """,
+        Integer.class,
+        householdId,
+        recipientId);
   }
 
   @Test

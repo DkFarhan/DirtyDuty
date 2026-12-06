@@ -16,6 +16,13 @@ public class DefaultNotificationGenerator implements NotificationGenerator {
    */
   public static final String DEDUPLICATION_REVISION = "deduplication_revision";
 
+  /**
+   * Event types where each event is its own occurrence: two people joining the same household are
+   * two notifications, though they share the household reference. Their key adds the persisted
+   * event's id, so only a re-delivery of the same event deduplicates.
+   */
+  private static final Set<String> PER_EVENT_TYPES = Set.of("HOUSEHOLD_JOINED");
+
   private final NotificationTemplateResolver templateResolver;
   private final JdbcTemplate jdbc;
 
@@ -27,6 +34,11 @@ public class DefaultNotificationGenerator implements NotificationGenerator {
 
   @Override
   public List<NotificationMessage> generate(NotificationEvent event) {
+    return generate(event, null);
+  }
+
+  @Override
+  public List<NotificationMessage> generate(NotificationEvent event, UUID eventId) {
     List<UUID> recipients = event.recipientUserIds() == null ? List.of() : event.recipientUserIds();
     if (event.householdId() != null && !recipients.isEmpty()) {
       Set<UUID> activeRecipients =
@@ -66,6 +78,9 @@ public class DefaultNotificationGenerator implements NotificationGenerator {
               if (revision != null && revision.matches("r[0-9]{1,6}")) {
                 // A re-planned reminder whose earlier rows were all cancelled unsent.
                 deduplicationKey = deduplicationKey + ":" + revision;
+              }
+              if (eventId != null && PER_EVENT_TYPES.contains(event.type())) {
+                deduplicationKey = deduplicationKey + ":" + eventId;
               }
               return new NotificationMessage(
                   userId,

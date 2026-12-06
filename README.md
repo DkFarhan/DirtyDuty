@@ -380,8 +380,16 @@ checks. Verify backend `/actuator/health`, frontend and public HTTPS routes,
 backend logs, sign-in, and core household/chore behavior. Using an
 authenticated browser, verify the current Home, My Chores, Household, Profile,
 settings, and management flows in both themes. Confirm browser zoom remains
-available. Check frontend health and logs, and confirm the backend, PostgreSQL,
-and Caddy containers were not recreated.
+available. Check frontend health and logs, and confirm PostgreSQL and Caddy were
+not recreated. For the backend:
+
+- First release with household invite links (new backend image and the prepared
+  environment): the backend is expected to be recreated. Confirm it runs the
+  reviewed backend image digest, that its health check passes (it only starts
+  with a valid `HOUSEHOLD_INVITE_LINK_SECRET`), and that a member can open the
+  invite sheet and get a link.
+- Frontend-only rollout (backend image and configuration unchanged): confirm the
+  backend container was not recreated.
 
 **d. Recover if needed.** If the frontend release requires recovery, use the
 previously recorded immutable frontend digest and the established

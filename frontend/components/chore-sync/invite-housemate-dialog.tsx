@@ -52,6 +52,11 @@ export function InviteHousemateDialog({
   const [manualCopy, setManualCopy] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
   const requestSequence = useRef(0)
+  // Where the dialog is now, for a reset that settles after it was closed or reopened.
+  const current = useRef({ open, householdId: household.id })
+  useEffect(() => {
+    current.current = { open, householdId: household.id }
+  })
   const canReset = household.currentUserRole === "OWNER" || household.currentUserRole === "ADMIN"
   const close = useCallback(() => onOpenChange(false), [onOpenChange])
 
@@ -143,6 +148,7 @@ export function InviteHousemateDialog({
     // A response that arrives after the dialog was closed (and maybe reopened) belongs to an
     // earlier opening: it must not replace the link that opening loaded since.
     const generation = requestSequence.current
+    const householdId = household.id
     setResetting(true)
     setNotice(null)
     let token: string | null = null
@@ -152,7 +158,13 @@ export function InviteHousemateDialog({
     } catch {
       token = null
     }
-    if (generation !== requestSequence.current) return
+    if (generation !== requestSequence.current) {
+      // Still showing this household: the late reset may have committed after the reopened
+      // dialog loaded its link, so that link may no longer work. Ask the server for the current
+      // one rather than trusting either; a newer reset made meanwhile comes back as it is.
+      if (current.current.open && current.current.householdId === householdId) void loadLink()
+      return
+    }
     setResetting(false)
     setCopied(false)
     setManualCopy(false)
