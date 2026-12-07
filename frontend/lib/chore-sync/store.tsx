@@ -45,6 +45,12 @@ function historyView(state: unknown): View | null {
   return value && typeof value === "object" ? (value as View) : null
 }
 
+/** The signed-in user an entry's {@link View} was saved for (null: nobody was signed in). */
+function historyViewUid(state: unknown): string | null {
+  const value = (state as { ddViewUid?: unknown } | null)?.ddViewUid
+  return typeof value === "string" ? value : null
+}
+
 /**
  * Where the address bar goes for {@link next}: /reset-password belongs to the reset screen only,
  * so any other screen moves back to "/" (with the default tab title).
@@ -59,12 +65,18 @@ function urlFor(next: Screen) {
 /**
  * Records a screen change in the browser history, with the {@link View} it was shown with so Back
  * and Forward bring back the same record. It spreads the current state so Next.js's own keys
- * (its router tree) stay on the entry.
+ * (its router tree) stay on the entry. The view is tagged with {@link uid}, the signed-in user, so
+ * a later user of the same tab never gets it back (see the popstate handler).
  */
-function writeHistory(next: Screen, view: View, mode: Exclude<HistoryMode, "none">) {
+function writeHistory(
+  next: Screen,
+  view: View,
+  uid: string | null,
+  mode: Exclude<HistoryMode, "none">,
+) {
   if (typeof window === "undefined") return
   const url = urlFor(next)
-  const state = { ...window.history.state, ddScreen: next, ddView: view }
+  const state = { ...window.history.state, ddScreen: next, ddView: view, ddViewUid: uid }
   if (mode === "push") window.history.pushState(state, "", url)
   else window.history.replaceState(state, "", url)
   if (url === "/") document.title = DEFAULT_TITLE
@@ -193,6 +205,11 @@ export function ChoreSyncProvider({
   const [view, setView] = useState<View>(initialView)
   const viewRef = useRef<View>(initialView)
   const [lastMainTab, setLastMainTab] = useState<MainTab>("dashboard")
+  /**
+   * The signed-in user's id, read when history is written or restored. Null while the store still
+   * holds the seed user (nobody signed in, or signed out).
+   */
+  const userIdRef = useRef<string | null>(null)
 
   /**
    * Every screen change goes through here, so landing on a main tab by any route (navigate, the
@@ -206,7 +223,12 @@ export function ChoreSyncProvider({
     if (mainTabs.has(next)) setLastMainTab(next as MainTab)
     // The same screen again (another chore, another list) updates its entry rather than adding one.
     if (mode !== "none") {
-      writeHistory(next, nextView, mode === "push" && next === screenRef.current ? "replace" : mode)
+      writeHistory(
+        next,
+        nextView,
+        userIdRef.current,
+        mode === "push" && next === screenRef.current ? "replace" : mode,
+      )
     }
     screenRef.current = next
     setScreen(next)
@@ -225,7 +247,10 @@ export function ChoreSyncProvider({
       typeof window !== "undefined" &&
       historyScreen(window.history.state) === screenRef.current
     ) {
-      window.history.replaceState({ ...window.history.state, ddView: nextView }, "")
+      window.history.replaceState(
+        { ...window.history.state, ddView: nextView, ddViewUid: userIdRef.current },
+        "",
+      )
     }
   }, [])
 
@@ -244,7 +269,12 @@ export function ChoreSyncProvider({
     const restored = historyScreen(window.history.state)
     const start = restored && restorableScreens.has(restored) ? restored : initialScreen
     window.history.replaceState(
-      { ...window.history.state, ddScreen: start, ddView: viewRef.current },
+      {
+        ...window.history.state,
+        ddScreen: start,
+        ddView: viewRef.current,
+        ddViewUid: userIdRef.current,
+      },
       "",
     )
     if (start !== initialScreen) show(start, "none")
@@ -253,13 +283,20 @@ export function ChoreSyncProvider({
 
   // Back and Forward show the screen their entry was on, with the record it was showing, without
   // adding an entry. The app shell's guard redirects (replacing) if that screen isn't allowed any
-  // more.
+  // more. An entry saved for another user (a shared tab after a sign-out) gets its screen only,
+  // never that user's draft, chore or post.
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
       const target = historyScreen(event.state)
       if (!target) return
       const saved = historyView(event.state)
-      show(target, "none", saved ? { ...initialView, ...saved } : undefined)
+      if (!saved) {
+        show(target, "none")
+      } else if (historyViewUid(event.state) !== userIdRef.current) {
+        show(target, "none", initialView)
+      } else {
+        show(target, "none", { ...initialView, ...saved })
+      }
     }
     window.addEventListener("popstate", onPopState)
     return () => window.removeEventListener("popstate", onPopState)
@@ -347,10 +384,12 @@ export function ChoreSyncProvider({
   const clearChoreDraft = useCallback(() => patchView({ choreDraft: null }, false), [patchView])
 
   const setCurrentUser = useCallback((user: Member) => {
+    userIdRef.current = user.id
     setState((s) => ({ ...s, currentUser: user }))
   }, [])
 
   const resetUserData = useCallback(() => {
+    userIdRef.current = null
     setState(initialState)
     patchView({
       editingChoreId: null,

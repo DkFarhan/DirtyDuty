@@ -231,4 +231,48 @@ describe("browser history", () => {
     expect(result.current.screen).toBe("create-chore")
     expect(result.current.choreDraft).toEqual({ title: "Bins", returnTo: "board" })
   })
+
+  describe("in a tab shared by two accounts", () => {
+    const userA = { id: "user-a", name: "Ann", avatar: "A", isAdmin: false }
+    const userB = { id: "user-b", name: "Ben", avatar: "B", isAdmin: false }
+
+    it("never brings back another user's draft or record after a user change", () => {
+      window.history.replaceState(null, "", "/")
+      const { result } = renderHook(() => useChoreSync(), { wrapper: wrapperFor("dashboard") })
+      act(() => result.current.setCurrentUser(userA))
+      act(() => result.current.openBoardPost("private-post"))
+      act(() => result.current.startChoreDraft({ title: "A's secret", returnTo: "board-post" }))
+      const draftEntry = window.history.state
+      expect(draftEntry.ddViewUid).toBe("user-a")
+      act(() => result.current.editChore("chore-a"))
+      const editEntry = window.history.state
+
+      // A signs out, B signs in, in the same tab.
+      act(() => result.current.resetUserData())
+      act(() => result.current.redirect("login"))
+      act(() => result.current.setCurrentUser(userB))
+      act(() => result.current.redirect("dashboard"))
+
+      popTo(draftEntry)
+      expect(result.current.screen).toBe("create-chore")
+      expect(result.current.choreDraft).toBeNull()
+      expect(result.current.boardPostId).toBeNull()
+
+      popTo(editEntry)
+      expect(result.current.screen).toBe("edit-chore")
+      expect(result.current.editingChoreId).toBeNull()
+    })
+
+    it("still restores the full view for the same signed-in user", () => {
+      window.history.replaceState(null, "", "/")
+      const { result } = renderHook(() => useChoreSync(), { wrapper: wrapperFor("board") })
+      act(() => result.current.setCurrentUser(userA))
+      act(() => result.current.startChoreDraft({ title: "Bins", returnTo: "board" }))
+      const form = window.history.state
+      act(() => result.current.navigate("board"))
+
+      popTo(form)
+      expect(result.current.choreDraft).toEqual({ title: "Bins", returnTo: "board" })
+    })
+  })
 })
