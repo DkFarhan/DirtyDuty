@@ -13,6 +13,7 @@ import com.dirtyduty.app.dto.auth.LegalAcceptanceRequest;
 import com.dirtyduty.app.dto.auth.LegalAcceptanceResponse;
 import com.dirtyduty.app.dto.auth.LoginRequest;
 import com.dirtyduty.app.dto.auth.LoginResponse;
+import com.dirtyduty.app.dto.auth.PasswordResetCheckRequest;
 import com.dirtyduty.app.dto.auth.PasswordResetConfirmRequest;
 import com.dirtyduty.app.dto.auth.PasswordResetRequest;
 import com.dirtyduty.app.dto.auth.RegisterRequest;
@@ -205,6 +206,20 @@ public class AuthController {
     String message =
         accountRecoveryService.requestInstructions(request.email(), httpRequest.getRemoteAddr());
     return ResponseEntity.ok(java.util.Map.of("message", message));
+  }
+
+  /**
+   * Whether a reset link still works, so the page can say so before asking for a new password.
+   * Answers only {valid: true|false}; the token travels in the body and is never logged.
+   */
+  @PostMapping("/password-reset/check")
+  public ResponseEntity<java.util.Map<String, Boolean>> checkPasswordReset(
+      @RequestBody PasswordResetCheckRequest request, HttpServletRequest httpRequest) {
+    Boolean valid = passwordResetService.check(request.token(), httpRequest.getRemoteAddr());
+    if (valid == null) {
+      return ResponseEntity.status(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS).build();
+    }
+    return ResponseEntity.ok(java.util.Map.of("valid", valid));
   }
 
   @PostMapping("/password-reset/confirm")

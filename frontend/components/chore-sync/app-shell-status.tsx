@@ -9,14 +9,26 @@ export function AppShellLoading() {
   )
 }
 
-export function AppShellError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function AppShellError({
+  title,
+  message,
+  retryLabel = "Try Again",
+  onRetry,
+}: {
+  /** A short heading above the message, e.g. "Can't reach DirtyDuty" when offline. */
+  title?: string
+  message: string
+  retryLabel?: string
+  onRetry: () => void
+}) {
   return (
     <div className={styles.screen}>
-      <p className={styles.message} role="alert">
-        {message}
-      </p>
+      <div className={styles.messageGroup} role="alert">
+        {title && <h1 className={styles.title}>{title}</h1>}
+        <p className={styles.message}>{message}</p>
+      </div>
       <button className={styles.retry} onClick={onRetry} type="button">
-        Try Again
+        {retryLabel}
       </button>
     </div>
   )

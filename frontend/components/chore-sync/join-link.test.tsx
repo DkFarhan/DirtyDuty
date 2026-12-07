@@ -208,6 +208,51 @@ describe("household link join", () => {
     expect(screen.queryByText("Welcome to The Common Room.")).toBeNull()
   })
 
+  it("tells someone already in the household straight away, before any tap on Join", async () => {
+    server.signedIn = true
+    server.memberOf = [household]
+    server.previewResult = {
+      status: 200,
+      body: {
+        householdName: "The Common Room",
+        activeMemberCount: 4,
+        alreadyMember: true,
+        householdId: household.id,
+      },
+    }
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+
+    expect(
+      await screen.findByRole("heading", { name: "You’re already in The Common Room." }, launch),
+    ).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Join The Common Room" })).toBeNull()
+    expect(joinCalls()).toHaveLength(0)
+    fireEvent.click(screen.getByRole("button", { name: "Go to Home" }))
+    expect(await screen.findByText("Yours today", {}, launch)).toBeTruthy()
+  })
+
+  it("names the household on Create account and goes back to the invite", async () => {
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+    fireEvent.click(await screen.findByRole("button", { name: "Create account to join" }, launch))
+
+    expect(await screen.findByText("Create an account to join The Common Room.")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Back to invite" }))
+    expect(await screen.findByRole("heading", { name: "The Common Room" })).toBeTruthy()
+  })
+
+  it("leaves /join/<token> and its tab title once joined", async () => {
+    server.signedIn = true
+    window.history.replaceState(null, "", `/join/${token}`)
+    document.title = "Join a household | DirtyDuty"
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Join The Common Room" }, launch))
+    expect(await screen.findByText("Welcome to The Common Room.")).toBeTruthy()
+    expect(window.location.pathname).toBe("/")
+    expect(document.title).not.toContain("Join a household")
+    window.history.replaceState(null, "", "/")
+  })
+
   it("says a reset or unknown link doesn't work and offers the code flow", async () => {
     server.previewResult = { status: 404, body: { message: "This invite link doesn't work." } }
     render(<AppShell initialScreen="join-link" joinToken={token} />)

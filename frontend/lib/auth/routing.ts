@@ -1,26 +1,15 @@
 import type { Screen } from "../chore-sync/types"
 
-const protectedScreens = new Set<Screen>([
-  "welcome",
-  "create-household",
-  "join-household",
-  "dashboard",
-  "my-chores",
-  "calendar",
-  "board",
-  "board-post",
-  "board-post-form",
-  "board-past",
-  "away-mode",
-  "household",
-  "admin",
-  "create-chore",
-  "profile",
-  "appearance",
-  "household-settings",
-  "privacy-security",
-  "legal-acceptance",
-  "display-name-personalization",
+/**
+ * The screens a signed-out person may be on. Every other screen needs a session, so a signed-out
+ * person who reaches one (Back after signing out, an old history entry) goes to sign-in.
+ */
+const publicScreens = new Set<Screen>([
+  "login",
+  "register",
+  "forgot-password",
+  "reset-password",
+  "join-link",
 ])
 
 export function getAuthRedirect(
@@ -31,8 +20,7 @@ export function getAuthRedirect(
   displayNamePersonalizationPending = false,
 ): Screen | null {
   if (isLoading) return null
-  if (!isAuthenticated && protectedScreens.has(screen)) return "login"
-  if (!isAuthenticated && screen === "verify-email") return "login"
+  if (!isAuthenticated && !publicScreens.has(screen)) return "login"
   if (isAuthenticated && !emailVerified && screen !== "verify-email") return "verify-email"
   if (isAuthenticated && emailVerified && screen === "verify-email") return "welcome"
   if (

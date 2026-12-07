@@ -39,6 +39,28 @@ describe("auth route protection", () => {
     expect(getAuthRedirect("appearance", false, false)).toBe("login")
   })
 
+  it("sends a signed-out person on any app screen to sign in, not just a listed few", () => {
+    // Back after signing out can land on any of these.
+    for (const screen of [
+      "notifications",
+      "progress",
+      "trophy-case",
+      "edit-profile",
+      "verify-email",
+    ] as const) {
+      expect(getAuthRedirect(screen, false, false)).toBe("login")
+    }
+    for (const screen of [
+      "login",
+      "register",
+      "forgot-password",
+      "reset-password",
+      "join-link",
+    ] as const) {
+      expect(getAuthRedirect(screen, false, false)).toBeNull()
+    }
+  })
+
   it("redirects authenticated users away from login and registration", () => {
     expect(getAuthRedirect("login", true, false)).toBe("welcome")
     expect(getAuthRedirect("register", true, false)).toBe("welcome")

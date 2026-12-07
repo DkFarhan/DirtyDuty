@@ -8,7 +8,12 @@ import {
   type CardFeedback,
   type CardSurface,
 } from "@/lib/household/card-feedback"
-import { categoryWithRepeat, householdJobView } from "@/lib/household/household-jobs"
+import {
+  categoryWithRepeat,
+  householdJobView,
+  isHouseholdJob,
+  isViewersTurn,
+} from "@/lib/household/household-jobs"
 import type { RequestItemView } from "@/lib/household/requests"
 import { houseToday, jobsSummary, upcomingOwner, yoursToday } from "./home-today"
 import { hasOccurrenceActions, movedFromLabel } from "@/lib/household/occurrence-actions"
@@ -170,15 +175,28 @@ export function createHomeApplicationViewModel(
   )
   // Assigned and Completed come from the server, which credits whoever completed a chore in the
   // week they did it (lists alone miss work done for others or ahead of its week).
+  // "When needed" jobs count as yours only on your turn, as on My Chores (and in Yours today),
+  // so the summary never says you're clear while Yours today lists one.
+  const yourTurnJobs = (dashboard?.householdJobs ?? []).filter(
+    (assignment) =>
+      isHouseholdJob(assignment) &&
+      assignment.status === "PENDING" &&
+      isViewersTurn(assignment, input.currentUserId),
+  )
+  const scheduled = (assignment: AssignmentDTO) => !isHouseholdJob(assignment)
   const personalCounts = {
     assigned: dashboard?.personalWeek?.assignedCount ?? personalWeek.length,
     completed:
       dashboard?.personalWeek?.completedCount ??
       personalWeek.filter((assignment) => assignment.status === "COMPLETED").length,
-    dueToday: personalToday.filter(
-      (assignment) => assignment.status === "PENDING" && !assignment.overdue,
-    ).length,
-    overdue: overdueAssignments.length,
+    dueToday:
+      personalToday.filter(
+        (assignment) =>
+          scheduled(assignment) && assignment.status === "PENDING" && !assignment.overdue,
+      ).length + yourTurnJobs.filter((assignment) => !assignment.overdue).length,
+    overdue:
+      overdueAssignments.filter(scheduled).length +
+      yourTurnJobs.filter((assignment) => assignment.overdue).length,
   }
   const personalState = getWeekSummaryState(personalCounts)
   const personalMessage = getWeekSummaryMessage(

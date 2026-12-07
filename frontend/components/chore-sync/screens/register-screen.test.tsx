@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/auth/api"
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  redirect: vi.fn(),
   register: vi.fn(),
   googleEnabled: false,
+  joinLink: null as null | {
+    pending: { token: string; autoJoin: boolean } | null
+    householdName: string | null
+  },
 }))
 
 vi.mock("@/lib/auth/auth-context", () => ({
@@ -18,16 +23,43 @@ vi.mock("@/lib/auth/auth-context", () => ({
 }))
 
 vi.mock("@/lib/chore-sync/store", () => ({
-  useChoreSync: () => ({ navigate: mocks.navigate }),
+  useChoreSync: () => ({ navigate: mocks.navigate, redirect: mocks.redirect }),
+}))
+
+vi.mock("@/lib/household/join-link-context", () => ({
+  useOptionalJoinLink: () => mocks.joinLink,
 }))
 
 import { RegisterScreen } from "./register-screen"
 import styles from "./auth-screens.module.css"
 
-describe("RegisterScreen duplicate signup guidance", () => {
+/** Generated per run: no credential-like literals in the source. */
+function generatedSecret() {
+  return `pw-${crypto.randomUUID()}`
+}
+
+function fill({
+  name = "Existing User",
+  email = "person@example.com",
+  password = generatedSecret(),
+  confirm = password,
+  terms = true,
+}: Partial<Record<"name" | "email" | "password" | "confirm", string>> & { terms?: boolean } = {}) {
+  fireEvent.change(screen.getByLabelText("What should housemates call you?"), {
+    target: { value: name },
+  })
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } })
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } })
+  fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: confirm } })
+  if (terms) fireEvent.click(screen.getByRole("checkbox"))
+  return password
+}
+
+describe("RegisterScreen", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.googleEnabled = false
+    mocks.joinLink = null
     window.sessionStorage.clear()
   })
 
@@ -52,17 +84,7 @@ describe("RegisterScreen duplicate signup guidance", () => {
       ),
     )
     render(<RegisterScreen />)
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Existing User" } })
-    fireEvent.change(screen.getByLabelText("Email"), {
-      target: { value: "person@example.com" },
-    })
-    fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "StrongPassword123!" },
-    })
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
-      target: { value: "StrongPassword123!" },
-    })
-    fireEvent.click(screen.getByRole("checkbox"))
+    fill()
     fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
 
     await screen.findByRole("alert")
@@ -82,5 +104,131 @@ describe("RegisterScreen duplicate signup guidance", () => {
     expect(screen.getByRole("heading", { name: "Create account" }).className).toContain(
       styles.title,
     )
+  })
+
+  it("is a real form: Enter submits once, and only the primary button submits", async () => {
+    let finish!: (user: { emailVerified: boolean }) => void
+    mocks.register.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    render(<RegisterScreen />)
+    const password = fill({ name: "  Sam  " })
+
+    const submit = screen.getByRole("button", { name: "Create Account" })
+    expect(submit.getAttribute("type")).toBe("submit")
+    const form = submit.closest("form")!
+    expect(form.noValidate).toBe(true)
+    for (const button of screen.getAllByRole("button")) {
+      if (button !== submit) expect(button.getAttribute("type")).toBe("button")
+    }
+
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    expect(mocks.register).toHaveBeenCalledOnce()
+    expect(mocks.register).toHaveBeenCalledWith({
+      displayName: "Sam",
+      email: "person@example.com",
+      password,
+      termsAccepted: true,
+      privacyPolicyAcknowledged: true,
+    })
+    expect(
+      (screen.getByRole("button", { name: "Creating Account..." }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+
+    finish({ emailVerified: false })
+    await waitFor(() => expect(mocks.redirect).toHaveBeenCalledWith("verify-email"))
+  })
+
+  it("asks once what housemates should call you, with a permanent password hint", () => {
+    render(<RegisterScreen />)
+    const name = screen.getByLabelText("What should housemates call you?")
+    expect(name.getAttribute("autocomplete")).toBe("name")
+    expect(screen.getByText("You can change it later in Profile.")).toBeTruthy()
+    const password = screen.getByLabelText("Password")
+    const hint = screen.getByText("At least 12 characters")
+    expect(password.getAttribute("aria-describedby")).toContain(hint.id)
+  })
+
+  it("checks every field before sending and moves focus to the first problem", async () => {
+    render(<RegisterScreen />)
+    fill({ name: "A", email: "not-an-email", password: "short", terms: false })
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+
+    expect(mocks.register).not.toHaveBeenCalled()
+    const name = screen.getByLabelText("What should housemates call you?")
+    expect(name.getAttribute("aria-invalid")).toBe("true")
+    expect(screen.getByLabelText("Email").getAttribute("aria-invalid")).toBe("true")
+    expect(screen.getByLabelText("Password").getAttribute("aria-invalid")).toBe("true")
+    expect(screen.getByText("Enter a name between 2 and 100 characters.")).toBeTruthy()
+    expect(screen.getByText("Enter a valid email address.")).toBeTruthy()
+    expect(screen.getByText("Use between 12 and 128 characters.")).toBeTruthy()
+    expect(screen.getByRole("alert").textContent).toContain("Terms of Service")
+    await waitFor(() => expect(document.activeElement).toBe(name))
+  })
+
+  it("catches mismatched passwords and a missing tick on the client", async () => {
+    render(<RegisterScreen />)
+    fill({ confirm: generatedSecret() })
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    expect(mocks.register).not.toHaveBeenCalled()
+    const confirm = screen.getByLabelText("Confirm password")
+    expect(confirm.getAttribute("aria-invalid")).toBe("true")
+    expect(screen.getByText("Passwords do not match.")).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(confirm))
+  })
+
+  it("shows the server's field messages on the matching fields", async () => {
+    mocks.register.mockRejectedValueOnce(
+      new ApiError("Please check your information and try again.", 400, "validation", {
+        message:
+          "{displayName=Display name must be between 2 and 100 characters, password=Password must be between 12 and 128 characters}",
+      }),
+    )
+    render(<RegisterScreen />)
+    fill()
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+
+    const name = screen.getByLabelText("What should housemates call you?")
+    await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"))
+    expect(screen.getByText("Display name must be between 2 and 100 characters.")).toBeTruthy()
+    expect(screen.getByText("Password must be between 12 and 128 characters.")).toBeTruthy()
+    expect(screen.queryByText("Please check your information and try again.")).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(name))
+  })
+
+  it("moves focus to a general error after a failed submit", async () => {
+    mocks.register.mockRejectedValueOnce(
+      new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network"),
+    )
+    render(<RegisterScreen />)
+    fill()
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain("Unable to connect")
+    await waitFor(() => expect(document.activeElement).toBe(alert))
+  })
+
+  it("keeps the name and email through a reload of the tab, never the passwords", () => {
+    const view = render(<RegisterScreen />)
+    const password = fill({ name: "Sam", email: "sam@example.com" })
+    const stored = JSON.stringify(window.sessionStorage)
+    expect(stored).not.toContain(password)
+    view.unmount()
+
+    render(<RegisterScreen />)
+    expect(
+      (screen.getByLabelText("What should housemates call you?") as HTMLInputElement).value,
+    ).toBe("Sam")
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("sam@example.com")
+    expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("")
+  })
+
+  it("names the household and returns to the invite when a join link is pending", () => {
+    mocks.joinLink = { pending: { token: "t", autoJoin: true }, householdName: "Maple House" }
+    render(<RegisterScreen />)
+    expect(screen.getByText("Create an account to join Maple House.")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Back to invite" }))
+    expect(mocks.navigate).toHaveBeenCalledWith("join-link")
+    expect(screen.queryByRole("button", { name: "Back to sign in" })).toBeNull()
   })
 })

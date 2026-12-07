@@ -1,6 +1,16 @@
 "use client"
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { DEFAULT_TITLE } from "@/lib/app-title"
 import type { AppState, Chore, Member, Screen } from "./types"
 import { initialState } from "./mock-data"
 
@@ -19,6 +29,39 @@ const validReturnScreens = new Set<Screen>([
 /** The bottom-nav destinations; Profile's Back (behind the avatar ring) returns to the last one. */
 export type MainTab = "dashboard" | "my-chores" | "board" | "household" | "progress"
 const mainTabs = new Set<Screen>(["dashboard", "my-chores", "board", "household", "progress"])
+
+/** Signed-out screens a reload keeps, rather than starting again from the route's own screen. */
+const restorableScreens = new Set<Screen>(["login", "register", "forgot-password"])
+
+type HistoryMode = "push" | "replace" | "none"
+
+function historyScreen(state: unknown): Screen | null {
+  const value = (state as { ddScreen?: unknown } | null)?.ddScreen
+  return typeof value === "string" ? (value as Screen) : null
+}
+
+/**
+ * Where the address bar goes for {@link next}: /reset-password belongs to the reset screen only,
+ * so any other screen moves back to "/" (with the default tab title).
+ */
+function urlFor(next: Screen) {
+  if (window.location.pathname.startsWith("/reset-password") && next !== "reset-password") {
+    return "/"
+  }
+  return undefined
+}
+
+/**
+ * Records a screen change in the browser history: a fresh object, not a copy of
+ * history.state, so Next.js adds its own keys and keeps its URL in step.
+ */
+function writeHistory(next: Screen, mode: Exclude<HistoryMode, "none">) {
+  if (typeof window === "undefined") return
+  const url = urlFor(next)
+  if (mode === "push") window.history.pushState({ ddScreen: next }, "", url)
+  else window.history.replaceState({ ddScreen: next }, "", url)
+  if (url === "/") document.title = DEFAULT_TITLE
+}
 
 /** Whose away mode the Away mode screen shows: yourself (null) or a member an admin picked. */
 export type AwayTarget = { userId: string; displayName: string } | null
@@ -68,7 +111,10 @@ interface ChoreSyncContextValue {
   openTrophyCase: (tab?: "medals" | "titles") => void
   /** The main tab the user was last on (default Home). */
   lastMainTab: MainTab
+  /** A screen the person chose: a new browser history entry, so Back returns here. */
   navigate: (screen: Screen, adminTab?: "members" | "chores") => void
+  /** A screen the app moved to by itself (sign-in, guards): replaces the history entry. */
+  redirect: (screen: Screen) => void
   beginAccountDeletion: (userId: string) => void
   clearAccountDeletion: () => void
   openNotifications: (returnTo: Screen) => void
@@ -120,8 +166,13 @@ export function ChoreSyncProvider({
    * Every screen change goes through here, so landing on a main tab by any route (navigate, the
    * Board's Lists, back from Notifications) is remembered for Profile's Back.
    */
-  const show = useCallback((next: Screen) => {
+  const screenRef = useRef<Screen>(initialScreen)
+  const show = useCallback((next: Screen, mode: HistoryMode = "push") => {
     if (mainTabs.has(next)) setLastMainTab(next as MainTab)
+    if (mode === "replace" || (mode === "push" && next !== screenRef.current)) {
+      writeHistory(next, mode)
+    }
+    screenRef.current = next
     setScreen(next)
   }, [])
 
@@ -132,6 +183,29 @@ export function ChoreSyncProvider({
     },
     [show],
   )
+
+  const redirect = useCallback((next: Screen) => show(next, "replace"), [show])
+
+  // A reload keeps the signed-out screen it was on (the route's own screen otherwise); the
+  // auth guard then moves on from it if the person is signed in.
+  useLayoutEffect(() => {
+    const restored = historyScreen(window.history.state)
+    const start = restored && restorableScreens.has(restored) ? restored : initialScreen
+    window.history.replaceState({ ddScreen: start }, "")
+    if (start !== initialScreen) show(start, "none")
+    // Both are fixed for the provider's life, so this runs once, on mount.
+  }, [initialScreen, show])
+
+  // Back and Forward show the screen their entry was on, without adding an entry. The app
+  // shell's guard redirects (replacing) if that screen isn't allowed any more.
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const target = historyScreen(event.state)
+      if (target) show(target, "none")
+    }
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
+  }, [show])
 
   const openTrophyCase = useCallback(
     (tab: "medals" | "titles" = "medals") => {
@@ -170,7 +244,7 @@ export function ChoreSyncProvider({
       params.delete("returnTo")
       const query = params.toString()
       window.history.replaceState(
-        {},
+        { ddScreen: target },
         "",
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
@@ -282,6 +356,7 @@ export function ChoreSyncProvider({
       trophyTab,
       openTrophyCase,
       navigate,
+      redirect,
       beginAccountDeletion,
       clearAccountDeletion,
       openNotifications,
@@ -318,6 +393,7 @@ export function ChoreSyncProvider({
       trophyTab,
       openTrophyCase,
       navigate,
+      redirect,
       beginAccountDeletion,
       clearAccountDeletion,
       openNotifications,

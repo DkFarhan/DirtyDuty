@@ -100,7 +100,9 @@ public class AuthService {
     user.setTimezone("UTC");
     user.setAccountStatus(AccountStatus.ACTIVE);
     user.setEmailVerifiedAt(null);
-    user.setDisplayNamePersonalizationCompleted(false);
+    // Registration already asked "What should housemates call you?", so there is nothing to ask
+    // again.
+    user.setDisplayNamePersonalizationCompleted(true);
     legalAcceptanceService.acceptForRegistration(user);
 
     try {

@@ -69,6 +69,7 @@ public class EmailVerificationFilter extends OncePerRequestFilter {
         || uri.equals("/api/auth/providers")
         || uri.equals("/api/auth/password-reset/request")
         || uri.equals("/api/auth/password-reset/confirm")
+        || uri.equals("/api/auth/password-reset/check")
         || uri.equals("/api/auth/google/link")
         || uri.startsWith("/api/auth/oauth2/")
         || uri.startsWith("/api/auth/email-verification/")) {

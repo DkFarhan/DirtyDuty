@@ -112,6 +112,40 @@ public class PasswordResetService {
     return GENERIC_RESPONSE;
   }
 
+  /**
+   * Whether a reset link can still be used, without using it up. Same lookup (by hash) and the same
+   * per-IP limit as {@link #confirm}, so it can't be used to probe tokens any faster than confirm.
+   *
+   * <p>No transaction: it is one SELECT, and the limiter's own REQUIRES_NEW transaction mustn't
+   * hold a second pooled connection on an unauthenticated endpoint.
+   *
+   * @return null when the caller is rate limited, otherwise whether the token is usable
+   */
+  public Boolean check(String token, String sourceIp) {
+    if (!enabled || token == null || !token.matches("[A-Za-z0-9_-]{43}")) {
+      return false;
+    }
+    if (!rateLimiter.allow("RESET_CONFIRM_IP", sourceIp, confirmIpLimit, RATE_WINDOW)) {
+      return null;
+    }
+    Integer usable =
+        jdbc.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM password_reset_token t
+            JOIN users u ON u.id = t.user_id
+            WHERE t.token_hash = ?
+              AND t.used_at IS NULL
+              AND t.expires_at > NOW()
+              AND u.account_status = 'ACTIVE'
+              AND (? = FALSE OR u.email_verified_at IS NOT NULL)
+            """,
+            Integer.class,
+            tokenHash(token),
+            emailVerificationEnabled);
+    return usable != null && usable > 0;
+  }
+
   @Transactional
   public boolean confirm(String token, String newPassword, String sourceIp) {
     if (!enabled

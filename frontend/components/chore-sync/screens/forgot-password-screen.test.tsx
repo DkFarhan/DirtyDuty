@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/lib/chore-sync/store", () => ({
-  useChoreSync: () => ({ navigate: mocks.navigate }),
+  // redirect (replacing the history entry) shares the spy: the tests check where it goes.
+  useChoreSync: () => ({ navigate: mocks.navigate, redirect: mocks.navigate }),
 }))
 
 vi.mock("@/lib/auth/auth-context", () => ({
@@ -286,5 +287,20 @@ describe("forgot password screen", () => {
     })
     expect(mocks.requestPasswordReset).toHaveBeenCalledTimes(3)
     expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("requests from a real form, and moves focus to the error when it fails", async () => {
+    mocks.requestPasswordReset.mockRejectedValueOnce(
+      new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network"),
+    )
+    render(<ForgotPasswordScreen initialEmail="person@example.com" />)
+    const submit = screen.getByRole("button", { name: "Send reset instructions" })
+    expect(submit.getAttribute("type")).toBe("submit")
+    fireEvent.submit(submit.closest("form")!)
+    fireEvent.submit(submit.closest("form")!)
+    expect(mocks.requestPasswordReset).toHaveBeenCalledOnce()
+
+    const alert = await screen.findByRole("alert")
+    await waitFor(() => expect(document.activeElement).toBe(alert))
   })
 })

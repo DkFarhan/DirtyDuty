@@ -12,7 +12,7 @@ import styles from "./setup-screens.module.css"
 
 export function LegalAcceptanceScreen() {
   const { completeLegalAcceptance, logout } = useAuth()
-  const { navigate, resetUserData } = useChoreSync()
+  const { redirect, resetUserData } = useChoreSync()
   const { refresh } = useHouseholds()
   const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -30,7 +30,7 @@ export function LegalAcceptanceScreen() {
     try {
       await completeLegalAcceptance()
       await refresh()
-      navigate("welcome")
+      redirect("welcome")
     } catch (cause) {
       setError(
         cause instanceof ApiError
@@ -49,7 +49,7 @@ export function LegalAcceptanceScreen() {
     try {
       await logout()
       resetUserData()
-      navigate("login")
+      redirect("login")
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to sign out. Please try again.")
     } finally {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { ApiError } from "@/lib/auth/api"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
@@ -19,7 +20,8 @@ vi.mock("@/lib/auth/auth-context", () => ({
 }))
 
 vi.mock("@/lib/chore-sync/store", () => ({
-  useChoreSync: () => ({ navigate: mocks.navigate }),
+  // redirect (replacing the history entry) shares the spy: the tests check where it goes.
+  useChoreSync: () => ({ navigate: mocks.navigate, redirect: mocks.navigate }),
 }))
 
 import { LoginScreen } from "./login-screen"
@@ -29,6 +31,7 @@ describe("LoginScreen", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.auth.features.google = false
+    window.sessionStorage.clear()
   })
 
   afterEach(() => cleanup())
@@ -63,5 +66,51 @@ describe("LoginScreen", () => {
     expect(
       screen.getByText("Sign in to pick up where your household left off.").className,
     ).toContain(styles.description)
+  })
+
+  it("signs in from a real form: Enter submits once, and the other buttons don't submit", async () => {
+    // Generated per run: no credential-like literals in the source.
+    const secret = `pw-${crypto.randomUUID()}`
+    let finish!: (user: { emailVerified: boolean }) => void
+    mocks.auth.login.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    render(<LoginScreen />)
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "sam@example.com" } })
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: secret } })
+
+    const submit = screen.getByRole("button", { name: "Sign In" })
+    expect(submit.getAttribute("type")).toBe("submit")
+    const form = submit.closest("form")!
+    expect(form.noValidate).toBe(true)
+    for (const button of screen.getAllByRole("button")) {
+      if (button !== submit) expect(button.getAttribute("type")).toBe("button")
+    }
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    expect(mocks.auth.login).toHaveBeenCalledOnce()
+    expect(mocks.auth.login).toHaveBeenCalledWith("sam@example.com", secret)
+
+    finish({ emailVerified: true })
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("welcome"))
+  })
+
+  it("moves focus to the error after a failed sign-in, and keeps the email through a reload", async () => {
+    mocks.auth.login.mockRejectedValueOnce(
+      new ApiError("Invalid email or password", 401, "unauthenticated"),
+    )
+    const view = render(<LoginScreen />)
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "sam@example.com" } })
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: `pw-${crypto.randomUUID()}` },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toBe("Invalid email or password")
+    await waitFor(() => expect(document.activeElement).toBe(alert))
+
+    view.unmount()
+    render(<LoginScreen />)
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("sam@example.com")
+    expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("")
   })
 })

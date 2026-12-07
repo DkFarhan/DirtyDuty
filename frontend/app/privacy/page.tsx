@@ -9,7 +9,7 @@ import {
 import styles from "@/components/chore-sync/legal-document-layout.module.css"
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | DirtyDuty",
+  title: "Privacy Policy",
   description: "Privacy Policy for DirtyDuty.",
 }
 

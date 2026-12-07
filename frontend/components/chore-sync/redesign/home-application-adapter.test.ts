@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AssignmentDTO, HouseholdDashboard } from "@/lib/household/chores"
+import { WEEK_SUMMARY_TEMPLATES } from "../week-summary"
 import { createHomeApplicationViewModel } from "./home-application-adapter"
 
 const userId = "user-1"
@@ -141,6 +142,49 @@ describe("Home application adapter", () => {
       overdueCount: 1,
     })
     expect(viewModel.householdWeek).toEqual({ completedCount: 3, totalCount: 5 })
+  })
+
+  it("counts a When needed job on your turn, so Home never says you're clear while Yours today lists it", () => {
+    const ben = { userId: "user-2", displayName: "Ben" }
+    const yourTurn = assignment("bins", "2026-10-28T09:00:00Z", {
+      kind: "AS_NEEDED",
+      assignees: [{ userId, displayName: "Alex" }, ben],
+      turn: { userId, displayName: "Alex" },
+    })
+    const bensTurn = assignment("towels", "2026-10-28T09:00:00Z", {
+      kind: "AS_NEEDED",
+      assignees: [{ userId, displayName: "Alex" }, ben],
+      turn: ben,
+    })
+    const viewModel = createHomeApplicationViewModel({
+      dashboard: {
+        weekSummary: { completedCount: 0, totalCount: 0, completionPercentage: 0 },
+        personalWeek: { assignedCount: 0, completedCount: 0 },
+        today: [],
+        thisWeek: [],
+        overdue: [],
+        householdJobs: [yourTurn, bensTurn],
+      },
+      householdId: "household-1",
+      householdName: "The Common Room",
+      householdTimezone: "UTC",
+      currentUserId: userId,
+      displayName: "Alex",
+      notificationCount: 0,
+      status: "loaded",
+      errorMessage: null,
+      refreshError: null,
+      actionError: null,
+      notificationCountError: null,
+      completingIds: new Set(),
+      pushHealth,
+      now: new Date("2026-10-28T15:00:00Z"),
+    })
+
+    expect(viewModel.yoursToday.items.length).toBeGreaterThan(0)
+    expect(viewModel.personalWeek.dueTodayCount).toBe(1)
+    const clearTitles = WEEK_SUMMARY_TEMPLATES.NO_ASSIGNMENTS.map(({ title }) => title)
+    expect(clearTitles).not.toContain(viewModel.personalWeek.title)
   })
 
   it("keeps unavailable dashboards empty and maps push actions without changing API state", () => {

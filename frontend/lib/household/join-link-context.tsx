@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { leaveRouteForHome } from "@/lib/app-title"
 import {
   clearPendingLink,
   readPendingLink,
@@ -21,6 +22,9 @@ type JoinLinkContextValue = {
   reload: () => void
   /** Done with the link: joined, already in, not working, or "Not now". */
   finish: () => void
+  /** The pending link's household name, once its preview has loaded (for the register screen). */
+  householdName: string | null
+  rememberHouseholdName: (name: string) => void
   /** "Welcome to <household>." on Home after joining. */
   welcomeHouseholdName: string | null
   showWelcome: (householdName: string) => void
@@ -39,6 +43,7 @@ export function JoinLinkProvider({
   const [pending, setPending] = useState<PendingHouseholdLink | null>(null)
   const [welcomeHouseholdName, setWelcomeHouseholdName] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const [householdName, setHouseholdName] = useState<string | null>(null)
 
   useEffect(() => {
     if (initialToken) {
@@ -66,14 +71,16 @@ export function JoinLinkProvider({
   const finish = useCallback(() => {
     clearPendingLink()
     setPending(null)
+    setHouseholdName(null)
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/join/")) {
-      // Leave /join/<token> so a reload doesn't open the link again.
-      window.history.replaceState({}, "", "/")
+      // Leave /join/<token> so a reload doesn't open the link again, and drop its tab title.
+      leaveRouteForHome()
     }
   }, [])
 
   const reload = useCallback(() => setPending(readPendingLink()), [])
 
+  const rememberHouseholdName = useCallback((name: string) => setHouseholdName(name), [])
   const showWelcome = useCallback((name: string) => setWelcomeHouseholdName(name), [])
   const dismissWelcome = useCallback(() => setWelcomeHouseholdName(null), [])
 
@@ -85,6 +92,8 @@ export function JoinLinkProvider({
       waitForConfirmation,
       reload,
       finish,
+      householdName,
+      rememberHouseholdName,
       welcomeHouseholdName,
       showWelcome,
       dismissWelcome,
@@ -96,6 +105,8 @@ export function JoinLinkProvider({
       waitForConfirmation,
       reload,
       finish,
+      householdName,
+      rememberHouseholdName,
       welcomeHouseholdName,
       showWelcome,
       dismissWelcome,

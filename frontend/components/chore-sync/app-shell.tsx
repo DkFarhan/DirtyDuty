@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { ThemeProvider, useTheme } from "@/components/theme/theme-provider"
 import type { Screen } from "@/lib/chore-sync/types"
-import { AuthProvider, useAuth } from "@/lib/auth/auth-context"
+import { AUTH_OFFLINE_ERROR, AuthProvider, useAuth } from "@/lib/auth/auth-context"
 import { getAuthRedirect } from "@/lib/auth/routing"
 import { ChoreSyncProvider, useChoreSync } from "@/lib/chore-sync/store"
 import { HouseholdProvider, useHouseholds } from "@/lib/household/household-context"
@@ -82,7 +82,7 @@ function ScreenRouter() {
   const {
     screen,
     adminTab,
-    navigate,
+    redirect,
     openBoardPost,
     openBoardLists,
     setCurrentUser,
@@ -126,19 +126,19 @@ function ScreenRouter() {
       skipNextRouteGuard.current = (postId ? "board-post" : screenTarget) !== screen
       if (postId) openBoardPost(postId)
       else if (listId) openBoardLists(listId)
-      else navigate(screenTarget)
+      else redirect(screenTarget)
       params.delete("screen")
       params.delete("returnTo")
       params.delete("postId")
       params.delete("listId")
       const query = params.toString()
       window.history.replaceState(
-        {},
+        { ddScreen: postId ? "board-post" : screenTarget },
         "",
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
     }
-  }, [isLoading, navigate, openBoardLists, openBoardPost, screen])
+  }, [isLoading, openBoardLists, openBoardPost, redirect, screen])
 
   useEffect(() => {
     if (user) {
@@ -174,18 +174,20 @@ function ScreenRouter() {
       emailVerified,
       user?.displayNamePersonalizationPending,
     )
-    const redirect =
+    const target =
       authRedirect ??
       (isAuthenticated && emailVerified
         ? getHouseholdRedirect(screen, true, householdStatus, households.length)
         : null)
-    if (redirect) navigate(redirect)
+    // The app moved, not the person: replace the entry so Back doesn't return to a screen that
+    // would only redirect again.
+    if (target) redirect(target)
   }, [
     householdStatus,
     households.length,
     isAuthenticated,
     isLoading,
-    navigate,
+    redirect,
     screen,
     emailVerified,
     user?.displayNamePersonalizationPending,
@@ -202,15 +204,15 @@ function ScreenRouter() {
     householdStatus !== "error"
   useEffect(() => {
     if (pendingLink?.autoJoin && readyForPendingJoin && screen !== "join-link") {
-      navigate("join-link")
+      redirect("join-link")
     }
-  }, [navigate, pendingLink?.autoJoin, readyForPendingJoin, screen])
+  }, [pendingLink?.autoJoin, readyForPendingJoin, redirect, screen])
 
   useEffect(() => {
     if (isAuthenticated && screen === "legal-acceptance" && !user?.legalAcceptanceRequired) {
-      navigate("welcome")
+      redirect("welcome")
     }
-  }, [isAuthenticated, navigate, screen, user?.legalAcceptanceRequired])
+  }, [isAuthenticated, redirect, screen, user?.legalAcceptanceRequired])
 
   if (isLoading) return <AppShellLoading />
 
@@ -226,6 +228,9 @@ function ScreenRouter() {
       <AppShellError
         message={authError}
         onRetry={() => void refreshUser().catch(() => undefined)}
+        {...(authError === AUTH_OFFLINE_ERROR
+          ? { title: "Can’t reach DirtyDuty", retryLabel: "Try again" }
+          : {})}
       />
     )
   }

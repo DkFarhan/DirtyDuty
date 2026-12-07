@@ -52,6 +52,25 @@ function renderHome({
 describe("HomeScreenView", () => {
   afterEach(cleanup)
 
+  it("shows the week's counts as plain numbers, without zero padding", () => {
+    renderHome({
+      viewModel: {
+        ...homePreviewFixture,
+        personalWeek: {
+          ...homePreviewFixture.personalWeek,
+          assignedCount: 3,
+          completedCount: 0,
+          dueTodayCount: 1,
+          overdueCount: 12,
+        },
+      },
+    })
+    const stats = Array.from(document.querySelectorAll(`.${styles.personalStats} dd`)).map(
+      (value) => value.textContent,
+    )
+    expect(stats).toEqual(["3", "0", "1", "12"])
+  })
+
   it("keeps the top of Home and replaces the chore sections with Yours today, the house, jobs and Up next", () => {
     renderHome()
 

@@ -381,10 +381,10 @@ describe("server-backed chore data", () => {
           within(yourWeek).queryByText(body) !== null,
       ),
     ).toBe(true)
-    expect(within(yourWeek).getByText("Assigned").previousElementSibling?.textContent).toBe("09")
-    expect(within(yourWeek).getByText("Completed").previousElementSibling?.textContent).toBe("04")
-    expect(within(yourWeek).getByText("Due today").previousElementSibling?.textContent).toBe("01")
-    expect(within(yourWeek).getByText("Overdue").previousElementSibling?.textContent).toBe("01")
+    expect(within(yourWeek).getByText("Assigned").previousElementSibling?.textContent).toBe("9")
+    expect(within(yourWeek).getByText("Completed").previousElementSibling?.textContent).toBe("4")
+    expect(within(yourWeek).getByText("Due today").previousElementSibling?.textContent).toBe("1")
+    expect(within(yourWeek).getByText("Overdue").previousElementSibling?.textContent).toBe("1")
   })
 
   it("shows completed personal chores in the subtle weekly progress bar", async () => {
@@ -423,10 +423,10 @@ describe("server-backed chore data", () => {
     )
 
     const yourWeek = personalWeekSection()
-    expect(within(yourWeek).getByText("Assigned").previousElementSibling?.textContent).toBe("00")
-    expect(within(yourWeek).getByText("Completed").previousElementSibling?.textContent).toBe("00")
-    expect(within(yourWeek).getByText("Due today").previousElementSibling?.textContent).toBe("00")
-    expect(within(yourWeek).getByText("Overdue").previousElementSibling?.textContent).toBe("01")
+    expect(within(yourWeek).getByText("Assigned").previousElementSibling?.textContent).toBe("0")
+    expect(within(yourWeek).getByText("Completed").previousElementSibling?.textContent).toBe("0")
+    expect(within(yourWeek).getByText("Due today").previousElementSibling?.textContent).toBe("0")
+    expect(within(yourWeek).getByText("Overdue").previousElementSibling?.textContent).toBe("1")
     expect(within(yourWeek).queryByRole("img")).toBeNull()
     expect(within(yourWeek).queryByText(/%/)).toBeNull()
     expect(
@@ -469,7 +469,7 @@ describe("server-backed chore data", () => {
     )
     expect(
       within(personalWeekSection()).getByText("Overdue").previousElementSibling?.textContent,
-    ).toBe("00")
+    ).toBe("0")
     vi.useRealTimers()
   })
 
@@ -511,13 +511,13 @@ describe("server-backed chore data", () => {
     })
 
     const yourWeek = personalWeekSection()
-    expect(within(yourWeek).getByText("Assigned").previousElementSibling?.textContent).toBe("00")
+    expect(within(yourWeek).getByText("Assigned").previousElementSibling?.textContent).toBe("0")
     const completed = within(yourWeek).getByText("Completed").previousElementSibling
     const dueToday = within(yourWeek).getByText("Due today").previousElementSibling
     const overdue = within(yourWeek).getByText("Overdue").previousElementSibling
-    expect(completed?.textContent).toBe("00")
-    expect(dueToday?.textContent).toBe("00")
-    expect(overdue?.textContent).toBe("00")
+    expect(completed?.textContent).toBe("0")
+    expect(dueToday?.textContent).toBe("0")
+    expect(overdue?.textContent).toBe("0")
     expect(
       WEEK_SUMMARY_TEMPLATES.NO_ASSIGNMENTS.some(({ title, body }) => {
         return (

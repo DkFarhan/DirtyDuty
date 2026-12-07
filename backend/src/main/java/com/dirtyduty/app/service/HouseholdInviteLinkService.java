@@ -138,16 +138,45 @@ public class HouseholdInviteLinkService {
     return response(token);
   }
 
-  /** Public: the household's name and active member count, nothing else. */
+  /**
+   * Public: the household's name and active member count. A signed-in caller also learns whether
+   * they are already an active member, so the page can say so before they tap Join.
+   */
   @Transactional(readOnly = true)
-  public HouseholdLinkPreviewResponse preview(String token) {
+  public HouseholdLinkPreviewResponse preview(String token, Authentication authentication) {
     LinkTarget target = findTarget(token).orElseThrow(InvalidHouseholdLinkException::new);
     Long count =
         jdbc.queryForObject(
             "SELECT COUNT(*) FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
             Long.class,
             target.householdId());
-    return new HouseholdLinkPreviewResponse(target.name(), count == null ? 0 : count);
+    long activeMembers = count == null ? 0 : count;
+    if (!isSignedIn(authentication)) {
+      return new HouseholdLinkPreviewResponse(target.name(), activeMembers);
+    }
+    Boolean member =
+        jdbc.queryForObject(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM household_memberships m
+              JOIN users u ON u.id = m.user_id
+              WHERE m.household_id=? AND m.status='ACTIVE' AND LOWER(u.email)=LOWER(?)
+            )
+            """,
+            Boolean.class,
+            target.householdId(),
+            authentication.getName());
+    boolean alreadyMember = Boolean.TRUE.equals(member);
+    return new HouseholdLinkPreviewResponse(
+        target.name(), activeMembers, alreadyMember, alreadyMember ? target.householdId() : null);
+  }
+
+  private static boolean isSignedIn(Authentication authentication) {
+    return authentication != null
+        && authentication.isAuthenticated()
+        && !(authentication
+            instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)
+        && authentication.getName() != null;
   }
 
   /**

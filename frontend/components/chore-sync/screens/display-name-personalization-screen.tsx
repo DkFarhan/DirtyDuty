@@ -10,7 +10,7 @@ import styles from "./setup-screens.module.css"
 
 export function DisplayNamePersonalizationScreen() {
   const { user, completeDisplayNamePersonalization } = useAuth()
-  const { navigate } = useChoreSync()
+  const { redirect } = useChoreSync()
   const [displayName, setDisplayName] = useState(user?.displayName ?? "")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -25,8 +25,9 @@ export function DisplayNamePersonalizationScreen() {
     if (busy) return
 
     const trimmedName = displayName.trim()
-    if (!trimmedName || trimmedName.length > 100) {
-      setError("Display name must be between 1 and 100 characters.")
+    // The same 2–100 rule as registration and the server.
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      setError("Display name must be between 2 and 100 characters.")
       return
     }
 
@@ -35,32 +36,12 @@ export function DisplayNamePersonalizationScreen() {
     try {
       const profile = await profileApi.update({ displayName: trimmedName })
       completeDisplayNamePersonalization(profile.displayName)
-      navigate("welcome")
+      redirect("welcome")
     } catch (cause) {
       setError(
         cause instanceof ApiError
           ? cause.message
           : "Unable to save your display name. Please try again.",
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const keepExistingName = async () => {
-    if (busy || !user) return
-
-    setBusy(true)
-    setError("")
-    try {
-      await profileApi.completeDisplayNamePersonalization()
-      completeDisplayNamePersonalization(user.displayName)
-      navigate("welcome")
-    } catch (cause) {
-      setError(
-        cause instanceof ApiError
-          ? cause.message
-          : "Unable to save your preference. Please try again.",
       )
     } finally {
       setBusy(false)
@@ -76,7 +57,7 @@ export function DisplayNamePersonalizationScreen() {
               <UserRound aria-hidden="true" size={27} strokeWidth={1.8} />
             </div>
             <p className={styles.eyebrow}>A little about you</p>
-            <h1 className={styles.title}>What should your roommates call you?</h1>
+            <h1 className={styles.title}>What should your housemates call you?</h1>
             <p className={styles.description}>
               Choose the name your housemates will see when sharing chores and managing your
               household.
@@ -110,21 +91,13 @@ export function DisplayNamePersonalizationScreen() {
               )}
               <button
                 className={styles.primaryButton}
-                disabled={busy || !displayName.trim() || displayName.trim().length > 100}
+                disabled={busy || displayName.trim().length < 2 || displayName.trim().length > 100}
                 type="submit"
               >
                 {busy ? "Saving…" : "Continue"}
                 <ArrowRight aria-hidden="true" size={17} />
               </button>
             </form>
-            <button
-              className={styles.quietButton}
-              disabled={busy}
-              onClick={() => void keepExistingName()}
-              type="button"
-            >
-              {busy ? "Saving…" : "Use my existing name"}
-            </button>
           </div>
         </section>
       </div>

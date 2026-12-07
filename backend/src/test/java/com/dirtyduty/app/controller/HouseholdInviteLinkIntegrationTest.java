@@ -299,6 +299,46 @@ class HouseholdInviteLinkIntegrationTest {
   }
 
   @Test
+  void signedInPreviewSaysWhetherTheCallerIsAlreadyAMember() throws Exception {
+    Session owner = login("owner");
+    UUID householdId = createHousehold(owner, "Member Home");
+    Session member = login("member");
+    Session outsider = login("outsider");
+    String token = getLink(owner, householdId);
+    joinByLink(member, token).andExpect(status().isOk());
+
+    // Signed out: unchanged, nothing about membership.
+    JsonNode anonymous =
+        objectMapper.readTree(
+            preview(token)
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+    assertThat(anonymous.has("alreadyMember")).isFalse();
+    assertThat(anonymous.has("householdId")).isFalse();
+
+    previewAs(member, token)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.householdName").value("Member Home"))
+        .andExpect(jsonPath("$.alreadyMember").value(true))
+        .andExpect(jsonPath("$.householdId").value(householdId.toString()));
+    previewAs(owner, token).andExpect(jsonPath("$.alreadyMember").value(true));
+    previewAs(outsider, token)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.alreadyMember").value(false))
+        .andExpect(jsonPath("$.householdId").doesNotExist());
+
+    // Someone who left is not "already in".
+    jdbc.update(
+        "UPDATE household_memberships SET status='LEFT', left_at=NOW() WHERE user_id=?",
+        member.userId());
+    previewAs(member, token)
+        .andExpect(jsonPath("$.alreadyMember").value(false))
+        .andExpect(jsonPath("$.householdId").doesNotExist());
+  }
+
+  @Test
   void unknownMalformedAndResetTokensGetTheSameGenericAnswer() throws Exception {
     Session owner = login("owner");
     UUID householdId = createHousehold(owner, "Generic Home");
@@ -518,6 +558,15 @@ class HouseholdInviteLinkIntegrationTest {
   private ResultActions preview(String token) throws Exception {
     return mockMvc.perform(
         withSource(post("/api/household-links/preview"))
+            .contentType(APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(java.util.Map.of("token", token))));
+  }
+
+  /** Signed in, still without a CSRF token: the exemption covers the preview either way. */
+  private ResultActions previewAs(Session session, String token) throws Exception {
+    return mockMvc.perform(
+        withSource(post("/api/household-links/preview"))
+            .cookie(session.cookie())
             .contentType(APPLICATION_JSON)
             .content(objectMapper.writeValueAsString(java.util.Map.of("token", token))));
   }

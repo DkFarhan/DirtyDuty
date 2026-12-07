@@ -23,6 +23,7 @@ vi.mock("@/lib/auth/auth-context", () => ({
 vi.mock("@/lib/chore-sync/store", () => ({
   useChoreSync: () => ({
     navigate: mocks.navigate,
+    redirect: mocks.navigate,
     resetUserData: mocks.resetUserData,
   }),
 }))

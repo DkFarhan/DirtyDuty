@@ -60,8 +60,8 @@ public class ProfileService {
   @Transactional
   public ProfileResponse update(UpdateProfileRequest request, Authentication authentication) {
     String displayName = request.displayName().strip();
-    if (displayName.isEmpty() || displayName.length() > 100) {
-      throw new InvalidHouseholdException("Display name must be between 1 and 100 characters.");
+    if (displayName.length() < 2 || displayName.length() > 100) {
+      throw new InvalidHouseholdException("Display name must be between 2 and 100 characters.");
     }
     User user = currentUser(authentication);
     user.setDisplayName(displayName);
