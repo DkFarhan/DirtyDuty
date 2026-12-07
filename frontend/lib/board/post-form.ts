@@ -1,4 +1,5 @@
-import { clockIn, clockLabel, shortDate, todayIn } from "@/lib/household/chore-quick-form"
+import { clockIn, todayIn } from "@/lib/datetime"
+import { clockLabel, shortDate } from "@/lib/household/chore-quick-form"
 import type { BoardMember, BoardPost, BoardPostInput, BoardPostType, NotifyMode } from "./api"
 import type { PostSuggestion } from "./post-suggestions"
 

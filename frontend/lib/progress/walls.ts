@@ -2,6 +2,7 @@
  * Pure builders for the monthly walls (Wall of Fame, Wall of Shame, Hall of Fame): copy and
  * numbers, so the components only render. No React, no fetching.
  */
+import { formatShortDate } from "@/lib/datetime"
 import type { FameWinners, ProgressHallOfFame, ProgressWalls, WallWinner } from "./api"
 
 export type FameKey = "mvp" | "mostReliable" | "bestTeammate"
@@ -43,7 +44,6 @@ const MONTH_NAMES = [
   "November",
   "December",
 ]
-const MONTH_SHORT = MONTH_NAMES.map((name) => name.slice(0, 3))
 
 /** "2026-10-01" → { month: "October", year: 2026, index: 9 }. Calendar dates, no time zone. */
 export function monthParts(isoMonth: string) {
@@ -70,18 +70,8 @@ export function nextMonth(isoMonth: string) {
 
 /** "Dec 1": the day a month's winners are announced (its close, in the household's zone). */
 export function announceDay(closesAt: string, timeZone: string) {
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      month: "numeric",
-      day: "numeric",
-    }).formatToParts(new Date(closesAt))
-    const month = Number(parts.find((part) => part.type === "month")?.value ?? 1)
-    const day = parts.find((part) => part.type === "day")?.value ?? "1"
-    return `${MONTH_SHORT[month - 1]} ${day}`
-  } catch {
-    return "the 1st"
-  }
+  const date = new Date(closesAt)
+  return Number.isNaN(date.getTime()) ? "the 1st" : formatShortDate(date, timeZone)
 }
 
 function plural(count: number, one: string, many = `${one}s`) {

@@ -1,3 +1,4 @@
+import { clockIn, dayKeyIn, formatWeekdayDate, formatWeekdayShort } from "@/lib/datetime"
 import { choreApi, type AssignmentDTO } from "./chores"
 
 /** One change to a single chore occurrence, as chosen in the action sheet. */
@@ -45,19 +46,7 @@ export function localTime(iso: string | null, timeZone: string) {
   if (!iso) return null
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return null
-  try {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-      timeZone,
-    }).formatToParts(date)
-    const hour = parts.find((part) => part.type === "hour")?.value ?? "00"
-    const minute = parts.find((part) => part.type === "minute")?.value ?? "00"
-    return `${hour}:${minute}`
-  } catch {
-    return null
-  }
+  return clockIn(timeZone, date)
 }
 
 /** The UTC instant of a local date and "HH:MM" time in a time zone. */
@@ -69,12 +58,7 @@ export function zonedInstant(date: string, time: string, timeZone: string) {
   let instant = guess
   for (let pass = 0; pass < 2; pass += 1) {
     const shown = localTime(new Date(instant).toISOString(), timeZone)
-    const shownDate = new Intl.DateTimeFormat("en-CA", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      timeZone,
-    }).format(new Date(instant))
+    const shownDate = dayKeyIn(instant, timeZone)
     if (!shown) break
     const [shownHour, shownMinute] = shown.split(":").map(Number)
     const [shownYear, shownMonth, shownDay] = shownDate.split("-").map(Number)
@@ -155,7 +139,7 @@ export function movedFromLabel(assignment: Pick<AssignmentDTO, "originalDate" | 
   // A weekday alone is ambiguous once the move spans a week or more ("Fri" to "Fri").
   const days = to ? Math.abs(Math.round((to.getTime() - from.getTime()) / 86_400_000)) : 7
   if (days >= 7) return `Moved from ${dayLabel(original)}`
-  const weekday = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(from)
+  const weekday = formatWeekdayShort(from, "UTC")
   return `Moved from ${weekday}`
 }
 
@@ -168,12 +152,6 @@ function utcNoon(date: string) {
 
 /** Short day label "Tue, Nov 18" for a YYYY-MM-DD date. */
 export function dayLabel(date: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date)
-  if (!match) return date
-  return new Intl.DateTimeFormat("en", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12)))
+  const day = utcNoon(date)
+  return day ? formatWeekdayDate(day, "UTC") : date
 }

@@ -1,3 +1,4 @@
+import { formatFullWeekdayDate, hourIn } from "@/lib/datetime"
 import type { AssignmentDTO, HouseholdDashboard } from "@/lib/household/chores"
 import { finishedLine } from "@/lib/progress/thanks"
 import { cardRequestView } from "@/lib/household/requests"
@@ -65,39 +66,13 @@ export interface HomeApplicationViewModelInput {
 }
 
 function greetingFor(timeZone: string, date: Date) {
-  let hour = date.getHours()
-  try {
-    hour = Number(
-      new Intl.DateTimeFormat("en", {
-        hour: "numeric",
-        hourCycle: "h23",
-        timeZone,
-      })
-        .formatToParts(date)
-        .find((part) => part.type === "hour")?.value ?? hour,
-    )
-  } catch {
-    // Keep the device-local hour when the household timezone is invalid.
-  }
+  const hour = hourIn(date, timeZone)
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
   return `${greeting},`
 }
 
 function dateLabelFor(timeZone: string, date: Date) {
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      timeZone,
-    }).format(date)
-  } catch {
-    return new Intl.DateTimeFormat("en-US", {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-    }).format(date)
-  }
+  return formatFullWeekdayDate(date, timeZone)
 }
 
 function pushNoticeFor(state: PushHealthState) {

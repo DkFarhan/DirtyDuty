@@ -1,3 +1,4 @@
+import { formatClockTime } from "@/lib/datetime"
 import type { AssignmentDTO, AssignmentStepItem } from "./chores"
 
 /**
@@ -87,19 +88,7 @@ export function tickedByLabel(
   if (!item.ticked || !item.tickedBy) return null
   const who = item.tickedBy.userId === viewerId ? "You" : item.tickedBy.displayName
   if (!item.tickedAt) return who
-  let time: string
-  try {
-    time = new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone,
-    }).format(new Date(item.tickedAt))
-  } catch {
-    time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(
-      new Date(item.tickedAt),
-    )
-  }
-  return `${who} · ${time}`
+  return `${who} · ${formatClockTime(item.tickedAt, timeZone)}`
 }
 
 /** Who ticked shows wherever more than one person can tick: group chores and When needed. */

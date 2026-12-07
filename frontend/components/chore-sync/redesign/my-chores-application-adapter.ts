@@ -1,3 +1,4 @@
+import { dayKeyIn, formatClockTime, formatWeekdayDate } from "@/lib/datetime"
 import { thanksDetailFor } from "./home-application-adapter"
 import { categoryIcon as categoryEmoji, type AssignmentDTO } from "@/lib/household/chores"
 import { cardRequestView } from "@/lib/household/requests"
@@ -87,16 +88,7 @@ function durationLabel(assignment: AssignmentDTO) {
 
 /** "2026-12-04" for an instant, in the household's time zone. */
 function dayKey(at: number, timeZone: string) {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      timeZone,
-    }).format(new Date(at))
-  } catch {
-    return new Date(at).toISOString().slice(0, 10)
-  }
+  return dayKeyIn(at, timeZone)
 }
 
 /** The calendar day before a "2026-12-04" key, so DST and late-evening clocks don't shift it. */
@@ -109,15 +101,7 @@ function clockTime(iso: string | null, timeZone: string) {
   if (!iso) return null
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return null
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone,
-    }).format(at)
-  } catch {
-    return null
-  }
+  return formatClockTime(at, timeZone)
 }
 
 /** "with Sam", "with Sam & Ali", "with 3 others": who else is on it. */
@@ -232,13 +216,7 @@ function cardEntry(
 function dayLabel(key: string, today: string, yesterday: string) {
   if (key === today) return "Today"
   if (key === yesterday) return "Yesterday"
-  const [year, month, day] = key.split("-").map(Number)
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day, 12)))
+  return formatWeekdayDate(key)
 }
 
 function mapCompleted(

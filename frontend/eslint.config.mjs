@@ -32,6 +32,35 @@ export default tseslint.config(
     },
   },
   {
+    // Dates and times are formatted in one place, so every screen shows them the same way.
+    files: ["components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}", "app/**/*.{ts,tsx}"],
+    ignores: [
+      "lib/datetime.ts",
+      "**/*.test.{ts,tsx}",
+      "**/*design-preview*",
+      "**/*design-preview*/**",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "NewExpression[callee.object.name='Intl'][callee.property.name=/^(DateTimeFormat|RelativeTimeFormat)$/]",
+          message: "Use helpers from @/lib/datetime",
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='Intl'][callee.property.name=/^(DateTimeFormat|RelativeTimeFormat)$/]",
+          message: "Use helpers from @/lib/datetime",
+        },
+        {
+          selector: "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]",
+          message: "Use helpers from @/lib/datetime",
+        },
+      ],
+    },
+  },
+  {
     files: ["public/**/*.js"],
     languageOptions: {
       globals: {

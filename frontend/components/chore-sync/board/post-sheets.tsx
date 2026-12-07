@@ -11,7 +11,7 @@ import {
   Wrench,
 } from "lucide-react"
 import type { BoardMember, BoardPostType, NotifyMode } from "@/lib/board/api"
-import { todayIn } from "@/lib/household/chore-quick-form"
+import { todayIn } from "@/lib/datetime"
 import { TYPE_LABELS } from "@/lib/board/post-suggestions"
 import type { PostFormValues } from "@/lib/board/post-form"
 import { FormSheet, ToggleRow, type FormTheme } from "../chore-form/form-sheet"

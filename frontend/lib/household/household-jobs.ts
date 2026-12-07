@@ -1,3 +1,4 @@
+import { dayKeyIn, formatClockTime, formatWeekdayDate } from "@/lib/datetime"
 import { finishedLine, type ThanksSummary } from "@/lib/progress/thanks"
 import type { CardFeedbackView } from "./card-feedback"
 import { stepsChip, type StepsChipView } from "./steps"
@@ -73,15 +74,7 @@ export type JobReminderView =
   | { state: "remind-again" }
 
 function clockTime(at: number, timeZone: string) {
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone,
-    }).format(new Date(at))
-  } catch {
-    return new Date(at).toISOString().slice(11, 16)
-  }
+  return formatClockTime(at, timeZone)
 }
 
 /** The secondary button for a viewer who may flag, from when the job was last flagged. */
@@ -143,42 +136,15 @@ export function timeAgo(iso: string, now: number = Date.now()) {
   return `${weeks} weeks ago`
 }
 
-function dayKey(date: Date, timeZone: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone,
-  }).format(date)
-}
-
 /** "by 8:00 PM today", "by 8:00 PM tomorrow", "Sun, Nov 16 by 8:00 PM". */
 export function deadlineWords(iso: string, timeZone: string, now: number = Date.now()) {
   const due = new Date(iso)
   if (Number.isNaN(due.getTime())) return ""
-  let time: string
-  let day: string
-  try {
-    time = new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone,
-    }).format(due)
-    day = new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      timeZone,
-    }).format(due)
-    const today = dayKey(new Date(now), timeZone)
-    const tomorrow = dayKey(new Date(now + 86_400_000), timeZone)
-    const dueDay = dayKey(due, timeZone)
-    if (dueDay === today) return `by ${time} today`
-    if (dueDay === tomorrow) return `by ${time} tomorrow`
-  } catch {
-    return due.toISOString().slice(0, 10)
-  }
-  return `${day} by ${time}`
+  const time = formatClockTime(due, timeZone)
+  const dueDay = dayKeyIn(due, timeZone)
+  if (dueDay === dayKeyIn(now, timeZone)) return `by ${time} today`
+  if (dueDay === dayKeyIn(now + 86_400_000, timeZone)) return `by ${time} tomorrow`
+  return `${formatWeekdayDate(due, timeZone)} by ${time}`
 }
 
 function firstName(name: string) {

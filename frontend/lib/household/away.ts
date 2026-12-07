@@ -1,3 +1,4 @@
+import { formatShortDate, formatWeekdayDate, formatWeekdayShort } from "@/lib/datetime"
 import { api } from "@/lib/auth/api"
 
 /** Away mode (E10). Dates are ISO days ("2026-11-28"), inclusive, in the household's time zone. */
@@ -68,20 +69,8 @@ function toIso(date: Date) {
   return date.toISOString().slice(0, 10)
 }
 
-/** Today in {@link timeZone}, as an ISO day. */
-export function todayIn(timeZone: string, now: Date = new Date()) {
-  try {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(now)
-    return parts
-  } catch {
-    return toIso(now)
-  }
-}
+// Today in a time zone lives in @/lib/datetime; re-exported for existing imports.
+export { todayIn } from "@/lib/datetime"
 
 export function addDays(iso: string, days: number) {
   const date = toUtcDate(iso)
@@ -96,23 +85,13 @@ export function daysBetween(from: string, to: string) {
 
 /** "Fri, Nov 28". */
 export function formatAwayDay(iso: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(toUtcDate(iso))
+  return formatWeekdayDate(iso)
 }
 
 /** "Sun" when within the coming week, else "Nov 30". */
 export function shortAwayDay(iso: string, today: string) {
   const ahead = daysBetween(today, iso)
-  return new Intl.DateTimeFormat(
-    "en-US",
-    ahead >= 0 && ahead < 7
-      ? { weekday: "short", timeZone: "UTC" }
-      : { month: "short", day: "numeric", timeZone: "UTC" },
-  ).format(toUtcDate(iso))
+  return ahead >= 0 && ahead < 7 ? formatWeekdayShort(iso) : formatShortDate(iso)
 }
 
 // ---- Quick picks ----------------------------------------------------------------------------------

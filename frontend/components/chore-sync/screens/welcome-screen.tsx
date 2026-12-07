@@ -48,7 +48,7 @@ export function WelcomeScreen() {
             <h1 className={styles.title}>Welcome!</h1>
             <p className={styles.description}>
               Let&apos;s set up your household. You can create a new one or join an existing one
-              with an invite code.
+              with an invite&nbsp;code.
             </p>
           </div>
           <div className={styles.choiceGrid}>

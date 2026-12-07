@@ -1,3 +1,4 @@
+import { formatClockTime, formatWeekdayDate, formatWeekdayShort } from "@/lib/datetime"
 import { api } from "@/lib/auth/api"
 import { householdPath, type AssignmentDTO, type AssignmentRequests } from "./chores"
 
@@ -96,42 +97,24 @@ function utcNoon(date: string) {
 /** "Thu" for a calendar date. */
 export function weekdayShort(date: string) {
   const day = utcNoon(date)
-  return day
-    ? new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(day)
-    : date
+  return day ? formatWeekdayShort(day, "UTC") : date
 }
 
 /** "Thu, Nov 27" for a calendar date. */
 export function dayShort(date: string) {
   const day = utcNoon(date)
-  return day
-    ? new Intl.DateTimeFormat("en", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        timeZone: "UTC",
-      }).format(day)
-    : date
+  return day ? formatWeekdayDate(day, "UTC") : date
 }
 
 /** "6 PM", "4:30 PM" in the household's time zone. */
 export function clockLabel(iso: string, timeZone: string) {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ""
-  const parts = new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone,
-  }).formatToParts(date)
-  const hour = parts.find((part) => part.type === "hour")?.value ?? ""
-  const minute = parts.find((part) => part.type === "minute")?.value ?? "00"
-  const period = (parts.find((part) => part.type === "dayPeriod")?.value ?? "").toUpperCase()
-  return minute === "00" ? `${hour} ${period}` : `${hour}:${minute} ${period}`
+  return formatClockTime(date, timeZone).replace(":00 ", " ")
 }
 
 function weekdayAt(iso: string, timeZone: string) {
-  return new Intl.DateTimeFormat("en", { weekday: "short", timeZone }).format(new Date(iso))
+  return formatWeekdayShort(iso, timeZone)
 }
 
 /** "Thu, Nov 27 by 6 PM", or "Thu, Nov 27" with no due time. */

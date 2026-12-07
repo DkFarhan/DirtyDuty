@@ -2,6 +2,7 @@
  * Pure builders for the Progress tab and the header ring: copy, numbers and layout decisions, so
  * the components only render. No React, no fetching.
  */
+import { formatHour, formatWeekdayShort } from "@/lib/datetime"
 import type { ProgressHousehold, ProgressMe, TitleKind, WeekOutcome } from "./api"
 import { ORB_PALETTES, STREAK_LADDER, type StreakOrbName } from "./orbs"
 
@@ -67,24 +68,7 @@ export function headerEyebrow(householdName: string, weekStart: string) {
 /** "CLOSES MON 12 PM" in the household's time zone. */
 export function closesLabel(closesAt: string, timeZone: string) {
   const date = new Date(closesAt)
-  let parts: Intl.DateTimeFormatPart[]
-  try {
-    parts = new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      hour: "numeric",
-      hour12: true,
-      timeZone,
-    }).formatToParts(date)
-  } catch {
-    parts = new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      hour: "numeric",
-      hour12: true,
-      timeZone: "UTC",
-    }).formatToParts(date)
-  }
-  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ""
-  return `CLOSES ${part("weekday")} ${part("hour")} ${part("dayPeriod")}`.toUpperCase()
+  return `CLOSES ${formatWeekdayShort(date, timeZone)} ${formatHour(date, timeZone)}`.toUpperCase()
 }
 
 // ---- Streak hero ---------------------------------------------------------------------------

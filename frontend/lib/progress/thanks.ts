@@ -1,3 +1,4 @@
+import { dayKeyIn, formatWeekdayShort } from "@/lib/datetime"
 import { api } from "@/lib/auth/api"
 import type { StickerKind } from "@/components/progress/sticker"
 
@@ -122,13 +123,7 @@ export function finishedLine(
   now: Date = new Date(),
 ): string {
   if (!finishedAt) return title
-  const dayKey = (date: Date) => {
-    try {
-      return new Intl.DateTimeFormat("en-CA", { timeZone }).format(date)
-    } catch {
-      return date.toISOString().slice(0, 10)
-    }
-  }
+  const dayKey = (date: Date) => dayKeyIn(date, timeZone)
   const done = new Date(finishedAt)
   const today = dayKey(now)
   // The calendar date before today in the household's zone (not now minus 24 hours, which
@@ -141,13 +136,7 @@ export function finishedLine(
       ? "today"
       : dayKey(done) === yesterday
         ? "yesterday"
-        : (() => {
-            try {
-              return new Intl.DateTimeFormat("en", { weekday: "short", timeZone }).format(done)
-            } catch {
-              return new Intl.DateTimeFormat("en", { weekday: "short" }).format(done)
-            }
-          })()
+        : formatWeekdayShort(done, timeZone)
   const timing = late === null ? "" : late ? ", late" : " on time"
   return `${title}, done ${day}${timing}`
 }
