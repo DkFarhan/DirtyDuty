@@ -14,7 +14,7 @@ import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ProfileScreenView } from "./profile-screen-view"
 
 export function ProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
-  const { state, navigate, openNotifications, openAwayMode, lastMainTab } = useChoreSync()
+  const { state, navigate, redirect, openNotifications, openAwayMode, lastMainTab } = useChoreSync()
   const progressEnabled = useProgressEnabled()
   const { activeHousehold } = useHouseholds()
   const [away, setAway] = useState<{ period: AwayPeriod | null } | null>(null)
@@ -90,7 +90,7 @@ export function ProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, "sys
     setIsSubmitting(true)
     try {
       await logout()
-      navigate("login")
+      redirect("login")
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to sign out. Please try again.")
     } finally {

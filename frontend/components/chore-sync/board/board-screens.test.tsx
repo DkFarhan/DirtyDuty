@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   startChoreDraft: vi.fn(),
   invalidate: vi.fn(),
   role: "OWNER",
+  boardPostId: "post-1" as string | null,
 }))
 
 vi.mock("@/lib/chore-sync/store", () => ({
@@ -25,7 +26,7 @@ vi.mock("@/lib/chore-sync/store", () => ({
     state: { currentUser: { id: "me" } },
     navigate: mocks.navigate,
     editingBoardPostId: null,
-    boardPostId: "post-1",
+    boardPostId: mocks.boardPostId,
     boardPostReturn: "board",
     openBoardPost: mocks.openBoardPost,
     openBoardPostForm: vi.fn(),
@@ -384,5 +385,32 @@ describe("Board", () => {
     await renderForm()
     fireEvent.change(titleInput(), { target: { value: "Wi-Fi password" } })
     expect(screen.getByRole("switch", { name: /Pin to house info/ })).toBeTruthy()
+  })
+})
+
+describe("BoardPostScreen without its post", () => {
+  afterEach(() => {
+    cleanup()
+    mocks.boardPostId = "post-1"
+  })
+
+  it("says the post is gone and offers no action when Back refused another user's post", () => {
+    for (const mock of Object.values(mocks)) {
+      if (typeof mock === "function") mock.mockReset()
+    }
+    mocks.boardPostId = null
+    render(<BoardPostScreen theme="light" />)
+
+    expect(screen.getByRole("alert").textContent).toBe("This post is no longer available.")
+    expect(screen.getAllByRole("button").map((button) => button.textContent?.trim())).not.toContain(
+      "Delete",
+    )
+    const backButtons = screen.getAllByRole("button", { name: "Back" })
+    fireEvent.click(backButtons[backButtons.length - 1])
+    expect(mocks.navigate).toHaveBeenCalledWith("board")
+    expect(mocks.get).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.gotIt).not.toHaveBeenCalled()
+    expect(mocks.remind).not.toHaveBeenCalled()
   })
 })

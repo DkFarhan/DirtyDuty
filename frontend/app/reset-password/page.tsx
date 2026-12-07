@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { AppShell } from "@/components/chore-sync/app-shell"
 
 export const metadata: Metadata = {
-  title: "Reset password | DirtyDuty",
+  title: "Reset password",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 }

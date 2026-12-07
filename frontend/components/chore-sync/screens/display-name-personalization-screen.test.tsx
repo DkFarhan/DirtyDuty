@@ -24,7 +24,7 @@ vi.mock("@/lib/auth/auth-context", () => ({
 }))
 
 vi.mock("@/lib/chore-sync/store", () => ({
-  useChoreSync: () => ({ navigate: mocks.navigate }),
+  useChoreSync: () => ({ redirect: mocks.navigate }),
 }))
 
 vi.mock("@/lib/profile/api", () => ({
@@ -59,17 +59,30 @@ describe("DisplayNamePersonalizationScreen", () => {
     expect(mocks.complete).not.toHaveBeenCalled()
   })
 
-  it("keeps the existing name without sending a profile name update when skipped", async () => {
-    mocks.complete.mockResolvedValue(undefined)
+  it("asks housemates for the name and offers no second way to skip it", () => {
     render(<DisplayNamePersonalizationScreen />)
-    fireEvent.click(screen.getByRole("button", { name: "Use my existing name" }))
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "What should your housemates call you?",
+    )
+    expect(screen.queryByText(/roommates/i)).toBeNull()
+    expect(screen.queryByRole("button", { name: "Use my existing name" })).toBeNull()
+  })
 
-    await waitFor(() => {
-      expect(mocks.complete).toHaveBeenCalledOnce()
-      expect(mocks.completeDisplayNamePersonalization).toHaveBeenCalledWith("Signup Name")
-      expect(mocks.navigate).toHaveBeenCalledWith("welcome")
-    })
+  it("needs at least two characters, like registration", () => {
+    render(<DisplayNamePersonalizationScreen />)
+    const input = screen.getByRole("textbox", { name: "Display name" })
+    const button = () => screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement
+
+    fireEvent.change(input, { target: { value: " A " } })
+    expect(button().disabled).toBe(true)
+    fireEvent.submit(input.closest("form")!)
     expect(mocks.update).not.toHaveBeenCalled()
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Display name must be between 2 and 100 characters.",
+    )
+
+    fireEvent.change(input, { target: { value: "Al" } })
+    expect(button().disabled).toBe(false)
   })
 
   it("blocks an empty name and reports a failed save while allowing retry", async () => {

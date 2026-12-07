@@ -25,12 +25,17 @@ public class HouseholdLinkController {
     this.inviteLinkService = inviteLinkService;
   }
 
-  /** Public (no sign-in): household name and active member count. Rate-limited per IP. */
+  /**
+   * Public (no sign-in): household name and active member count; signed in, also whether the caller
+   * is already a member. Rate-limited per IP.
+   */
   @PostMapping("/preview")
   public HouseholdLinkPreviewResponse preview(
-      @RequestBody HouseholdLinkTokenRequest request, HttpServletRequest httpRequest) {
+      @RequestBody HouseholdLinkTokenRequest request,
+      Authentication authentication,
+      HttpServletRequest httpRequest) {
     inviteLinkService.checkPreviewRate(httpRequest.getRemoteAddr());
-    return inviteLinkService.preview(request.token());
+    return inviteLinkService.preview(request.token(), authentication);
   }
 
   @PostMapping("/join")

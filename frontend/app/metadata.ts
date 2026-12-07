@@ -1,9 +1,10 @@
 import type { Metadata } from "next"
+import { DEFAULT_TITLE } from "@/lib/app-title"
 
 export const metadata: Metadata = {
   applicationName: "DirtyDuty",
   title: {
-    default: "DirtyDuty — Keep your home running smoothly",
+    default: DEFAULT_TITLE,
     template: "%s | DirtyDuty",
   },
   description:

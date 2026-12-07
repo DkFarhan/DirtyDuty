@@ -68,6 +68,10 @@ export type HouseholdInviteLink = {
 export type HouseholdLinkPreview = {
   householdName: string
   activeMemberCount: number
+  /** Signed in only: whether you're already an active member. */
+  alreadyMember?: boolean
+  /** Only when {@link alreadyMember}: the household to open. */
+  householdId?: string
 }
 
 export type HouseholdLinkJoinResult = {

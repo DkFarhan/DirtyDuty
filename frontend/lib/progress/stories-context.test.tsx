@@ -98,6 +98,7 @@ afterEach(() => {
 
 describe("ProgressStoriesProvider", () => {
   it("shows the Welcome first, holds the moments behind it, and skips the recap after it", async () => {
+    nav.screen = "progress"
     vi.mocked(progressApi.welcome).mockResolvedValue(welcomePreview(true))
     renderTree()
     await settle()
@@ -145,6 +146,7 @@ describe("ProgressStoriesProvider", () => {
   })
 
   it("rechecks the recap after the Welcome, and holds it behind an open moment", async () => {
+    nav.screen = "progress"
     vi.mocked(progressApi.welcome).mockResolvedValue(welcomePreview(true))
     const view = renderTree()
     await settle()
@@ -173,26 +175,48 @@ describe("ProgressStoriesProvider", () => {
     expect(screen.getByTestId("moment").textContent).toBe("none")
   })
 
-  it("waits for a main tab before showing a story", async () => {
+  it("waits for a main tab before showing the recap", async () => {
     nav.screen = "profile"
-    vi.mocked(progressApi.welcome).mockResolvedValue(welcomePreview(false))
+    vi.mocked(progressApi.welcome).mockResolvedValue({
+      show: false,
+      start: null,
+      medals: null,
+      revealMedals: null,
+      cabinet: null,
+    })
+    vi.mocked(progressApi.recap).mockResolvedValue({ recap: recapPreview("CLEAN") })
     const view = renderTree()
+    await settle()
     await settle()
     expect(screen.getByTestId("story").textContent).toBe("none")
     expect(screen.getByTestId("moment").textContent).toBe("none")
 
     nav.screen = "dashboard"
-    view.rerender(
-      <StaticProgressProvider
-        value={{ status: "enabled", me, householdId: "house-1", viewerId: "user-a" }}
-      >
-        <ProgressStoriesProvider>
-          <ProgressMomentsProvider>
-            <Probe />
-          </ProgressMomentsProvider>
-        </ProgressStoriesProvider>
-      </StaticProgressProvider>,
-    )
+    view.rerender(tree({ ...me }))
+    await settle()
+    expect(screen.getByTestId("story").textContent).toBe("recap")
+  })
+
+  it("opens the Welcome only on the Progress tab, never by itself on Home or during setup", async () => {
+    nav.screen = "create-household"
+    vi.mocked(progressApi.welcome).mockResolvedValue(welcomePreview(false))
+    const view = renderTree()
+    await settle()
+    expect(screen.getByTestId("story").textContent).toBe("none")
+
+    // Home: still no Welcome, and it doesn't hold the moments up meanwhile.
+    nav.screen = "dashboard"
+    view.rerender(tree({ ...me }))
+    await settle()
+    await settle()
+    expect(screen.getByTestId("story").textContent).toBe("none")
+    expect(screen.getByTestId("moment").textContent).toBe("level:13")
+    fireEvent.click(screen.getByText("Dismiss moment"))
+    await settle()
+
+    // The first visit to Progress once it's due.
+    nav.screen = "progress"
+    view.rerender(tree({ ...me }))
     await settle()
     expect(screen.getByTestId("story").textContent).toBe("welcome")
   })

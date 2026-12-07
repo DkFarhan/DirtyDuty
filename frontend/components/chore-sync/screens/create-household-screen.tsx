@@ -10,7 +10,7 @@ import { Info } from "lucide-react"
 import styles from "./setup-screens.module.css"
 
 export function CreateHouseholdScreen() {
-  const { navigate } = useChoreSync()
+  const { navigate, redirect } = useChoreSync()
   const { create, queueCreatedHouseholdInvite } = useHouseholds()
   const [name, setName] = useState("")
   const [desc, setDesc] = useState("")
@@ -32,7 +32,7 @@ export function CreateHouseholdScreen() {
         description: desc.trim() || null,
       })
       queueCreatedHouseholdInvite(created)
-      navigate("dashboard")
+      redirect("dashboard")
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to create household. Please try again.",

@@ -193,14 +193,26 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("error").textContent).toBe("none")
   })
 
-  it("keeps server verification errors distinct from unauthenticated state", async () => {
+  it("tells a network failure (no answer) apart from unauthenticated state", async () => {
     vi.mocked(api.get).mockRejectedValueOnce(new ApiError("offline", null, "network"))
 
     renderAuth()
 
     await waitFor(() => expect(screen.getByTestId("error").textContent).not.toBe("none"))
     expect(screen.getByTestId("authenticated").textContent).toBe("false")
-    expect(screen.getByTestId("error").textContent).toContain("Unable to verify your session")
+    expect(screen.getByTestId("error").textContent).toBe("Check your connection and try again.")
+  })
+
+  it("keeps the session message when the server answers with a failure", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new ApiError("server", 500, "server"))
+
+    renderAuth()
+
+    await waitFor(() => expect(screen.getByTestId("error").textContent).not.toBe("none"))
+    expect(screen.getByTestId("authenticated").textContent).toBe("false")
+    expect(screen.getByTestId("error").textContent).toBe(
+      "Unable to verify your session. Please try again.",
+    )
   })
 
   it("sets the user and fetches fresh CSRF after successful login", async () => {

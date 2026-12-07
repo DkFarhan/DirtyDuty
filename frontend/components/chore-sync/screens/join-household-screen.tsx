@@ -12,7 +12,7 @@ import { Info, Link2 } from "lucide-react"
 import styles from "./setup-screens.module.css"
 
 export function JoinHouseholdScreen() {
-  const { navigate } = useChoreSync()
+  const { navigate, redirect } = useChoreSync()
   const { join } = useHouseholds()
   const joinLink = useOptionalJoinLink()
   const [code, setCode] = useState("")
@@ -34,7 +34,7 @@ export function JoinHouseholdScreen() {
     try {
       await join(input.code)
       setCode("")
-      navigate("dashboard")
+      redirect("dashboard")
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to join household. Please try again.",

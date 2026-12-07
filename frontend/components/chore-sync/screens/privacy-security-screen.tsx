@@ -61,6 +61,7 @@ function ownedHouseholdsFromError(error: ApiError): OwnedHousehold[] {
 export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
   const {
     navigate,
+    redirect,
     resetUserData,
     beginAccountDeletion,
     clearAccountDeletion,
@@ -121,7 +122,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
       params.delete("auth")
       const query = params.toString()
       window.history.replaceState(
-        {},
+        window.history.state,
         "",
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
@@ -140,7 +141,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
       await logout()
       resetUserData()
       clearAccountDeletion()
-      navigate("login")
+      redirect("login")
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to sign out. Please try again.")
     } finally {
@@ -171,7 +172,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
       await changePassword(passwordForm.currentPassword, passwordForm.newPassword)
       setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" })
       resetUserData()
-      navigate("login")
+      redirect("login")
     } catch (cause) {
       setError(
         cause instanceof ApiError
@@ -278,7 +279,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
       clearAccountDeletion()
       setDeleteStage(null)
       setConfirmationOpen(false)
-      navigate("login")
+      redirect("login")
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         setConfirmationOpen(false)

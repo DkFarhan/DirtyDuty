@@ -64,7 +64,8 @@ class AuthServiceTest {
 
     assertThat(response.emailVerified()).isFalse();
     assertThat(capturedUser.getValue().getEmailVerifiedAt()).isNull();
-    assertThat(capturedUser.getValue().isDisplayNamePersonalizationCompleted()).isFalse();
+    // Email sign-up asks for the name on the form, so personalization is already done.
+    assertThat(capturedUser.getValue().isDisplayNamePersonalizationCompleted()).isTrue();
     org.mockito.Mockito.verify(rateLimiter)
         .allow("REGISTER_EMAIL_HOURLY", "new@example.com", 5, java.time.Duration.ofHours(1));
     org.mockito.Mockito.verify(rateLimiter)

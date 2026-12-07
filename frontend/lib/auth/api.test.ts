@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { ApiError, api, clearCsrfToken, getCsrfToken } from "./api"
+import { ApiError, api, clearCsrfToken, getCsrfToken, registerFieldErrors } from "./api"
 
 describe("auth API client", () => {
   const fetchMock = vi.fn()
@@ -483,5 +483,52 @@ describe("auth API client", () => {
     expect(error.details).toMatchObject({
       ownedHouseholds: [{ id: "household-1", name: "Maple House" }],
     })
+  })
+
+  it("names the verification gate instead of an expired security token", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 403,
+          error: "Forbidden",
+          code: "EMAIL_VERIFICATION_REQUIRED",
+          emailVerificationRequired: true,
+        }),
+        { status: 403, headers: { "content-type": "application/json" } },
+      ),
+    )
+
+    const failure: unknown = await api.get("/api/notifications/preferences").catch((error) => error)
+    expect(failure).toBeInstanceOf(ApiError)
+    const message = (failure as ApiError).message
+    expect(message).toBe("Verify your email to continue.")
+    expect(message).not.toMatch(/security token/)
+  })
+})
+
+describe("registerFieldErrors", () => {
+  const serverError = (message: string) =>
+    new ApiError("Please check your information and try again.", 400, "validation", { message })
+
+  it("puts each known server message on its register field", () => {
+    expect(
+      registerFieldErrors(
+        serverError(
+          "{displayName=Display name must be between 2 and 100 characters, email=Email must be valid, password=Password must be between 12 and 128 characters}",
+        ),
+      ),
+    ).toEqual({
+      name: "Display name must be between 2 and 100 characters.",
+      email: "Email must be valid.",
+      password: "Password must be between 12 and 128 characters.",
+    })
+  })
+
+  it("ignores unknown fields and messages, and anything that isn't a 400", () => {
+    expect(registerFieldErrors(serverError("{termsAccepted=must be true}"))).toEqual({})
+    expect(registerFieldErrors(serverError("{email=org.example.Internal}"))).toEqual({})
+    expect(registerFieldErrors(serverError("Validation failed."))).toEqual({})
+    expect(registerFieldErrors(new ApiError("x", 409, "conflict", { message: "{}" }))).toEqual({})
+    expect(registerFieldErrors(new Error("nope"))).toEqual({})
   })
 })

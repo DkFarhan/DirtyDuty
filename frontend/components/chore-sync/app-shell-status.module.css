@@ -38,6 +38,21 @@
   background-image: none;
 }
 
+.messageGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 28px;
+}
+
 .message {
   max-width: 22rem;
   margin: 0;

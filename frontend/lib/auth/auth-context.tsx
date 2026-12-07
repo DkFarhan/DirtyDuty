@@ -71,6 +71,17 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+/** The server answered, but the session couldn't be confirmed. */
+export const AUTH_SESSION_ERROR = "Unable to verify your session. Please try again."
+/** No answer at all (offline, server down): shown under "Can't reach DirtyDuty". */
+export const AUTH_OFFLINE_ERROR = "Check your connection and try again."
+
+function sessionErrorFor(error: unknown) {
+  return error instanceof ApiError && error.kind === "network"
+    ? AUTH_OFFLINE_ERROR
+    : AUTH_SESSION_ERROR
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -98,7 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(null)
         return null
       }
-      setAuthError("Unable to verify your session. Please try again.")
+      setAuthError(sessionErrorFor(error))
       throw error
     }
   }
@@ -113,7 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     Promise.allSettled([refreshUser(), api.get<AuthFeatures>("/api/auth/providers")]).then(
       ([userResult, featuresResult]) => {
         if (userResult.status === "rejected") {
-          setAuthError("Unable to verify your session. Please try again.")
+          setAuthError(sessionErrorFor(userResult.reason))
         }
         if (featuresResult.status === "fulfilled") {
           setFeatures(featuresResult.value)

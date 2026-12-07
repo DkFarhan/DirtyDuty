@@ -194,8 +194,9 @@ function percentage(completedCount: number, totalCount: number) {
   return Math.round((completedCount / totalCount) * 100)
 }
 
-function paddedCount(value: number) {
-  return String(Math.max(0, value)).padStart(2, "0")
+/** A plain count ("0", "3", "12"): no zero padding. */
+function statCount(value: number) {
+  return String(Math.max(0, value))
 }
 
 /** "2 people thanked you today" (Progress phase 7), above Yours today when there are any. */
@@ -444,22 +445,22 @@ export function HomeScreenView({
               )}
               <dl className={styles.personalStats}>
                 <div>
-                  <dd>{paddedCount(viewModel.personalWeek.assignedCount)}</dd>
+                  <dd>{statCount(viewModel.personalWeek.assignedCount)}</dd>
                   <dt>Assigned</dt>
                 </div>
                 <div>
-                  <dd>{paddedCount(viewModel.personalWeek.completedCount)}</dd>
+                  <dd>{statCount(viewModel.personalWeek.completedCount)}</dd>
                   <dt>Completed</dt>
                 </div>
                 <div>
-                  <dd>{paddedCount(viewModel.personalWeek.dueTodayCount)}</dd>
+                  <dd>{statCount(viewModel.personalWeek.dueTodayCount)}</dd>
                   <dt>Due today</dt>
                 </div>
                 <div>
                   <dd
                     className={viewModel.personalWeek.overdueCount > 0 ? styles.overdueValue : ""}
                   >
-                    {paddedCount(viewModel.personalWeek.overdueCount)}
+                    {statCount(viewModel.personalWeek.overdueCount)}
                   </dd>
                   <dt>Overdue</dt>
                 </div>

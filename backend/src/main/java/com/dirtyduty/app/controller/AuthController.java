@@ -13,12 +13,14 @@ import com.dirtyduty.app.dto.auth.LegalAcceptanceRequest;
 import com.dirtyduty.app.dto.auth.LegalAcceptanceResponse;
 import com.dirtyduty.app.dto.auth.LoginRequest;
 import com.dirtyduty.app.dto.auth.LoginResponse;
+import com.dirtyduty.app.dto.auth.PasswordResetCheckRequest;
 import com.dirtyduty.app.dto.auth.PasswordResetConfirmRequest;
 import com.dirtyduty.app.dto.auth.PasswordResetRequest;
 import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.dto.auth.RegisterResponse;
 import com.dirtyduty.app.dto.auth.VerifyEmailRequest;
 import com.dirtyduty.app.entity.User;
+import com.dirtyduty.app.exception.PasswordResetRateLimitedException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.service.AccountRecoveryService;
@@ -207,6 +209,20 @@ public class AuthController {
     return ResponseEntity.ok(java.util.Map.of("message", message));
   }
 
+  /**
+   * Whether a reset link still works, so the page can say so before asking for a new password.
+   * Answers only {valid: true|false}; the token travels in the body and is never logged.
+   */
+  @PostMapping("/password-reset/check")
+  public ResponseEntity<java.util.Map<String, Boolean>> checkPasswordReset(
+      @RequestBody PasswordResetCheckRequest request, HttpServletRequest httpRequest) {
+    Boolean valid = passwordResetService.check(request.token(), httpRequest.getRemoteAddr());
+    if (valid == null) {
+      return ResponseEntity.status(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS).build();
+    }
+    return ResponseEntity.ok(java.util.Map.of("valid", valid));
+  }
+
   @PostMapping("/password-reset/confirm")
   public ResponseEntity<java.util.Map<String, String>> confirmPasswordReset(
       @Valid @RequestBody PasswordResetConfirmRequest request, HttpServletRequest httpRequest) {
@@ -217,6 +233,10 @@ public class AuthController {
               request.token(), request.newPassword(), httpRequest.getRemoteAddr());
     } catch (PasswordResetSamePasswordException exception) {
       return ResponseEntity.badRequest().body(java.util.Map.of("message", exception.getMessage()));
+    } catch (PasswordResetRateLimitedException exception) {
+      // Not "invalid or expired": the link may still work once the window passes.
+      return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+          .body(java.util.Map.of("message", exception.getMessage()));
     }
     if (!changed) {
       return ResponseEntity.badRequest()

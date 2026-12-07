@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppShell } from "./app-shell"
 import { clearCsrfToken } from "../../lib/auth/api"
@@ -32,6 +32,43 @@ vi.mock("@/lib/notifications/api", async (importOriginal) => {
 })
 
 const fetchMock = vi.fn<typeof fetch>()
+
+// Generated per run: no password- or token-like literals in the source.
+const SECRET = `pw-${crypto.randomUUID()}`
+const OTHER_SECRET = `pw-${crypto.randomUUID()}`
+const NEW_SECRET = `pw-${crypto.randomUUID()}`
+const CURRENT_SECRET = `pw-${crypto.randomUUID()}`
+function generatedResetToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
+}
+
+/**
+ * The reset page's server: signed out, a CSRF token, the link check (valid unless said
+ * otherwise) and the reset itself.
+ */
+function resetServer({
+  valid = true,
+  confirm = jsonResponse({ message: "Password changed successfully." }),
+}: { valid?: boolean; confirm?: Response } = {}) {
+  fetchMock.mockImplementation(async (input) => {
+    const url = String(input)
+    if (url.endsWith("/api/auth/me")) return jsonResponse({}, 401)
+    if (url.endsWith("/api/auth/csrf")) {
+      return jsonResponse({ token: "reset-csrf", headerName: "X-CSRF-TOKEN" })
+    }
+    if (url.endsWith("/api/auth/password-reset/check")) return jsonResponse({ valid })
+    if (url.endsWith("/api/auth/password-reset/confirm")) return confirm
+    return jsonResponse({}, 404)
+  })
+}
+
+function requestsTo(path: string) {
+  return fetchMock.mock.calls.filter(([url]) => String(url).endsWith(path))
+}
 const user = {
   userId: "user-1",
   displayName: "Browser User",
@@ -62,11 +99,13 @@ async function openLogin() {
 
 async function fillAndSubmitRegistration() {
   fireEvent.click(screen.getByRole("button", { name: "Sign up" }))
-  fireEvent.change(screen.getByLabelText("Full name"), { target: { value: user.displayName } })
+  fireEvent.change(screen.getByLabelText("What should housemates call you?"), {
+    target: { value: user.displayName },
+  })
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: user.email } })
-  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "StrongPassword123!" } })
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: SECRET } })
   fireEvent.change(screen.getByLabelText("Confirm password"), {
-    target: { value: "StrongPassword123!" },
+    target: { value: SECRET },
   })
   fireEvent.click(screen.getByRole("checkbox", { name: /I agree to the Terms of Service/ }))
   fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
@@ -143,6 +182,45 @@ describe("authentication screens", () => {
     expect(window.location.search).toBe("")
   })
 
+  it("opens a Board post from a notification's URL in place, so Back doesn't reopen it", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith("/api/auth/me")) return jsonResponse(user)
+      if (url.endsWith("/api/households")) {
+        return jsonResponse([
+          {
+            id: "home-1",
+            name: "Apartment 305",
+            timezone: "America/Sao_Paulo",
+            currentUserRole: "OWNER",
+            createdAt: "2026-09-25T12:00:00Z",
+          },
+        ])
+      }
+      return jsonResponse({}, 404)
+    })
+    window.history.replaceState({}, "", "/?screen=board&postId=post-1")
+    const startLength = window.history.length
+
+    render(<AppShell />)
+
+    await waitFor(() => expect(window.history.state?.ddScreen).toBe("board-post"), {
+      timeout: 3_000,
+    })
+    expect(window.history.state.ddView.boardPostId).toBe("post-1")
+    expect(window.history.length).toBe(startLength)
+    expect(window.location.search).toBe("")
+
+    // Stamped for the signed-in user, so Back to it keeps the post.
+    expect(window.history.state.ddViewUid).toBe(user.userId)
+    const postEntry = window.history.state
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate", { state: postEntry }))
+    })
+    expect(window.history.state.ddScreen).toBe("board-post")
+    expect(window.history.state.ddView.boardPostId).toBe("post-1")
+  })
+
   it("shows optional name personalization for a new verified user after auth and household loading", async () => {
     fetchMock.mockImplementation(async (input) => {
       if (String(input).endsWith("/api/auth/me"))
@@ -157,7 +235,7 @@ describe("authentication screens", () => {
       await screen.findByRole(
         "heading",
         {
-          name: "What should your roommates call you?",
+          name: "What should your housemates call you?",
         },
         { timeout: 3_000 },
       ),
@@ -236,7 +314,7 @@ describe("authentication screens", () => {
     await openLogin()
 
     const password = screen.getByLabelText("Password") as HTMLInputElement
-    fireEvent.change(password, { target: { value: "StrongPassword123!" } })
+    fireEvent.change(password, { target: { value: SECRET } })
     expect(password.type).toBe("password")
 
     const showButton = screen.getByRole("button", { name: "Show password" })
@@ -244,14 +322,14 @@ describe("authentication screens", () => {
     expect(showButton.getAttribute("type")).toBe("button")
     fireEvent.click(showButton)
     expect(password.type).toBe("text")
-    expect(password.value).toBe("StrongPassword123!")
+    expect(password.value).toBe(SECRET)
     expect(screen.getByRole("button", { name: "Hide password" }).getAttribute("aria-pressed")).toBe(
       "true",
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Hide password" }))
     expect(password.type).toBe("password")
-    expect(password.value).toBe("StrongPassword123!")
+    expect(password.value).toBe(SECRET)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -262,14 +340,14 @@ describe("authentication screens", () => {
 
     const password = screen.getByLabelText("Password") as HTMLInputElement
     const confirmation = screen.getByLabelText("Confirm password") as HTMLInputElement
-    fireEvent.change(password, { target: { value: "StrongPassword123!" } })
-    fireEvent.change(confirmation, { target: { value: "StrongPassword123!" } })
+    fireEvent.change(password, { target: { value: SECRET } })
+    fireEvent.change(confirmation, { target: { value: SECRET } })
 
     fireEvent.click(screen.getAllByRole("button", { name: "Show password" })[0])
     expect(password.type).toBe("text")
-    expect(password.value).toBe("StrongPassword123!")
+    expect(password.value).toBe(SECRET)
     expect(confirmation.type).toBe("password")
-    expect(confirmation.value).toBe("StrongPassword123!")
+    expect(confirmation.value).toBe(SECRET)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -277,7 +355,9 @@ describe("authentication screens", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({}, 401))
     await openLogin()
     fireEvent.click(screen.getByRole("button", { name: "Sign up" }))
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Browser User" } })
+    fireEvent.change(screen.getByLabelText("What should housemates call you?"), {
+      target: { value: "Browser User" },
+    })
 
     const termsLink = screen.getByRole("link", {
       name: "Terms of Service (opens in a new tab)",
@@ -300,7 +380,9 @@ describe("authentication screens", () => {
       "textContent",
       "Please agree to the Terms of Service and acknowledge the Privacy Policy to create an account.",
     )
-    expect((screen.getByLabelText("Full name") as HTMLInputElement).value).toBe("Browser User")
+    expect(
+      (screen.getByLabelText("What should housemates call you?") as HTMLInputElement).value,
+    ).toBe("Browser User")
     expect(
       fetchMock.mock.calls.some(([url]) => url === "http://localhost:8080/api/auth/register"),
     ).toBe(false)
@@ -310,17 +392,19 @@ describe("authentication screens", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({}, 401))
     await openLogin()
     fireEvent.click(screen.getByRole("button", { name: "Sign up" }))
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "StrongPassword123!" } })
+    fireEvent.change(screen.getByLabelText("What should housemates call you?"), {
+      target: { value: user.displayName },
+    })
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: user.email } })
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: SECRET } })
     fireEvent.change(screen.getByLabelText("Confirm password"), {
-      target: { value: "DifferentPassword123!" },
+      target: { value: OTHER_SECRET },
     })
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree to the Terms of Service/ }))
     fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
 
-    expect(await screen.findByRole("alert")).toHaveProperty(
-      "textContent",
-      "Passwords do not match.",
-    )
+    expect(await screen.findByText("Passwords do not match.")).toBeTruthy()
+    expect(screen.getByLabelText("Confirm password").getAttribute("aria-invalid")).toBe("true")
     expect(
       fetchMock.mock.calls.some(([url]) => url === "http://localhost:8080/api/auth/register"),
     ).toBe(false)
@@ -361,7 +445,7 @@ describe("authentication screens", () => {
     expect(await screen.findByText(`A verification code was sent to ${user.email}.`)).toBeTruthy()
     expect(document.querySelector("main[class*='emailPage']")?.closest(".max-w-none")).toBeTruthy()
     expect(
-      screen.queryByRole("heading", { name: "What should your roommates call you?" }),
+      screen.queryByRole("heading", { name: "What should your housemates call you?" }),
     ).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(6)
     expect(fetchMock.mock.calls[0][0]).toBe("http://localhost:8080/api/auth/me")
@@ -373,7 +457,7 @@ describe("authentication screens", () => {
       JSON.stringify({
         displayName: user.displayName,
         email: user.email,
-        password: "StrongPassword123!",
+        password: SECRET,
         termsAccepted: true,
         privacyPolicyAcknowledged: true,
       }),
@@ -421,7 +505,7 @@ describe("authentication screens", () => {
     expect(document.querySelector("main[class*='emailPage']")?.closest(".max-w-none")).toBeTruthy()
     expect(screen.queryByText(/A verification code was sent/)).toBeNull()
     expect(
-      screen.queryByRole("heading", { name: "What should your roommates call you?" }),
+      screen.queryByRole("heading", { name: "What should your housemates call you?" }),
     ).toBeNull()
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/api/households"))).toBe(
       false,
@@ -469,7 +553,7 @@ describe("authentication screens", () => {
       await screen.findByRole("heading", { name: "Verify your email" }, { timeout: 3_000 }),
     ).toBeTruthy()
     expect(
-      screen.queryByRole("heading", { name: "What should your roommates call you?" }),
+      screen.queryByRole("heading", { name: "What should your housemates call you?" }),
     ).toBeNull()
 
     fireEvent.change(screen.getByLabelText("Six-digit code"), { target: { value: "123456" } })
@@ -478,7 +562,7 @@ describe("authentication screens", () => {
     expect(
       await screen.findByRole(
         "heading",
-        { name: "What should your roommates call you?" },
+        { name: "What should your housemates call you?" },
         { timeout: 3_000 },
       ),
     ).toBeTruthy()
@@ -557,7 +641,7 @@ describe("authentication screens", () => {
 
     await openLogin()
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: user.email } })
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "StrongPassword123!" } })
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: SECRET } })
     fireEvent.click(screen.getByRole("button", { name: "Sign In" }))
 
     expect(await screen.findByText("Welcome!")).toBeTruthy()
@@ -565,7 +649,7 @@ describe("authentication screens", () => {
     expect(fetchMock.mock.calls[2][1]).toMatchObject({
       method: "POST",
       credentials: "include",
-      body: JSON.stringify({ email: user.email, password: "StrongPassword123!" }),
+      body: JSON.stringify({ email: user.email, password: SECRET }),
     })
     expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get("X-CSRF-TOKEN")).toBe(
       "pre-login-csrf",
@@ -679,7 +763,7 @@ describe("authentication screens", () => {
       await screen.findByRole("button", { name: "Sign in and link Google" }, { timeout: 3_000 }),
     ).toBeTruthy()
     fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "StrongPassword123!" },
+      target: { value: SECRET },
     })
     fireEvent.click(screen.getByRole("button", { name: "Sign in and link Google" }))
 
@@ -689,17 +773,15 @@ describe("authentication screens", () => {
     )
     expect(linkRequest?.[1]).toMatchObject({
       method: "POST",
-      body: JSON.stringify({ password: "StrongPassword123!" }),
+      body: JSON.stringify({ password: SECRET }),
     })
     window.history.replaceState({}, "", "/")
   })
 
   it("confirms password reset with the fragment token and removes it from browser history", async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({}, 401))
-      .mockResolvedValueOnce(jsonResponse({ token: "reset-csrf", headerName: "X-CSRF-TOKEN" }))
-      .mockResolvedValueOnce(jsonResponse({ message: "Password changed successfully." }))
-    window.history.replaceState({}, "", "/reset-password#token=secret-reset-token")
+    const token = generatedResetToken()
+    resetServer()
+    window.history.replaceState({}, "", `/reset-password#token=${token}`)
     stubAuthFeatures(fetchMock)
 
     render(<AppShell initialScreen="reset-password" />)
@@ -708,27 +790,61 @@ describe("authentication screens", () => {
     ).toBeTruthy()
     expect(document.querySelector(".max-w-none")).toBeTruthy()
     await waitFor(() => expect(window.location.hash).toBe(""))
+    // Checked first, without using it up.
+    expect(requestsTo("/api/auth/password-reset/check")[0][1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ token }),
+    })
     fireEvent.change(screen.getByLabelText("New password"), {
-      target: { value: "NewStrongPassword123!" },
+      target: { value: NEW_SECRET },
     })
     fireEvent.change(screen.getByLabelText("Confirm new password"), {
-      target: { value: "NewStrongPassword123!" },
+      target: { value: NEW_SECRET },
     })
     fireEvent.click(screen.getByRole("button", { name: "Update password" }))
 
     expect(await screen.findByText("Password updated")).toBeTruthy()
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(fetchMock.mock.calls[2][0]).toBe("http://localhost:8080/api/auth/password-reset/confirm")
-    expect(fetchMock.mock.calls[2][1]).toMatchObject({
+    const confirm = requestsTo("/api/auth/password-reset/confirm")
+    expect(confirm).toHaveLength(1)
+    expect(confirm[0][1]).toMatchObject({
       method: "POST",
-      body: JSON.stringify({ token: "secret-reset-token", newPassword: "NewStrongPassword123!" }),
+      body: JSON.stringify({ token, newPassword: NEW_SECRET }),
     })
+    expect(window.sessionStorage.getItem("password-reset-token")).toBeNull()
+    window.history.replaceState({}, "", "/")
+  })
+
+  it("keeps the link for the tab after a reload, and a newly opened link wins", async () => {
+    const older = generatedResetToken()
+    const newer = generatedResetToken()
+    window.sessionStorage.setItem("password-reset-token", older)
+    resetServer()
+    stubAuthFeatures(fetchMock)
+
+    // Reloaded without the fragment: the kept link is used.
+    window.history.replaceState({}, "", "/reset-password")
+    const first = render(<AppShell initialScreen="reset-password" />)
+    await screen.findByRole("button", { name: "Update password" }, { timeout: 3_000 })
+    expect(requestsTo("/api/auth/password-reset/check").at(-1)?.[1]?.body).toBe(
+      JSON.stringify({ token: older }),
+    )
+    first.unmount()
+
+    // A new link opened in the same tab replaces it.
+    window.history.replaceState({}, "", `/reset-password#token=${newer}`)
+    render(<AppShell initialScreen="reset-password" />)
+    await screen.findByRole("button", { name: "Update password" }, { timeout: 3_000 })
+    expect(requestsTo("/api/auth/password-reset/check").at(-1)?.[1]?.body).toBe(
+      JSON.stringify({ token: newer }),
+    )
+    expect(window.sessionStorage.getItem("password-reset-token")).toBe(newer)
+    window.sessionStorage.clear()
     window.history.replaceState({}, "", "/")
   })
 
   it("validates reset password length before sending the token", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({}, 401))
-    window.history.replaceState({}, "", "/reset-password#token=short-password-reset-token")
+    resetServer()
+    window.history.replaceState({}, "", `/reset-password#token=${generatedResetToken()}`)
     stubAuthFeatures(fetchMock)
 
     render(<AppShell initialScreen="reset-password" />)
@@ -739,56 +855,121 @@ describe("authentication screens", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Update password" }))
 
-    expect((await screen.findByRole("alert")).textContent).toContain("between 12 and 128")
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain("between 12 and 128")
+    await waitFor(() => expect(document.activeElement).toBe(alert))
+    expect(requestsTo("/api/auth/password-reset/confirm")).toHaveLength(0)
+    window.sessionStorage.clear()
     window.history.replaceState({}, "", "/")
   })
 
-  it("explains when a password reset token is invalid or expired", async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({}, 401))
-      .mockResolvedValueOnce(jsonResponse({ token: "reset-csrf", headerName: "X-CSRF-TOKEN" }))
-      .mockResolvedValueOnce(jsonResponse({ message: "invalid" }, 400))
-    window.history.replaceState({}, "", "/reset-password#token=expired-reset-token")
+  it("says an expired link has expired before asking for a password, and offers a new one", async () => {
+    resetServer({ valid: false })
+    window.history.replaceState({}, "", `/reset-password#token=${generatedResetToken()}`)
+    stubAuthFeatures(fetchMock, { google: false, passwordReset: true, emailVerification: false })
+
+    render(<AppShell initialScreen="reset-password" />)
+    expect(
+      await screen.findByRole("heading", { name: "This link has expired" }, { timeout: 3_000 }),
+    ).toBeTruthy()
+    expect(screen.queryByLabelText("New password")).toBeNull()
+    expect(window.sessionStorage.getItem("password-reset-token")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Send a new link" }))
+    expect(await screen.findByRole("heading", { name: "Reset your password" })).toBeTruthy()
+    expect(window.location.pathname).toBe("/")
+    window.history.replaceState({}, "", "/")
+  })
+
+  it("switches to the expired state when the reset itself says the link is no good", async () => {
+    resetServer({ confirm: jsonResponse({ message: "invalid" }, 400) })
+    window.history.replaceState({}, "", `/reset-password#token=${generatedResetToken()}`)
     stubAuthFeatures(fetchMock)
 
     render(<AppShell initialScreen="reset-password" />)
     await screen.findByRole("button", { name: "Update password" }, { timeout: 3_000 })
     fireEvent.change(screen.getByLabelText("New password"), {
-      target: { value: "NewStrongPassword123!" },
+      target: { value: NEW_SECRET },
     })
     fireEvent.change(screen.getByLabelText("Confirm new password"), {
-      target: { value: "NewStrongPassword123!" },
+      target: { value: NEW_SECRET },
     })
     fireEvent.click(screen.getByRole("button", { name: "Update password" }))
 
-    expect(await screen.findByRole("alert")).toHaveProperty(
-      "textContent",
-      "This reset link is invalid or expired. Request a new one.",
-    )
+    expect(await screen.findByRole("heading", { name: "This link has expired" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Send a new link" })).toBeTruthy()
     window.history.replaceState({}, "", "/")
   })
 
+  it("keeps a good link when the reset is rate limited, and lets it be retried", async () => {
+    resetServer()
+    const server = fetchMock.getMockImplementation()!
+    let confirms = 0
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/api/auth/password-reset/confirm") && confirms++ === 0) {
+        return jsonResponse({ message: "Too many attempts." }, 429)
+      }
+      return server(input, init)
+    })
+    const token = generatedResetToken()
+    window.history.replaceState({}, "", `/reset-password#token=${token}`)
+    stubAuthFeatures(fetchMock)
+
+    render(<AppShell initialScreen="reset-password" />)
+    await screen.findByRole("button", { name: "Update password" }, { timeout: 3_000 })
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: NEW_SECRET } })
+    fireEvent.change(screen.getByLabelText("Confirm new password"), {
+      target: { value: NEW_SECRET },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toBe("Too many attempts. Please wait a few minutes and try again.")
+    expect(screen.queryByRole("heading", { name: "This link has expired" })).toBeNull()
+    expect(window.sessionStorage.getItem("password-reset-token")).toBe(token)
+
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }))
+    expect(await screen.findByRole("heading", { name: "Password updated" })).toBeTruthy()
+    const sent = requestsTo("/api/auth/password-reset/confirm").map(([, init]) =>
+      JSON.parse(String(init?.body)),
+    )
+    expect(sent).toHaveLength(2)
+    expect(sent[1].token).toBe(token)
+    window.sessionStorage.clear()
+    window.history.replaceState({}, "", "/")
+  })
+
+  it("returns the address bar to / on Back to sign in", async () => {
+    resetServer()
+    window.history.replaceState({}, "", `/reset-password#token=${generatedResetToken()}`)
+    stubAuthFeatures(fetchMock)
+
+    render(<AppShell initialScreen="reset-password" />)
+    await screen.findByRole("button", { name: "Update password" }, { timeout: 3_000 })
+    fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }))
+
+    expect(await screen.findByRole("button", { name: "Sign In" })).toBeTruthy()
+    expect(window.location.pathname).toBe("/")
+    window.sessionStorage.clear()
+  })
+
   it("shows the distinct same-password reset validation response", async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({}, 401))
-      .mockResolvedValueOnce(jsonResponse({ token: "reset-csrf", headerName: "X-CSRF-TOKEN" }))
-      .mockResolvedValueOnce(
-        jsonResponse(
-          { message: "Your new password must be different from your current password." },
-          400,
-        ),
-      )
-    window.history.replaceState({}, "", "/reset-password#token=still-valid-token")
+    resetServer({
+      confirm: jsonResponse(
+        { message: "Your new password must be different from your current password." },
+        400,
+      ),
+    })
+    window.history.replaceState({}, "", `/reset-password#token=${generatedResetToken()}`)
     stubAuthFeatures(fetchMock)
 
     render(<AppShell initialScreen="reset-password" />)
     await screen.findByRole("button", { name: "Update password" }, { timeout: 3_000 })
     fireEvent.change(screen.getByLabelText("New password"), {
-      target: { value: "CurrentPassword123!" },
+      target: { value: CURRENT_SECRET },
     })
     fireEvent.change(screen.getByLabelText("Confirm new password"), {
-      target: { value: "CurrentPassword123!" },
+      target: { value: CURRENT_SECRET },
     })
     fireEvent.click(screen.getByRole("button", { name: "Update password" }))
 
@@ -796,6 +977,7 @@ describe("authentication screens", () => {
       "textContent",
       "Your new password must be different from your current password.",
     )
+    window.sessionStorage.clear()
     window.history.replaceState({}, "", "/")
   })
 })
@@ -854,7 +1036,7 @@ describe("app shell full-page states", () => {
     ).toBeTruthy()
   })
 
-  it("shows the session error in the light signed-out presentation and retries with refreshUser", async () => {
+  it("says it can't reach DirtyDuty when there's no answer at all, and retries", async () => {
     let meAttempts = 0
     fetchMock.mockImplementation(async (input) => {
       if (String(input).endsWith("/api/auth/me")) {
@@ -869,14 +1051,14 @@ describe("app shell full-page states", () => {
     render(<AppShell />)
     await waitForSplashToFinish()
 
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Unable to verify your session. Please try again.",
-    )
+    expect(screen.getByRole("heading", { name: "Can’t reach DirtyDuty" })).toBeTruthy()
+    expect(screen.getByRole("alert").textContent).toContain("Check your connection and try again.")
+    expect(screen.queryByText(/verify your session/)).toBeNull()
     // Signed-out states keep the intentional light presentation without changing the saved theme.
     expect(document.documentElement.classList.contains("dark")).toBe(false)
     expect(localStorage.getItem("dirtyduty-theme")).toBe("dark")
 
-    const retry = screen.getByRole("button", { name: "Try Again" })
+    const retry = screen.getByRole("button", { name: "Try again" })
     expect(retry.getAttribute("type")).toBe("button")
     retry.focus()
     expect(document.activeElement).toBe(retry)
@@ -889,6 +1071,22 @@ describe("app shell full-page states", () => {
     ).toBeTruthy()
     expect(callsTo("/api/auth/me")).toBe(2)
     expect(callsTo("/api/households")).toBe(1)
+  })
+
+  it("keeps the session message when the server answers but can't confirm the session", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).endsWith("/api/auth/me")) return jsonResponse({}, 500)
+      return jsonResponse({}, 404)
+    })
+
+    render(<AppShell />)
+    await waitForSplashToFinish()
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Unable to verify your session. Please try again.",
+    )
+    expect(screen.queryByText("Can’t reach DirtyDuty")).toBeNull()
+    expect(screen.getByRole("button", { name: "Try Again" })).toBeTruthy()
   })
 
   it("shows a themed loading state while households load for an authenticated user", async () => {

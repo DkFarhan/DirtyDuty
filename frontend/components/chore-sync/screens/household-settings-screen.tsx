@@ -133,7 +133,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       params.delete("auth")
       const query = params.toString()
       window.history.replaceState(
-        {},
+        window.history.state,
         "",
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )

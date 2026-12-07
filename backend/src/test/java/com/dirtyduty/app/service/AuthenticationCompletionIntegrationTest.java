@@ -227,6 +227,95 @@ class AuthenticationCompletionIntegrationTest {
   }
 
   @Test
+  void checkingAResetLinkDoesNotUseItAndReportsOnlyValidOrInvalid() throws Exception {
+    User user = createUser("reset-check");
+    String token = issueResetToken(user);
+
+    assertThat(checkResetLink(token)).isEqualTo("{\"valid\":true}");
+    assertThat(checkResetLink(token)).isEqualTo("{\"valid\":true}");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT used_at FROM password_reset_token WHERE user_id = ?",
+                java.time.OffsetDateTime.class,
+                user.getId()))
+        .isNull();
+
+    // Generated per run: no credential-like literals in the source.
+    String newSecret = "Pw-" + UUID.randomUUID();
+    assertThat(passwordResetService.confirm(token, newSecret, uniqueTestIp())).isTrue();
+    assertThat(checkResetLink(token)).isEqualTo("{\"valid\":false}");
+
+    byte[] randomBytes = new byte[32];
+    new java.security.SecureRandom().nextBytes(randomBytes);
+    String unknown = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+    assertThat(checkResetLink(unknown)).isEqualTo("{\"valid\":false}");
+    assertThat(checkResetLink("not-a-token")).isEqualTo("{\"valid\":false}");
+
+    User expiredUser = createUser("reset-check-expired");
+    String expired = issueResetToken(expiredUser);
+    jdbc.update(
+        "UPDATE password_reset_token SET created_at = NOW() - INTERVAL '2 hours',"
+            + " expires_at = NOW() - INTERVAL '1 hour' WHERE user_id = ?",
+        expiredUser.getId());
+    assertThat(checkResetLink(expired)).isEqualTo("{\"valid\":false}");
+  }
+
+  @Test
+  void checkingResetLinksSharesTheConfirmRateLimit() throws Exception {
+    User user = createUser("reset-check-limit");
+    String token = issueResetToken(user);
+    String sourceIp = uniqueTestIp();
+    assertThat(passwordResetService.check(token, sourceIp)).isTrue();
+    // Fill this address's RESET_CONFIRM_IP bucket for this window and the next, so a window
+    // boundary passing mid-test can't reset the count.
+    String subject = rateLimitSubject(sourceIp);
+    jdbc.update(
+        """
+        INSERT INTO auth_rate_limit_bucket(scope, subject_hash, window_start, request_count)
+        SELECT scope, subject_hash, window_start + 900, 1000
+        FROM auth_rate_limit_bucket WHERE scope = 'RESET_CONFIRM_IP' AND subject_hash = ?
+        ON CONFLICT (scope, subject_hash, window_start) DO NOTHING
+        """,
+        subject);
+    int filled =
+        jdbc.update(
+            "UPDATE auth_rate_limit_bucket SET request_count = 1000"
+                + " WHERE scope = 'RESET_CONFIRM_IP' AND subject_hash = ?",
+            subject);
+    assertThat(filled).isEqualTo(2);
+    assertThat(passwordResetService.check(token, sourceIp)).isNull();
+    // The same bucket as confirm: the link can't be redeemed from that address either, and that
+    // is told apart from a bad link (429, not 400) because the link is still good.
+    org.junit.jupiter.api.Assertions.assertThrows(
+        com.dirtyduty.app.exception.PasswordResetRateLimitedException.class,
+        () -> passwordResetService.confirm(token, "Pw-" + UUID.randomUUID(), sourceIp));
+    MvcResult csrf = csrf(null);
+    mockMvc
+        .perform(
+            post("/api/auth/password-reset/confirm")
+                .cookie(csrf.getResponse().getCookie("SESSION"))
+                .header("X-CSRF-TOKEN", readCsrf(csrf).token())
+                .with(
+                    request -> {
+                      request.setRemoteAddr(sourceIp);
+                      return request;
+                    })
+                .contentType(APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        java.util.Map.of(
+                            "token", token, "newPassword", "Pw-" + UUID.randomUUID()))))
+        .andExpect(status().isTooManyRequests());
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT used_at IS NULL FROM password_reset_token WHERE user_id = ?",
+                Boolean.class,
+                user.getId()))
+        .isTrue();
+    assertThat(passwordResetService.check(token, uniqueTestIp())).isTrue();
+  }
+
+  @Test
   void resetTokenExpirationIsEnforced() {
     User user = createUser("expired");
     String token = issueResetToken(user);
@@ -544,6 +633,26 @@ class AuthenticationCompletionIntegrationTest {
     return token.getValue();
   }
 
+  private String checkResetLink(String token) throws Exception {
+    MvcResult csrf = csrf(null);
+    return mockMvc
+        .perform(
+            post("/api/auth/password-reset/check")
+                .cookie(csrf.getResponse().getCookie("SESSION"))
+                .header("X-CSRF-TOKEN", readCsrf(csrf).token())
+                .with(
+                    request -> {
+                      request.setRemoteAddr(uniqueTestIp());
+                      return request;
+                    })
+                .contentType(APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(java.util.Map.of("token", token))))
+        .andExpect(status().isOk())
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
+  }
+
   private Cookie login(String email, String password) throws Exception {
     MvcResult csrf = csrf(null);
     MvcResult result =
@@ -592,6 +701,20 @@ class AuthenticationCompletionIntegrationTest {
     int first = UUID.randomUUID().hashCode() & 0xff;
     int second = UUID.randomUUID().hashCode() & 0xff;
     return "198.51." + first + "." + second;
+  }
+
+  /** The limiter's key for an identifier: HMAC-SHA256 of the identifier alone. */
+  private String rateLimitSubject(String identifier) {
+    try {
+      var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+      mac.init(
+          new javax.crypto.spec.SecretKeySpec(
+              "local-test-only-hmac-secret-minimum-32".getBytes(StandardCharsets.UTF_8),
+              "HmacSHA256"));
+      return HexFormat.of().formatHex(mac.doFinal(identifier.getBytes(StandardCharsets.UTF_8)));
+    } catch (java.security.GeneralSecurityException exception) {
+      throw new IllegalStateException(exception);
+    }
   }
 
   private String hmac(String scope, String identifier) {

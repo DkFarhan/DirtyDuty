@@ -385,6 +385,10 @@ function messageFor(
   if (status === 429 && (path === "/api/auth/login" || path === "/api/auth/google/link")) {
     return "Too many sign-in attempts. Please wait and try again, or reset your password."
   }
+  if (status === 429 && path === "/api/auth/password-reset/confirm") {
+    // The link may still be good: the reset screen keeps it for a retry.
+    return "Too many attempts. Please wait a few minutes and try again."
+  }
   if (status === 429 && path.startsWith("/api/auth/email-verification/")) {
     return "Please wait before trying again."
   }
@@ -450,6 +454,12 @@ function messageFor(
   if (status === 400 && path === "/api/households/join") {
     return "Invite code is invalid or no longer available."
   }
+  if (status === 403 && hasCode(payload, "EMAIL_VERIFICATION_REQUIRED")) {
+    return "Verify your email to continue."
+  }
+  if (status === 403 && hasCode(payload, "LEGAL_ACCEPTANCE_REQUIRED")) {
+    return "Please accept the Terms of Service and acknowledge the Privacy Policy."
+  }
   if (status === 403 && path.startsWith("/api/households")) {
     return "You are not authorized to perform this household action."
   }
@@ -464,6 +474,13 @@ function messageFor(
   return "Something went wrong. Please try again."
 }
 
+/** The server's machine-readable reason for a 403 (email verification, legal acceptance). */
+function hasCode(payload: unknown, code: string) {
+  return (
+    payload !== null && typeof payload === "object" && "code" in payload && payload.code === code
+  )
+}
+
 async function readPayload(response: Response): Promise<unknown> {
   const contentType = response.headers.get("content-type") ?? ""
   if (!contentType.includes("application/json")) return null
@@ -473,6 +490,52 @@ async function readPayload(response: Response): Promise<unknown> {
   } catch {
     return null
   }
+}
+
+/** Registration's field messages from the server, as written there, by the form field they belong to. */
+const REGISTER_FIELD_MESSAGES: Record<string, { field: RegisterField; messages: string[] }> = {
+  displayName: {
+    field: "name",
+    messages: ["Display name is required", "Display name must be between 2 and 100 characters"],
+  },
+  email: {
+    field: "email",
+    messages: ["Email is required", "Email must be valid", "Email must be 320 characters or fewer"],
+  },
+  password: {
+    field: "password",
+    messages: ["Password is required", "Password must be between 12 and 128 characters"],
+  },
+}
+
+export type RegisterField = "name" | "email" | "password"
+
+/**
+ * The per-field messages in a failed registration (400 "{displayName=…, password=…}"), keyed by
+ * the register form's fields. Only known messages are kept, each ending in a full stop.
+ */
+export function registerFieldErrors(error: unknown): Partial<Record<RegisterField, string>> {
+  if (!(error instanceof ApiError) || error.status !== 400) return {}
+  const details = error.details
+  const raw =
+    details !== null && typeof details === "object" && "message" in details
+      ? (details as { message: unknown }).message
+      : null
+  if (typeof raw !== "string") return {}
+  const body = /^\{([\s\S]*)\}$/.exec(raw)?.[1]
+  if (!body) return {}
+  const result: Partial<Record<RegisterField, string>> = {}
+  const pattern = /(?:^|, )(\w+)=/g
+  const starts = [...body.matchAll(pattern)]
+  starts.forEach((match, index) => {
+    const known = REGISTER_FIELD_MESSAGES[match[1]]
+    const end = index + 1 < starts.length ? starts[index + 1].index : body.length
+    const message = body.slice((match.index ?? 0) + match[0].length, end)
+    if (known && known.messages.includes(message) && !result[known.field]) {
+      result[known.field] = `${message}.`
+    }
+  })
+  return result
 }
 
 async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {

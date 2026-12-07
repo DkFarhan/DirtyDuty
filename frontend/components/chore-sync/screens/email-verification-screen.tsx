@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
+import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { ProductLogo } from "@/components/brand/product-logo"
 import styles from "./setup-screens.module.css"
 
@@ -19,7 +20,7 @@ function formatCountdown(milliseconds: number) {
 }
 
 export function EmailVerificationScreen() {
-  const { navigate } = useChoreSync()
+  const { redirect } = useChoreSync()
   const {
     user,
     emailVerificationStatus,
@@ -41,6 +42,7 @@ export function EmailVerificationScreen() {
   const [newEmail, setNewEmail] = useState("")
   const [password, setPassword] = useState("")
   const [now, setNow] = useState(Date.now())
+  const { containerRef, focusError } = useFocusOnError<HTMLDivElement>()
   const verificationActions = useRef({ refreshEmailVerificationStatus, refreshUser })
   verificationActions.current = { refreshEmailVerificationStatus, refreshUser }
 
@@ -54,7 +56,7 @@ export function EmailVerificationScreen() {
         const status = await verificationActions.current.refreshEmailVerificationStatus()
         if (!active || !status.emailVerified) return
         const currentUser = await verificationActions.current.refreshUser()
-        if (active && currentUser?.emailVerified) navigate("welcome")
+        if (active && currentUser?.emailVerified) redirect("welcome")
       } catch (cause) {
         if (active) {
           setError(
@@ -74,7 +76,7 @@ export function EmailVerificationScreen() {
       active = false
       window.removeEventListener("focus", checkStatus)
     }
-  }, [navigate, user?.userId])
+  }, [redirect, user?.userId])
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 1000)
@@ -84,16 +86,18 @@ export function EmailVerificationScreen() {
   const resendDelay = timeRemaining(emailVerificationStatus?.resendAvailableAt ?? null, now)
   const codeExpiry = timeRemaining(emailVerificationStatus?.codeExpiresAt ?? null, now)
 
-  const handleVerify = async () => {
+  const handleVerify = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     if (code.length !== 6 || isSubmitting) return
     setError("")
     setIsSubmitting(true)
     try {
       const verifiedUser = await verifyEmail(code)
       if (verifiedUser.emailVerified) {
-        navigate("welcome")
+        redirect("welcome")
       } else {
         setError("Your email is still awaiting verification. Please try again.")
+        focusError()
       }
     } catch (cause) {
       setError(
@@ -101,6 +105,7 @@ export function EmailVerificationScreen() {
           ? cause.message
           : "Unable to verify your email. Please try again.",
       )
+      focusError()
     } finally {
       setIsSubmitting(false)
     }
@@ -121,19 +126,21 @@ export function EmailVerificationScreen() {
     }
   }
 
-  const handleCorrectEmail = async () => {
+  const handleCorrectEmail = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     if (isCorrectingEmail || !newEmail.trim() || !password) return
     setError("")
     setIsCorrectingEmail(true)
     try {
       await correctVerificationEmail(newEmail.trim(), password)
-      navigate("login")
+      redirect("login")
     } catch (cause) {
       setError(
         cause instanceof ApiError
           ? cause.message
           : "Unable to update your email. Please try again.",
       )
+      focusError()
     } finally {
       setIsCorrectingEmail(false)
     }
@@ -145,7 +152,7 @@ export function EmailVerificationScreen() {
     setIsLoggingOut(true)
     try {
       await logout()
-      navigate("login")
+      redirect("login")
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to sign out. Please try again.")
     } finally {
@@ -170,7 +177,7 @@ export function EmailVerificationScreen() {
           </p>
         </header>
 
-        <div className={styles.emailCard}>
+        <div className={styles.emailCard} ref={containerRef}>
           {emailVerificationStatus?.deliveryState === "SENT" && (
             <p className={`${styles.emailDelivery} ${styles.emailDeliverySent}`} role="status">
               A verification code was sent to {emailVerificationStatus.email}.
@@ -193,51 +200,52 @@ export function EmailVerificationScreen() {
             </p>
           )}
 
-          <label className={styles.emailCodeLabel} htmlFor="verification-code">
-            Six-digit code
-          </label>
-          <input
-            autoComplete="one-time-code"
-            autoFocus
-            className={styles.emailCodeInput}
-            disabled={isSubmitting}
-            id="verification-code"
-            inputMode="numeric"
-            maxLength={6}
-            name="one-time-code"
-            onChange={(event) => {
-              setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-              setError("")
-            }}
-            pattern="[0-9]{6}"
-            type="text"
-            value={code}
-          />
-          {emailVerificationStatus?.codeExpiresAt && codeExpiry > 0 && (
-            <p className={styles.emailExpiry} role="status">
-              This code expires in {formatCountdown(codeExpiry)}.
-            </p>
-          )}
+          <form className="contents" noValidate onSubmit={(event) => void handleVerify(event)}>
+            <label className={styles.emailCodeLabel} htmlFor="verification-code">
+              Six-digit code
+            </label>
+            <input
+              autoComplete="one-time-code"
+              autoFocus
+              className={styles.emailCodeInput}
+              disabled={isSubmitting}
+              id="verification-code"
+              inputMode="numeric"
+              maxLength={6}
+              name="one-time-code"
+              onChange={(event) => {
+                setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                setError("")
+              }}
+              pattern="[0-9]{6}"
+              type="text"
+              value={code}
+            />
+            {emailVerificationStatus?.codeExpiresAt && codeExpiry > 0 && (
+              <p className={styles.emailExpiry} role="status">
+                This code expires in {formatCountdown(codeExpiry)}.
+              </p>
+            )}
 
-          {error && (
-            <p className={styles.emailError} role="alert">
-              {error}
-            </p>
-          )}
-          {isCheckingStatus && (
-            <p className={styles.emailChecking} role="status">
-              Checking verification status…
-            </p>
-          )}
+            {error && (
+              <p className={styles.emailError} role="alert" tabIndex={-1}>
+                {error}
+              </p>
+            )}
+            {isCheckingStatus && (
+              <p className={styles.emailChecking} role="status">
+                Checking verification status…
+              </p>
+            )}
 
-          <button
-            className={styles.emailPrimaryButton}
-            disabled={code.length !== 6 || isSubmitting}
-            onClick={() => void handleVerify()}
-            type="button"
-          >
-            {isSubmitting ? "Verifying…" : "Verify email"}
-          </button>
+            <button
+              className={styles.emailPrimaryButton}
+              disabled={code.length !== 6 || isSubmitting}
+              type="submit"
+            >
+              {isSubmitting ? "Verifying…" : "Verify email"}
+            </button>
+          </form>
 
           <div className={styles.emailResend}>
             <p>Didn&apos;t receive a code?</p>
@@ -267,7 +275,11 @@ export function EmailVerificationScreen() {
               {isChangingEmail ? "Cancel email change" : "Wrong email address?"}
             </button>
             {isChangingEmail && (
-              <div className={styles.emailCorrectionForm}>
+              <form
+                className={styles.emailCorrectionForm}
+                noValidate
+                onSubmit={(event) => void handleCorrectEmail(event)}
+              >
                 <label className={styles.emailFieldLabel} htmlFor="verification-new-email">
                   Correct email
                 </label>
@@ -293,12 +305,11 @@ export function EmailVerificationScreen() {
                 <button
                   className={styles.emailCorrectionButton}
                   disabled={isCorrectingEmail || !newEmail.trim() || !password}
-                  onClick={() => void handleCorrectEmail()}
-                  type="button"
+                  type="submit"
                 >
                   {isCorrectingEmail ? "Updating email…" : "Update email and sign in"}
                 </button>
-              </div>
+              </form>
             )}
           </div>
         </div>

@@ -144,7 +144,14 @@ function clearConfirmation(userId: string, fingerprint: string) {
 }
 
 export function PushSubscriptionHealthProvider({ children }: { children: React.ReactNode }) {
-  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth()
+  const { user, isAuthenticated: signedIn, isLoading: isAuthLoading, features } = useAuth()
+  // Notification settings answer 403 until the account is verified and has accepted the terms,
+  // so "signed in" here means through those gates. The checks below run again when it flips
+  // (verifying in the same visit), instead of reporting the 403 as an expired security token.
+  const isAuthenticated =
+    signedIn &&
+    (features.emailVerification === false || user?.emailVerified === true) &&
+    user?.legalAcceptanceRequired !== true
   const [state, setState] = useState<PushHealthState>({
     status: "loading",
     reason: null,

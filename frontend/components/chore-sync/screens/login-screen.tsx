@@ -3,28 +3,40 @@
 import { useEffect, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
+import {
+  clearAuthDraft,
+  clearHandedOffEmail,
+  readAuthDraft,
+  readHandedOffEmail,
+  saveAuthDraft,
+} from "@/lib/auth/auth-draft"
 import { useChoreSync } from "@/lib/chore-sync/store"
+import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { PasswordInput } from "@/components/ui/password-input"
 import { GoogleSignInButton } from "../google-sign-in-button"
 import { AuthScreenLayout } from "./auth-screen-layout"
 import styles from "./auth-screens.module.css"
 
 export function LoginScreen() {
-  const { navigate } = useChoreSync()
+  const { navigate, redirect } = useChoreSync()
   const { login, authNotice, dismissAuthNotice, features, completeGoogleLink } = useAuth()
-  const [email, setEmail] = useState("")
+  const [email, setEmail] = useState(() => readAuthDraft<{ email: string }>("login").email ?? "")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [googleLinkRequired, setGoogleLinkRequired] = useState(false)
   const [oauthMessage, setOauthMessage] = useState("")
   const [linkBusy, setLinkBusy] = useState(false)
+  const { containerRef, focusError } = useFocusOnError()
+
+  // The email survives moving between screens (in memory only); the password never leaves the form.
+  useEffect(() => saveAuthDraft("login", { email }), [email])
 
   useEffect(() => {
-    const prefillEmail = window.sessionStorage.getItem("auth-prefill-email")
+    const prefillEmail = readHandedOffEmail()
     if (prefillEmail) {
       setEmail(prefillEmail)
-      window.sessionStorage.removeItem("auth-prefill-email")
+      clearHandedOffEmail()
     }
     const params = new URLSearchParams(window.location.search)
     const authResult = params.get("auth")
@@ -40,7 +52,7 @@ export function LoginScreen() {
       params.delete("auth")
       const query = params.toString()
       window.history.replaceState(
-        {},
+        { ...window.history.state, ddScreen: "login" },
         "",
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
@@ -53,7 +65,8 @@ export function LoginScreen() {
     setError("")
     try {
       await completeGoogleLink(password)
-      navigate("welcome")
+      clearAuthDraft("login")
+      redirect("welcome")
     } catch (cause) {
       setError(
         cause instanceof ApiError && cause.status === 429
@@ -67,17 +80,20 @@ export function LoginScreen() {
     }
   }
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     if (isSubmitting) return
     setError("")
     setIsSubmitting(true)
 
     try {
       const authenticatedUser = await login(email, password)
-      navigate(authenticatedUser.emailVerified ? "welcome" : "verify-email")
+      clearAuthDraft("login")
+      redirect(authenticatedUser.emailVerified ? "welcome" : "verify-email")
     } catch (cause) {
       if (cause instanceof ApiError) setError(cause.message)
       else setError("Unable to sign in. Please try again.")
+      focusError()
     } finally {
       setIsSubmitting(false)
     }
@@ -118,66 +134,72 @@ export function LoginScreen() {
           </div>
         </div>
       )}
-      <div className={styles.formStack}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="login-email">
-            Email
-          </label>
-          <input
-            autoComplete="email"
-            className={styles.input}
-            id="login-email"
-            name="email"
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            type="email"
-            value={email}
-          />
-        </div>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="login-password">
-            Password
-          </label>
-          <PasswordInput
-            autoComplete="current-password"
-            className={styles.input}
-            id="login-password"
-            name="password"
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Enter your password"
-            toggleClassName={styles.passwordToggle}
-            value={password}
-          />
-        </div>
-        {(features.passwordReset || features.emailVerification) && (
-          <div className={styles.forgotLinkRow}>
-            <button
-              className={styles.textButton}
-              onClick={() => navigate("forgot-password")}
-              type="button"
-            >
-              Forgot password?
-            </button>
+      <form
+        className="contents"
+        noValidate
+        onSubmit={(event) => void handleSubmit(event)}
+        ref={containerRef}
+      >
+        <div className={styles.formStack}>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="login-email">
+              Email
+            </label>
+            <input
+              autoComplete="email"
+              className={styles.input}
+              id="login-email"
+              name="email"
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="you@example.com"
+              type="email"
+              value={email}
+            />
           </div>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="login-password">
+              Password
+            </label>
+            <PasswordInput
+              autoComplete="current-password"
+              className={styles.input}
+              id="login-password"
+              name="password"
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Enter your password"
+              toggleClassName={styles.passwordToggle}
+              value={password}
+            />
+          </div>
+          {(features.passwordReset || features.emailVerification) && (
+            <div className={styles.forgotLinkRow}>
+              <button
+                className={styles.textButton}
+                onClick={() => navigate("forgot-password")}
+                type="button"
+              >
+                Forgot password?
+              </button>
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <p className={styles.error} role="alert" tabIndex={-1}>
+            {error}
+          </p>
         )}
-      </div>
 
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-
-      <div className={styles.actionSpace}>
-        <button
-          className={`${styles.primaryButton} auth-primary-button`}
-          disabled={isSubmitting}
-          onClick={() => void handleSubmit()}
-          type="button"
-        >
-          {isSubmitting ? "Signing In..." : "Sign In"}
-        </button>
-      </div>
+        <div className={styles.actionSpace}>
+          <button
+            className={`${styles.primaryButton} auth-primary-button`}
+            disabled={isSubmitting}
+            type="submit"
+          >
+            {isSubmitting ? "Signing In..." : "Sign In"}
+          </button>
+        </div>
+      </form>
 
       {googleLinkRequired && (
         <div className={styles.inlinePanel}>

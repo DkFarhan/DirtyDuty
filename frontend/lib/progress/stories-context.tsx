@@ -158,15 +158,18 @@ export function ProgressStoriesProvider({ children }: { children: React.ReactNod
   const waiting = pending && pending.scope === scope ? pending.story : null
   const showing = current && current.scope === scope ? current.story : null
 
+  // The Welcome introduces Progress, so it opens there (the first visit once it's due), never by
+  // itself over Home or setup; the recap opens on any main tab.
+  const waitingPlace = waiting?.kind === "welcome" ? screen === "progress" : onMainTab
   useEffect(() => {
     // One story or moment at a time: a recap that arrives while a moment is up waits for it.
-    if (!scope || !waiting || showing || !onMainTab || otherModalOpen || momentOpen) return
+    if (!scope || !waiting || showing || !waitingPlace || otherModalOpen || momentOpen) return
     shown.current.add(
       waiting.kind === "welcome" ? `${scope}:welcome` : `${scope}:recap:${waiting.recap.weekStart}`,
     )
     setCurrent({ scope, story: waiting })
     setPending(null)
-  }, [momentOpen, onMainTab, otherModalOpen, scope, showing, waiting])
+  }, [momentOpen, otherModalOpen, scope, showing, waiting, waitingPlace])
 
   const finishWelcome = useCallback(() => {
     setCurrent((open) => {
@@ -204,14 +207,18 @@ export function ProgressStoriesProvider({ children }: { children: React.ReactNod
       scope
         ? {
             current: showing,
+            // A Welcome waiting for the Progress tab doesn't hold up moments elsewhere.
             blocking:
-              step === "welcome" || step === "recap" || Boolean(waiting) || Boolean(showing),
+              step === "welcome" ||
+              step === "recap" ||
+              (Boolean(waiting) && (waiting?.kind !== "welcome" || waitingPlace)) ||
+              Boolean(showing),
             finishWelcome,
             closeRecap,
             reportMoment: setMomentOpen,
           }
         : OFF,
-    [closeRecap, finishWelcome, scope, showing, step, waiting],
+    [closeRecap, finishWelcome, scope, showing, step, waiting, waitingPlace],
   )
 
   return <StoriesContext.Provider value={value}>{children}</StoriesContext.Provider>

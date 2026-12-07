@@ -7,13 +7,21 @@ import { ApiError } from "@/lib/auth/api"
 import type { PushSubscriptionHealth } from "./api"
 import { PushSubscriptionHealthProvider, usePushSubscriptionHealth } from "./push-health"
 
+type AuthLike = {
+  user: { userId: string; emailVerified: boolean; legalAcceptanceRequired?: boolean } | null
+  isAuthenticated: boolean
+  isLoading: boolean
+  features: { emailVerification: boolean }
+}
+
 const mocks = vi.hoisted(() => ({
   auth: {
     value: {
-      user: { userId: "user-1" },
+      user: { userId: "user-1", emailVerified: true },
       isAuthenticated: true,
       isLoading: false,
-    },
+      features: { emailVerification: true },
+    } as AuthLike,
   },
   preferences: vi.fn(),
   confirm: vi.fn(),
@@ -104,9 +112,10 @@ describe("push subscription health", () => {
     vi.stubGlobal("crypto", webcrypto)
     Object.defineProperty(window, "crypto", { configurable: true, value: webcrypto })
     mocks.auth.value = {
-      user: { userId: "user-1" },
+      user: { userId: "user-1", emailVerified: true },
       isAuthenticated: true,
       isLoading: false,
+      features: { emailVerification: true },
     }
     mocks.preferences.mockReset().mockResolvedValue({ pushEnabled: true })
     mocks.confirm.mockReset().mockResolvedValue(confirmed)
@@ -388,6 +397,33 @@ describe("push subscription health", () => {
     expect(mocks.create).not.toHaveBeenCalled()
   })
 
+  it("waits for email verification before reading preferences, then checks once verified", async () => {
+    mocks.auth.value = {
+      user: { userId: "user-1", emailVerified: false },
+      isAuthenticated: true,
+      isLoading: false,
+      features: { emailVerification: true },
+    }
+    const { rerender } = renderHealth()
+    await act(async () => undefined)
+    expect(mocks.preferences).not.toHaveBeenCalled()
+    expect(screen.queryByText(/security token expired/i)).toBeNull()
+
+    // Verified in the same visit (register → verify → name → household, no reload).
+    mocks.auth.value = {
+      user: { userId: "user-1", emailVerified: true },
+      isAuthenticated: true,
+      isLoading: false,
+      features: { emailVerification: true },
+    }
+    rerender(
+      <PushSubscriptionHealthProvider>
+        <Probe />
+      </PushSubscriptionHealthProvider>,
+    )
+    await waitFor(() => expect(mocks.preferences).toHaveBeenCalledOnce())
+  })
+
   it("retries a failed preference lookup before checking subscription health", async () => {
     mocks.preferences
       .mockRejectedValueOnce(new Error("network unavailable"))
@@ -438,9 +474,10 @@ describe("push subscription health", () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledOnce())
 
     mocks.auth.value = {
-      user: { userId: "user-2" },
+      user: { userId: "user-2", emailVerified: true },
       isAuthenticated: true,
       isLoading: false,
+      features: { emailVerification: true },
     }
     rerender(
       <PushSubscriptionHealthProvider>
@@ -484,9 +521,10 @@ describe("push subscription health", () => {
     await waitFor(() => expect(mocks.inspectDevice).toHaveBeenCalledOnce())
 
     mocks.auth.value = {
-      user: { userId: "user-2" },
+      user: { userId: "user-2", emailVerified: true },
       isAuthenticated: true,
       isLoading: false,
+      features: { emailVerification: true },
     }
     rerender(
       <PushSubscriptionHealthProvider>
@@ -528,9 +566,10 @@ describe("push subscription health", () => {
     await waitFor(() => expect(mocks.prepareWorker).toHaveBeenCalledOnce())
 
     mocks.auth.value = {
-      user: { userId: "user-2" },
+      user: { userId: "user-2", emailVerified: true },
       isAuthenticated: true,
       isLoading: false,
+      features: { emailVerification: true },
     }
     rerender(
       <PushSubscriptionHealthProvider>

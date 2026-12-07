@@ -29,7 +29,8 @@ vi.mock("@/lib/auth/auth-context", () => ({
 }))
 
 vi.mock("@/lib/chore-sync/store", () => ({
-  useChoreSync: () => ({ navigate: mocks.navigate }),
+  // redirect (replacing the history entry) shares the spy: the tests check where it goes.
+  useChoreSync: () => ({ navigate: mocks.navigate, redirect: mocks.navigate }),
 }))
 
 import { EmailVerificationScreen } from "./email-verification-screen"
@@ -124,8 +125,28 @@ describe("EmailVerificationScreen", () => {
     fireEvent.change(code, { target: { value: "123456" } })
     fireEvent.click(screen.getByRole("button", { name: "Verify email" }))
 
-    expect((await screen.findByRole("alert")).textContent).toContain("That code has expired.")
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain("That code has expired.")
     expect((code as HTMLInputElement).value).toBe("123456")
+    await waitFor(() => expect(document.activeElement).toBe(alert))
+  })
+
+  it("verifies from a real form, and the correction is a form of its own", async () => {
+    render(<EmailVerificationScreen />)
+    const code = await screen.findByRole("textbox", { name: "Six-digit code" })
+    fireEvent.change(code, { target: { value: "123456" } })
+    const verify = screen.getByRole("button", { name: "Verify email" })
+    expect(verify.getAttribute("type")).toBe("submit")
+    fireEvent.submit(verify.closest("form")!)
+    fireEvent.submit(verify.closest("form")!)
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("welcome"))
+    expect(mocks.auth.verifyEmail).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole("button", { name: "Wrong email address?" }))
+    const update = screen.getByRole("button", { name: "Update email and sign in" })
+    expect(update.getAttribute("type")).toBe("submit")
+    expect(update.closest("form")).not.toBe(verify.closest("form"))
+    expect(screen.getByRole("button", { name: "Resend code" }).getAttribute("type")).toBe("button")
   })
 
   it("shows a distinct status-checking presentation while verification status is loading", async () => {
@@ -136,6 +157,8 @@ describe("EmailVerificationScreen", () => {
   })
 
   it("submits the wrong-email flow and returns to login", async () => {
+    // Generated per run: no credential-like literals in the source.
+    const secret = `pw-${crypto.randomUUID()}`
     render(<EmailVerificationScreen />)
     await screen.findByText("A verification code was sent to pending@example.com.")
     fireEvent.click(screen.getByRole("button", { name: "Wrong email address?" }))
@@ -143,14 +166,14 @@ describe("EmailVerificationScreen", () => {
       target: { value: "correct@example.com" },
     })
     fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "account-password" },
+      target: { value: secret },
     })
     fireEvent.click(screen.getByRole("button", { name: "Update email and sign in" }))
 
     await waitFor(() =>
       expect(mocks.auth.correctVerificationEmail).toHaveBeenCalledWith(
         "correct@example.com",
-        "account-password",
+        secret,
       ),
     )
     expect(mocks.navigate).toHaveBeenCalledWith("login")

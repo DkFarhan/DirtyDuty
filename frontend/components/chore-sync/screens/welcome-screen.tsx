@@ -8,7 +8,7 @@ import { useState } from "react"
 import styles from "./setup-screens.module.css"
 
 export function WelcomeScreen() {
-  const { navigate, clearAccountDeletion } = useChoreSync()
+  const { navigate, redirect, clearAccountDeletion } = useChoreSync()
   const { logout } = useAuth()
   const [loggingOut, setLoggingOut] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -19,7 +19,7 @@ export function WelcomeScreen() {
     try {
       await logout()
       clearAccountDeletion()
-      navigate("login")
+      redirect("login")
     } catch {
       setError("Unable to sign out. Please try again.")
       setLoggingOut(false)
