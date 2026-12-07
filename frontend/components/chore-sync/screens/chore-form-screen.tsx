@@ -108,6 +108,11 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const { state, screen, navigate, editingChoreId, choreDraft, clearChoreDraft } = useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const isEditing = screen === "edit-chore"
+  /**
+   * Edit chore without a chore (Back reached an entry whose chore was another user's): never a
+   * blank form, which would create a chore in place of the edit.
+   */
+  const missingChore = isEditing && !editingChoreId
   const viewerId = state.currentUser.id
   const householdId = household?.id
   const timezone = household?.timezone ?? "UTC"
@@ -171,6 +176,11 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   )
 
   useEffect(() => {
+    if (missingChore) {
+      setLoadError(null)
+      setLoading(false)
+      return
+    }
     if (!householdId) {
       setLoadError("Your household could not be found. Return to Household and try again.")
       setLoading(false)
@@ -252,7 +262,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
       cancelled = true
     }
     // The draft is read once, when the form opens, so it isn't a dependency.
-  }, [editingChoreId, householdId, isEditing, timezone, viewerId])
+  }, [editingChoreId, householdId, isEditing, missingChore, timezone, viewerId])
 
   // "What needs doing?" gets focus when a new chore's form appears.
   const ready = values !== null
@@ -283,7 +293,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   }
 
   const save = async () => {
-    if (!householdId || !values || savingRef.current) return
+    if (missingChore || !householdId || !values || savingRef.current) return
     const result = buildQuickRequest(values, context)
     if ("error" in result) {
       setFieldError(result.error)
@@ -314,7 +324,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   }
 
   const archive = async () => {
-    if (!householdId || !chore || archiving) return
+    if (missingChore || !householdId || !chore || archiving) return
     setArchiving(true)
     setArchiveError(null)
     try {
@@ -402,11 +412,11 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
 
   const rootClass = `flex min-h-screen flex-col ${designStyles.liveRoot} ${designStyles.choreForm} ${designStyles[theme]} ${styles.page}`
 
-  if (loading || loadError || !options || !values) {
+  if (missingChore || loading || loadError || !options || !values) {
     return (
       <div className={rootClass} data-theme={theme}>
         {header}
-        {loading ? (
+        {!missingChore && loading ? (
           <div aria-label="Loading chore form" className={designStyles.liveContent}>
             {[0, 1, 2].map((item) => (
               <div className={`${styles.card} h-36 animate-pulse`} key={item} />
@@ -415,7 +425,9 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         ) : (
           <div className={designStyles.liveContent}>
             <p className={`${styles.card} ${styles.inputError}`} role="alert">
-              {loadError}
+              {missingChore
+                ? "This chore is no longer available. Go back to your chores."
+                : loadError}
             </p>
             <button
               className={styles.secondaryButton}

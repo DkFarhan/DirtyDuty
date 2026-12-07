@@ -62,6 +62,9 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [remindEnded, setRemindEnded] = useState<string | null>(null)
   const deleteRef = useRef<HTMLElement | null>(null)
   const hintId = useId()
+  /** Back reached an entry whose post was another user's: nothing to show or act on. */
+  const missingPost = !boardPostId
+  const loadMessage = missingPost ? "This post is no longer available." : loadError
 
   useDialogFocus(
     deleteRef,
@@ -114,7 +117,7 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const back = () => navigate(boardPostReturn)
 
   const run = async (action: Action, call: () => Promise<BoardPost | void>) => {
-    if (!householdId || !post || busy) return
+    if (missingPost || !householdId || !post || busy) return
     setBusy(action)
     setMessage(null)
     try {
@@ -143,22 +146,22 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
 
   const rootClass = `flex min-h-screen flex-col ${designStyles.liveRoot} ${designStyles.choreForm} ${designStyles[theme]} ${formStyles.page}`
 
-  if (!post) {
+  if (missingPost || !post) {
     return (
       <div className={rootClass} data-theme={theme}>
         <HouseholdLiveDesignHeader
           eyebrow="Board"
           heroEyebrow="Board"
-          heroTitle={loadError ? "Not on the board" : "Loading…"}
+          heroTitle={loadMessage ? "Not on the board" : "Loading…"}
           household={household?.name ?? "Your household"}
           onBack={back}
           title="Post"
         />
         <div className={designStyles.liveContent}>
-          {loadError ? (
+          {loadMessage ? (
             <>
               <p className={`${formStyles.card} ${formStyles.inputError}`} role="alert">
-                {loadError}
+                {loadMessage}
               </p>
               <button className={formStyles.secondaryButton} onClick={back} type="button">
                 Back

@@ -254,13 +254,50 @@ describe("browser history", () => {
       act(() => result.current.redirect("dashboard"))
 
       popTo(draftEntry)
-      expect(result.current.screen).toBe("create-chore")
+      expect(result.current.screen).toBe("admin")
       expect(result.current.choreDraft).toBeNull()
       expect(result.current.boardPostId).toBeNull()
+      // The entry itself no longer holds A's draft.
+      expect(window.history.state.ddView.choreDraft).toBeNull()
+      expect(window.history.state.ddViewUid).toBe("user-b")
 
       popTo(editEntry)
-      expect(result.current.screen).toBe("edit-chore")
+      expect(result.current.screen).toBe("admin")
       expect(result.current.editingChoreId).toBeNull()
+    })
+
+    it("sends every record-bound screen to its safe parent after a user change", () => {
+      window.history.replaceState(null, "", "/")
+      const { result } = renderHook(() => useChoreSync(), { wrapper: wrapperFor("dashboard") })
+      act(() => result.current.setCurrentUser(userA))
+      const entries: Array<[unknown, string]> = []
+      act(() => result.current.openBoardPost("private-post"))
+      entries.push([window.history.state, "board"])
+      act(() => result.current.openBoardPostForm("private-post"))
+      entries.push([window.history.state, "board"])
+      act(() => result.current.openAwayMode({ userId: "member-x", displayName: "X" }, "household"))
+      entries.push([window.history.state, "profile"])
+      act(() => result.current.editChore("chore-a"))
+      entries.push([window.history.state, "admin"])
+      act(() => result.current.navigate("household-settings"))
+      act(() => result.current.beginAccountDeletion("user-a"))
+      const deletion = window.history.state
+
+      act(() => result.current.resetUserData())
+      act(() => result.current.setCurrentUser(userB))
+      act(() => result.current.redirect("dashboard"))
+
+      for (const [entry, parent] of entries) {
+        popTo(entry)
+        expect(result.current.screen).toBe(parent)
+        expect(result.current.boardPostId).toBeNull()
+        expect(result.current.editingBoardPostId).toBeNull()
+        expect(result.current.awayTarget).toBeNull()
+        expect(result.current.editingChoreId).toBeNull()
+      }
+      popTo(deletion)
+      expect(result.current.screen).toBe("household-settings")
+      expect(result.current.pendingAccountDeletionUserId).toBeNull()
     })
 
     it("still restores the full view for the same signed-in user", () => {

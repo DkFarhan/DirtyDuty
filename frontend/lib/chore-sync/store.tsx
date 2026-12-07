@@ -35,6 +35,20 @@ const restorableScreens = new Set<Screen>(["login", "register", "forgot-password
 
 type HistoryMode = "push" | "replace" | "none"
 
+/**
+ * Screens bound to a record in their {@link View} (a chore, a post, a draft, a member's away mode),
+ * and the screen to show instead when Back reaches one whose record was saved for another user.
+ * Shown without its record, such a screen would edit or act on the wrong thing (an "edit" form
+ * that creates, a new post in place of an edit), so it is never shown that way.
+ */
+const refusedRestoreFallback: Partial<Record<Screen, Screen>> = {
+  "edit-chore": "admin",
+  "create-chore": "admin",
+  "board-post": "board",
+  "board-post-form": "board",
+  "away-mode": "profile",
+}
+
 function historyScreen(state: unknown): Screen | null {
   const value = (state as { ddScreen?: unknown } | null)?.ddScreen
   return typeof value === "string" ? (value as Screen) : null
@@ -283,8 +297,9 @@ export function ChoreSyncProvider({
 
   // Back and Forward show the screen their entry was on, with the record it was showing, without
   // adding an entry. The app shell's guard redirects (replacing) if that screen isn't allowed any
-  // more. An entry saved for another user (a shared tab after a sign-out) gets its screen only,
-  // never that user's draft, chore or post.
+  // more. An entry saved for another user (a shared tab after a sign-out) never gives back that
+  // user's draft, chore or post: the entry is rewritten with an empty view, and a screen bound to
+  // a record moves to its safe parent instead (see refusedRestoreFallback).
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
       const target = historyScreen(event.state)
@@ -293,7 +308,7 @@ export function ChoreSyncProvider({
       if (!saved) {
         show(target, "none")
       } else if (historyViewUid(event.state) !== userIdRef.current) {
-        show(target, "none", initialView)
+        show(refusedRestoreFallback[target] ?? target, "replace", initialView)
       } else {
         show(target, "none", { ...initialView, ...saved })
       }

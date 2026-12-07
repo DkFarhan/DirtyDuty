@@ -955,3 +955,34 @@ describe("ChoreFormScreen · quick create", () => {
     })
   })
 })
+
+describe("ChoreFormScreen · edit without its chore", () => {
+  afterEach(() => {
+    cleanup()
+    mocks.screen = "create-chore"
+    mocks.editingChoreId = null
+  })
+
+  it("never shows a blank form that would create in place of the edit", async () => {
+    for (const mock of [mocks.options, mocks.get, mocks.create, mocks.update, mocks.archive]) {
+      mock.mockReset()
+    }
+    mocks.navigate.mockReset()
+    mocks.screen = "edit-chore"
+    mocks.editingChoreId = null
+    render(<ChoreFormScreen />)
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This chore is no longer available. Go back to your chores.",
+    )
+    expect(screen.queryByRole("textbox")).toBeNull()
+    expect(screen.queryByRole("button", { name: /save|create/i })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Back to chores" }))
+    expect(mocks.navigate).toHaveBeenCalledWith("admin", "chores")
+    expect(mocks.options).not.toHaveBeenCalled()
+    expect(mocks.get).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.archive).not.toHaveBeenCalled()
+  })
+})

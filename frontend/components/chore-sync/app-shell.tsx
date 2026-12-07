@@ -113,6 +113,20 @@ function ScreenRouter() {
     )
   }, [isAuthenticated, isLoading, requiresEmailVerification, screen, setPresentationLight])
 
+  // Before the query navigation below: the store tags every history entry with the signed-in
+  // user, and an entry written before it knows them could not be restored by Back (effects run
+  // in declaration order).
+  useEffect(() => {
+    if (user) {
+      setCurrentUser({
+        id: user.userId,
+        name: user.displayName,
+        avatar: user.displayName.slice(0, 1).toUpperCase(),
+        isAdmin: false,
+      })
+    }
+  }, [setCurrentUser, user])
+
   useEffect(() => {
     if (isLoading) return
 
@@ -140,17 +154,6 @@ function ScreenRouter() {
       )
     }
   }, [isLoading, openBoardLists, openBoardPost, redirect, screen])
-
-  useEffect(() => {
-    if (user) {
-      setCurrentUser({
-        id: user.userId,
-        name: user.displayName,
-        avatar: user.displayName.slice(0, 1).toUpperCase(),
-        isAdmin: false,
-      })
-    }
-  }, [setCurrentUser, user])
 
   useEffect(() => {
     if (

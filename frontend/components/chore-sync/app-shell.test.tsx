@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppShell } from "./app-shell"
 import { clearCsrfToken } from "../../lib/auth/api"
@@ -210,6 +210,15 @@ describe("authentication screens", () => {
     expect(window.history.state.ddView.boardPostId).toBe("post-1")
     expect(window.history.length).toBe(startLength)
     expect(window.location.search).toBe("")
+
+    // Stamped for the signed-in user, so Back to it keeps the post.
+    expect(window.history.state.ddViewUid).toBe(user.userId)
+    const postEntry = window.history.state
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate", { state: postEntry }))
+    })
+    expect(window.history.state.ddScreen).toBe("board-post")
+    expect(window.history.state.ddView.boardPostId).toBe("post-1")
   })
 
   it("shows optional name personalization for a new verified user after auth and household loading", async () => {
