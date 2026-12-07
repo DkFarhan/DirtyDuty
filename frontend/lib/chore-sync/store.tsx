@@ -40,6 +40,11 @@ function historyScreen(state: unknown): Screen | null {
   return typeof value === "string" ? (value as Screen) : null
 }
 
+function historyView(state: unknown): View | null {
+  const value = (state as { ddView?: unknown } | null)?.ddView
+  return value && typeof value === "object" ? (value as View) : null
+}
+
 /**
  * Where the address bar goes for {@link next}: /reset-password belongs to the reset screen only,
  * so any other screen moves back to "/" (with the default tab title).
@@ -52,14 +57,16 @@ function urlFor(next: Screen) {
 }
 
 /**
- * Records a screen change in the browser history: a fresh object, not a copy of
- * history.state, so Next.js adds its own keys and keeps its URL in step.
+ * Records a screen change in the browser history, with the {@link View} it was shown with so Back
+ * and Forward bring back the same record. It spreads the current state so Next.js's own keys
+ * (its router tree) stay on the entry.
  */
-function writeHistory(next: Screen, mode: Exclude<HistoryMode, "none">) {
+function writeHistory(next: Screen, view: View, mode: Exclude<HistoryMode, "none">) {
   if (typeof window === "undefined") return
   const url = urlFor(next)
-  if (mode === "push") window.history.pushState({ ddScreen: next }, "", url)
-  else window.history.replaceState({ ddScreen: next }, "", url)
+  const state = { ...window.history.state, ddScreen: next, ddView: view }
+  if (mode === "push") window.history.pushState(state, "", url)
+  else window.history.replaceState(state, "", url)
   if (url === "/") document.title = DEFAULT_TITLE
 }
 
@@ -77,6 +84,43 @@ export type ChoreDraft = {
   /** Duplicate chore: the chore whose setup the new one starts from ("<Title> (copy)"). */
   copyOf?: string
   returnTo: Screen
+}
+
+/**
+ * Everything a screen reads besides the screen itself: which chore, post, list, tab or person it
+ * is showing, and where its back button goes. Kept as one object so every history entry carries
+ * all of it, and Back never shows a screen bound to another entry's record.
+ */
+type View = {
+  adminTab: "members" | "chores"
+  editingChoreId: string | null
+  boardPostId: string | null
+  boardPostReturn: Screen
+  editingBoardPostId: string | null
+  boardTab: "posts" | "lists"
+  requestedBoardListId: string | null
+  choreDraft: ChoreDraft | null
+  awayTarget: AwayTarget
+  awayReturn: Screen
+  notificationReturnScreen: Screen | null
+  pendingAccountDeletionUserId: string | null
+  trophyTab: "medals" | "titles"
+}
+
+const initialView: View = {
+  adminTab: "chores",
+  editingChoreId: null,
+  boardPostId: null,
+  boardPostReturn: "board",
+  editingBoardPostId: null,
+  boardTab: "posts",
+  requestedBoardListId: null,
+  choreDraft: null,
+  awayTarget: null,
+  awayReturn: "profile",
+  notificationReturnScreen: null,
+  pendingAccountDeletionUserId: null,
+  trophyTab: "medals",
 }
 
 /**
@@ -120,11 +164,12 @@ interface ChoreSyncContextValue {
   openNotifications: (returnTo: Screen) => void
   returnFromNotifications: () => void
   editChore: (choreId: string) => void
-  openBoardPost: (postId: string, returnTo?: Screen) => void
+  /** {@link history} "replace" for an open the app makes by itself (a notification's URL). */
+  openBoardPost: (postId: string, returnTo?: Screen, history?: "push" | "replace") => void
   openBoardPostForm: (postId: string | null) => void
   setBoardTab: (tab: "posts" | "lists") => void
   /** The Board on its Lists tab, on {@link listId} when given. */
-  openBoardLists: (listId?: string | null) => void
+  openBoardLists: (listId?: string | null, history?: "push" | "replace") => void
   startChoreDraft: (draft: ChoreDraft) => void
   clearChoreDraft: () => void
   setCurrentUser: (user: Member) => void
@@ -145,41 +190,48 @@ export function ChoreSyncProvider({
 }) {
   const [state, setState] = useState<AppState>(initialState)
   const [screen, setScreen] = useState<Screen>(initialScreen)
-  const [adminTab, setAdminTab] = useState<"members" | "chores">("chores")
-  const [editingChoreId, setEditingChoreId] = useState<string | null>(null)
-  const [boardPostId, setBoardPostId] = useState<string | null>(null)
-  const [boardPostReturn, setBoardPostReturn] = useState<Screen>("board")
-  const [editingBoardPostId, setEditingBoardPostId] = useState<string | null>(null)
-  const [boardTab, setBoardTab] = useState<"posts" | "lists">("posts")
-  const [requestedBoardListId, setRequestedBoardListId] = useState<string | null>(null)
-  const [choreDraft, setChoreDraft] = useState<ChoreDraft | null>(null)
-  const [awayTarget, setAwayTarget] = useState<AwayTarget>(null)
-  const [awayReturn, setAwayReturn] = useState<Screen>("profile")
-  const [notificationReturnScreen, setNotificationReturnScreen] = useState<Screen | null>(null)
-  const [pendingAccountDeletionUserId, setPendingAccountDeletionUserId] = useState<string | null>(
-    null,
-  )
+  const [view, setView] = useState<View>(initialView)
+  const viewRef = useRef<View>(initialView)
   const [lastMainTab, setLastMainTab] = useState<MainTab>("dashboard")
-  const [trophyTab, setTrophyTab] = useState<"medals" | "titles">("medals")
 
   /**
    * Every screen change goes through here, so landing on a main tab by any route (navigate, the
    * Board's Lists, back from Notifications) is remembered for Profile's Back.
    */
   const screenRef = useRef<Screen>(initialScreen)
-  const show = useCallback((next: Screen, mode: HistoryMode = "push") => {
+  const show = useCallback((next: Screen, mode: HistoryMode = "push", patch?: Partial<View>) => {
+    const nextView = patch ? { ...viewRef.current, ...patch } : viewRef.current
+    viewRef.current = nextView
+    setView(nextView)
     if (mainTabs.has(next)) setLastMainTab(next as MainTab)
-    if (mode === "replace" || (mode === "push" && next !== screenRef.current)) {
-      writeHistory(next, mode)
+    // The same screen again (another chore, another list) updates its entry rather than adding one.
+    if (mode !== "none") {
+      writeHistory(next, nextView, mode === "push" && next === screenRef.current ? "replace" : mode)
     }
     screenRef.current = next
     setScreen(next)
   }, [])
 
+  /**
+   * A change on the current screen (a tab, an account deletion starting): kept on its history
+   * entry too, unless {@link record} is false (a change made on the way out of the screen).
+   */
+  const patchView = useCallback((patch: Partial<View>, record = true) => {
+    const nextView = { ...viewRef.current, ...patch }
+    viewRef.current = nextView
+    setView(nextView)
+    if (
+      record &&
+      typeof window !== "undefined" &&
+      historyScreen(window.history.state) === screenRef.current
+    ) {
+      window.history.replaceState({ ...window.history.state, ddView: nextView }, "")
+    }
+  }, [])
+
   const navigate = useCallback(
     (next: Screen, nextAdminTab?: "members" | "chores") => {
-      if (nextAdminTab) setAdminTab(nextAdminTab)
-      show(next)
+      show(next, "push", nextAdminTab ? { adminTab: nextAdminTab } : undefined)
     },
     [show],
   )
@@ -191,119 +243,108 @@ export function ChoreSyncProvider({
   useLayoutEffect(() => {
     const restored = historyScreen(window.history.state)
     const start = restored && restorableScreens.has(restored) ? restored : initialScreen
-    window.history.replaceState({ ddScreen: start }, "")
+    window.history.replaceState(
+      { ...window.history.state, ddScreen: start, ddView: viewRef.current },
+      "",
+    )
     if (start !== initialScreen) show(start, "none")
     // Both are fixed for the provider's life, so this runs once, on mount.
   }, [initialScreen, show])
 
-  // Back and Forward show the screen their entry was on, without adding an entry. The app
-  // shell's guard redirects (replacing) if that screen isn't allowed any more.
+  // Back and Forward show the screen their entry was on, with the record it was showing, without
+  // adding an entry. The app shell's guard redirects (replacing) if that screen isn't allowed any
+  // more.
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
       const target = historyScreen(event.state)
-      if (target) show(target, "none")
+      if (!target) return
+      const saved = historyView(event.state)
+      show(target, "none", saved ? { ...initialView, ...saved } : undefined)
     }
     window.addEventListener("popstate", onPopState)
     return () => window.removeEventListener("popstate", onPopState)
   }, [show])
 
   const openTrophyCase = useCallback(
-    (tab: "medals" | "titles" = "medals") => {
-      setTrophyTab(tab)
-      show("trophy-case")
-    },
+    (tab: "medals" | "titles" = "medals") => show("trophy-case", "push", { trophyTab: tab }),
     [show],
   )
 
-  const beginAccountDeletion = useCallback((userId: string) => {
-    setPendingAccountDeletionUserId(userId)
-  }, [])
+  const beginAccountDeletion = useCallback(
+    (userId: string) => patchView({ pendingAccountDeletionUserId: userId }),
+    [patchView],
+  )
 
-  const clearAccountDeletion = useCallback(() => {
-    setPendingAccountDeletionUserId(null)
-  }, [])
+  const clearAccountDeletion = useCallback(
+    () => patchView({ pendingAccountDeletionUserId: null }),
+    [patchView],
+  )
 
   const openNotifications = useCallback(
-    (returnTo: Screen) => {
-      setNotificationReturnScreen(validReturnScreens.has(returnTo) ? returnTo : null)
-      show("notifications")
-    },
+    (returnTo: Screen) =>
+      show("notifications", "push", {
+        notificationReturnScreen: validReturnScreens.has(returnTo) ? returnTo : null,
+      }),
     [show],
   )
 
   const returnFromNotifications = useCallback(() => {
-    const target =
-      notificationReturnScreen && validReturnScreens.has(notificationReturnScreen)
-        ? notificationReturnScreen
-        : "dashboard"
-    setNotificationReturnScreen(null)
-    show(target)
+    const returnScreen = viewRef.current.notificationReturnScreen
+    const target = returnScreen && validReturnScreens.has(returnScreen) ? returnScreen : "dashboard"
+    show(target, "push", { notificationReturnScreen: null })
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search)
       params.delete("screen")
       params.delete("returnTo")
       const query = params.toString()
       window.history.replaceState(
-        { ddScreen: target },
+        window.history.state,
         "",
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
     }
-  }, [notificationReturnScreen, show])
+  }, [show])
 
   const editChore = useCallback(
-    (choreId: string) => {
-      setEditingChoreId(choreId)
-      setChoreDraft(null)
-      show("edit-chore")
-    },
+    (choreId: string) => show("edit-chore", "push", { editingChoreId: choreId, choreDraft: null }),
     [show],
   )
 
   const openBoardPost = useCallback(
-    (postId: string, returnTo: Screen = "board") => {
-      setBoardPostId(postId)
-      setBoardPostReturn(returnTo)
-      show("board-post")
-    },
+    (postId: string, returnTo: Screen = "board", history: "push" | "replace" = "push") =>
+      show("board-post", history, { boardPostId: postId, boardPostReturn: returnTo }),
     [show],
   )
 
   const openBoardPostForm = useCallback(
-    (postId: string | null) => {
-      setEditingBoardPostId(postId)
-      show("board-post-form")
-    },
+    (postId: string | null) => show("board-post-form", "push", { editingBoardPostId: postId }),
     [show],
   )
 
+  const setBoardTab = useCallback(
+    (tab: "posts" | "lists") => patchView({ boardTab: tab }),
+    [patchView],
+  )
+
   const openBoardLists = useCallback(
-    (listId: string | null = null) => {
-      setBoardTab("lists")
-      setRequestedBoardListId(listId)
-      show("board")
-    },
+    (listId: string | null = null, history: "push" | "replace" = "push") =>
+      show("board", history, { boardTab: "lists", requestedBoardListId: listId }),
     [show],
   )
 
   const openAwayMode = useCallback(
-    (target: AwayTarget, returnTo: Screen) => {
-      setAwayTarget(target)
-      setAwayReturn(returnTo)
-      show("away-mode")
-    },
+    (target: AwayTarget, returnTo: Screen) =>
+      show("away-mode", "push", { awayTarget: target, awayReturn: returnTo }),
     [show],
   )
 
   const startChoreDraft = useCallback(
-    (draft: ChoreDraft) => {
-      setChoreDraft(draft)
-      show("create-chore")
-    },
+    (draft: ChoreDraft) => show("create-chore", "push", { choreDraft: draft }),
     [show],
   )
 
-  const clearChoreDraft = useCallback(() => setChoreDraft(null), [])
+  // Cleared as the form closes: its entry keeps the draft, so Back reopens the same form.
+  const clearChoreDraft = useCallback(() => patchView({ choreDraft: null }, false), [patchView])
 
   const setCurrentUser = useCallback((user: Member) => {
     setState((s) => ({ ...s, currentUser: user }))
@@ -311,15 +352,17 @@ export function ChoreSyncProvider({
 
   const resetUserData = useCallback(() => {
     setState(initialState)
-    setEditingChoreId(null)
-    setBoardPostId(null)
-    setEditingBoardPostId(null)
-    setBoardTab("posts")
-    setRequestedBoardListId(null)
-    setChoreDraft(null)
-    setAwayTarget(null)
-    setPendingAccountDeletionUserId(null)
-  }, [])
+    patchView({
+      editingChoreId: null,
+      boardPostId: null,
+      editingBoardPostId: null,
+      boardTab: "posts",
+      requestedBoardListId: null,
+      choreDraft: null,
+      awayTarget: null,
+      pendingAccountDeletionUserId: null,
+    })
+  }, [patchView])
 
   const markComplete = useCallback((choreId: string) => {
     setState((s) => ({
@@ -340,20 +383,20 @@ export function ChoreSyncProvider({
     () => ({
       state,
       screen,
-      adminTab,
-      editingChoreId,
-      boardPostId,
-      boardPostReturn,
-      editingBoardPostId,
-      boardTab,
-      requestedBoardListId,
-      choreDraft,
-      awayTarget,
-      awayReturn,
+      adminTab: view.adminTab,
+      editingChoreId: view.editingChoreId,
+      boardPostId: view.boardPostId,
+      boardPostReturn: view.boardPostReturn,
+      editingBoardPostId: view.editingBoardPostId,
+      boardTab: view.boardTab,
+      requestedBoardListId: view.requestedBoardListId,
+      choreDraft: view.choreDraft,
+      awayTarget: view.awayTarget,
+      awayReturn: view.awayReturn,
       openAwayMode,
-      pendingAccountDeletionUserId,
+      pendingAccountDeletionUserId: view.pendingAccountDeletionUserId,
       lastMainTab,
-      trophyTab,
+      trophyTab: view.trophyTab,
       openTrophyCase,
       navigate,
       redirect,
@@ -376,21 +419,10 @@ export function ChoreSyncProvider({
     }),
     [
       state,
+      view,
       screen,
-      adminTab,
-      editingChoreId,
-      boardPostId,
-      boardPostReturn,
-      editingBoardPostId,
-      boardTab,
-      requestedBoardListId,
-      choreDraft,
-      awayTarget,
-      awayReturn,
       openAwayMode,
-      pendingAccountDeletionUserId,
       lastMainTab,
-      trophyTab,
       openTrophyCase,
       navigate,
       redirect,
@@ -401,6 +433,7 @@ export function ChoreSyncProvider({
       editChore,
       openBoardPost,
       openBoardPostForm,
+      setBoardTab,
       openBoardLists,
       startChoreDraft,
       clearChoreDraft,

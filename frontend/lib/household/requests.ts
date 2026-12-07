@@ -401,7 +401,7 @@ export function takeRequestFocus(): string | null {
   params.delete("requestId")
   const query = params.toString()
   window.history.replaceState(
-    {},
+    window.history.state,
     "",
     query ? `${window.location.pathname}?${query}` : window.location.pathname,
   )

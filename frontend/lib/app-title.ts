@@ -8,7 +8,6 @@ export const DEFAULT_TITLE = "DirtyDuty — Keep your home running smoothly"
  */
 export function leaveRouteForHome() {
   if (typeof window === "undefined" || window.location.pathname === "/") return
-  const ddScreen = (window.history.state as { ddScreen?: unknown } | null)?.ddScreen
-  window.history.replaceState(ddScreen ? { ddScreen } : {}, "", "/")
+  window.history.replaceState(window.history.state, "", "/")
   document.title = DEFAULT_TITLE
 }

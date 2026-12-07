@@ -2,6 +2,7 @@ package com.dirtyduty.app.service;
 
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
+import com.dirtyduty.app.exception.PasswordResetRateLimitedException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
@@ -146,15 +147,20 @@ public class PasswordResetService {
     return usable != null && usable > 0;
   }
 
+  /**
+   * @return whether the password was changed (false: the link is invalid or expired)
+   * @throws PasswordResetRateLimitedException when this address is rate limited; the link isn't
+   *     looked at, so it may still be good
+   */
   @Transactional
   public boolean confirm(String token, String newPassword, String sourceIp) {
-    if (!enabled
-        || token == null
-        || !token.matches("[A-Za-z0-9_-]{43}")
-        || !rateLimiter.allow("RESET_CONFIRM_IP", sourceIp, confirmIpLimit, RATE_WINDOW)
-        || newPassword == null
-        || newPassword.length() < 12
-        || newPassword.length() > 128) {
+    if (!enabled || token == null || !token.matches("[A-Za-z0-9_-]{43}")) {
+      return false;
+    }
+    if (!rateLimiter.allow("RESET_CONFIRM_IP", sourceIp, confirmIpLimit, RATE_WINDOW)) {
+      throw new PasswordResetRateLimitedException();
+    }
+    if (newPassword == null || newPassword.length() < 12 || newPassword.length() > 128) {
       return false;
     }
 

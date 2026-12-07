@@ -124,8 +124,9 @@ function ScreenRouter() {
       const postId = screenTarget === "board" ? params.get("postId") : null
       const listId = screenTarget === "board" ? params.get("listId") : null
       skipNextRouteGuard.current = (postId ? "board-post" : screenTarget) !== screen
-      if (postId) openBoardPost(postId)
-      else if (listId) openBoardLists(listId)
+      // Opened by the app, not the person: replaces this entry, so Back doesn't reopen it.
+      if (postId) openBoardPost(postId, "board", "replace")
+      else if (listId) openBoardLists(listId, "replace")
       else redirect(screenTarget)
       params.delete("screen")
       params.delete("returnTo")
@@ -133,7 +134,7 @@ function ScreenRouter() {
       params.delete("listId")
       const query = params.toString()
       window.history.replaceState(
-        { ddScreen: postId ? "board-post" : screenTarget },
+        window.history.state,
         "",
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )

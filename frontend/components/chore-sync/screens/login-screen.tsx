@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
-import { clearAuthDraft, readAuthDraft, saveAuthDraft } from "@/lib/auth/session-draft"
+import {
+  clearAuthDraft,
+  clearHandedOffEmail,
+  readAuthDraft,
+  readHandedOffEmail,
+  saveAuthDraft,
+} from "@/lib/auth/auth-draft"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { PasswordInput } from "@/components/ui/password-input"
@@ -23,14 +29,14 @@ export function LoginScreen() {
   const [linkBusy, setLinkBusy] = useState(false)
   const { containerRef, focusError } = useFocusOnError()
 
-  // The email survives a reload of this tab; the password never leaves the form.
+  // The email survives moving between screens (in memory only); the password never leaves the form.
   useEffect(() => saveAuthDraft("login", { email }), [email])
 
   useEffect(() => {
-    const prefillEmail = window.sessionStorage.getItem("auth-prefill-email")
+    const prefillEmail = readHandedOffEmail()
     if (prefillEmail) {
       setEmail(prefillEmail)
-      window.sessionStorage.removeItem("auth-prefill-email")
+      clearHandedOffEmail()
     }
     const params = new URLSearchParams(window.location.search)
     const authResult = params.get("auth")
@@ -46,7 +52,7 @@ export function LoginScreen() {
       params.delete("auth")
       const query = params.toString()
       window.history.replaceState(
-        { ddScreen: "login" },
+        { ...window.history.state, ddScreen: "login" },
         "",
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )

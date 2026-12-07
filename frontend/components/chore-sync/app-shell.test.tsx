@@ -182,6 +182,36 @@ describe("authentication screens", () => {
     expect(window.location.search).toBe("")
   })
 
+  it("opens a Board post from a notification's URL in place, so Back doesn't reopen it", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith("/api/auth/me")) return jsonResponse(user)
+      if (url.endsWith("/api/households")) {
+        return jsonResponse([
+          {
+            id: "home-1",
+            name: "Apartment 305",
+            timezone: "America/Sao_Paulo",
+            currentUserRole: "OWNER",
+            createdAt: "2026-09-25T12:00:00Z",
+          },
+        ])
+      }
+      return jsonResponse({}, 404)
+    })
+    window.history.replaceState({}, "", "/?screen=board&postId=post-1")
+    const startLength = window.history.length
+
+    render(<AppShell />)
+
+    await waitFor(() => expect(window.history.state?.ddScreen).toBe("board-post"), {
+      timeout: 3_000,
+    })
+    expect(window.history.state.ddView.boardPostId).toBe("post-1")
+    expect(window.history.length).toBe(startLength)
+    expect(window.location.search).toBe("")
+  })
+
   it("shows optional name personalization for a new verified user after auth and household loading", async () => {
     fetchMock.mockImplementation(async (input) => {
       if (String(input).endsWith("/api/auth/me"))
@@ -859,6 +889,44 @@ describe("authentication screens", () => {
 
     expect(await screen.findByRole("heading", { name: "This link has expired" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Send a new link" })).toBeTruthy()
+    window.history.replaceState({}, "", "/")
+  })
+
+  it("keeps a good link when the reset is rate limited, and lets it be retried", async () => {
+    resetServer()
+    const server = fetchMock.getMockImplementation()!
+    let confirms = 0
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/api/auth/password-reset/confirm") && confirms++ === 0) {
+        return jsonResponse({ message: "Too many attempts." }, 429)
+      }
+      return server(input, init)
+    })
+    const token = generatedResetToken()
+    window.history.replaceState({}, "", `/reset-password#token=${token}`)
+    stubAuthFeatures(fetchMock)
+
+    render(<AppShell initialScreen="reset-password" />)
+    await screen.findByRole("button", { name: "Update password" }, { timeout: 3_000 })
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: NEW_SECRET } })
+    fireEvent.change(screen.getByLabelText("Confirm new password"), {
+      target: { value: NEW_SECRET },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toBe("Too many attempts. Please wait a few minutes and try again.")
+    expect(screen.queryByRole("heading", { name: "This link has expired" })).toBeNull()
+    expect(window.sessionStorage.getItem("password-reset-token")).toBe(token)
+
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }))
+    expect(await screen.findByRole("heading", { name: "Password updated" })).toBeTruthy()
+    const sent = requestsTo("/api/auth/password-reset/confirm").map(([, init]) =>
+      JSON.parse(String(init?.body)),
+    )
+    expect(sent).toHaveLength(2)
+    expect(sent[1].token).toBe(token)
+    window.sessionStorage.clear()
     window.history.replaceState({}, "", "/")
   })
 

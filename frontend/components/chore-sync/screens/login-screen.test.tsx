@@ -24,6 +24,7 @@ vi.mock("@/lib/chore-sync/store", () => ({
   useChoreSync: () => ({ navigate: mocks.navigate, redirect: mocks.navigate }),
 }))
 
+import { clearAllAuthDrafts } from "@/lib/auth/auth-draft"
 import { LoginScreen } from "./login-screen"
 import styles from "./auth-screens.module.css"
 
@@ -32,6 +33,7 @@ describe("LoginScreen", () => {
     vi.clearAllMocks()
     mocks.auth.features.google = false
     window.sessionStorage.clear()
+    clearAllAuthDrafts()
   })
 
   afterEach(() => cleanup())
@@ -93,7 +95,7 @@ describe("LoginScreen", () => {
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("welcome"))
   })
 
-  it("moves focus to the error after a failed sign-in, and keeps the email through a reload", async () => {
+  it("moves focus to the error after a failed sign-in, and keeps the email when the screen comes back, never in web storage", async () => {
     mocks.auth.login.mockRejectedValueOnce(
       new ApiError("Invalid email or password", 401, "unauthenticated"),
     )
@@ -108,6 +110,8 @@ describe("LoginScreen", () => {
     expect(alert.textContent).toBe("Invalid email or password")
     await waitFor(() => expect(document.activeElement).toBe(alert))
 
+    expect(JSON.stringify(window.sessionStorage)).not.toContain("sam@example.com")
+    expect(JSON.stringify(window.localStorage)).not.toContain("sam@example.com")
     view.unmount()
     render(<LoginScreen />)
     expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("sam@example.com")

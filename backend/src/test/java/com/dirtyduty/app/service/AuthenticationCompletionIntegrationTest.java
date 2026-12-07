@@ -261,7 +261,7 @@ class AuthenticationCompletionIntegrationTest {
   }
 
   @Test
-  void checkingResetLinksSharesTheConfirmRateLimit() {
+  void checkingResetLinksSharesTheConfirmRateLimit() throws Exception {
     User user = createUser("reset-check-limit");
     String token = issueResetToken(user);
     String sourceIp = uniqueTestIp();
@@ -284,8 +284,35 @@ class AuthenticationCompletionIntegrationTest {
             subject);
     assertThat(filled).isEqualTo(2);
     assertThat(passwordResetService.check(token, sourceIp)).isNull();
-    // The same bucket as confirm: the link can't be redeemed from that address either.
-    assertThat(passwordResetService.confirm(token, "Pw-" + UUID.randomUUID(), sourceIp)).isFalse();
+    // The same bucket as confirm: the link can't be redeemed from that address either, and that
+    // is told apart from a bad link (429, not 400) because the link is still good.
+    org.junit.jupiter.api.Assertions.assertThrows(
+        com.dirtyduty.app.exception.PasswordResetRateLimitedException.class,
+        () -> passwordResetService.confirm(token, "Pw-" + UUID.randomUUID(), sourceIp));
+    MvcResult csrf = csrf(null);
+    mockMvc
+        .perform(
+            post("/api/auth/password-reset/confirm")
+                .cookie(csrf.getResponse().getCookie("SESSION"))
+                .header("X-CSRF-TOKEN", readCsrf(csrf).token())
+                .with(
+                    request -> {
+                      request.setRemoteAddr(sourceIp);
+                      return request;
+                    })
+                .contentType(APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        java.util.Map.of(
+                            "token", token, "newPassword", "Pw-" + UUID.randomUUID()))))
+        .andExpect(status().isTooManyRequests());
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT used_at IS NULL FROM password_reset_token WHERE user_id = ?",
+                Boolean.class,
+                user.getId()))
+        .isTrue();
+    assertThat(passwordResetService.check(token, uniqueTestIp())).isTrue();
   }
 
   @Test

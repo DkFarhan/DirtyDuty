@@ -22,6 +22,7 @@ vi.mock("@/lib/auth/auth-context", () => ({
   }),
 }))
 
+import { clearAllAuthDrafts, handOffEmail } from "@/lib/auth/auth-draft"
 import { ForgotPasswordScreen } from "./forgot-password-screen"
 import styles from "./auth-screens.module.css"
 
@@ -30,6 +31,7 @@ describe("forgot password screen", () => {
     mocks.navigate.mockReset()
     mocks.requestPasswordReset.mockReset()
     mocks.completeEmailVerificationRecovery.mockReset()
+    clearAllAuthDrafts()
   })
 
   afterEach(() => {
@@ -302,5 +304,12 @@ describe("forgot password screen", () => {
 
     const alert = await screen.findByRole("alert")
     await waitFor(() => expect(document.activeElement).toBe(alert))
+  })
+
+  it("starts from an email Register handed over, without web storage", () => {
+    handOffEmail("sam@example.com")
+    render(<ForgotPasswordScreen />)
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("sam@example.com")
+    expect(JSON.stringify(window.sessionStorage)).not.toContain("sam@example.com")
   })
 })

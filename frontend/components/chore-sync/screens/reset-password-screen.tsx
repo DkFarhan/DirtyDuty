@@ -68,7 +68,7 @@ export function ResetPasswordScreen() {
       storeToken(urlToken)
       // Out of the address bar (and history), so it isn't shared or synced by accident.
       window.history.replaceState(
-        { ddScreen: "reset-password" },
+        { ...window.history.state, ddScreen: "reset-password" },
         "",
         `${window.location.pathname}${window.location.search}`,
       )

@@ -85,27 +85,35 @@ export function JoinLinkScreen() {
     [finish, redirect, refresh, selectHousehold, showWelcome, token],
   )
 
-  const loadPreview = useCallback(async () => {
-    if (!token) return
-    setPhase({ kind: "loading" })
-    try {
-      const preview = await householdApi.previewLink(token)
-      rememberHouseholdName(preview.householdName)
-      if (preview.alreadyMember && preview.householdId) {
-        // Signed in and already in: say so now, not after a tap on Join.
-        setPhase({
-          kind: "already",
-          householdId: preview.householdId,
-          householdName: preview.householdName,
-        })
-        return
+  /** {@link thenJoin}: they signed in to join, so a non-member is joined straight after. */
+  const loadPreview = useCallback(
+    async (thenJoin = false) => {
+      if (!token) return
+      setPhase({ kind: "loading" })
+      try {
+        const preview = await householdApi.previewLink(token)
+        rememberHouseholdName(preview.householdName)
+        if (preview.alreadyMember && preview.householdId) {
+          // Signed in and already in: say so now, not after a tap on Join.
+          setPhase({
+            kind: "already",
+            householdId: preview.householdId,
+            householdName: preview.householdName,
+          })
+          return
+        }
+        if (thenJoin) {
+          void join(preview)
+          return
+        }
+        setPhase({ kind: "preview", preview })
+      } catch (cause) {
+        if (isInvalidLink(cause)) setPhase({ kind: "invalid" })
+        else setPhase({ kind: "error", message: errorMessage(cause), preview: null })
       }
-      setPhase({ kind: "preview", preview })
-    } catch (cause) {
-      if (isInvalidLink(cause)) setPhase({ kind: "invalid" })
-      else setPhase({ kind: "error", message: errorMessage(cause), preview: null })
-    }
-  }, [rememberHouseholdName, token])
+    },
+    [join, rememberHouseholdName, token],
+  )
 
   // The latest callbacks, so the effect below runs only when the link or sign-in state changes,
   // not whenever the household list refreshes.
@@ -125,10 +133,11 @@ export function JoinLinkScreen() {
       return
     }
     if (isAuthenticated && autoJoin) {
-      // They signed up or signed in to join: do it for them, once.
+      // They signed up or signed in to join: do it for them, once, after the preview has said
+      // whether they're already in (then there's nothing to join).
       if (autoJoinStarted.current === token) return
       autoJoinStarted.current = token
-      void actions.current.join(null)
+      void actions.current.loadPreview(true)
       return
     }
     // Signed out, or signed in and waiting for a tap (also after "Switch account"). Once per link
@@ -167,7 +176,10 @@ export function JoinLinkScreen() {
         <div className={`${styles.joinActions} ${styles.joinActionsSpaced}`}>
           <button
             className={styles.primaryButton}
-            onClick={() => {
+            onClick={async () => {
+              // The list may not have this household yet (it was loaded before sign-in), and a
+              // selection it doesn't have is ignored: refresh first, as joining does.
+              await refresh().catch(() => undefined)
               selectHousehold(phase.householdId)
               leaveTo("dashboard")
             }}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { ApiError, registerFieldErrors, type RegisterField } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
-import { clearAuthDraft, readAuthDraft, saveAuthDraft } from "@/lib/auth/session-draft"
+import { clearAuthDraft, handOffEmail, readAuthDraft, saveAuthDraft } from "@/lib/auth/auth-draft"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
@@ -58,8 +58,14 @@ const fields: readonly {
 const TERMS_MESSAGE =
   "Please agree to the Terms of Service and acknowledge the Privacy Policy to create an account."
 
-// The same rules as the server's RegisterRequest.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/**
+ * Only the shape every address has (something@something): the server's @Email is the judge, and
+ * it accepts forms a stricter pattern would refuse, like a quoted local part.
+ */
+function looksLikeEmail(email: string) {
+  const at = email.lastIndexOf("@")
+  return at > 0 && at < email.length - 1
+}
 
 type Form = Record<FieldKey, string>
 
@@ -71,7 +77,7 @@ function validate(form: Form): Partial<Record<FieldKey, string>> {
     errors.name = "Enter a name between 2 and 100 characters."
   }
   if (!email) errors.email = "Enter your email address."
-  else if (email.length > 320 || !EMAIL_PATTERN.test(email)) {
+  else if (email.length > 320 || !looksLikeEmail(email)) {
     errors.email = "Enter a valid email address."
   }
   if (form.password.length < 12 || form.password.length > 128) {
@@ -101,7 +107,7 @@ export function RegisterScreen() {
   const [duplicateRegistration, setDuplicateRegistration] = useState(false)
   const { containerRef, focusError } = useFocusOnError()
 
-  // Name and email survive a reload of this tab; passwords never leave the form.
+  // Name and email survive moving between screens (in memory only); passwords never leave the form.
   useEffect(() => {
     saveAuthDraft("register", { name: form.name, email: form.email })
   }, [form.name, form.email])
@@ -202,6 +208,9 @@ export function RegisterScreen() {
             const inputProps = {
               "aria-describedby": describedBy,
               "aria-invalid": fieldError ? true : undefined,
+              // Marked for assistive tech and the browser; noValidate keeps our own checks in charge.
+              "aria-required": true,
+              required: true,
               autoComplete,
               className: styles.input,
               id: `register-${key}`,
@@ -244,7 +253,7 @@ export function RegisterScreen() {
                 <button
                   className={styles.textButton}
                   onClick={() => {
-                    window.sessionStorage.setItem("auth-prefill-email", form.email.trim())
+                    handOffEmail(form.email.trim())
                     navigate("login")
                   }}
                   type="button"
@@ -254,7 +263,7 @@ export function RegisterScreen() {
                 <button
                   className={styles.textButton}
                   onClick={() => {
-                    window.sessionStorage.setItem("auth-prefill-email", form.email.trim())
+                    handOffEmail(form.email.trim())
                     navigate("forgot-password")
                   }}
                   type="button"
@@ -271,12 +280,14 @@ export function RegisterScreen() {
             <input
               aria-describedby={termsError ? "register-terms-error" : undefined}
               aria-invalid={termsError ? true : undefined}
+              aria-required="true"
               checked={termsAccepted}
               className={styles.checkbox}
               onChange={(event) => {
                 setTermsAccepted(event.target.checked)
                 if (event.target.checked) setTermsError("")
               }}
+              required
               type="checkbox"
             />
             <span>

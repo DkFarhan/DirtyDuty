@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
-import { readAuthDraft, saveAuthDraft } from "@/lib/auth/session-draft"
+import {
+  clearHandedOffEmail,
+  readAuthDraft,
+  readHandedOffEmail,
+  saveAuthDraft,
+} from "@/lib/auth/auth-draft"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { PasswordInput } from "@/components/ui/password-input"
@@ -17,9 +22,7 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
     if (initialEmail) return initialEmail
     return typeof window === "undefined"
       ? ""
-      : (window.sessionStorage.getItem("auth-prefill-email") ??
-          readAuthDraft<{ email: string }>("forgot-password").email ??
-          "")
+      : (readHandedOffEmail() ?? readAuthDraft<{ email: string }>("forgot-password").email ?? "")
   })
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -36,10 +39,10 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
   const { containerRef, focusError } = useFocusOnError<HTMLDivElement>()
 
   useEffect(() => {
-    window.sessionStorage.removeItem("auth-prefill-email")
+    clearHandedOffEmail()
   }, [])
 
-  // The email survives a reload of this tab.
+  // The email survives moving between screens (in memory, never web storage).
   useEffect(() => saveAuthDraft("forgot-password", { email }), [email])
 
   useEffect(() => {

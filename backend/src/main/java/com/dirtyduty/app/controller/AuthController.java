@@ -20,6 +20,7 @@ import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.dto.auth.RegisterResponse;
 import com.dirtyduty.app.dto.auth.VerifyEmailRequest;
 import com.dirtyduty.app.entity.User;
+import com.dirtyduty.app.exception.PasswordResetRateLimitedException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.service.AccountRecoveryService;
@@ -232,6 +233,10 @@ public class AuthController {
               request.token(), request.newPassword(), httpRequest.getRemoteAddr());
     } catch (PasswordResetSamePasswordException exception) {
       return ResponseEntity.badRequest().body(java.util.Map.of("message", exception.getMessage()));
+    } catch (PasswordResetRateLimitedException exception) {
+      // Not "invalid or expired": the link may still work once the window passes.
+      return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+          .body(java.util.Map.of("message", exception.getMessage()));
     }
     if (!changed) {
       return ResponseEntity.badRequest()

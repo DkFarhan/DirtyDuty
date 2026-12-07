@@ -30,6 +30,7 @@ vi.mock("@/lib/household/join-link-context", () => ({
   useOptionalJoinLink: () => mocks.joinLink,
 }))
 
+import { clearAllAuthDrafts, readHandedOffEmail } from "@/lib/auth/auth-draft"
 import { RegisterScreen } from "./register-screen"
 import styles from "./auth-screens.module.css"
 
@@ -61,6 +62,8 @@ describe("RegisterScreen", () => {
     mocks.googleEnabled = false
     mocks.joinLink = null
     window.sessionStorage.clear()
+    window.localStorage.clear()
+    clearAllAuthDrafts()
   })
 
   afterEach(() => cleanup())
@@ -90,7 +93,8 @@ describe("RegisterScreen", () => {
     await screen.findByRole("alert")
     fireEvent.click(screen.getByRole("button", { name: "Forgot Password" }))
 
-    expect(window.sessionStorage.getItem("auth-prefill-email")).toBe("person@example.com")
+    expect(readHandedOffEmail()).toBe("person@example.com")
+    expect(JSON.stringify(window.sessionStorage)).not.toContain("person@example.com")
     expect(mocks.navigate).toHaveBeenCalledWith("forgot-password")
   })
 
@@ -208,11 +212,15 @@ describe("RegisterScreen", () => {
     await waitFor(() => expect(document.activeElement).toBe(alert))
   })
 
-  it("keeps the name and email through a reload of the tab, never the passwords", () => {
+  it("keeps the name and email when the screen comes back, with nothing in web storage", () => {
     const view = render(<RegisterScreen />)
     const password = fill({ name: "Sam", email: "sam@example.com" })
-    const stored = JSON.stringify(window.sessionStorage)
-    expect(stored).not.toContain(password)
+    for (const storage of [window.sessionStorage, window.localStorage]) {
+      const stored = JSON.stringify(storage)
+      expect(stored).not.toContain("sam@example.com")
+      expect(stored).not.toContain("Sam")
+      expect(stored).not.toContain(password)
+    }
     view.unmount()
 
     render(<RegisterScreen />)
@@ -230,5 +238,42 @@ describe("RegisterScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to invite" }))
     expect(mocks.navigate).toHaveBeenCalledWith("join-link")
     expect(screen.queryByRole("button", { name: "Back to sign in" })).toBeNull()
+  })
+
+  it("leaves unusual but valid addresses to the server, like a quoted local part", async () => {
+    mocks.register.mockReturnValueOnce(new Promise(() => {}))
+    render(<RegisterScreen />)
+    fill({ email: '"sam smith"@example.com' })
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    expect(mocks.register).toHaveBeenCalledWith(
+      expect.objectContaining({ email: '"sam smith"@example.com' }),
+    )
+    expect(screen.queryByText("Enter a valid email address.")).toBeNull()
+  })
+
+  it("still catches an address with nothing on one side of the @", () => {
+    render(<RegisterScreen />)
+    fill({ email: "sam@" })
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    expect(mocks.register).not.toHaveBeenCalled()
+    expect(screen.getByText("Enter a valid email address.")).toBeTruthy()
+  })
+
+  it("marks every field and the consent box as required, with our own validation in charge", () => {
+    render(<RegisterScreen />)
+    for (const label of [
+      "What should housemates call you?",
+      "Email",
+      "Password",
+      "Confirm password",
+    ]) {
+      const input = screen.getByLabelText(label) as HTMLInputElement
+      expect(input.required).toBe(true)
+      expect(input.getAttribute("aria-required")).toBe("true")
+    }
+    const consent = screen.getByRole("checkbox") as HTMLInputElement
+    expect(consent.required).toBe(true)
+    expect(consent.getAttribute("aria-required")).toBe("true")
+    expect(consent.closest("form")!.noValidate).toBe(true)
   })
 })

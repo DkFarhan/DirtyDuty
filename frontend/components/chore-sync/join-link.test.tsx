@@ -231,6 +231,64 @@ describe("household link join", () => {
     expect(await screen.findByText("Yours today", {}, launch)).toBeTruthy()
   })
 
+  it("doesn't join for someone who signs in to an invite they're already in", async () => {
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+    fireEvent.click(await screen.findByRole("button", { name: "Create account to join" }, launch))
+    expect(readPendingLink()).toMatchObject({ token, autoJoin: true })
+
+    // They had an account after all, and sign in to it: back on "/" in a new page.
+    cleanup()
+    server.signedIn = true
+    server.memberOf = [household]
+    server.previewResult = {
+      status: 200,
+      body: {
+        householdName: "The Common Room",
+        activeMemberCount: 4,
+        alreadyMember: true,
+        householdId: household.id,
+      },
+    }
+    render(<AppShell />)
+
+    expect(
+      await screen.findByRole("heading", { name: "You’re already in The Common Room." }, launch),
+    ).toBeTruthy()
+    expect(joinCalls()).toHaveLength(0)
+  })
+
+  it("refreshes the household list before taking an existing member home", async () => {
+    const oldFlat = { ...household, id: "home-0", name: "Old Flat" }
+    server.signedIn = true
+    server.memberOf = [oldFlat]
+    server.previewResult = {
+      status: 200,
+      body: {
+        householdName: "The Common Room",
+        activeMemberCount: 4,
+        alreadyMember: true,
+        householdId: household.id,
+      },
+    }
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+    const goHome = await screen.findByRole("button", { name: "Go to Home" }, launch)
+
+    // The list loaded at sign-in didn't have it yet (they were added since).
+    server.memberOf = [oldFlat, household]
+    fireEvent.click(goHome)
+
+    await waitFor(
+      () =>
+        expect(
+          fetchMock.mock.calls.some(([url]) => url === `${API}/households/home-1/dashboard`),
+        ).toBe(true),
+      launch,
+    )
+    expect(fetchMock.mock.calls.some(([url]) => url === `${API}/households/home-0/dashboard`)).toBe(
+      false,
+    )
+  })
+
   it("names the household on Create account and goes back to the invite", async () => {
     render(<AppShell initialScreen="join-link" joinToken={token} />)
     fireEvent.click(await screen.findByRole("button", { name: "Create account to join" }, launch))

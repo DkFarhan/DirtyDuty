@@ -385,6 +385,10 @@ function messageFor(
   if (status === 429 && (path === "/api/auth/login" || path === "/api/auth/google/link")) {
     return "Too many sign-in attempts. Please wait and try again, or reset your password."
   }
+  if (status === 429 && path === "/api/auth/password-reset/confirm") {
+    // The link may still be good: the reset screen keeps it for a retry.
+    return "Too many attempts. Please wait a few minutes and try again."
+  }
   if (status === 429 && path.startsWith("/api/auth/email-verification/")) {
     return "Please wait before trying again."
   }
