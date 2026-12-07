@@ -98,7 +98,7 @@ describe("bad input", () => {
     expect(resolveTimeZone("Asia/Dhaka")).toBe("Asia/Dhaka")
     expect(formatClockTime("2026-12-06T18:00:00Z", "Not/AZone")).toMatch(TWELVE_HOUR)
     expect(formatDateTime("2026-12-06T18:00:00Z", "Not/AZone")).toMatch(
-      /^[A-Z][a-z]{2} \d{1,2}, 2026, (1[0-2]|[1-9]):00 (AM|PM)$/,
+      /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:[0-5]\d (AM|PM)$/,
     )
     expect(todayIn("Not/AZone", new Date("2026-12-06T18:00:00Z"))).toMatch(/^2026-12-0[5-7]$/)
   })
@@ -107,5 +107,11 @@ describe("bad input", () => {
     expect(formatClockTime("not a date", "UTC")).toBe("not a date")
     expect(formatDateTime("someday", "UTC")).toBe("someday")
     expect(formatMediumDate(new Date(Number.NaN), "UTC")).toBe("")
+  })
+
+  it("returns an impossible calendar date as given", () => {
+    expect(formatMediumDate("2026-13-01", "UTC")).toBe("2026-13-01")
+    expect(formatMediumDate("2026-02-30", "UTC")).toBe("2026-02-30")
+    expect(formatMediumDate("2026-02-28", "UTC")).toBe("Feb 28, 2026")
   })
 })

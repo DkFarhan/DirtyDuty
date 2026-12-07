@@ -39,8 +39,9 @@ export function deviceTimeZone(): string {
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
 function formatter(options: Intl.DateTimeFormatOptions, timeZone?: string | null) {
-  const zone = resolveTimeZone(timeZone)
-  const key = `${zone ?? ""}|${JSON.stringify(options)}`
+  // Resolve to a concrete zone so the cache key follows the device zone if it changes mid-session.
+  const zone = resolveTimeZone(timeZone) ?? deviceTimeZone()
+  const key = `${zone}|${JSON.stringify(options)}`
   let cached = formatters.get(key)
   if (!cached) {
     cached = new Intl.DateTimeFormat(LOCALE, { ...options, timeZone: zone })
@@ -54,7 +55,13 @@ function toInstant(input: DateInput, timeZone?: string | null) {
   if (typeof input === "string" && CALENDAR_DATE.test(input)) {
     const [year, month, day] = input.split("-").map(Number)
     // Noon UTC shown in UTC: the calendar day itself, on every device.
-    return { date: new Date(Date.UTC(year, month - 1, day, 12)), timeZone: "UTC" }
+    const date = new Date(Date.UTC(year, month - 1, day, 12))
+    // Date.UTC normalises out-of-range parts ("2026-13-01" → Jan 2027): reject those instead.
+    const roundTrips =
+      date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day
+    return roundTrips ? { date, timeZone: "UTC" } : null
   }
   const date = input instanceof Date ? input : new Date(input)
   return Number.isNaN(date.getTime()) ? null : { date, timeZone }
