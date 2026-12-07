@@ -236,6 +236,28 @@ describe("browser history", () => {
     const userA = { id: "user-a", name: "Ann", avatar: "A", isAdmin: false }
     const userB = { id: "user-b", name: "Ben", avatar: "B", isAdmin: false }
 
+    /** Back to {@link entry}: the browser makes it the current entry, then fires popstate. */
+    function backTo(entry: unknown) {
+      window.history.replaceState(entry, "")
+      popTo(entry)
+    }
+
+    /** The current entry was rewritten for B: safe parent, default view, B as its owner. */
+    function expectRewrittenForB(parent: string) {
+      const entry = window.history.state
+      expect(entry.ddScreen).toBe(parent)
+      expect(entry.ddViewUid).toBe("user-b")
+      expect(entry.ddView).toMatchObject({
+        choreDraft: null,
+        editingChoreId: null,
+        boardPostId: null,
+        boardPostReturn: "board",
+        editingBoardPostId: null,
+        awayTarget: null,
+        pendingAccountDeletionUserId: null,
+      })
+    }
+
     it("never brings back another user's draft or record after a user change", () => {
       window.history.replaceState(null, "", "/")
       const { result } = renderHook(() => useChoreSync(), { wrapper: wrapperFor("dashboard") })
@@ -253,15 +275,15 @@ describe("browser history", () => {
       act(() => result.current.setCurrentUser(userB))
       act(() => result.current.redirect("dashboard"))
 
-      popTo(draftEntry)
+      backTo(draftEntry)
+      expect(window.history.state.ddViewUid).not.toBe("user-a")
+      expectRewrittenForB("admin")
       expect(result.current.screen).toBe("admin")
       expect(result.current.choreDraft).toBeNull()
       expect(result.current.boardPostId).toBeNull()
-      // The entry itself no longer holds A's draft.
-      expect(window.history.state.ddView.choreDraft).toBeNull()
-      expect(window.history.state.ddViewUid).toBe("user-b")
 
-      popTo(editEntry)
+      backTo(editEntry)
+      expectRewrittenForB("admin")
       expect(result.current.screen).toBe("admin")
       expect(result.current.editingChoreId).toBeNull()
     })
