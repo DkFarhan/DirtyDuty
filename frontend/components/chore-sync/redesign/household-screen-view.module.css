@@ -1281,42 +1281,11 @@
   line-height: 1.4;
 }
 
-.previewInviteCode {
-  overflow-wrap: anywhere;
-  margin-top: 20px;
-  padding: 16px;
-  border: 1px solid var(--rule);
-  border-radius: 16px;
-  background: var(--surface);
-}
-
-.previewInviteCode code {
-  color: var(--accent);
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.previewInviteCode p {
-  margin: 10px 0 0;
-  color: var(--secondary-text);
-  font-size: 11px;
-}
-
-.inviteDialogSheet {
-  min-height: 438px;
-}
-
 .inviteDescription {
   margin: 18px 0 0;
   color: var(--secondary-text);
   font-size: 13px;
   line-height: 1.45;
-}
-
-.inviteDialogContent {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
 }
 
 .inviteErrorNotice {
@@ -1337,7 +1306,7 @@
   font-size: 14px;
 }
 
-.inviteCodePanel {
+.inviteLinkPanel {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -1349,7 +1318,7 @@
   background: var(--surface);
 }
 
-.inviteCodePanel code {
+.inviteLinkPanel code {
   min-width: 0;
   flex: 1;
   overflow-wrap: anywhere;
@@ -1359,7 +1328,7 @@
   font-weight: 700;
 }
 
-.inviteCodePanel button {
+.inviteLinkPanel button {
   display: inline-flex;
   min-height: 40px;
   align-items: center;
@@ -1375,30 +1344,9 @@
   font-weight: 700;
 }
 
-.inviteCodePanel button:disabled {
+.inviteLinkPanel button:disabled {
   cursor: not-allowed;
   opacity: 0.58;
-}
-
-.inviteExpiry {
-  margin: 14px 0 0;
-  color: var(--secondary-text);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.invitePrimaryButton {
-  width: 100%;
-  flex: 0 0 auto;
-  margin-top: auto;
-}
-
-.inviteDoneButton {
-  width: min(100%, 160px);
-  flex: 0 0 auto;
-  align-self: center;
-  margin-top: auto;
-  padding-top: 0;
 }
 
 @keyframes shimmer {

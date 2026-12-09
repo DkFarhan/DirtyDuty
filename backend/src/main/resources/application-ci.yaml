@@ -24,7 +24,6 @@ app:
   frontend:
     origins: ${FRONTEND_ORIGINS:http://localhost:3000}
   households:
-    invitation-expiration: ${HOUSEHOLD_INVITATION_EXPIRATION:7d}
     invite-link-secret: ${HOUSEHOLD_INVITE_LINK_SECRET:local-ci-only-invite-link-key-not-for-production}
   security:
     session-cookie-secure: ${SESSION_COOKIE_SECURE:false}

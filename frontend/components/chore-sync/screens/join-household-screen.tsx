@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { useChoreSync } from "@/lib/chore-sync/store"
-import { useHouseholds } from "@/lib/household/household-context"
 import { useOptionalJoinLink } from "@/lib/household/join-link-context"
 import { parseJoinInput, savePendingLink } from "@/lib/household/pending-link"
 import { cn } from "@/lib/utils"
@@ -11,36 +10,26 @@ import { ChevronLeftIcon } from "../icons"
 import { Info, Link2 } from "lucide-react"
 import styles from "./setup-screens.module.css"
 
+const INVALID_LINK_MESSAGE =
+  "That doesn’t look like an invite link. Ask a housemate to send you the link."
+
 export function JoinHouseholdScreen() {
-  const { navigate, redirect } = useChoreSync()
-  const { join } = useHouseholds()
+  const { navigate } = useChoreSync()
   const joinLink = useOptionalJoinLink()
-  const [code, setCode] = useState("")
-  const [submitting, setSubmitting] = useState(false)
+  const [link, setLink] = useState("")
   const [error, setError] = useState<string | null>(null)
 
-  const handleJoin = async () => {
-    const input = parseJoinInput(code)
-    if (submitting || !input) return
-    if (input.kind === "link") {
-      // A pasted household link opens the link flow; they confirm on the next screen.
-      savePendingLink(input.token, false)
-      joinLink?.reload()
-      navigate("join-link")
+  const handleJoin = () => {
+    const input = parseJoinInput(link)
+    if (!input) return
+    if (input.kind === "invalid") {
+      setError(INVALID_LINK_MESSAGE)
       return
     }
-    setSubmitting(true)
-    setError(null)
-    try {
-      await join(input.code)
-      setCode("")
-      redirect("dashboard")
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Unable to join household. Please try again.",
-      )
-      setSubmitting(false)
-    }
+    // The link flow shows the household; they confirm on the next screen.
+    savePendingLink(input.token, false)
+    joinLink?.reload()
+    navigate("join-link")
   }
 
   return (
@@ -56,42 +45,53 @@ export function JoinHouseholdScreen() {
           <div className={styles.formHeading}>
             <ProductLogo className={styles.logo} themeAware />
             <p className={styles.eyebrow}>Find your people</p>
-            <h1 className={styles.title}>Join Household</h1>
+            <h1 className={styles.title}>Join with an invite link</h1>
             <p className={styles.description}>
-              Paste the invite link or enter the code your housemate shared.
+              Paste the link a housemate sent you to see the household before you join.
             </p>
           </div>
-          <div className={styles.formCard}>
-            <label className={styles.field} htmlFor="invite-code">
-              Invite link or code
+          <form
+            className={styles.formCard}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              handleJoin()
+            }}
+          >
+            <label className={styles.field} htmlFor="invite-link">
+              Invite link
               <input
+                aria-describedby={error ? "invite-link-error" : undefined}
+                aria-invalid={error ? true : undefined}
+                autoCapitalize="off"
                 autoComplete="off"
+                autoCorrect="off"
                 className={cn(styles.input, styles.linkOrCodeInput)}
-                id="invite-code"
-                onChange={(event) => setCode(event.target.value)}
-                placeholder="Paste link or code"
-                value={code}
+                id="invite-link"
+                inputMode="url"
+                onChange={(event) => {
+                  setLink(event.target.value)
+                  setError(null)
+                }}
+                placeholder="Paste the link a housemate sent you"
+                spellCheck={false}
+                value={link}
               />
             </label>
-            <div className={styles.infoNote}>
-              <Info aria-hidden="true" size={18} />
-              <p>Ask anyone in the household to share the invite link with you.</p>
-            </div>
             {error && (
-              <p className={styles.error} role="alert">
+              <p className={styles.error} id="invite-link-error" role="alert">
                 {error}
               </p>
             )}
-            <button
-              className={styles.primaryButton}
-              disabled={submitting || !code.trim()}
-              onClick={() => void handleJoin()}
-              type="button"
-            >
-              {submitting ? "Joining..." : "Join Household"}
+            <div className={styles.infoNote}>
+              <Info aria-hidden="true" size={18} />
+              <p>Anyone in the household can share the invite link with you.</p>
+            </div>
+            <button className={styles.primaryButton} disabled={!link.trim()} type="submit">
+              Join Household
               <Link2 aria-hidden="true" size={17} />
             </button>
-          </div>
+          </form>
         </section>
       </div>
     </main>

@@ -24,9 +24,7 @@ export type HouseholdPreviewScenario =
   | "owner-confirm"
   | "sole-owner"
   | "long-names"
-  | "invite-ready"
-  | "invite-error"
-  | "invite-created"
+  | "invite-open"
 
 export interface HouseholdPreviewFixture {
   viewModel: HouseholdScreenViewModel
@@ -37,12 +35,8 @@ export interface HouseholdPreviewFixture {
   selectedNewOwnerId: string
   leaveError: string | null
   memberActionError: string | null
-  previewInvite: {
-    status: "ready" | "loading" | "error" | "created"
-    code?: string
-    expiresAt?: string
-    errorMessage?: string
-  } | null
+  /** The real invite sheet (InviteHousemateDialog); in this preview it can't reach a server. */
+  inviteOpen: boolean
 }
 
 const scenarioLabels: Record<HouseholdPreviewScenario, string> = {
@@ -63,9 +57,7 @@ const scenarioLabels: Record<HouseholdPreviewScenario, string> = {
   "owner-confirm": "Owner transfer confirmation",
   "sole-owner": "Sole owner",
   "long-names": "Long names and narrow overflow",
-  "invite-ready": "Invitation ready",
-  "invite-error": "Invitation error",
-  "invite-created": "Invitation created",
+  "invite-open": "Invite sheet",
 }
 
 const baseMembers: HouseholdMemberDTO[] = [
@@ -149,7 +141,7 @@ function baseFixture(role: "OWNER" | "ADMIN" | "MEMBER", count = 3): HouseholdPr
     selectedNewOwnerId: "",
     leaveError: null,
     memberActionError: null,
-    previewInvite: null,
+    inviteOpen: false,
   }
 }
 
@@ -230,25 +222,8 @@ export function createHouseholdPreviewFixture(
       members[2].displayName = "Member name that should wrap without hiding role actions"
       return { ...baseFixture("OWNER"), viewModel: viewModel("OWNER", members) }
     }
-    case "invite-ready":
-      return {
-        ...baseFixture("ADMIN"),
-        previewInvite: { status: "ready" },
-      }
-    case "invite-error":
-      return {
-        ...baseFixture("ADMIN"),
-        previewInvite: { status: "error", errorMessage: "No code was generated. Try again." },
-      }
-    case "invite-created":
-      return {
-        ...baseFixture("ADMIN"),
-        previewInvite: {
-          status: "created",
-          code: "PREVIEW-ONE-TIME-CODE",
-          expiresAt: "Oct 31, 2026",
-        },
-      }
+    case "invite-open":
+      return { ...baseFixture("ADMIN"), inviteOpen: true }
     case "owner-3":
       return baseFixture("OWNER")
     case "member-3":

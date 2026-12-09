@@ -17,7 +17,6 @@ import {
   UsersRound,
   X,
 } from "lucide-react"
-import type { HouseholdInvitationSummary } from "@/lib/household/api"
 import styles from "./household-secondary-design-preview.module.css"
 
 type SecondaryScreen = "manage-chores" | "household-settings" | "chore-form"
@@ -128,35 +127,6 @@ const chores = [
 ]
 
 const people = ["Salman", "Aisha", "You"]
-
-const invitations = [
-  {
-    id: "invitation-aisha",
-    createdAt: "2026-10-28T15:00:00.000Z",
-    expiresAt: "2026-11-04T15:00:00.000Z",
-    status: "ACTIVE",
-    createdByDisplayName: "Aisha",
-    roleToAssign: "MEMBER",
-  },
-  {
-    id: "invitation-salman",
-    createdAt: "2026-10-24T11:30:00.000Z",
-    expiresAt: "2026-11-07T11:30:00.000Z",
-    status: "ACTIVE",
-    createdByDisplayName: "Salman",
-    roleToAssign: "ADMIN",
-  },
-] satisfies HouseholdInvitationSummary[]
-
-function invitationDate(value: string | null) {
-  if (!value) return "No expiry date"
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(
-        date,
-      )
-}
 
 function PreviewControls({
   theme,
@@ -564,8 +534,6 @@ function HouseholdSettingsPreview({
   const [typedName, setTypedName] = useState("")
   const [style, setStyle] = useState("NORMAL")
   const [message, setMessage] = useState("")
-  const [revokeId, setRevokeId] = useState<string | null>(null)
-  const revokeTarget = invitations.find((invitation) => invitation.id === revokeId)
   const canEdit = role === "OWNER"
   const canManage = role !== "MEMBER"
   const deleteReady = consents.every(Boolean) && typedName === "1501"
@@ -682,43 +650,6 @@ function HouseholdSettingsPreview({
             </p>
           )}
         </section>
-        {canManage && (
-          <section className={styles.settingsCard}>
-            <div className={styles.cardHeading}>
-              <div>
-                <p className={styles.eyebrow}>Invitations</p>
-                <h2>Who can join</h2>
-              </div>
-              <span className={styles.countPill}>{invitations.length} active</span>
-            </div>
-            {invitations.map((invitation) => (
-              <article className={styles.invitationRow} key={invitation.id}>
-                <span className={styles.inviteMark}>
-                  <UsersRound size={17} />
-                </span>
-                <div className={styles.invitationDetails}>
-                  <strong>
-                    Created by {invitation.createdByDisplayName ?? "Household member"}
-                  </strong>
-                  <small>Created {invitationDate(invitation.createdAt)}</small>
-                  <small>Expires {invitationDate(invitation.expiresAt)}</small>
-                  <small>Role on join · {invitation.roleToAssign}</small>
-                  <span className={styles.invitationStatus}>{invitation.status}</span>
-                </div>
-                <button
-                  className={styles.textDanger}
-                  onClick={() => setRevokeId(invitation.id)}
-                  type="button"
-                >
-                  Revoke
-                </button>
-              </article>
-            ))}
-            <p className={styles.helperText}>
-              Only active invitations appear here. Revoking one prevents anyone from using its code.
-            </p>
-          </section>
-        )}
         <section className={styles.dangerZone}>
           <div className={styles.cardHeading}>
             <div>
@@ -746,38 +677,6 @@ function HouseholdSettingsPreview({
           )}
         </section>
       </main>
-      {revokeId && (
-        <Dialog
-          description="Revoking this invitation immediately disables it so nobody can use its code. This preview will not contact the server."
-          onClose={() => setRevokeId(null)}
-          title="Revoke invitation?"
-        >
-          <p className={styles.invitationTarget}>
-            {revokeTarget
-              ? `Created by ${revokeTarget.createdByDisplayName ?? "a household member"} · ${revokeTarget.roleToAssign} access · expires ${invitationDate(revokeTarget.expiresAt)}`
-              : "This active invitation"}
-          </p>
-          <div className={styles.dialogActions}>
-            <button
-              className={styles.secondaryButton}
-              onClick={() => setRevokeId(null)}
-              type="button"
-            >
-              Keep invitation
-            </button>
-            <button
-              className={styles.dangerButton}
-              onClick={() => {
-                setMessage("Invitation revoke preview")
-                setRevokeId(null)
-              }}
-              type="button"
-            >
-              Revoke invite
-            </button>
-          </div>
-        </Dialog>
-      )}
       {deleteStage > 0 && (
         <Dialog
           description={

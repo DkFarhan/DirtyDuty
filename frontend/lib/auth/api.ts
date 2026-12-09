@@ -451,9 +451,6 @@ function messageFor(
     return "Please accept the Terms of Service and acknowledge the Privacy Policy."
   }
   if (status === 401) return "Your session could not be verified. Please sign in again."
-  if (status === 400 && path === "/api/households/join") {
-    return "Invite code is invalid or no longer available."
-  }
   if (status === 403 && hasCode(payload, "EMAIL_VERIFICATION_REQUIRED")) {
     return "Verify your email to continue."
   }
@@ -467,8 +464,6 @@ function messageFor(
   if (status === 409 && path === "/api/auth/register")
     return "Unable to complete registration with this email. If you've registered before, try signing in or recovering your account."
   if (status === 409 && path === "/api/auth/delete-account") return "You still own households."
-  if (status === 409 && path === "/api/households/join")
-    return "You are already a member of this household."
   if (status === 409) return "This request conflicts with the current state."
   if (status >= 400 && status < 500) return "Please check your information and try again."
   return "Something went wrong. Please try again."

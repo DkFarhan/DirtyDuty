@@ -31,13 +31,13 @@ export const faqCategories: FaqCategory[] = [
         id: "join-household",
         question: "How do I join an existing household?",
         answer:
-          "Ask a household Owner or Admin for an invitation. Open the join flow and enter the valid invitation code.",
+          "Ask a housemate for the household’s invite link and open it. You can also paste it into Join a household.",
       },
       {
         id: "multiple-households",
         question: "Can I belong to more than one household?",
         answer:
-          "Yes. One account can be an active member of more than one household, but the current app does not have a general household switcher. Joining a household requires a valid invitation.",
+          "Yes. One account can be an active member of more than one household, but the current app does not have a general household switcher. To join another household, open its invite link.",
       },
       {
         id: "my-chores",
@@ -61,25 +61,25 @@ export const faqCategories: FaqCategory[] = [
         id: "invite-member",
         question: "How do I invite someone to my household?",
         answer:
-          "An Owner or Admin can create an invitation from the Household area. Share the invitation with the person who should join.",
+          "Open Invite housemates in the Household area to copy, share or show the household’s invite link. Anyone in the household can share it.",
       },
       {
-        id: "invitation-not-working",
-        question: "Why isn't an invitation working?",
+        id: "invite-link-not-working",
+        question: "Why isn't an invite link working?",
         answer:
-          "An invitation may no longer be usable if it is invalid, expired, revoked, or already used. Ask an Owner or Admin to check active invitations and create a new one if needed.",
+          "The link may have been reset, which stops the old one working. Ask a housemate for the current invite link.",
       },
       {
-        id: "revoke-invitation",
-        question: "Can I revoke an invitation?",
+        id: "reset-invite-link",
+        question: "Can I stop an invite link from working?",
         answer:
-          "Yes. An Owner or Admin can revoke an active invitation from Household Settings. A revoked invitation can no longer be used.",
+          "Reset the invite link: an Owner or Admin can reset it from the invite sheet, and the old link stops working. Nobody already in the household is removed.",
       },
       {
         id: "rejoin-household",
         question: "Can someone who left or was removed join again?",
         answer:
-          "Yes, if an Owner or Admin provides a new valid invitation. Rejoining does not automatically restore a previous elevated role.",
+          "Yes. A member who left can rejoin with the household’s current invite link. Someone who was removed needs a new link, after an Owner or Admin resets it. Rejoining does not restore a previous elevated role.",
       },
       {
         id: "remove-member",
@@ -223,7 +223,7 @@ export const faqCategories: FaqCategory[] = [
         id: "delete-household",
         question: "What happens when a household is deleted?",
         answer:
-          "Only the Owner can delete a household. The confirmation asks you to acknowledge the impact, type the exact household name, and enter your current password. Deletion is permanent and removes the household and its associated chores, categories, invitations, memberships, and household notifications.",
+          "Only the Owner can delete a household. The confirmation asks you to acknowledge the impact, type the exact household name, and enter your current password. Deletion is permanent and removes the household and its associated chores, categories, invite link, memberships, and household notifications.",
       },
     ],
   },

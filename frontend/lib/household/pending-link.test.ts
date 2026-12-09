@@ -15,16 +15,31 @@ function randomLinkToken() {
 beforeEach(() => localStorage.clear())
 
 describe("join input", () => {
-  it("treats a pasted household link as a link and anything else as a code", () => {
+  it("accepts only our own invite link or its bare token", () => {
     const token = randomLinkToken()
-    expect(parseJoinInput(`  https://app.example/join/${token}\n`)).toEqual({ kind: "link", token })
-    expect(parseJoinInput(`app.example/join/${token}?utm=x`)).toEqual({ kind: "link", token })
-    expect(parseJoinInput(" abCd12 ")).toEqual({ kind: "code", code: "abCd12" })
-    expect(parseJoinInput("https://app.example/join/short")).toEqual({
-      kind: "code",
-      code: "https://app.example/join/short",
+    const host = "app.example"
+    expect(parseJoinInput(`  https://app.example/join/${token}\n`, host)).toEqual({
+      kind: "link",
+      token,
     })
-    expect(parseJoinInput("   ")).toBeNull()
+    expect(parseJoinInput(`app.example/join/${token}?utm=x`, host)).toEqual({ kind: "link", token })
+    expect(parseJoinInput(` ${token} `, host)).toEqual({ kind: "link", token })
+    expect(parseJoinInput("   ", host)).toBeNull()
+  })
+
+  it("rejects codes, other sites and malformed links", () => {
+    const token = randomLinkToken()
+    const host = "app.example"
+    for (const input of [
+      "abCd12",
+      "https://app.example/join/short",
+      `https://evil.example/join/${token}`,
+      `https://app.example/other/${token}`,
+      `javascript:alert(1)//join/${token}`,
+      "not a link at all",
+    ]) {
+      expect(parseJoinInput(input, host)).toEqual({ kind: "invalid" })
+    }
   })
 })
 

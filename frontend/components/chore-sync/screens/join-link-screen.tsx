@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { House, Info, Users } from "lucide-react"
+import { House, Users } from "lucide-react"
 import { ProductLogo } from "@/components/brand/product-logo"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
@@ -199,18 +199,7 @@ export function JoinLinkScreen() {
         eyebrow="Invite link"
         title="This link doesn’t work anymore."
       >
-        <div className={styles.infoNote}>
-          <Info aria-hidden="true" size={18} />
-          <p>Got an invite code? You can still enter it.</p>
-        </div>
         <div className={styles.joinActions}>
-          <button
-            className={styles.secondaryButton}
-            onClick={() => leaveTo("join-household")}
-            type="button"
-          >
-            Enter an invite code
-          </button>
           <button className={styles.primaryButton} onClick={() => leaveTo("welcome")} type="button">
             Go to DirtyDuty
           </button>

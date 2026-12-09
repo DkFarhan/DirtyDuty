@@ -7,15 +7,12 @@ import { HouseholdSecondaryDesignPreview } from "./household-secondary-design-pr
 afterEach(cleanup)
 
 describe("Household secondary design proposals", () => {
-  it("shows existing notification and active-invitation context in Settings", () => {
+  it("shows notification context in Settings and no invitations list", () => {
     render(<HouseholdSecondaryDesignPreview screen="household-settings" />)
 
     expect(screen.getByText(/shared household default.*personal style/i)).toBeTruthy()
-    expect(screen.getByText("Created Oct 28, 2026")).toBeTruthy()
-    expect(screen.getByText("Expires Nov 4, 2026")).toBeTruthy()
-    expect(screen.getByText("Role on join · MEMBER")).toBeTruthy()
-    expect(screen.getAllByText("ACTIVE")).toHaveLength(2)
-    expect(screen.getAllByRole("button", { name: "Revoke" })).toHaveLength(2)
+    expect(screen.queryByText("Who can join")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull()
   })
 
   it("keeps details fields and the remaining form sections in workflow order for create and edit", () => {

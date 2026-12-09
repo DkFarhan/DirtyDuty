@@ -80,7 +80,7 @@ describe("help and support screen", () => {
     })
     fireEvent.click(gettingStartedQuestions)
     expect(gettingStartedQuestions.getAttribute("aria-expanded")).toBe("true")
-    expect(screen.getByText(/valid invitation code/)).toBeTruthy()
+    expect(screen.getByText(/invite link and open it/)).toBeTruthy()
 
     fireEvent.click(membersRoles)
     expect(membersRoles.getAttribute("aria-expanded")).toBe("true")
@@ -179,7 +179,7 @@ describe("help and support screen", () => {
     })
     fireEvent.click(question)
     expect(question.getAttribute("aria-expanded")).toBe("true")
-    expect(screen.getByText(/valid invitation code/).className).not.toBe("")
+    expect(screen.getByText(/invite link and open it/).className).not.toBe("")
   })
 
   it("validates problem fields and prepares a safe diagnostic email and copy message", async () => {

@@ -873,7 +873,7 @@ describe("server-backed chore data", () => {
     expect(screen.getByText("You’re the only active member")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Invite member" }))
     expect(screen.getByRole("dialog", { name: "Invite a housemate." })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Close invitation dialog" }))
+    fireEvent.click(screen.getByRole("button", { name: "Close invite sheet" }))
 
     fireEvent.click(screen.getByRole("button", { name: "Leave household" }))
     expect(screen.getByRole("button", { name: "Household settings" })).toBeTruthy()

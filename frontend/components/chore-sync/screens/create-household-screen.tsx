@@ -97,8 +97,7 @@ export function CreateHouseholdScreen() {
             <div className={styles.infoNote}>
               <Info aria-hidden="true" size={18} />
               <p>
-                After creating your household, you&apos;ll get a unique invite code to share with
-                housemates.
+                After creating your household, you&apos;ll get a link to share with your housemates.
               </p>
             </div>
             {error && (

@@ -220,7 +220,7 @@ export function InviteHousemateDialog({
       >
         <span aria-hidden="true" className={householdStyles.sheetHandle} />
         <button
-          aria-label="Close invitation dialog"
+          aria-label="Close invite sheet"
           className={householdStyles.sheetClose}
           onClick={close}
           type="button"
@@ -228,9 +228,7 @@ export function InviteHousemateDialog({
           <X aria-hidden="true" size={20} />
         </button>
         <div className={householdStyles.inviteHeading}>
-          <p className={householdStyles.sheetEyebrow}>
-            {view === "reset-confirm" ? "Invite link" : "Household invitation"}
-          </p>
+          <p className={householdStyles.sheetEyebrow}>Invite link</p>
           <h2 className={householdStyles.sheetTitle} id="invite-housemate-title">
             {view === "reset-confirm" ? "Reset the invite link?" : "Invite a housemate."}
           </h2>
@@ -322,7 +320,7 @@ export function InviteHousemateDialog({
         ) : (
           <>
             <div
-              className={`${householdStyles.inviteCodePanel} ${householdStyles.inviteLinkPanel}`}
+              className={householdStyles.inviteLinkPanel}
               data-manual-copy={manualCopy ? "true" : undefined}
             >
               <span className={householdStyles.inviteLinkText}>

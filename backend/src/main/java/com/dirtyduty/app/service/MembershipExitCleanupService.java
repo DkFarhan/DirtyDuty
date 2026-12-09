@@ -184,8 +184,8 @@ public class MembershipExitCleanupService {
   @Transactional(propagation = Propagation.MANDATORY)
   public void lockHousehold(UUID householdId) {
     // Account deletion locks households by ID, then its user and memberships, before schedule
-    // cleanup. Invite acceptance locks household, invitation, user, then membership. Household
-    // deletion takes the household before schedule and invitation rows, without a user lock.
+    // cleanup. Invite-link acceptance locks household, user, then membership. Household deletion
+    // takes the household before schedule rows, without a user lock.
     // New-household creation locks its user before inserting new rows; FK KEY SHARE locks do not
     // reverse these orders.
     if (!tryLockHousehold(householdId)) {

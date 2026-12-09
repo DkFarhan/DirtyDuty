@@ -64,14 +64,6 @@ export interface HouseholdScreenViewProps {
   onCloseMemberAction: () => void
   onChangeConfirmText: (value: string) => void
   onConfirmMemberAction: () => void
-  previewInvite?: {
-    status: "ready" | "loading" | "error" | "created"
-    code?: string
-    expiresAt?: string
-    errorMessage?: string
-  } | null
-  onGeneratePreviewInvite?: () => void
-  onClosePreviewInvite?: () => void
 }
 
 const avatarSlotFor = (index: number) => (index % 3) + 1
@@ -390,8 +382,8 @@ function LeaveSheet({ props }: { props: HouseholdScreenViewProps }) {
               Leave {viewModel.householdName}?
             </h2>
             <p className={styles.sheetDescription}>
-              Your active membership ends. You can rejoin with a new invitation. Past household
-              activity remains.
+              Your active membership ends. You can rejoin with the household’s invite link. Past
+              household activity remains.
             </p>
             {props.leaveError && (
               <p className={styles.dialogError} role="alert">
@@ -583,94 +575,6 @@ function LeaveSheet({ props }: { props: HouseholdScreenViewProps }) {
   )
 }
 
-function PreviewInviteSheet({
-  invite,
-  onGenerate,
-  onClose,
-}: {
-  invite: NonNullable<HouseholdScreenViewProps["previewInvite"]>
-  onGenerate: () => void
-  onClose: () => void
-}) {
-  const dialogRef = useRef<HTMLElement | null>(null)
-  useDialogFocus(dialogRef, true, onClose)
-
-  return (
-    <div className={styles.dialogBackdrop}>
-      <section
-        aria-labelledby="preview-invite-title"
-        aria-modal="true"
-        className={`${styles.dialogSheet} ${styles.inviteDialogSheet}`}
-        role="dialog"
-        ref={dialogRef}
-        tabIndex={-1}
-      >
-        <span aria-hidden="true" className={styles.sheetHandle} />
-        <button
-          aria-label="Close invitation dialog"
-          className={styles.sheetClose}
-          onClick={onClose}
-          type="button"
-        >
-          <X aria-hidden="true" size={20} />
-        </button>
-        <p className={styles.sheetEyebrow}>Household invitation</p>
-        <h2 className={styles.sheetTitle} id="preview-invite-title">
-          Invite a housemate.
-        </h2>
-        <p className={styles.inviteDescription}>
-          Generate a secure, one-time code for someone joining 1501.
-        </p>
-        {invite.status === "created" && invite.code ? (
-          <div className={styles.inviteDialogContent}>
-            <div className={styles.inviteCodePanel}>
-              <code>{invite.code}</code>
-            </div>
-            <p className={styles.inviteExpiry}>
-              Preview code · Expires {invite.expiresAt ?? "soon"}
-            </p>
-            <div className={styles.dialogButtons}>
-              <button className={styles.primaryButton} onClick={onClose} type="button">
-                Done
-              </button>
-            </div>
-          </div>
-        ) : invite.status === "error" ? (
-          <div className={styles.inviteDialogContent}>
-            <p className={styles.inviteErrorNotice} role="alert">
-              <strong>Invite couldn’t be created</strong>
-              {invite.errorMessage ?? "No code was generated. Try again."}
-            </p>
-            <button
-              className={`${styles.primaryButton} ${styles.invitePrimaryButton}`}
-              onClick={onGenerate}
-              type="button"
-            >
-              Try again
-            </button>
-          </div>
-        ) : (
-          <div className={styles.inviteDialogContent}>
-            {invite.status === "loading" && (
-              <p className={styles.sheetDescription} role="status">
-                Generating a secure invitation…
-              </p>
-            )}
-            <button
-              className={`${styles.primaryButton} ${styles.invitePrimaryButton}`}
-              disabled={invite.status === "loading"}
-              onClick={onGenerate}
-              type="button"
-            >
-              {invite.status === "loading" ? "Generating…" : "Generate code"}
-            </button>
-          </div>
-        )}
-      </section>
-    </div>
-  )
-}
-
 export function HouseholdScreenView(props: HouseholdScreenViewProps) {
   const { theme, phonePreview = false, viewModel } = props
   return (
@@ -848,13 +752,6 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
         />
       )}
       <LeaveSheet props={props} />
-      {props.previewInvite && props.onGeneratePreviewInvite && props.onClosePreviewInvite && (
-        <PreviewInviteSheet
-          invite={props.previewInvite}
-          onClose={props.onClosePreviewInvite}
-          onGenerate={props.onGeneratePreviewInvite}
-        />
-      )}
     </div>
   )
 }

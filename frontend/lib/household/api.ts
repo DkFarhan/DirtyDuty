@@ -27,20 +27,6 @@ export type CreateHouseholdInput = {
   description?: string | null
 }
 
-export type HouseholdInvitation = {
-  inviteCode: string
-  expiresAt: string
-}
-
-export type HouseholdInvitationSummary = {
-  id: string
-  createdAt: string
-  expiresAt: string | null
-  status: "ACTIVE" | "USED" | "REVOKED" | "EXPIRED"
-  createdByDisplayName: string | null
-  roleToAssign: "OWNER" | "ADMIN" | "MEMBER"
-}
-
 export type DeleteHouseholdRequest = {
   householdName: string
   password: string
@@ -87,7 +73,6 @@ export type HouseholdMemberRemovalResponse = {
 export const householdApi = {
   list: () => api.get<Household[]>("/api/households"),
   create: (input: CreateHouseholdInput) => api.post<Household>("/api/households", input),
-  join: (inviteCode: string) => api.post<Household>("/api/households/join", { inviteCode }),
   inviteLink: (householdId: string) =>
     api.get<HouseholdInviteLink>(`/api/households/${encodeURIComponent(householdId)}/invite-link`),
   /** Owners and admins: the old link stops working at once. Nobody is removed. */
@@ -100,16 +85,6 @@ export const householdApi = {
     api.post<HouseholdLinkPreview>("/api/household-links/preview", { token }),
   joinByLink: (token: string) =>
     api.post<HouseholdLinkJoinResult>("/api/household-links/join", { token }),
-  createInvitation: (householdId: string) =>
-    api.post<HouseholdInvitation>(`/api/households/${encodeURIComponent(householdId)}/invitations`),
-  listInvitations: (householdId: string) =>
-    api.get<HouseholdInvitationSummary[]>(
-      `/api/households/${encodeURIComponent(householdId)}/invitations`,
-    ),
-  revokeInvitation: (householdId: string, invitationId: string) =>
-    api.delete<void>(
-      `/api/households/${encodeURIComponent(householdId)}/invitations/${encodeURIComponent(invitationId)}`,
-    ),
   deleteHousehold: (householdId: string, input: DeleteHouseholdRequest) =>
     api.delete<void>(`/api/households/${encodeURIComponent(householdId)}`, input),
   members: (householdId: string) =>

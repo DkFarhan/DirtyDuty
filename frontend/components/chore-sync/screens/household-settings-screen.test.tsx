@@ -15,8 +15,6 @@ const mocks = vi.hoisted(() => ({
   updateReminders: vi.fn(),
   updateWallOfShame: vi.fn(),
   updateSettings: vi.fn(),
-  listInvitations: vi.fn(),
-  revokeInvitation: vi.fn(),
   setHouseholdStyle: vi.fn(),
   navigate: vi.fn(),
   deleteHousehold: vi.fn(),
@@ -59,8 +57,6 @@ vi.mock("@/lib/household/household-context", () => ({
 vi.mock("@/lib/household/api", () => ({
   householdApi: {
     settings: mocks.settings,
-    listInvitations: mocks.listInvitations,
-    revokeInvitation: mocks.revokeInvitation,
     updateSettings: mocks.updateSettings,
     updateReminders: mocks.updateReminders,
     updateWallOfShame: mocks.updateWallOfShame,
@@ -102,15 +98,6 @@ const homeBSettings = {
   name: "Home B",
   notificationStyle: "COMPETITIVE" as const,
 }
-const activeInvitation = {
-  id: "invitation-1",
-  createdAt: "2026-10-01T00:00:00Z",
-  expiresAt: null,
-  status: "ACTIVE" as const,
-  createdByDisplayName: "Jahid",
-  roleToAssign: "MEMBER" as const,
-}
-
 describe("household settings screen", () => {
   beforeEach(() => {
     mocks.activeHousehold = {
@@ -123,11 +110,9 @@ describe("household settings screen", () => {
     mocks.settings
       .mockReset()
       .mockImplementation(async (id: string) => (id === "home-a" ? homeASettings : homeBSettings))
-    mocks.listInvitations.mockReset().mockResolvedValue([])
     mocks.updateReminders.mockReset()
     mocks.updateWallOfShame.mockReset()
     mocks.updateSettings.mockReset()
-    mocks.revokeInvitation.mockReset()
     mocks.setHouseholdStyle.mockReset()
     mocks.navigate.mockReset()
     mocks.deleteHousehold.mockReset().mockResolvedValue(undefined)
@@ -144,48 +129,7 @@ describe("household settings screen", () => {
 
   afterEach(() => cleanup())
 
-  it("keeps the revocation dialog open, prevents duplicate requests, and closes only on success", async () => {
-    mocks.listInvitations.mockResolvedValueOnce([activeInvitation]).mockResolvedValueOnce([])
-    mocks.revokeInvitation.mockRejectedValueOnce(new Error("Revocation failed. Try again."))
-    render(<HouseholdSettingsScreen />)
-
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }))
-    const dialog = screen.getByRole("dialog")
-    fireEvent.click(withinDialogButton(dialog, "Confirm revoke"))
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Unable to revoke this invitation.",
-    )
-    expect(screen.getByRole("dialog")).toBeTruthy()
-    expect((screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    )
-
-    let resolveRevoke!: () => void
-    mocks.revokeInvitation.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveRevoke = resolve
-        }),
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
-    expect((screen.getByRole("button", { name: "Revoking…" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Revoking…" }))
-    expect(mocks.revokeInvitation).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole("dialog")).toBeTruthy()
-
-    resolveRevoke()
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(mocks.revokeInvitation).toHaveBeenLastCalledWith("home-a", "invitation-1")
-  })
-
-  it("restores the original settings composition using live household and invitation data", async () => {
-    mocks.listInvitations.mockResolvedValueOnce([
-      activeInvitation,
-      { ...activeInvitation, id: "invitation-2", roleToAssign: "ADMIN" },
-      { ...activeInvitation, id: "invitation-3", roleToAssign: "OWNER" },
-    ])
+  it("restores the original settings composition without an invitations list", async () => {
     render(<HouseholdSettingsScreen theme="light" />)
 
     expect(await screen.findByRole("heading", { name: "Make it feel like yours." })).toBeTruthy()
@@ -193,17 +137,8 @@ describe("household settings screen", () => {
     expect(screen.getByLabelText("Household name")).toHaveProperty("value", "Home A")
     expect(screen.getByText("UTC")).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Notifications" })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Who can join" })).toBeTruthy()
-    expect(await screen.findAllByText("Created by Jahid")).toHaveLength(3)
-    const activeBadges = screen.getAllByText("ACTIVE")
-    expect(activeBadges).toHaveLength(3)
-    for (const badge of activeBadges) {
-      expect(badge.parentElement?.className).toContain("invitationPrimaryLine")
-    }
-    expect(screen.queryByText("member")).toBeNull()
-    expect(screen.queryByText("admin")).toBeNull()
-    expect(screen.queryByText("owner")).toBeNull()
-    expect(screen.getAllByText(/No expiry date/)).toHaveLength(3)
+    expect(screen.queryByRole("heading", { name: "Who can join" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull()
     expect(screen.getByRole("button", { name: "Review deletion steps" })).toBeTruthy()
   })
 
@@ -607,9 +542,3 @@ describe("household settings screen", () => {
     })
   })
 })
-
-function withinDialogButton(dialog: HTMLElement, name: string) {
-  return Array.from(dialog.querySelectorAll("button")).find(
-    (button) => button.textContent === name,
-  )!
-}

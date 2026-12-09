@@ -168,7 +168,7 @@ describe("household onboarding", () => {
   })
 
   it.each(["light", "dark"] as const)(
-    "creates a household and opens the invitation dialog in the %s theme",
+    "creates a household and opens the invite sheet in the %s theme",
     async (theme) => {
       localStorage.setItem(themeStorageKey, theme)
       await openWelcome()
@@ -313,7 +313,7 @@ describe("household onboarding", () => {
     expect(screen.queryByRole("button", { name: /Reset link/ })).toBeNull()
   })
 
-  it("restores owner admin actions and routes secure invitations and chore management", async () => {
+  it("restores owner admin actions and routes the invite sheet and chore management", async () => {
     await startAuthenticated([household])
     expect(await screen.findByText("Yours today")).toBeTruthy()
 
@@ -324,7 +324,7 @@ describe("household onboarding", () => {
     fireEvent.click(screen.getByRole("button", { name: /Invite housemates/ }))
     expect(screen.getByRole("dialog", { name: "Invite a housemate." })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Generate code" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Close invitation dialog" }))
+    fireEvent.click(screen.getByRole("button", { name: "Close invite sheet" }))
 
     fireEvent.click(screen.getByRole("button", { name: /Manage chores/ }))
     expect(await screen.findByRole("heading", { name: "Manage chores" })).toBeTruthy()
@@ -382,77 +382,6 @@ describe("household onboarding", () => {
     )
     expect(screen.getByRole("heading", { name: "Create Household" })).toBeTruthy()
     expect(screen.queryByText("Yours today")).toBeNull()
-  })
-
-  it("joins with trimmed, case-preserved invite code and delegates CSRF to the API client", async () => {
-    await openWelcome()
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ token: "join-csrf", headerName: "X-CSRF-TOKEN" }))
-      .mockResolvedValueOnce(jsonResponse(household))
-      .mockResolvedValueOnce(jsonResponse([household]))
-      .mockResolvedValueOnce(jsonResponse(dashboard))
-
-    fireEvent.click(screen.getByRole("button", { name: /Join a Household/ }))
-    fireEvent.change(screen.getByLabelText("Invite link or code"), {
-      target: { value: "  abCd12 \n" },
-    })
-    expect(screen.queryByText(/Household found/)).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Join Household" }))
-
-    expect(await screen.findByText("Yours today")).toBeTruthy()
-    const joinRequest = fetchMock.mock.calls.find(
-      ([url, options]) =>
-        url === "http://localhost:8080/api/households/join" && options?.method === "POST",
-    )
-    expect(joinRequest?.[1]?.body).toBe(JSON.stringify({ inviteCode: "abCd12" }))
-    expect(new Headers(joinRequest?.[1]?.headers).get("X-CSRF-TOKEN")).toBe("join-csrf")
-    expect(localStorage.length).toBe(0)
-    expect(sessionStorage.length).toBe(0)
-  })
-
-  it("guards against duplicate join submissions while redemption is pending", async () => {
-    await openWelcome()
-    let resolveJoin!: (response: Response) => void
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ token: "csrf", headerName: "X-CSRF-TOKEN" }))
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveJoin = resolve
-        }),
-      )
-      .mockResolvedValueOnce(jsonResponse([household]))
-      .mockResolvedValueOnce(jsonResponse(dashboard))
-
-    fireEvent.click(screen.getByRole("button", { name: /Join a Household/ }))
-    fireEvent.change(screen.getByLabelText("Invite link or code"), { target: { value: "AbC123" } })
-    const submit = screen.getByRole("button", { name: "Join Household" })
-    fireEvent.click(submit)
-    await waitFor(() =>
-      expect(fetchMock.mock.calls.some(([, options]) => options?.method === "POST")).toBe(true),
-    )
-    fireEvent.click(submit)
-    expect(fetchMock.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1)
-
-    resolveJoin(jsonResponse(household))
-    expect(await screen.findByText("Yours today")).toBeTruthy()
-  })
-
-  it("shows join errors without navigating or persisting the invite code", async () => {
-    await openWelcome()
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ token: "csrf", headerName: "X-CSRF-TOKEN" }))
-      .mockResolvedValueOnce(jsonResponse({ message: "backend details" }, 400))
-
-    fireEvent.click(screen.getByRole("button", { name: /Join a Household/ }))
-    fireEvent.change(screen.getByLabelText("Invite link or code"), { target: { value: "Code123" } })
-    fireEvent.click(screen.getByRole("button", { name: "Join Household" }))
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Invite code is invalid or no longer available.",
-    )
-    expect(screen.queryByText("Yours today")).toBeNull()
-    expect(localStorage.length).toBe(0)
-    expect(sessionStorage.length).toBe(0)
   })
 
   it("signs out from the welcome screen using the existing auth flow", async () => {

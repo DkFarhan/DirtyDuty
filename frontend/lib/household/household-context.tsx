@@ -19,7 +19,6 @@ type HouseholdContextValue = {
   updateHousehold: (household: Household) => void
   removeHousehold: (householdId: string) => Household[]
   create: (input: CreateHouseholdInput) => Promise<Household>
-  join: (inviteCode: string) => Promise<void>
   queueCreatedHouseholdInvite: (household: Household | null) => void
 }
 
@@ -126,14 +125,6 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     [refresh],
   )
 
-  const join = useCallback(
-    async (inviteCode: string) => {
-      await householdApi.join(inviteCode)
-      await refresh().catch(() => undefined)
-    },
-    [refresh],
-  )
-
   const queueCreatedHouseholdInvite = useCallback((household: Household | null) => {
     setCreatedHouseholdInvite(household)
   }, [])
@@ -188,7 +179,6 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       updateHousehold,
       removeHousehold,
       create,
-      join,
       queueCreatedHouseholdInvite,
     }),
     [
@@ -203,7 +193,6 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       updateHousehold,
       removeHousehold,
       create,
-      join,
       queueCreatedHouseholdInvite,
     ],
   )
