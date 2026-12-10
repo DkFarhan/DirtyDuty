@@ -89,9 +89,9 @@ function jsonResponse(payload: unknown, status = 200) {
 
 async function openLogin() {
   render(<AppShell />)
-  await screen.findByRole("button", { name: "Sign In" }, { timeout: 3_000 })
+  await screen.findByRole("button", { name: "Sign in" }, { timeout: 3_000 })
   expect(screen.getByRole("img", { name: "DirtyDuty" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Sign In" }).className).toContain("auth-primary-button")
+  expect(screen.getByRole("button", { name: "Sign in" }).className).toContain("auth-primary-button")
   expect(document.querySelector(".auth-logo-surface")).toBeTruthy()
   expect(document.querySelector(".max-w-none")).toBeTruthy()
   expect(document.querySelector(".max-w-sm")).toBeNull()
@@ -108,7 +108,7 @@ async function fillAndSubmitRegistration() {
     target: { value: SECRET },
   })
   fireEvent.click(screen.getByRole("checkbox", { name: /I agree to the Terms of Service/ }))
-  fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }))
 }
 
 describe("authentication screens", () => {
@@ -169,9 +169,9 @@ describe("authentication screens", () => {
 
     render(<AppShell />)
     expect(screen.getByRole("status", { name: "Starting DirtyDuty" })).toBeTruthy()
-    expect(screen.getByText("Loading...").closest('[aria-hidden="true"]')).toBeTruthy()
+    expect(screen.getByText("Loading…").closest('[aria-hidden="true"]')).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Privacy & Security" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Sign In" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull()
 
     resolveMe(jsonResponse(user))
 
@@ -257,8 +257,8 @@ describe("authentication screens", () => {
 
     render(<AppShell />)
     expect(screen.getByRole("status", { name: "Starting DirtyDuty" })).toBeTruthy()
-    expect(screen.getByText("Loading...").closest('[aria-hidden="true"]')).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Sign In" })).toBeNull()
+    expect(screen.getByText("Loading…").closest('[aria-hidden="true"]')).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
     resolveMe(jsonResponse(user))
@@ -374,7 +374,7 @@ describe("authentication screens", () => {
     expect(privacyLink.getAttribute("rel")).toContain("noopener")
     expect(privacyLink.getAttribute("rel")).toContain("noreferrer")
 
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
 
     expect(await screen.findByRole("alert")).toHaveProperty(
       "textContent",
@@ -401,7 +401,7 @@ describe("authentication screens", () => {
       target: { value: OTHER_SECRET },
     })
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree to the Terms of Service/ }))
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
 
     expect(await screen.findByText("Passwords do not match.")).toBeTruthy()
     expect(screen.getByLabelText("Confirm password").getAttribute("aria-invalid")).toBe("true")
@@ -442,7 +442,7 @@ describe("authentication screens", () => {
     expect(
       await screen.findByRole("heading", { name: "Verify your email" }, { timeout: 3_000 }),
     ).toBeTruthy()
-    expect(await screen.findByText(`A verification code was sent to ${user.email}.`)).toBeTruthy()
+    expect(await screen.findByText("We sent you a verification code.")).toBeTruthy()
     expect(document.querySelector("main[class*='emailPage']")?.closest(".max-w-none")).toBeTruthy()
     expect(
       screen.queryByRole("heading", { name: "What should your housemates call you?" }),
@@ -609,8 +609,9 @@ describe("authentication screens", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Unable to complete registration with this email. If you've registered before, try signing in or recovering your account.",
     )
-    expect(screen.getByRole("button", { name: "Sign In" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Forgot Password" })).toBeTruthy()
+    // The duplicate-account actions and the footer link now share the sentence-case label.
+    expect(screen.getAllByRole("button", { name: "Sign in" })).toHaveLength(2)
+    expect(screen.getByRole("button", { name: "Forgot password" })).toBeTruthy()
     expect(screen.queryByText(/InternalException/)).toBeNull()
   })
 
@@ -642,7 +643,7 @@ describe("authentication screens", () => {
     await openLogin()
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: user.email } })
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: SECRET } })
-    fireEvent.click(screen.getByRole("button", { name: "Sign In" }))
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
 
     expect(await screen.findByText("Welcome!")).toBeTruthy()
     expect(fetchMock.mock.calls[2][0]).toBe("http://localhost:8080/api/auth/login")
@@ -670,7 +671,7 @@ describe("authentication screens", () => {
     await openLogin()
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: user.email } })
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } })
-    fireEvent.click(screen.getByRole("button", { name: "Sign In" }))
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
 
     expect(await screen.findByRole("alert")).toHaveProperty(
       "textContent",
@@ -688,7 +689,7 @@ describe("authentication screens", () => {
     await openLogin()
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: user.email } })
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } })
-    fireEvent.click(screen.getByRole("button", { name: "Sign In" }))
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
 
     expect(await screen.findByRole("alert")).toHaveProperty(
       "textContent",
@@ -706,7 +707,7 @@ describe("authentication screens", () => {
     await openLogin()
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: user.email } })
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password" } })
-    fireEvent.click(screen.getByRole("button", { name: "Sign In" }))
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
 
     expect(await screen.findByRole("alert")).toHaveProperty(
       "textContent",
@@ -948,7 +949,7 @@ describe("authentication screens", () => {
     await screen.findByRole("button", { name: "Update password" }, { timeout: 3_000 })
     fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }))
 
-    expect(await screen.findByRole("button", { name: "Sign In" })).toBeTruthy()
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy()
     expect(window.location.pathname).toBe("/")
     window.sessionStorage.clear()
   })
@@ -1020,7 +1021,7 @@ describe("app shell full-page states", () => {
 
     render(<AppShell />)
 
-    const loading = screen.getByText("Loading...").closest('[role="status"]')
+    const loading = screen.getByText("Loading…").closest('[role="status"]')
     expect(loading).toBeTruthy()
     expect(loading?.className).not.toContain("bg-white")
     // Entry routes start on an authentication screen, so session restoration keeps the light
@@ -1086,7 +1087,7 @@ describe("app shell full-page states", () => {
       "Unable to verify your session. Please try again.",
     )
     expect(screen.queryByText("Can’t reach DirtyDuty")).toBeNull()
-    expect(screen.getByRole("button", { name: "Try Again" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
   })
 
   it("shows a themed loading state while households load for an authenticated user", async () => {
@@ -1101,7 +1102,7 @@ describe("app shell full-page states", () => {
     render(<AppShell />)
 
     await waitFor(() => expect(callsTo("/api/households")).toBe(1))
-    const loading = screen.getByText("Loading...").closest('[role="status"]')
+    const loading = screen.getByText("Loading…").closest('[role="status"]')
     expect(loading).toBeTruthy()
     expect(loading?.className).not.toContain("bg-white")
     expect(document.documentElement.classList.contains("dark")).toBe(true)
@@ -1131,7 +1132,7 @@ describe("app shell full-page states", () => {
     expect(alert.textContent).toContain("Unable to connect to DirtyDuty")
     expect(document.documentElement.classList.contains("dark")).toBe(true)
 
-    const retry = screen.getByRole("button", { name: "Try Again" })
+    const retry = screen.getByRole("button", { name: "Try again" })
     expect(retry.getAttribute("type")).toBe("button")
     retry.focus()
     expect(document.activeElement).toBe(retry)

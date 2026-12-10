@@ -657,8 +657,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
       return "/?screen=my-chores";
     }
     if ("HOUSEHOLD".equals(notification.referenceType())
-        || "HOUSEHOLD_JOINED".equals(notification.type())
-        || "INVITE_ACCEPTED".equals(notification.type())) {
+        || "HOUSEHOLD_JOINED".equals(notification.type())) {
       return "/?screen=household";
     }
     return "/?screen=notifications";

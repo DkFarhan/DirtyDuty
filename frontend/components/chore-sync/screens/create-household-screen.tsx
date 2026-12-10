@@ -54,16 +54,17 @@ export function CreateHouseholdScreen() {
           <div className={styles.formHeading}>
             <ProductLogo className={styles.logo} themeAware />
             <p className={styles.eyebrow}>Make it your own</p>
-            <h1 className={styles.title}>Create Household</h1>
+            <h1 className={styles.title}>Create household</h1>
             <p className={styles.description}>
-              Give your home a name and invite your housemates to build a smoother routine together.
+              Give your home a name and invite your housemates to build a smoother
+              routine&nbsp;together.
             </p>
           </div>
           <div className={styles.formCard}>
             <div className={styles.fieldStack}>
               <label className={styles.field} htmlFor="household-name">
                 <span>
-                  Household Name{" "}
+                  Household name{" "}
                   <span aria-hidden="true" className={styles.optional}>
                     *
                   </span>
@@ -88,7 +89,7 @@ export function CreateHouseholdScreen() {
                     setDesc(event.target.value)
                     setError(null)
                   }}
-                  placeholder="A short description of your household..."
+                  placeholder="A short description of your household…"
                   rows={3}
                   value={desc}
                 />
@@ -97,8 +98,8 @@ export function CreateHouseholdScreen() {
             <div className={styles.infoNote}>
               <Info aria-hidden="true" size={18} />
               <p>
-                After creating your household, you&apos;ll get a unique invite code to share with
-                housemates.
+                After creating your household, you&apos;ll get a link to share with
+                your&nbsp;housemates.
               </p>
             </div>
             {error && (
@@ -112,7 +113,7 @@ export function CreateHouseholdScreen() {
               onClick={() => void handleCreate()}
               type="button"
             >
-              {submitting ? "Creating..." : "Create Household"}
+              {submitting ? "Creating…" : "Create household"}
             </button>
           </div>
         </section>

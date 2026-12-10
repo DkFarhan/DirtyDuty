@@ -128,7 +128,7 @@ export function HousemateChoreSheet({
               type="button"
             >
               {!completing && <Check aria-hidden="true" size={18} strokeWidth={2.6} />}
-              {completing ? "Completing..." : "I did it"}
+              {completing ? "Completing…" : "I did it"}
             </button>
           )}
           {view.canRemind && (

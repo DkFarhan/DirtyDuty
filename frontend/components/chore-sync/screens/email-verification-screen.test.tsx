@@ -61,9 +61,9 @@ describe("EmailVerificationScreen", () => {
     expect(document.querySelector("main")?.className).toContain("emailPage")
     const brandPhrase = screen.getByText("Keep your home running smoothly")
     expect(brandPhrase.parentElement?.querySelector('img[alt="DirtyDuty"]')).toBeTruthy()
-    expect(
-      await screen.findByText("A verification code was sent to pending@example.com."),
-    ).toBeTruthy()
+    expect(await screen.findByText("We sent you a verification code.")).toBeTruthy()
+    // The address is shown once, in the description.
+    expect(screen.getAllByText(/pending@example\.com/)).toHaveLength(1)
     const code = screen.getByRole("textbox", { name: "Six-digit code" }) as HTMLInputElement
     expect(code.inputMode).toBe("numeric")
     expect(code.autocomplete).toBe("one-time-code")
@@ -160,7 +160,7 @@ describe("EmailVerificationScreen", () => {
     // Generated per run: no credential-like literals in the source.
     const secret = `pw-${crypto.randomUUID()}`
     render(<EmailVerificationScreen />)
-    await screen.findByText("A verification code was sent to pending@example.com.")
+    await screen.findByText("We sent you a verification code.")
     fireEvent.click(screen.getByRole("button", { name: "Wrong email address?" }))
     fireEvent.change(screen.getByLabelText("Correct email"), {
       target: { value: "correct@example.com" },

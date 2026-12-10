@@ -18,6 +18,27 @@ function isTheme(value: string | null): value is Theme {
   return value === "light" || value === "dark" || value === "system"
 }
 
+/**
+ * Storage can be off (blocked cookies, some private modes): touching it then throws a SecurityError.
+ * Reads fall back to the system theme and writes are skipped, so the page still renders.
+ */
+function readSavedTheme(): Theme | null {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
+    return isTheme(saved) ? saved : null
+  } catch {
+    return null
+  }
+}
+
+function saveTheme(theme: Theme) {
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+  } catch {
+    // Not persisted; the choice still applies for this visit.
+  }
+}
+
 function systemPrefersDark() {
   return (
     typeof window.matchMedia === "function" &&
@@ -45,8 +66,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const resolvedTheme = theme === "system" ? (systemPrefersDark ? "dark" : "light") : theme
 
   useEffect(() => {
-    const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY)
-    if (isTheme(savedTheme)) setThemeState(savedTheme)
+    const savedTheme = readSavedTheme()
+    if (savedTheme) setThemeState(savedTheme)
     setInitialized(true)
 
     const onStorage = (event: StorageEvent) => {
@@ -79,7 +100,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [initialized, presentationLight, resolvedTheme])
 
   const setTheme = useCallback((nextTheme: Theme) => {
-    window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme)
+    saveTheme(nextTheme)
     setThemeState(nextTheme)
   }, [])
 

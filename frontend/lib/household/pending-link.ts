@@ -63,16 +63,32 @@ export function clearPendingLink() {
   }
 }
 
-export type JoinInput = { kind: "link"; token: string } | { kind: "code"; code: string }
+export type JoinInput = { kind: "link"; token: string } | { kind: "invalid" }
+
+const INVALID: JoinInput = { kind: "invalid" }
 
 /**
- * What someone typed on Join Household: a pasted household link (anything with /join/<token>)
- * goes to the link flow; everything else is an existing invite code.
+ * What someone pasted on Join household. Only an invite link is accepted: our own
+ * `https://<host>/join/<token>` (the scheme may be left off), or the bare token. Anything else,
+ * including a link to another site, is invalid. Empty input is null.
  */
-export function parseJoinInput(input: string): JoinInput | null {
+export function parseJoinInput(input: string, ourHost = currentHost()): JoinInput | null {
   const value = input.trim()
   if (!value) return null
-  const match = /(?:^|\/)join\/([A-Za-z0-9_-]+)/.exec(value)
-  if (match && isLinkToken(match[1])) return { kind: "link", token: match[1] }
-  return { kind: "code", code: value }
+  if (isLinkToken(value)) return { kind: "link", token: value }
+  let url: URL
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`)
+  } catch {
+    return INVALID
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return INVALID
+  if (ourHost && url.host.toLowerCase() !== ourHost.toLowerCase()) return INVALID
+  const match = /^\/join\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname)
+  if (!match || !isLinkToken(match[1])) return INVALID
+  return { kind: "link", token: match[1] }
+}
+
+function currentHost() {
+  return typeof window === "undefined" ? "" : window.location.host
 }

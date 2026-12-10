@@ -79,8 +79,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class HouseholdControllerIntegrationTest {
 
   private static final String PASSWORD = "StrongPassword123!";
-  private static final String INVALID_INVITE_MESSAGE =
-      "Invite code is invalid or no longer available.";
 
   @Autowired private MockMvc mockMvc;
 
@@ -427,7 +425,7 @@ class HouseholdControllerIntegrationTest {
     WebSession owner = login("settingsowner");
     WebSession member = login("settingsmember");
     UUID householdId = createHousehold(owner, "Settings Home", "America/Halifax");
-    join(member, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(member, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     String settingsPath = "/api/households/" + householdId + "/settings";
 
     mockMvc
@@ -482,7 +480,7 @@ class HouseholdControllerIntegrationTest {
     WebSession owner = login("tzlockowner");
     WebSession member = login("tzlockmember");
     UUID householdId = createHousehold(owner, "Halifax Home", "America/Halifax");
-    join(member, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(member, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     String base = "/api/households/" + householdId;
     String settingsPath = base + "/settings";
     UUID categoryId =
@@ -633,25 +631,25 @@ class HouseholdControllerIntegrationTest {
     WebSession owner = login("notifyowner");
     WebSession member = login("notifymember");
     UUID householdId = createHousehold(owner, "Notification Home", "UTC");
-    join(member, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(member, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM notification_events WHERE household_id=?",
                 Integer.class,
                 householdId))
-        .isEqualTo(2);
+        .isEqualTo(1);
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM notifications WHERE recipient_user_id=?",
                 Integer.class,
                 UUID.fromString(owner.userId())))
-        .isEqualTo(2);
+        .isEqualTo(1);
 
     MvcResult ownerNotifications =
         mockMvc
             .perform(get("/api/notifications").cookie(owner.cookie()))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$.length()").value(1))
             .andReturn();
     assertThat(
             mockMvc
@@ -664,7 +662,7 @@ class HouseholdControllerIntegrationTest {
     mockMvc
         .perform(get("/api/notifications/unread-count").cookie(owner.cookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.count").value(2));
+        .andExpect(jsonPath("$.count").value(1));
 
     UUID notificationId =
         UUID.fromString(
@@ -2018,7 +2016,7 @@ class HouseholdControllerIntegrationTest {
         .andExpect(jsonPath("$[4].name").value("Cleaning"));
 
     WebSession activeMember = login("optionsmember");
-    join(activeMember, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(activeMember, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     mockMvc
         .perform(get(base + "/chore-management-options").cookie(owner.cookie()))
         .andExpect(status().isOk())
@@ -2202,9 +2200,9 @@ class HouseholdControllerIntegrationTest {
                         .formatted(otherOwner.userId())))
         .andExpect(status().isBadRequest());
 
-    String invitation = createInvitation(owner, householdId);
+    String inviteLink = inviteLinkToken(owner, householdId);
     WebSession member = login("choremember");
-    join(member, invitation).andExpect(status().isOk());
+    join(member, inviteLink).andExpect(status().isOk());
     mockMvc.perform(get(path).cookie(member.cookie())).andExpect(status().isForbidden());
     assertThat(
             jdbcTemplate.queryForObject(
@@ -2360,13 +2358,13 @@ class HouseholdControllerIntegrationTest {
     WebSession owner = login("strategyowner");
     UUID householdId = createHousehold(owner, "Strategy Home", "UTC");
     WebSession admin = login("strategyadmin");
-    join(admin, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(admin, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     jdbcTemplate.update(
         "UPDATE household_memberships SET role = 'ADMIN' WHERE household_id = ? AND user_id = ?",
         householdId,
         UUID.fromString(admin.userId()));
     WebSession member = login("strategymember");
-    join(member, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(member, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     String path = "/api/households/" + householdId + "/chores";
 
     mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
@@ -2596,8 +2594,8 @@ class HouseholdControllerIntegrationTest {
     WebSession member = login("multichoremember");
     WebSession nonAssignee = login("multichoreother");
     UUID householdId = createHousehold(owner, "Shared Chore Home", "UTC");
-    join(member, createInvitation(owner, householdId)).andExpect(status().isOk());
-    join(nonAssignee, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(member, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
+    join(nonAssignee, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     LocalDate today = LocalDate.now(ZoneOffset.UTC);
     LocalDate startsOn = today.plusDays(1);
     String base = "/api/households/" + householdId;
@@ -3113,7 +3111,7 @@ class HouseholdControllerIntegrationTest {
     WebSession owner = login("concurrentgeneration");
     WebSession member = login("concurrentmember");
     UUID householdId = createHousehold(owner, "Concurrent Home", "UTC");
-    join(member, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(member, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     LocalDate scheduledFor = LocalDate.now(ZoneOffset.UTC).plusDays(1);
     String base = "/api/households/" + householdId;
     MvcResult created =
@@ -3307,196 +3305,11 @@ class HouseholdControllerIntegrationTest {
   }
 
   @Test
-  void ownerAndAdminCanCreateHashedMemberInvitationsButMemberAndNonmemberCannot() throws Exception {
-    WebSession owner = login("invite-owner");
-    WebSession admin = login("invite-admin");
-    WebSession member = login("invite-member");
-    WebSession stranger = login("invite-stranger");
-    UUID householdId = createHousehold(owner, "Invite Home", "UTC");
-    String ownerInvite = createInvitation(owner, householdId);
-    join(member, ownerInvite).andExpect(status().isOk());
-
-    mockMvc
-        .perform(
-            post(invitationPath(householdId))
-                .cookie(member.cookie())
-                .header(member.csrfHeader(), member.csrfToken()))
-        .andExpect(status().isForbidden());
-    mockMvc
-        .perform(
-            post(invitationPath(householdId))
-                .cookie(stranger.cookie())
-                .header(stranger.csrfHeader(), stranger.csrfToken()))
-        .andExpect(status().isForbidden());
-
-    jdbcTemplate.update(
-        """
-                INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)
-                VALUES (?, ?, 'ADMIN', 'ACTIVE', NOW())
-                """,
-        householdId,
-        UUID.fromString(admin.userId()));
-    String adminInvite = createInvitation(admin, householdId);
-    assertInvitationStoredAsHash(adminInvite, householdId);
-  }
-
-  @Test
-  void invitationUsesHighEntropyRandomTokenHashAndConfiguredExpiry() throws Exception {
-    WebSession owner = login("invite-design");
-    UUID householdId = createHousehold(owner, "Invite Design", "UTC");
-    OffsetDateTime beforeCreate = OffsetDateTime.now();
-    String rawCode = createInvitation(owner, householdId);
-    OffsetDateTime afterCreate = OffsetDateTime.now();
-
-    assertThat(rawCode).hasSize(43);
-    assertThat(java.util.Base64.getUrlDecoder().decode(rawCode)).hasSize(32);
-    assertInvitationStoredAsHash(rawCode, householdId);
-    var row =
-        jdbcTemplate.queryForMap(
-            "SELECT role_to_assign, expires_at, used_at, revoked_at FROM household_invitations WHERE household_id = ?",
-            householdId);
-    assertThat(row.get("role_to_assign")).isEqualTo("MEMBER");
-    OffsetDateTime expiresAt =
-        ((java.sql.Timestamp) row.get("expires_at")).toInstant().atOffset(java.time.ZoneOffset.UTC);
-    assertThat(expiresAt).isBetween(beforeCreate.plusDays(7), afterCreate.plusDays(7));
-    assertThat(row.get("used_at")).isNull();
-    assertThat(row.get("revoked_at")).isNull();
-  }
-
-  @Test
-  void joinActivatesOneMemberAndConsumesInvitationWithoutAcceptingPrivilegeInput()
-      throws Exception {
-    WebSession owner = login("join-owner");
-    WebSession member = login("join-member");
-    UUID householdId = createHousehold(owner, "Join Home", "UTC");
-    String code = createInvitation(owner, householdId);
-
-    MvcResult result =
-        join(
-                member,
-                code,
-                """
-                {"inviteCode":"  %s  ","role":"OWNER","roleToAssign":"ADMIN","userId":"%s","householdId":"%s"}
-                """
-                    .formatted(code, owner.userId(), UUID.randomUUID()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.currentUserRole").value("MEMBER"))
-            .andReturn();
-    assertThat(
-            objectMapper.readTree(result.getResponse().getContentAsString()).get("name").asText())
-        .isEqualTo("Join Home");
-    assertMembership(member, householdId, "MEMBER", "ACTIVE");
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT used_at FROM household_invitations WHERE household_id = ?",
-                java.sql.Timestamp.class,
-                householdId))
-        .isNotNull();
-  }
-
-  @Test
-  void joinRejectsUnknownExpiredRevokedAndUsedCodesWithSameSafeMessage() throws Exception {
-    WebSession owner = login("invalid-code-owner");
-    WebSession member = login("invalid-code-member");
-    UUID householdId = createHousehold(owner, "Invalid Code Home", "UTC");
-    String expiredCode = createInvitation(owner, householdId);
-    String revokedCode = createInvitation(owner, householdId);
-    String usedCode = createInvitation(owner, householdId);
-    jdbcTemplate.update(
-        "UPDATE household_invitations SET expires_at = NOW() - INTERVAL '1 second' WHERE invite_code = ?",
-        hash(expiredCode));
-    jdbcTemplate.update(
-        "UPDATE household_invitations SET revoked_at = NOW() WHERE invite_code = ?",
-        hash(revokedCode));
-    join(member, usedCode).andExpect(status().isOk());
-
-    for (String code : new String[] {"unknown-code", expiredCode, revokedCode, usedCode}) {
-      mockMvc
-          .perform(
-              post("/api/households/join")
-                  .cookie(member.cookie())
-                  .header(member.csrfHeader(), member.csrfToken())
-                  .contentType(APPLICATION_JSON)
-                  .content("{\"inviteCode\":\"" + code + "\"}"))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.message").value(INVALID_INVITE_MESSAGE));
-    }
-  }
-
-  @Test
-  void activeMembershipConflictDoesNotConsumeInviteAndLeftOrInvitedMembershipReactivates()
-      throws Exception {
-    WebSession owner = login("reactivate-owner");
-    WebSession member = login("reactivate-member");
-    WebSession invitedUser = login("reactivate-invited");
-    UUID householdId = createHousehold(owner, "Reactivate Home", "UTC");
-    join(member, createInvitation(owner, householdId)).andExpect(status().isOk());
-    String activeConflictInvite = createInvitation(owner, householdId);
-    join(member, activeConflictInvite)
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.message").value("You are already a member of this household."));
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT used_at FROM household_invitations WHERE invite_code = ?",
-                java.sql.Timestamp.class,
-                hash(activeConflictInvite)))
-        .isNull();
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM household_memberships WHERE household_id = ? AND user_id = ?",
-                Integer.class,
-                householdId,
-                UUID.fromString(member.userId())))
-        .isEqualTo(1);
-
-    jdbcTemplate.update(
-        """
-                UPDATE household_memberships
-                SET role = 'ADMIN', status = 'LEFT', joined_at = NOW() - INTERVAL '1 day', left_at = NOW()
-                WHERE household_id = ? AND user_id = ?
-                """,
-        householdId,
-        UUID.fromString(member.userId()));
-    String leftInvite = createInvitation(owner, householdId);
-    join(member, leftInvite)
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.currentUserRole").value("MEMBER"));
-    assertMembership(member, householdId, "MEMBER", "ACTIVE");
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM household_memberships WHERE household_id = ? AND user_id = ?",
-                Integer.class,
-                householdId,
-                UUID.fromString(member.userId())))
-        .isEqualTo(1);
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT left_at FROM household_memberships WHERE household_id = ? AND user_id = ?",
-                java.sql.Timestamp.class,
-                householdId,
-                UUID.fromString(member.userId())))
-        .isNull();
-
-    jdbcTemplate.update(
-        """
-                INSERT INTO household_memberships (household_id, user_id, role, status)
-                VALUES (?, ?, 'ADMIN', 'INVITED')
-                """,
-        householdId,
-        UUID.fromString(invitedUser.userId()));
-    String invitedMembershipCode = createInvitation(owner, householdId);
-    join(invitedUser, invitedMembershipCode)
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.currentUserRole").value("MEMBER"));
-    assertMembership(invitedUser, householdId, "MEMBER", "ACTIVE");
-  }
-
-  @Test
   void householdOwnerCanLeaveAfterTransferringOwnershipToAnActiveMember() throws Exception {
     WebSession owner = login("owner-leave");
     WebSession successor = login("owner-leave-successor");
     UUID householdId = createHousehold(owner, "Owner Leave Home", "UTC");
-    join(successor, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(successor, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     UUID fixedChoreId = UUID.randomUUID();
     jdbcTemplate.update(
         """
@@ -3688,9 +3501,9 @@ class HouseholdControllerIntegrationTest {
     WebSession removedUser = login("removed-user");
     WebSession inviteConsumer = login("removed-invite-consumer");
     UUID householdId = createHousehold(owner, "Removed Home", "UTC");
-    join(removedUser, createInvitation(owner, householdId)).andExpect(status().isOk());
+    join(removedUser, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
     UUID otherHouseholdId = createHousehold(owner, "Other Home", "UTC");
-    join(removedUser, createInvitation(owner, otherHouseholdId)).andExpect(status().isOk());
+    join(removedUser, inviteLinkToken(owner, otherHouseholdId)).andExpect(status().isOk());
     jdbcTemplate.update(
         "UPDATE household_memberships SET role = 'ADMIN' WHERE household_id = ? AND user_id = ?",
         householdId,
@@ -4169,31 +3982,16 @@ class HouseholdControllerIntegrationTest {
         householdId,
         UUID.fromString(removedUser.userId()));
 
-    String expiredCode = createInvitation(owner, householdId);
-    String revokedCode = createInvitation(owner, householdId);
-    String consumedCode = createInvitation(owner, householdId);
-    jdbcTemplate.update(
-        "UPDATE household_invitations SET expires_at = NOW() - INTERVAL '1 second' WHERE invite_code = ?",
-        hash(expiredCode));
-    jdbcTemplate.update(
-        "UPDATE household_invitations SET revoked_at = NOW() WHERE invite_code = ?",
-        hash(revokedCode));
-    join(inviteConsumer, consumedCode).andExpect(status().isOk());
+    // The link that was current when they were removed doesn't bring them back.
+    String staleLink = inviteLinkToken(owner, householdId);
+    join(inviteConsumer, staleLink).andExpect(status().isOk());
+    join(removedUser, staleLink).andExpect(status().isNotFound());
+    assertMembership(removedUser, householdId, "ADMIN", "REMOVED");
 
-    for (String invalidCode : new String[] {expiredCode, revokedCode, consumedCode}) {
-      join(removedUser, invalidCode)
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.message").value(INVALID_INVITE_MESSAGE));
-      assertMembership(removedUser, householdId, "ADMIN", "REMOVED");
-    }
-
-    String newCode = createInvitation(owner, householdId);
-    jdbcTemplate.update(
-        "UPDATE household_invitations SET role_to_assign = 'ADMIN' WHERE invite_code = ?",
-        hash(newCode));
-    join(removedUser, newCode)
+    String newLink = resetInviteLink(owner, householdId);
+    join(removedUser, newLink)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.currentUserRole").value("MEMBER"));
+        .andExpect(jsonPath("$.household.currentUserRole").value("MEMBER"));
     assertMembership(removedUser, householdId, "MEMBER", "ACTIVE");
     assertThat(
             jdbcTemplate.queryForObject(
@@ -4243,16 +4041,10 @@ class HouseholdControllerIntegrationTest {
                 householdId,
                 UUID.fromString(removedUser.userId())))
         .isEqualTo(1);
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT used_at FROM household_invitations WHERE invite_code = ?",
-                java.sql.Timestamp.class,
-                hash(newCode)))
-        .isNotNull();
   }
 
   @Test
-  void inviteForAnotherHouseholdDoesNotReactivateOldMembership() throws Exception {
+  void linkForAnotherHouseholdDoesNotReactivateOldMembership() throws Exception {
     WebSession ownerA = login("cross-household-owner-a");
     WebSession ownerB = login("cross-household-owner-b");
     WebSession formerMember = login("cross-household-former-member");
@@ -4266,10 +4058,10 @@ class HouseholdControllerIntegrationTest {
         householdA,
         UUID.fromString(formerMember.userId()));
 
-    join(formerMember, createInvitation(ownerB, householdB))
+    join(formerMember, inviteLinkToken(ownerB, householdB))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.name").value("Invited Household"))
-        .andExpect(jsonPath("$.currentUserRole").value("MEMBER"));
+        .andExpect(jsonPath("$.household.name").value("Invited Household"))
+        .andExpect(jsonPath("$.household.currentUserRole").value("MEMBER"));
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT status FROM household_memberships WHERE household_id = ? AND user_id = ?",
@@ -4278,107 +4070,10 @@ class HouseholdControllerIntegrationTest {
                 UUID.fromString(formerMember.userId())))
         .isEqualTo("REMOVED");
     assertMembership(formerMember, householdB, "MEMBER", "ACTIVE");
-    join(formerMember, createInvitation(ownerA, householdA))
+    join(formerMember, resetInviteLink(ownerA, householdA))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.currentUserRole").value("MEMBER"));
+        .andExpect(jsonPath("$.household.currentUserRole").value("MEMBER"));
     assertMembership(formerMember, householdA, "MEMBER", "ACTIVE");
-  }
-
-  @Test
-  void simultaneousRedemptionAllowsOnlyOneUserToJoin() throws Exception {
-    WebSession owner = login("race-owner");
-    WebSession memberA = login("race-member-a");
-    WebSession memberB = login("race-member-b");
-    UUID householdId = createHousehold(owner, "Race Home", "UTC");
-    String code = createInvitation(owner, householdId);
-    CountDownLatch ready = new CountDownLatch(2);
-    CountDownLatch start = new CountDownLatch(1);
-
-    CompletableFuture<Integer> resultA = redeemConcurrently(memberA, code, ready, start);
-    CompletableFuture<Integer> resultB = redeemConcurrently(memberB, code, ready, start);
-    assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
-    start.countDown();
-    int statusA = resultA.get(30, TimeUnit.SECONDS);
-    int statusB = resultB.get(30, TimeUnit.SECONDS);
-
-    assertThat(java.util.List.of(statusA, statusB)).containsExactlyInAnyOrder(200, 400);
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM household_memberships WHERE household_id = ? AND role = 'MEMBER' AND status = 'ACTIVE'",
-                Integer.class,
-                householdId))
-        .isEqualTo(1);
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM household_invitations WHERE household_id = ? AND used_at IS NOT NULL",
-                Integer.class,
-                householdId))
-        .isEqualTo(1);
-  }
-
-  @Test
-  void simultaneousRedemptionReactivatesOneExistingMembershipOnce() throws Exception {
-    WebSession owner = login("race-rejoin-owner");
-    WebSession member = login("race-rejoin-member");
-    UUID householdId = createHousehold(owner, "Race Rejoin Home", "UTC");
-    jdbcTemplate.update(
-        """
-                INSERT INTO household_memberships (household_id, user_id, role, status, left_at)
-                VALUES (?, ?, 'ADMIN', 'REMOVED', NOW() - INTERVAL '1 day')
-                """,
-        householdId,
-        UUID.fromString(member.userId()));
-    String code = createInvitation(owner, householdId);
-    CountDownLatch ready = new CountDownLatch(2);
-    CountDownLatch start = new CountDownLatch(1);
-
-    CompletableFuture<Integer> resultA = redeemConcurrently(member, code, ready, start);
-    CompletableFuture<Integer> resultB = redeemConcurrently(member, code, ready, start);
-    assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
-    start.countDown();
-
-    assertThat(
-            java.util.List.of(resultA.get(30, TimeUnit.SECONDS), resultB.get(30, TimeUnit.SECONDS)))
-        .containsExactlyInAnyOrder(200, 400);
-    assertMembership(member, householdId, "MEMBER", "ACTIVE");
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM household_memberships WHERE household_id = ? AND user_id = ?",
-                Integer.class,
-                householdId,
-                UUID.fromString(member.userId())))
-        .isEqualTo(1);
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM household_invitations WHERE invite_code = ? AND used_at IS NOT NULL",
-                Integer.class,
-                hash(code)))
-        .isEqualTo(1);
-  }
-
-  private CompletableFuture<Integer> redeemConcurrently(
-      WebSession session, String code, CountDownLatch ready, CountDownLatch start) {
-    return CompletableFuture.supplyAsync(
-        () -> {
-          ready.countDown();
-          try {
-            if (!start.await(10, TimeUnit.SECONDS)) {
-              throw new IllegalStateException("Concurrent redemption test was not started.");
-            }
-            return mockMvc
-                .perform(
-                    post("/api/households/join")
-                        .cookie(session.cookie())
-                        .header(session.csrfHeader(), session.csrfToken())
-                        .contentType(APPLICATION_JSON)
-                        .content("{\"inviteCode\":\"" + code + "\"}"))
-                .andReturn()
-                .getResponse()
-                .getStatus();
-          } catch (Exception exception) {
-            throw new IllegalStateException(exception);
-          }
-        });
   }
 
   private UUID createHousehold(WebSession session, String name, String timezone) throws Exception {
@@ -4497,20 +4192,23 @@ class HouseholdControllerIntegrationTest {
         channel);
   }
 
-  private String createInvitation(WebSession session, UUID householdId) throws Exception {
-    MvcResult result =
-        mockMvc
-            .perform(
-                post(invitationPath(householdId))
-                    .cookie(session.cookie())
-                    .header(session.csrfHeader(), session.csrfToken()))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.expiresAt").isString())
-            .andReturn();
-    return objectMapper
-        .readTree(result.getResponse().getContentAsString())
-        .get("inviteCode")
-        .asText();
+  /** The household's current invite-link token. */
+  private String inviteLinkToken(WebSession session, UUID householdId) throws Exception {
+    return inviteToken(mockMvc.perform(get(inviteLinkPath(householdId)).cookie(session.cookie())));
+  }
+
+  private String resetInviteLink(WebSession session, UUID householdId) throws Exception {
+    return inviteToken(
+        mockMvc.perform(
+            post(inviteLinkPath(householdId) + "/reset")
+                .cookie(session.cookie())
+                .header(session.csrfHeader(), session.csrfToken())));
+  }
+
+  private String inviteToken(org.springframework.test.web.servlet.ResultActions actions)
+      throws Exception {
+    MvcResult result = actions.andExpect(status().isOk()).andReturn();
+    return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
   }
 
   private MvcResult performDashboard(String base, WebSession session) {
@@ -4521,19 +4219,14 @@ class HouseholdControllerIntegrationTest {
     }
   }
 
-  private org.springframework.test.web.servlet.ResultActions join(WebSession session, String code)
+  private org.springframework.test.web.servlet.ResultActions join(WebSession session, String token)
       throws Exception {
-    return join(session, code, "{\"inviteCode\":\"" + code + "\"}");
-  }
-
-  private org.springframework.test.web.servlet.ResultActions join(
-      WebSession session, String code, String requestBody) throws Exception {
     return mockMvc.perform(
-        post("/api/households/join")
+        post("/api/household-links/join")
             .cookie(session.cookie())
             .header(session.csrfHeader(), session.csrfToken())
             .contentType(APPLICATION_JSON)
-            .content(requestBody));
+            .content("{\"token\":\"" + token + "\"}"));
   }
 
   private WebSession login(String prefix) throws Exception {
@@ -4587,23 +4280,8 @@ class HouseholdControllerIntegrationTest {
         .containsKey("joined_at");
   }
 
-  private void assertInvitationStoredAsHash(String rawCode, UUID householdId) throws Exception {
-    String storedHash =
-        jdbcTemplate.queryForObject(
-            "SELECT invite_code FROM household_invitations WHERE household_id = ? ORDER BY created_at DESC LIMIT 1",
-            String.class,
-            householdId);
-    assertThat(storedHash).hasSize(64).isEqualTo(hash(rawCode)).isNotEqualTo(rawCode);
-  }
-
-  private String hash(String rawCode) throws Exception {
-    return HexFormat.of()
-        .formatHex(
-            MessageDigest.getInstance("SHA-256").digest(rawCode.getBytes(StandardCharsets.UTF_8)));
-  }
-
-  private String invitationPath(UUID householdId) {
-    return "/api/households/" + householdId + "/invitations";
+  private String inviteLinkPath(UUID householdId) {
+    return "/api/households/" + householdId + "/invite-link";
   }
 
   private String validHouseholdJson() {
@@ -4710,12 +4388,7 @@ class HouseholdControllerIntegrationTest {
     String testUsers = "SELECT id FROM users WHERE email LIKE 'hhtest-%@example.com'";
     String testHouseholds =
         "SELECT id FROM households WHERE created_by_user_id IN (" + testUsers + ")";
-    jdbcTemplate.update(
-        "DELETE FROM household_invitations WHERE household_id IN ("
-            + testHouseholds
-            + ") OR created_by_user_id IN ("
-            + testUsers
-            + ")");
+    jdbcTemplate.update("DELETE FROM auth_rate_limit_bucket WHERE scope LIKE 'HOUSEHOLD_LINK_%'");
     jdbcTemplate.update(
         "DELETE FROM notifications WHERE recipient_user_id IN ("
             + testUsers

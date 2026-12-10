@@ -639,7 +639,7 @@ describe("server-backed chore data", () => {
     const signOutButton = screen.getByRole("button", { name: "Sign out" })
     fireEvent.click(signOutButton)
 
-    expect(await screen.findByRole("button", { name: "Sign In" })).toBeTruthy()
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy()
     expect(
       fetchMock.mock.calls.some(([url]) => url === "http://localhost:8080/api/auth/logout"),
     ).toBe(true)
@@ -695,7 +695,7 @@ describe("server-backed chore data", () => {
     ).toHaveLength(1)
     fireEvent.click(screen.getByRole("tab", { name: "Completed" }))
     expect(screen.getByText("Clean Kitchen")).toBeTruthy()
-    expect(screen.getByText("Completing...")).toBeTruthy()
+    expect(screen.getByText("Completing…")).toBeTruthy()
 
     finishCompletion(jsonResponse(completed))
     // The viewer did it: "Done <time> · Kitchen", never "Completed by <your own name>".
@@ -873,7 +873,7 @@ describe("server-backed chore data", () => {
     expect(screen.getByText("You’re the only active member")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Invite member" }))
     expect(screen.getByRole("dialog", { name: "Invite a housemate." })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Close invitation dialog" }))
+    fireEvent.click(screen.getByRole("button", { name: "Close invite sheet" }))
 
     fireEvent.click(screen.getByRole("button", { name: "Leave household" }))
     expect(screen.getByRole("button", { name: "Household settings" })).toBeTruthy()

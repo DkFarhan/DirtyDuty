@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
+import { formatCountdown } from "@/lib/datetime"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
@@ -12,11 +13,6 @@ function timeRemaining(timestamp: string | null, now: number) {
   if (!timestamp) return 0
   const target = Date.parse(timestamp)
   return Number.isFinite(target) ? Math.max(0, target - now) : 0
-}
-
-function formatCountdown(milliseconds: number) {
-  const seconds = Math.ceil(milliseconds / 1000)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }
 
 export function EmailVerificationScreen() {
@@ -180,7 +176,7 @@ export function EmailVerificationScreen() {
         <div className={styles.emailCard} ref={containerRef}>
           {emailVerificationStatus?.deliveryState === "SENT" && (
             <p className={`${styles.emailDelivery} ${styles.emailDeliverySent}`} role="status">
-              A verification code was sent to {emailVerificationStatus.email}.
+              We sent you a verification code.
             </p>
           )}
           {emailVerificationStatus?.deliveryState === "FAILED" && (

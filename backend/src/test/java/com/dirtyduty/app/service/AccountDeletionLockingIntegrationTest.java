@@ -185,7 +185,6 @@ class AccountDeletionLockingIntegrationTest {
       jdbc.update("DELETE FROM chore_schedules WHERE household_id=?", householdId);
       jdbc.update("DELETE FROM chores WHERE household_id=?", householdId);
       jdbc.update("DELETE FROM chore_categories WHERE household_id=?", householdId);
-      jdbc.update("DELETE FROM household_invitations WHERE household_id=?", householdId);
       jdbc.update("DELETE FROM household_memberships WHERE household_id=?", householdId);
       jdbc.update("DELETE FROM households WHERE id=?", householdId);
     }

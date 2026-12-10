@@ -258,7 +258,7 @@ export function RegisterScreen() {
                   }}
                   type="button"
                 >
-                  Sign In
+                  Sign in
                 </button>
                 <button
                   className={styles.textButton}
@@ -268,7 +268,7 @@ export function RegisterScreen() {
                   }}
                   type="button"
                 >
-                  Forgot Password
+                  Forgot password
                 </button>
               </div>
             )}
@@ -277,19 +277,22 @@ export function RegisterScreen() {
 
         <div className={styles.consent}>
           <label className={styles.consentLabel}>
-            <input
-              aria-describedby={termsError ? "register-terms-error" : undefined}
-              aria-invalid={termsError ? true : undefined}
-              aria-required="true"
-              checked={termsAccepted}
-              className={styles.checkbox}
-              onChange={(event) => {
-                setTermsAccepted(event.target.checked)
-                if (event.target.checked) setTermsError("")
-              }}
-              required
-              type="checkbox"
-            />
+            {/* A 44px hit area around the 19px box, without moving the text. */}
+            <span className={styles.checkboxHit}>
+              <input
+                aria-describedby={termsError ? "register-terms-error" : undefined}
+                aria-invalid={termsError ? true : undefined}
+                aria-required="true"
+                checked={termsAccepted}
+                className={styles.checkbox}
+                onChange={(event) => {
+                  setTermsAccepted(event.target.checked)
+                  if (event.target.checked) setTermsError("")
+                }}
+                required
+                type="checkbox"
+              />
+            </span>
             <span>
               I agree to the{" "}
               <a
@@ -330,7 +333,7 @@ export function RegisterScreen() {
             disabled={isSubmitting}
             type="submit"
           >
-            {isSubmitting ? "Creating Account..." : "Create Account"}
+            {isSubmitting ? "Creating account…" : "Create account"}
           </button>
         </div>
       </form>

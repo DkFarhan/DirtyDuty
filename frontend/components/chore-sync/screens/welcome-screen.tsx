@@ -48,7 +48,7 @@ export function WelcomeScreen() {
             <h1 className={styles.title}>Welcome!</h1>
             <p className={styles.description}>
               Let&apos;s set up your household. You can create a new one or join an existing one
-              with an invite&nbsp;code.
+              with an invite&nbsp;link.
             </p>
           </div>
           <div className={styles.choiceGrid}>
@@ -61,7 +61,7 @@ export function WelcomeScreen() {
                 <HousePlus aria-hidden="true" size={21} />
               </span>
               <span className={styles.choiceTitle}>
-                Create a Household <ArrowRight aria-hidden="true" size={18} />
+                Create a household <ArrowRight aria-hidden="true" size={18} />
               </span>
               <span className={styles.choiceText}>Start fresh and invite your housemates.</span>
             </button>
@@ -74,9 +74,9 @@ export function WelcomeScreen() {
                 <Link2 aria-hidden="true" size={20} />
               </span>
               <span className={styles.choiceTitle}>
-                Join a Household <ArrowRight aria-hidden="true" size={18} />
+                Join a household <ArrowRight aria-hidden="true" size={18} />
               </span>
-              <span className={styles.choiceText}>Use an invite code from a housemate.</span>
+              <span className={styles.choiceText}>Join with a link from a housemate.</span>
             </button>
           </div>
           {error && (

@@ -88,10 +88,10 @@ describe("RegisterScreen", () => {
     )
     render(<RegisterScreen />)
     fill()
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
 
     await screen.findByRole("alert")
-    fireEvent.click(screen.getByRole("button", { name: "Forgot Password" }))
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password" }))
 
     expect(readHandedOffEmail()).toBe("person@example.com")
     expect(JSON.stringify(window.sessionStorage)).not.toContain("person@example.com")
@@ -116,7 +116,7 @@ describe("RegisterScreen", () => {
     render(<RegisterScreen />)
     const password = fill({ name: "  Sam  " })
 
-    const submit = screen.getByRole("button", { name: "Create Account" })
+    const submit = screen.getByRole("button", { name: "Create account" })
     expect(submit.getAttribute("type")).toBe("submit")
     const form = submit.closest("form")!
     expect(form.noValidate).toBe(true)
@@ -135,7 +135,7 @@ describe("RegisterScreen", () => {
       privacyPolicyAcknowledged: true,
     })
     expect(
-      (screen.getByRole("button", { name: "Creating Account..." }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "Creating account…" }) as HTMLButtonElement).disabled,
     ).toBe(true)
 
     finish({ emailVerified: false })
@@ -155,7 +155,7 @@ describe("RegisterScreen", () => {
   it("checks every field before sending and moves focus to the first problem", async () => {
     render(<RegisterScreen />)
     fill({ name: "A", email: "not-an-email", password: "short", terms: false })
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
 
     expect(mocks.register).not.toHaveBeenCalled()
     const name = screen.getByLabelText("What should housemates call you?")
@@ -172,7 +172,7 @@ describe("RegisterScreen", () => {
   it("catches mismatched passwords and a missing tick on the client", async () => {
     render(<RegisterScreen />)
     fill({ confirm: generatedSecret() })
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
     expect(mocks.register).not.toHaveBeenCalled()
     const confirm = screen.getByLabelText("Confirm password")
     expect(confirm.getAttribute("aria-invalid")).toBe("true")
@@ -189,7 +189,7 @@ describe("RegisterScreen", () => {
     )
     render(<RegisterScreen />)
     fill()
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
 
     const name = screen.getByLabelText("What should housemates call you?")
     await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"))
@@ -205,7 +205,7 @@ describe("RegisterScreen", () => {
     )
     render(<RegisterScreen />)
     fill()
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
 
     const alert = await screen.findByRole("alert")
     expect(alert.textContent).toContain("Unable to connect")
@@ -244,7 +244,7 @@ describe("RegisterScreen", () => {
     mocks.register.mockReturnValueOnce(new Promise(() => {}))
     render(<RegisterScreen />)
     fill({ email: '"sam smith"@example.com' })
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
     expect(mocks.register).toHaveBeenCalledWith(
       expect.objectContaining({ email: '"sam smith"@example.com' }),
     )
@@ -254,7 +254,7 @@ describe("RegisterScreen", () => {
   it("still catches an address with nothing on one side of the @", () => {
     render(<RegisterScreen />)
     fill({ email: "sam@" })
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
     expect(mocks.register).not.toHaveBeenCalled()
     expect(screen.getByText("Enter a valid email address.")).toBeTruthy()
   })

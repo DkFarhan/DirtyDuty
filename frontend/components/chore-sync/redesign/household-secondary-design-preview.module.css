@@ -373,7 +373,6 @@
 }
 
 .sectionHeading span,
-.countPill,
 .rolePill {
   flex: 0 0 auto;
   padding: 6px 10px;
@@ -405,7 +404,6 @@
 
 .choreIcon,
 .iconPreview,
-.inviteMark,
 .personAvatar {
   display: grid;
   flex: 0 0 auto;
@@ -435,8 +433,7 @@
   gap: 8px;
 }
 
-.choreTitleLine h3,
-.invitationRow strong {
+.choreTitleLine h3 {
   margin: 0;
   color: var(--ink);
   font-size: 14px;
@@ -532,8 +529,7 @@
   background: var(--surface-soft);
 }
 
-.actionMenu .menuDanger,
-.textDanger {
+.actionMenu .menuDanger {
   color: var(--danger);
 }
 
@@ -964,67 +960,6 @@
   line-height: 1.55;
 }
 
-.invitationRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.inviteMark {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-}
-
-.invitationDetails {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.invitationPrimaryLine {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.invitationRow strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 10px;
-}
-
-.invitationRow small {
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-size: 9px;
-  line-height: 1.4;
-}
-
-.invitationActions {
-  flex: 0 0 auto;
-}
-
-.invitationStatus {
-  align-self: flex-start;
-  padding: 3px 7px;
-  border: 1px solid color-mix(in srgb, #48c8a4 38%, var(--line));
-  border-radius: 999px;
-  background: color-mix(in srgb, #48c8a4 13%, transparent);
-  color: var(--accent);
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-
-.textDanger,
 .textButton {
   padding: 6px;
   border: 0;
@@ -1033,9 +968,6 @@
   font: inherit;
   font-size: 10px;
   font-weight: 800;
-}
-
-.textButton {
   color: var(--accent);
 }
 
@@ -1420,15 +1352,6 @@
   color: var(--ink);
   font-size: 11px;
   line-height: 1.45;
-}
-
-.invitationTarget {
-  margin: 0;
-  padding: 10px;
-  border-radius: 10px;
-  background: var(--surface-soft);
-  color: var(--ink);
-  font-size: 11px;
 }
 
 .toast {
@@ -2041,4 +1964,55 @@
   .liveContent {
     width: calc(100% - 24px);
   }
+}
+
+/*
+ * Household settings uses the shared Home / My Chores tokens: 52px fields (the chore form's), Home's
+ * 48px primary button, and nothing tappable under 44px.
+ */
+.settingsScreen .fieldLabel input,
+.settingsScreen .fieldLabel textarea,
+.settingsScreen .fieldLabel select,
+.settingsScreen .choiceButton {
+  min-height: 52px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+.settingsScreen .fieldLabel textarea {
+  min-height: 96px;
+}
+
+.settingsScreen .primaryButton,
+.settingsScreen .secondaryButton,
+.settingsScreen .dangerButton,
+.settingsScreen .dangerOutline {
+  min-height: 48px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.settingsScreen .primaryButton {
+  border-color: #10756f;
+  background: #10756f;
+  color: #ffffff;
+}
+
+.settingsScreen.dark .primaryButton {
+  border-color: #79e7de;
+  background: #79e7de;
+  color: #06222a;
+}
+
+.settingsScreen .primaryButton:disabled,
+.settingsScreen .secondaryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.settingsScreen .textButton {
+  min-height: 44px;
 }

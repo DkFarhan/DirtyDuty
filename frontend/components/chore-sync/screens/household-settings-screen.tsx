@@ -1,22 +1,13 @@
 "use client"
 
-import {
-  formatDateTime,
-  formatLongDate,
-  formatMediumDate,
-  formatRelativeDays,
-} from "@/lib/datetime"
+import { formatLongDate } from "@/lib/datetime"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Bell, ChevronRight, LockKeyhole, UsersRound } from "lucide-react"
+import { Bell, ChevronRight, LockKeyhole } from "lucide-react"
 import { ApiError } from "@/lib/auth/api"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { apiUrl } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
-import {
-  householdApi,
-  type HouseholdInvitationSummary,
-  type HouseholdSettings,
-} from "@/lib/household/api"
+import { householdApi, type HouseholdSettings } from "@/lib/household/api"
 import { useHouseholds } from "@/lib/household/household-context"
 import { notificationApi, type NotificationStyle } from "@/lib/notifications/api"
 import { PasswordInput } from "@/components/ui/password-input"
@@ -46,15 +37,6 @@ const notificationStyles: Array<[NotificationStyle, string]> = [
 
 function isNotificationStyle(value: string): value is NotificationStyle {
   return notificationStyles.some(([style]) => style === value)
-}
-
-function invitationExpiryLabel(value: string | null, timeZone: string | undefined) {
-  if (!value) return "No expiry date"
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return `Expires ${value}`
-
-  const daysRemaining = Math.ceil((date.getTime() - Date.now()) / 86_400_000)
-  return `Expires ${formatDateTime(date, timeZone)} · ${formatRelativeDays(daysRemaining)}`
 }
 
 export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTheme }) {
@@ -87,13 +69,6 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [wallBusy, setWallBusy] = useState(false)
   const [wallError, setWallError] = useState("")
   const { colorFor } = useProgress()
-  const [invitations, setInvitations] = useState<HouseholdInvitationSummary[]>([])
-  const [invitationStatus, setInvitationStatus] = useState<"loading" | "loaded" | "error">(
-    "loading",
-  )
-  const [invitationError, setInvitationError] = useState("")
-  const [invitationHouseholdId, setInvitationHouseholdId] = useState<string | null>(null)
-  const [invitationErrorHouseholdId, setInvitationErrorHouseholdId] = useState<string | null>(null)
   // The household whose settings are installed in loadedSettings, read synchronously by saves.
   const settingsHouseholdIdRef = useRef<string | null>(null)
   // Orders loads within one household (a newer load or a save wins over an older load); the
@@ -102,8 +77,6 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   // The household on screen now: loads and saves only install results for it.
   const activeHouseholdIdRef = useRef(householdId)
   const notificationStyleDrafts = useRef(new Map<string, NotificationStyle>())
-  const invitationHouseholdIdRef = useRef<string | null>(null)
-  const invitationRequestSequence = useRef(0)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteStage, setDeleteStage] = useState<1 | 2 | 3>(1)
   const [deleteConsent, setDeleteConsent] = useState({ one: false, two: false, three: false })
@@ -111,12 +84,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState("")
-  const [revokeTargetId, setRevokeTargetId] = useState<string | null>(null)
-  const [revokeBusy, setRevokeBusy] = useState(false)
-  const [revokeError, setRevokeError] = useState("")
-  const revokeDialogRef = useRef<HTMLElement | null>(null)
   const deleteDialogRef = useRef<HTMLElement | null>(null)
-  const revokeBusyRef = useRef(false)
   const hasPassword = user?.hasPassword ?? true
   const hasGoogle = user?.authProviders?.includes("GOOGLE") ?? false
   const continuingAccountDeletion = pendingAccountDeletionUserId === user?.userId
@@ -145,8 +113,6 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     loadedSettings && loadedSettings.householdId === householdId ? loadedSettings.settings : null
   const canEdit = settings?.currentUserRole === "OWNER"
   const canEditNotificationStyle =
-    settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
-  const canManageInvitations =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
   const canManageCategories =
     settings?.currentUserRole === "OWNER" || settings?.currentUserRole === "ADMIN"
@@ -196,31 +162,6 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     }
   }, [householdId])
 
-  const loadInvitations = useCallback(async () => {
-    if (!householdId) return
-    const requestId = ++invitationRequestSequence.current
-    const hasCurrentData = invitationHouseholdIdRef.current === householdId
-    setInvitationErrorHouseholdId(null)
-    if (!hasCurrentData) setInvitationStatus("loading")
-    setInvitationError("")
-    try {
-      const result = await householdApi.listInvitations(householdId)
-      if (requestId !== invitationRequestSequence.current) return
-      setInvitations(result.filter((invitation) => invitation.status === "ACTIVE"))
-      invitationHouseholdIdRef.current = householdId
-      setInvitationHouseholdId(householdId)
-      setInvitationErrorHouseholdId(null)
-      setInvitationStatus("loaded")
-    } catch (cause) {
-      if (requestId !== invitationRequestSequence.current) return
-      setInvitationError(
-        cause instanceof ApiError ? cause.message : "Unable to load active invitations.",
-      )
-      setInvitationErrorHouseholdId(householdId)
-      if (!hasCurrentData) setInvitationStatus("error")
-    }
-  }, [householdId])
-
   useEffect(() => {
     activeHouseholdIdRef.current = householdId
   }, [householdId])
@@ -231,12 +172,6 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       settingsRequestSequence.current += 1
     }
   }, [loadSettings])
-  useEffect(() => {
-    void loadInvitations()
-    return () => {
-      invitationRequestSequence.current += 1
-    }
-  }, [loadInvitations])
 
   /**
    * Applies a save's result for {@code savedHouseholdId}; {@code update} merges only the fields
@@ -314,6 +249,9 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       // Reload only while the saved household is on screen: after a switch, this reload (and its
       // sequence bump) would be the old household's and would drop the new one's load.
       if (activeHouseholdIdRef.current === savedHouseholdId) {
+        // The server holds the new style now: make it the baseline first, so a refresh that
+        // fails can't leave Save comparing against the old one.
+        applySaved(savedHouseholdId, (current) => ({ ...current, notificationStyle: styleToSave }))
         await loadSettings()
       }
     } catch (cause) {
@@ -372,26 +310,6 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     }
   }
 
-  const revokeInvitation = async (invitationId: string) => {
-    if (!household || revokeBusyRef.current) return
-    revokeBusyRef.current = true
-    setRevokeBusy(true)
-    setInvitationError("")
-    setRevokeError("")
-    try {
-      await householdApi.revokeInvitation(household.id, invitationId)
-      setRevokeTargetId(null)
-      await loadInvitations()
-    } catch (cause) {
-      setRevokeError(
-        cause instanceof ApiError ? cause.message : "Unable to revoke this invitation.",
-      )
-    } finally {
-      revokeBusyRef.current = false
-      setRevokeBusy(false)
-    }
-  }
-
   const resetDeleteFlow = () => {
     setDeleteOpen(false)
     setDeleteStage(1)
@@ -408,21 +326,6 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     if (continuingAccountDeletion) clearAccountDeletion()
   }
 
-  useDialogFocus(
-    revokeDialogRef,
-    revokeTargetId !== null,
-    () => {
-      if (!revokeBusy) setRevokeTargetId(null)
-    },
-    () => {
-      if (!revokeTargetId) return null
-      return (
-        Array.from(
-          document.querySelectorAll<HTMLButtonElement>("[data-revoke-invitation-trigger]"),
-        ).find((button) => button.dataset.revokeInvitationTrigger === revokeTargetId) ?? null
-      )
-    },
-  )
   useDialogFocus(deleteDialogRef, deleteOpen && Boolean(household), closeDeleteDialog, () =>
     document.querySelector<HTMLElement>("[data-household-delete-trigger]"),
   )
@@ -468,7 +371,11 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     deleteConsent.three &&
     deleteName.trim() === (household?.name ?? "") &&
     (!hasPassword || deletePassword.trim().length > 0)
-  const revokeTarget = invitations.find((invitation) => invitation.id === revokeTargetId) ?? null
+  // Save stays off until a field actually differs from what's saved.
+  const detailsChanged =
+    settings !== null &&
+    (name.trim() !== settings.name || description.trim() !== (settings.description ?? "").trim())
+  const styleChanged = settings !== null && notificationStyle !== settings.notificationStyle
   const visibleStatus = !householdId
     ? status
     : settings
@@ -476,20 +383,15 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       : settingsErrorHouseholdId === householdId
         ? "error"
         : "loading"
-  const visibleInvitationStatus = !householdId
-    ? invitationStatus
-    : invitationHouseholdId === householdId
-      ? invitationStatus
-      : invitationErrorHouseholdId === householdId
-        ? "error"
-        : "loading"
 
   return (
-    <div className={`min-h-screen pb-8 ${designStyles.liveRoot} ${designStyles[theme]}`}>
+    <div
+      className={`min-h-screen pb-8 ${designStyles.liveRoot} ${designStyles.settingsScreen} ${designStyles[theme]}`}
+    >
       {
         <HouseholdLiveDesignHeader
           eyebrow="Household · Your home"
-          heroDescription="The details and defaults that shape your shared space."
+          heroDescription={"The details and defaults that shape your shared\u00a0space."}
           heroEyebrow="A home, together"
           heroIcon="house"
           heroTitle={
@@ -596,7 +498,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
               {canEdit ? (
                 <button
                   className={designStyles.primaryButton}
-                  disabled={busy || name.trim().length < 2}
+                  disabled={busy || !detailsChanged || name.trim().length < 2}
                   onClick={() => void save()}
                   type="button"
                 >
@@ -661,7 +563,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
               {canEditNotificationStyle && (
                 <button
                   className={designStyles.secondaryButton}
-                  disabled={busy}
+                  disabled={busy || !styleChanged}
                   onClick={() => void saveNotificationStyle()}
                   type="button"
                 >
@@ -712,116 +614,17 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
               )}
             </section>
 
-            {canChangeWallOfShame && settings.progressEnabled && user && (
+            {canChangeWallOfShame && settings.progressEnabled && (
               <WallOfShameSetting
                 busy={wallBusy}
                 colorFor={colorFor}
                 enabled={settings.wallOfShameEnabled ?? false}
                 error={wallError}
                 onChange={(enabled) => void saveWallOfShame(enabled)}
-                viewerId={user.userId}
-                viewerName={user.displayName ?? ""}
               />
             )}
 
             {canManageCategories && householdId && <CategoryManager householdId={householdId} />}
-
-            {canManageInvitations && (
-              <section className={designStyles.settingsCard}>
-                <div className={designStyles.cardHeading}>
-                  <div>
-                    <p className={designStyles.eyebrow}>{"Invitations"}</p>
-                    <h2 className={undefined}>{"Who can join"}</h2>
-                  </div>
-                  {<span className={designStyles.countPill}>{invitations.length} active</span>}
-                </div>
-
-                <div className={undefined}>
-                  {visibleInvitationStatus === "loading" && (
-                    <p className={designStyles.helperText}>Loading invitations…</p>
-                  )}
-                  {visibleInvitationStatus === "error" && (
-                    <div className={designStyles.statusBanner}>
-                      <p role="alert">{invitationError}</p>
-                      <button
-                        className={designStyles.textButton}
-                        onClick={() => void loadInvitations()}
-                        type="button"
-                      >
-                        Retry
-                      </button>
-                    </div>
-                  )}
-                  {visibleInvitationStatus === "loaded" && invitationError && (
-                    <div className={designStyles.statusBanner}>
-                      <p role="alert" className="flex-1">
-                        {invitationError}
-                      </p>
-                      <button
-                        className={designStyles.textButton}
-                        onClick={() => void loadInvitations()}
-                        type="button"
-                      >
-                        Retry
-                      </button>
-                    </div>
-                  )}
-                  {visibleInvitationStatus === "loaded" && invitations.length === 0 && (
-                    <p className={designStyles.permissionNote}>No active invitations.</p>
-                  )}
-                  {visibleInvitationStatus === "loaded" &&
-                    invitations.map((invitation) => (
-                      <div className={designStyles.invitationRow} key={invitation.id}>
-                        {
-                          <span className={designStyles.inviteMark}>
-                            <UsersRound aria-hidden="true" size={17} />
-                          </span>
-                        }
-                        <div className={designStyles.invitationDetails}>
-                          {
-                            <>
-                              <div className={designStyles.invitationPrimaryLine}>
-                                <strong>
-                                  Created by{" "}
-                                  {invitation.createdByDisplayName ?? "a household member"}
-                                </strong>
-                                <span className={designStyles.invitationStatus}>
-                                  {invitation.status}
-                                </span>
-                              </div>
-                              <small>
-                                Created {formatMediumDate(invitation.createdAt, settings?.timezone)}
-                              </small>
-                              <small>
-                                {invitationExpiryLabel(invitation.expiresAt, settings?.timezone)}
-                              </small>
-                            </>
-                          }
-                        </div>
-                        <div className={designStyles.invitationActions}>
-                          <button
-                            data-revoke-invitation-trigger={invitation.id}
-                            className={designStyles.textDanger}
-                            onClick={() => {
-                              setRevokeError("")
-                              setRevokeTargetId(invitation.id)
-                            }}
-                            type="button"
-                          >
-                            Revoke
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                </div>
-                {
-                  <p className={designStyles.helperText}>
-                    Only active invitations appear here. Revoking one prevents anyone from using its
-                    code.
-                  </p>
-                }
-              </section>
-            )}
 
             {canEdit && (
               <section className={designStyles.dangerZone}>
@@ -836,7 +639,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                 }
                 <p className={undefined}>
                   {
-                    "Deleting removes this household and its data for everyone. If you only want to stop managing the home, transfer ownership instead."
+                    "Deleting removes this household and its data for everyone. If you only want to stop managing the home, transfer ownership\u00a0instead."
                   }
                 </p>
                 {continuingAccountDeletion && (
@@ -872,52 +675,6 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
           </div>
         )}
       </main>
-
-      {revokeTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-          <section
-            aria-labelledby="revoke-invitation-title"
-            aria-modal="true"
-            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
-            role="dialog"
-            ref={revokeDialogRef}
-            tabIndex={-1}
-          >
-            <h2
-              className="font-display text-lg font-black text-slate-900"
-              id="revoke-invitation-title"
-            >
-              Revoke invitation?
-            </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              This will immediately disable this invitation and no one will be able to use it again.
-            </p>
-            <div className="mt-5 flex gap-2">
-              <button
-                className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700"
-                disabled={revokeBusy}
-                onClick={() => setRevokeTargetId(null)}
-                type="button"
-              >
-                Cancel
-              </button>
-              <button
-                className="flex-1 rounded-xl bg-rose-600 px-3 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={revokeBusy}
-                onClick={() => void revokeInvitation(revokeTarget.id)}
-                type="button"
-              >
-                {revokeBusy ? "Revoking…" : revokeError ? "Try again" : "Confirm revoke"}
-              </button>
-            </div>
-            {revokeError && (
-              <p className="mt-3 text-sm text-rose-600" role="alert">
-                {revokeError}
-              </p>
-            )}
-          </section>
-        </div>
-      )}
 
       {deleteOpen && household && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">

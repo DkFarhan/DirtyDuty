@@ -159,7 +159,7 @@ export function HandoffPanel({ assignment, householdId, householdTimezone, onSen
         type="button"
       >
         <Handshake aria-hidden="true" size={18} />
-        {sending ? "Sending..." : "Send request"}
+        {sending ? "Sending…" : "Send request"}
       </button>
     </div>
   )
@@ -273,7 +273,7 @@ export function SwapPanel({ assignment, householdId, householdTimezone, onSent }
       >
         <ArrowLeftRight aria-hidden="true" size={18} />
         {sending
-          ? "Sending..."
+          ? "Sending…"
           : picked
             ? `Ask ${picked.person.displayName} to swap`
             : "Choose a chore to swap"}

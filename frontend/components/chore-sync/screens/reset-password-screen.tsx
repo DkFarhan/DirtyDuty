@@ -245,7 +245,7 @@ export function ResetPasswordScreen() {
               disabled={busy || !token || !password || !confirm}
               type="submit"
             >
-              {busy ? "Updating..." : "Update password"}
+              {busy ? "Updating…" : "Update password"}
             </button>
           </div>
         </form>

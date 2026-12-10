@@ -52,7 +52,7 @@ export function CancelRequestButton({
       type="button"
     >
       <X aria-hidden="true" size={16} strokeWidth={2.6} />
-      {busy ? "Cancelling..." : "Cancel request"}
+      {busy ? "Cancelling…" : "Cancel request"}
     </button>
   )
 }

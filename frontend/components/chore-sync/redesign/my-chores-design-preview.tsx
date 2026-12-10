@@ -77,7 +77,7 @@ export function MyChoresDesignPreview() {
   const completeChore = (choreId: string) => {
     setViewModel((current) => {
       if (current.status !== "loaded" || current.completingIds.includes(choreId)) return current
-      // ChoreCard reads the entry's own card.completing for its disabled "Completing..." button.
+      // ChoreCard reads the entry's own card.completing for its disabled "Completing…" button.
       const mark = (entry: MyChoreCardViewModel): MyChoreCardViewModel =>
         entry.id === choreId ? { ...entry, card: { ...entry.card, completing: true } } : entry
       return {

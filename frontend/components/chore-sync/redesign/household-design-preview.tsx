@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import type { HouseholdNavigationDestination, HouseholdVisualTheme } from "./household-screen-view"
 import { HouseholdScreenView } from "./household-screen-view"
+import { InviteHousemateDialog, type InviteLinkSource } from "../invite-housemate-dialog"
 import {
   createHouseholdPreviewFixture,
   householdPreviewScenarios,
@@ -11,6 +12,20 @@ import {
   type HouseholdPreviewScenario,
 } from "./household-preview-fixtures"
 import styles from "./household-design-preview.module.css"
+
+/** Fixture links for the preview household, which the API doesn't know: no network calls. */
+let previewResets = 0
+function previewLink() {
+  const token = `preview-link-${String(previewResets).padStart(30, "0")}`
+  return { url: `/join/${token}`, token }
+}
+const previewLinkSource: InviteLinkSource = {
+  inviteLink: async () => previewLink(),
+  resetInviteLink: async () => {
+    previewResets += 1
+    return previewLink()
+  },
+}
 
 function isScenario(value: string | null): value is HouseholdPreviewScenario {
   return value !== null && householdPreviewScenarios.includes(value as HouseholdPreviewScenario)
@@ -122,23 +137,12 @@ export function HouseholdDesignPreview() {
           }))
         }
         onCloseMemberAction={closeMemberAction}
-        onClosePreviewInvite={() => setFixture((current) => ({ ...current, previewInvite: null }))}
         onConfirmLeave={() =>
           setFixture((current) => ({ ...current, leaveFlow: "closed", leaveError: null }))
         }
         onConfirmMemberAction={closeMemberAction}
         onContinueOwnerLeave={() =>
           setFixture((current) => ({ ...current, leaveFlow: "owner-confirm", leaveError: null }))
-        }
-        onGeneratePreviewInvite={() =>
-          setFixture((current) => ({
-            ...current,
-            previewInvite: {
-              status: "created",
-              code: "PREVIEW-ONE-TIME-CODE",
-              expiresAt: "Oct 31, 2026",
-            },
-          }))
         }
         onHouseholdSettings={() => setActiveDestination("profile")}
         onManageChores={() => setActiveDestination("my-chores")}
@@ -151,12 +155,7 @@ export function HouseholdDesignPreview() {
           }))
         }
         onNavigate={setActiveDestination}
-        onOpenInvite={() =>
-          setFixture((current) => ({
-            ...current,
-            previewInvite: { status: "ready" },
-          }))
-        }
+        onOpenInvite={() => setFixture((current) => ({ ...current, inviteOpen: true }))}
         onOpenLeave={openLeave}
         onRetry={() =>
           setFixture((current) => ({
@@ -184,10 +183,22 @@ export function HouseholdDesignPreview() {
         }
         openMemberMenuId={fixture.openMemberMenuId}
         pendingMemberAction={fixture.pendingMemberAction}
-        previewInvite={fixture.previewInvite}
         selectedNewOwnerId={fixture.selectedNewOwnerId}
         theme={theme}
         viewModel={fixture.viewModel}
+      />
+      <InviteHousemateDialog
+        household={{
+          id: "preview-household",
+          name: fixture.viewModel.householdName,
+          timezone: "UTC",
+          currentUserRole: fixture.viewModel.currentUserRole,
+          createdAt: "2026-10-01T00:00:00Z",
+        }}
+        onOpenChange={(open) => setFixture((current) => ({ ...current, inviteOpen: open }))}
+        linkSource={previewLinkSource}
+        open={fixture.inviteOpen}
+        theme={theme}
       />
     </div>
   )

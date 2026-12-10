@@ -68,11 +68,11 @@ class ChoreCategoryIntegrationTest {
   @BeforeEach
   @AfterEach
   void clean() {
+    jdbc.update("DELETE FROM auth_rate_limit_bucket WHERE scope LIKE 'HOUSEHOLD_LINK_%'");
     String users = "SELECT id FROM users WHERE email LIKE 'cattest-%@example.com'";
     String households = "SELECT id FROM households WHERE created_by_user_id IN (" + users + ")";
     for (String table :
         List.of(
-            "household_invitations",
             "activity_events",
             "chore_completions",
             "chore_assignment_assignees",
@@ -118,7 +118,7 @@ class ChoreCategoryIntegrationTest {
     WebSession owner = login("owner");
     UUID householdId = createHousehold(owner, "Managed");
     WebSession admin = login("admin");
-    join(admin, createInvitation(owner, householdId));
+    join(admin, inviteToken(owner, householdId));
     jdbc.update(
         "UPDATE household_memberships SET role='ADMIN' WHERE household_id=? AND user_id=?",
         householdId,
@@ -160,7 +160,7 @@ class ChoreCategoryIntegrationTest {
     WebSession owner = login("owner");
     UUID householdId = createHousehold(owner, "Members");
     WebSession member = login("member");
-    join(member, createInvitation(owner, householdId));
+    join(member, inviteToken(owner, householdId));
     String kitchen = ids(listCategories(owner, householdId)).getFirst();
     List<String> ids = ids(listCategories(owner, householdId));
 
@@ -479,19 +479,12 @@ class ChoreCategoryIntegrationTest {
             .andReturn());
   }
 
-  private String createInvitation(WebSession session, UUID householdId) throws Exception {
-    MvcResult result =
-        write(session, post("/api/households/" + householdId + "/invitations"), null)
-            .andExpect(status().isCreated())
-            .andReturn();
-    return objectMapper
-        .readTree(result.getResponse().getContentAsString())
-        .get("inviteCode")
-        .asText();
+  private String inviteToken(WebSession session, UUID householdId) throws Exception {
+    return read(session, "/api/households/" + householdId + "/invite-link").get("token").asText();
   }
 
-  private void join(WebSession session, String code) throws Exception {
-    write(session, post("/api/households/join"), "{\"inviteCode\":\"" + code + "\"}")
+  private void join(WebSession session, String token) throws Exception {
+    write(session, post("/api/household-links/join"), "{\"token\":\"" + token + "\"}")
         .andExpect(status().isOk());
   }
 

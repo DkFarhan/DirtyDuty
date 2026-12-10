@@ -15,8 +15,6 @@ const mocks = vi.hoisted(() => ({
   updateReminders: vi.fn(),
   updateWallOfShame: vi.fn(),
   updateSettings: vi.fn(),
-  listInvitations: vi.fn(),
-  revokeInvitation: vi.fn(),
   setHouseholdStyle: vi.fn(),
   navigate: vi.fn(),
   deleteHousehold: vi.fn(),
@@ -59,8 +57,6 @@ vi.mock("@/lib/household/household-context", () => ({
 vi.mock("@/lib/household/api", () => ({
   householdApi: {
     settings: mocks.settings,
-    listInvitations: mocks.listInvitations,
-    revokeInvitation: mocks.revokeInvitation,
     updateSettings: mocks.updateSettings,
     updateReminders: mocks.updateReminders,
     updateWallOfShame: mocks.updateWallOfShame,
@@ -102,15 +98,6 @@ const homeBSettings = {
   name: "Home B",
   notificationStyle: "COMPETITIVE" as const,
 }
-const activeInvitation = {
-  id: "invitation-1",
-  createdAt: "2026-10-01T00:00:00Z",
-  expiresAt: null,
-  status: "ACTIVE" as const,
-  createdByDisplayName: "Jahid",
-  roleToAssign: "MEMBER" as const,
-}
-
 describe("household settings screen", () => {
   beforeEach(() => {
     mocks.activeHousehold = {
@@ -123,11 +110,9 @@ describe("household settings screen", () => {
     mocks.settings
       .mockReset()
       .mockImplementation(async (id: string) => (id === "home-a" ? homeASettings : homeBSettings))
-    mocks.listInvitations.mockReset().mockResolvedValue([])
     mocks.updateReminders.mockReset()
     mocks.updateWallOfShame.mockReset()
     mocks.updateSettings.mockReset()
-    mocks.revokeInvitation.mockReset()
     mocks.setHouseholdStyle.mockReset()
     mocks.navigate.mockReset()
     mocks.deleteHousehold.mockReset().mockResolvedValue(undefined)
@@ -144,48 +129,7 @@ describe("household settings screen", () => {
 
   afterEach(() => cleanup())
 
-  it("keeps the revocation dialog open, prevents duplicate requests, and closes only on success", async () => {
-    mocks.listInvitations.mockResolvedValueOnce([activeInvitation]).mockResolvedValueOnce([])
-    mocks.revokeInvitation.mockRejectedValueOnce(new Error("Revocation failed. Try again."))
-    render(<HouseholdSettingsScreen />)
-
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }))
-    const dialog = screen.getByRole("dialog")
-    fireEvent.click(withinDialogButton(dialog, "Confirm revoke"))
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Unable to revoke this invitation.",
-    )
-    expect(screen.getByRole("dialog")).toBeTruthy()
-    expect((screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    )
-
-    let resolveRevoke!: () => void
-    mocks.revokeInvitation.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveRevoke = resolve
-        }),
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
-    expect((screen.getByRole("button", { name: "Revoking…" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Revoking…" }))
-    expect(mocks.revokeInvitation).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole("dialog")).toBeTruthy()
-
-    resolveRevoke()
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(mocks.revokeInvitation).toHaveBeenLastCalledWith("home-a", "invitation-1")
-  })
-
-  it("restores the original settings composition using live household and invitation data", async () => {
-    mocks.listInvitations.mockResolvedValueOnce([
-      activeInvitation,
-      { ...activeInvitation, id: "invitation-2", roleToAssign: "ADMIN" },
-      { ...activeInvitation, id: "invitation-3", roleToAssign: "OWNER" },
-    ])
+  it("restores the original settings composition without an invitations list", async () => {
     render(<HouseholdSettingsScreen theme="light" />)
 
     expect(await screen.findByRole("heading", { name: "Make it feel like yours." })).toBeTruthy()
@@ -193,17 +137,8 @@ describe("household settings screen", () => {
     expect(screen.getByLabelText("Household name")).toHaveProperty("value", "Home A")
     expect(screen.getByText("UTC")).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Notifications" })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Who can join" })).toBeTruthy()
-    expect(await screen.findAllByText("Created by Jahid")).toHaveLength(3)
-    const activeBadges = screen.getAllByText("ACTIVE")
-    expect(activeBadges).toHaveLength(3)
-    for (const badge of activeBadges) {
-      expect(badge.parentElement?.className).toContain("invitationPrimaryLine")
-    }
-    expect(screen.queryByText("member")).toBeNull()
-    expect(screen.queryByText("admin")).toBeNull()
-    expect(screen.queryByText("owner")).toBeNull()
-    expect(screen.getAllByText(/No expiry date/)).toHaveLength(3)
+    expect(screen.queryByRole("heading", { name: "Who can join" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull()
     expect(screen.getByRole("button", { name: "Review deletion steps" })).toBeTruthy()
   })
 
@@ -275,6 +210,39 @@ describe("household settings screen", () => {
       ),
     )
     expect(mocks.setHouseholdStyle).toHaveBeenCalledWith("home-a", "FUNNY")
+  })
+
+  it("treats a saved style as the baseline even when the refresh after it fails", async () => {
+    mocks.settings.mockResolvedValueOnce(homeASettings)
+    render(<HouseholdSettingsScreen />)
+    const select = await screen.findByLabelText("Default notification style")
+    const save = screen.getByRole("button", { name: "Save default style" }) as HTMLButtonElement
+
+    fireEvent.change(select, { target: { value: "FUNNY" } })
+    mocks.setHouseholdStyle.mockResolvedValueOnce(undefined)
+    mocks.settings.mockRejectedValueOnce(new Error("offline"))
+    fireEvent.click(save)
+    await waitFor(() => expect(mocks.setHouseholdStyle).toHaveBeenCalledWith("home-a", "FUNNY"))
+    await screen.findByText("Default style saved.")
+    await waitFor(() => expect(save.disabled).toBe(true))
+
+    // Going back to the old style is a change from what the server now holds.
+    fireEvent.change(select, { target: { value: "NORMAL" } })
+    expect(save.disabled).toBe(false)
+  })
+
+  it("keeps the old baseline when the style save itself fails", async () => {
+    mocks.settings.mockResolvedValueOnce(homeASettings)
+    render(<HouseholdSettingsScreen />)
+    const select = await screen.findByLabelText("Default notification style")
+    const save = screen.getByRole("button", { name: "Save default style" }) as HTMLButtonElement
+
+    fireEvent.change(select, { target: { value: "FUNNY" } })
+    mocks.setHouseholdStyle.mockRejectedValueOnce(new Error("offline"))
+    fireEvent.click(save)
+    await screen.findByText("Unable to save the household notification style.")
+    fireEvent.change(select, { target: { value: "NORMAL" } })
+    expect(save.disabled).toBe(true)
   })
 
   it("sets the reminder level for new chores from its sheet", async () => {
@@ -372,6 +340,33 @@ describe("household settings screen", () => {
     ).toBe("true")
   })
 
+  it("keeps Save off until a field actually changes", async () => {
+    render(<HouseholdSettingsScreen />)
+    const save = (await screen.findByRole("button", {
+      name: "Save household details",
+    })) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    const name = screen.getByLabelText("Household name")
+    fireEvent.change(name, { target: { value: "Home A, upstairs" } })
+    expect(save.disabled).toBe(false)
+    fireEvent.change(name, { target: { value: " Home A " } })
+    expect(save.disabled).toBe(true)
+    expect(
+      (screen.getByRole("button", { name: "Save default style" }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it("previews the Wall of Shame with a sample housemate, not a real one", async () => {
+    mocks.settings.mockResolvedValue({
+      ...homeASettings,
+      progressEnabled: true,
+      wallOfShameEnabled: false,
+    })
+    render(<HouseholdSettingsScreen />)
+    await screen.findByRole("switch", { name: "Show the Wall of Shame" })
+    expect(screen.getByText("Alex")).toBeTruthy()
+  })
+
   it("keeps a Wall of Shame toggle when an older details save lands after it", async () => {
     const homeA = { ...homeASettings, progressEnabled: true, wallOfShameEnabled: false }
     mocks.settings.mockResolvedValue(homeA)
@@ -384,6 +379,9 @@ describe("household settings screen", () => {
     const toggle = await screen.findByRole("switch", { name: "Show the Wall of Shame" })
 
     // The details save is in flight while the Wall of Shame is switched on and saved.
+    fireEvent.change(screen.getByLabelText("Household name"), {
+      target: { value: "Home A renamed" },
+    })
     fireEvent.click(screen.getByRole("button", { name: "Save household details" }))
     fireEvent.click(toggle)
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
@@ -607,9 +605,3 @@ describe("household settings screen", () => {
     })
   })
 })
-
-function withinDialogButton(dialog: HTMLElement, name: string) {
-  return Array.from(dialog.querySelectorAll("button")).find(
-    (button) => button.textContent === name,
-  )!
-}

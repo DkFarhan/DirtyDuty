@@ -100,7 +100,7 @@ function DoneLine({
             type="button"
           >
             <Undo2 aria-hidden="true" size={15} strokeWidth={2.4} />
-            {entry.undoing ? "Undoing..." : "Undo"}
+            {entry.undoing ? "Undoing…" : "Undo"}
           </button>
         )}
         {/* A skipped day keeps its menu, for Undo skip. */}
@@ -262,7 +262,7 @@ export function ChoreCard({
             type="button"
           >
             {!chore.completing && <Check aria-hidden="true" size={18} strokeWidth={2.6} />}
-            {chore.completing ? "Completing..." : "I did it"}
+            {chore.completing ? "Completing…" : "I did it"}
           </button>
         )}
       </article>

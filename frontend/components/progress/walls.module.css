@@ -264,6 +264,7 @@
   font-size: 21px;
   line-height: 27px;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .shameWinner {

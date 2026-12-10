@@ -54,8 +54,8 @@ describe("setup screen branding", () => {
 
   it.each([
     ["Welcome", WelcomeScreen],
-    ["Create Household", CreateHouseholdScreen],
-    ["Join Household", JoinHouseholdScreen],
+    ["Create household", CreateHouseholdScreen],
+    ["Join household", JoinHouseholdScreen],
   ])("uses the light and Sea-Glass logo variants on %s", (_name, Screen) => {
     render(<Screen />)
 

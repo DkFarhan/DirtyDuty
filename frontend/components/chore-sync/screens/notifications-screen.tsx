@@ -46,7 +46,7 @@ const preferenceLabels: Array<
   ["choreRemindersEnabled", "Chore reminders", "Get a reminder when chores are due."],
   ["overdueEnabled", "Overdue reminders", "Reminders for chores past their due time."],
   ["choreCompletionEnabled", "Chore updates", "Updates when household chores are completed."],
-  ["householdUpdatesEnabled", "Household updates", "Invitations and other household activity."],
+  ["householdUpdatesEnabled", "Household updates", "New housemates and other household activity."],
   // Progress phase 7; shown only while the household has Progress on.
   ["thanksEnabled", "Thanks", "One notification a day when housemates thank you."],
   ["funnyNotificationsEnabled", "Funny messages", "Add a lighthearted tone to notifications."],

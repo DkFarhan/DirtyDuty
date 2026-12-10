@@ -58,15 +58,6 @@ public class GlobalExceptionHandler {
         HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage(), request.getRequestURI());
   }
 
-  @ExceptionHandler(InvalidInvitationException.class)
-  public ResponseEntity<ApiErrorResponse> handleInvalidInvitation(HttpServletRequest request) {
-    return buildResponse(
-        HttpStatus.BAD_REQUEST,
-        "Bad Request",
-        "Invite code is invalid or no longer available.",
-        request.getRequestURI());
-  }
-
   @ExceptionHandler(InvalidHouseholdLinkException.class)
   public ResponseEntity<ApiErrorResponse> handleInvalidHouseholdLink(
       InvalidHouseholdLinkException ex, HttpServletRequest request) {
@@ -202,6 +193,13 @@ public class GlobalExceptionHandler {
         : ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
             .allow(ex.getSupportedHttpMethods().toArray(org.springframework.http.HttpMethod[]::new))
             .body(response.getBody());
+  }
+
+  /** A path nothing serves (e.g. a removed endpoint) is a 404, not a server error. */
+  @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+  public ResponseEntity<ApiErrorResponse> handleNoResource(HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.NOT_FOUND, "Not Found", "This page isn't available.", request.getRequestURI());
   }
 
   @ExceptionHandler(Exception.class)

@@ -311,29 +311,47 @@ describe("household link join", () => {
     window.history.replaceState(null, "", "/")
   })
 
-  it("says a reset or unknown link doesn't work and offers the code flow", async () => {
+  it("says a reset or unknown link doesn't work and points back to a housemate", async () => {
     server.previewResult = { status: 404, body: { message: "This invite link doesn't work." } }
     render(<AppShell initialScreen="join-link" joinToken={token} />)
 
     expect(
-      await screen.findByRole("heading", { name: "This link doesn’t work anymore." }, launch),
+      await screen.findByRole("heading", { name: /^This invite isn’t valid\sanymore\.$/ }, launch),
     ).toBeTruthy()
-    expect(screen.getByText("Got an invite code? You can still enter it.")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Enter an invite code" })).toBeTruthy()
+    expect(screen.queryByText(/invite code/i)).toBeNull()
     expect(screen.getByRole("button", { name: "Go to DirtyDuty" })).toBeTruthy()
   })
 
-  it("opens the link flow when a link is pasted on Join Household", async () => {
+  it("opens the link flow when a link is pasted on Join household", async () => {
     server.signedIn = true
     render(<AppShell initialScreen="join-household" />)
 
-    const field = await screen.findByLabelText("Invite link or code", {}, launch)
-    fireEvent.change(field, { target: { value: `  https://dirtyduty.example/join/${token} ` } })
-    fireEvent.click(await screen.findByRole("button", { name: "Join Household" }, launch))
+    const field = await screen.findByLabelText("Invite link", {}, launch)
+    fireEvent.change(field, {
+      target: { value: `  ${window.location.origin}/join/${token} ` },
+    })
+    fireEvent.click(await screen.findByRole("button", { name: "Join household" }, launch))
 
     expect(await screen.findByRole("button", { name: "Join The Common Room" })).toBeTruthy()
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url]) => url === `${API}/households/join`)).toBe(false),
+    )
+  })
+
+  it("shows an inline error when what's pasted on Join household isn't an invite link", async () => {
+    server.signedIn = true
+    render(<AppShell initialScreen="join-household" />)
+
+    const field = await screen.findByLabelText("Invite link", {}, launch)
+    fireEvent.change(field, { target: { value: "abCd12" } })
+    fireEvent.click(await screen.findByRole("button", { name: "Join household" }, launch))
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "That doesn’t look like an invite link. Ask a housemate to send you the link.",
+    )
+    expect(field.getAttribute("aria-invalid")).toBe("true")
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/household-links/"))).toBe(
+      false,
     )
   })
 })

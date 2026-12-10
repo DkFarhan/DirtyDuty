@@ -1,12 +1,9 @@
 package com.dirtyduty.app.controller;
 
 import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
-import com.dirtyduty.app.dto.household.CreateInvitationResponse;
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
-import com.dirtyduty.app.dto.household.HouseholdInvitationSummaryResponse;
 import com.dirtyduty.app.dto.household.HouseholdInviteLinkResponse;
 import com.dirtyduty.app.dto.household.HouseholdResponse;
-import com.dirtyduty.app.dto.household.JoinHouseholdRequest;
 import com.dirtyduty.app.dto.household.RemoveMemberResponse;
 import com.dirtyduty.app.dto.household.UpdateMemberRoleRequest;
 import com.dirtyduty.app.service.HouseholdInviteLinkService;
@@ -70,28 +67,6 @@ public class HouseholdController {
     return inviteLinkService.resetLink(householdId, authentication);
   }
 
-  @PostMapping("/{householdId}/invitations")
-  public ResponseEntity<CreateInvitationResponse> createInvitation(
-      @PathVariable UUID householdId, Authentication authentication) {
-    return ResponseEntity.status(HttpStatus.CREATED)
-        .body(householdService.createInvitation(householdId, authentication));
-  }
-
-  @GetMapping("/{householdId}/invitations")
-  public List<HouseholdInvitationSummaryResponse> listInvitations(
-      @PathVariable UUID householdId, Authentication authentication) {
-    return householdService.listActiveInvitations(householdId, authentication);
-  }
-
-  @DeleteMapping("/{householdId}/invitations/{invitationId}")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void revokeInvitation(
-      @PathVariable UUID householdId,
-      @PathVariable UUID invitationId,
-      Authentication authentication) {
-    householdService.revokeInvitation(householdId, invitationId, authentication);
-  }
-
   @DeleteMapping("/{householdId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void deleteHousehold(
@@ -143,11 +118,5 @@ public class HouseholdController {
       throw new IllegalArgumentException("userId is required.");
     }
     householdService.transferOwnership(householdId, userId, authentication);
-  }
-
-  @PostMapping("/join")
-  public HouseholdResponse joinHousehold(
-      @Valid @RequestBody JoinHouseholdRequest request, Authentication authentication) {
-    return householdService.joinHousehold(request, authentication);
   }
 }

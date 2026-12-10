@@ -457,33 +457,36 @@ class HouseholdInviteLinkIntegrationTest {
   }
 
   @Test
-  void codeJoinStillWorksAndStillSendsInviteAccepted() throws Exception {
+  void inviteCodeRoutesAreGone() throws Exception {
     Session owner = login("owner");
     UUID householdId = createHousehold(owner, "Code Home");
-    Session joiner = login("joiner");
-    MvcResult created =
-        mockMvc
-            .perform(
-                post("/api/households/" + householdId + "/invitations")
-                    .cookie(owner.cookie())
-                    .header(owner.csrfHeader(), owner.csrfToken()))
-            .andExpect(status().isCreated())
-            .andReturn();
-    String code =
-        objectMapper
-            .readTree(created.getResponse().getContentAsString())
-            .get("inviteCode")
-            .asText();
+    String invitations = "/api/households/" + householdId + "/invitations";
 
     mockMvc
         .perform(
             post("/api/households/join")
-                .cookie(joiner.cookie())
-                .header(joiner.csrfHeader(), joiner.csrfToken())
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken())
                 .contentType(APPLICATION_JSON)
-                .content("{\"inviteCode\":\"" + code + "\"}"))
-        .andExpect(status().isOk());
-    assertThat(eventCount(householdId, "INVITE_ACCEPTED")).isEqualTo(1);
+                .content("{\"inviteCode\":\"anything\"}"))
+        .andExpect(result -> assertRouteGone(result.getResponse().getStatus()));
+    mockMvc
+        .perform(
+            post(invitations).cookie(owner.cookie()).header(owner.csrfHeader(), owner.csrfToken()))
+        .andExpect(result -> assertRouteGone(result.getResponse().getStatus()));
+    mockMvc
+        .perform(get(invitations).cookie(owner.cookie()))
+        .andExpect(result -> assertRouteGone(result.getResponse().getStatus()));
+    mockMvc
+        .perform(
+            delete(invitations + "/" + UUID.randomUUID())
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken()))
+        .andExpect(result -> assertRouteGone(result.getResponse().getStatus()));
+  }
+
+  private static void assertRouteGone(int status) {
+    assertThat(status).isIn(404, 405);
   }
 
   @Test
@@ -799,12 +802,6 @@ class HouseholdInviteLinkIntegrationTest {
     jdbc.update(
         "DELETE FROM auth_rate_limit_bucket WHERE scope LIKE 'HOUSEHOLD_LINK_%'"
             + " OR scope LIKE 'REGISTER_%'");
-    jdbc.update(
-        "DELETE FROM household_invitations WHERE household_id IN ("
-            + households
-            + ") OR created_by_user_id IN ("
-            + users
-            + ")");
     jdbc.update(
         "DELETE FROM notifications WHERE recipient_user_id IN ("
             + users

@@ -1,46 +1,28 @@
 package com.dirtyduty.app.service;
 
 import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
-import com.dirtyduty.app.dto.household.CreateInvitationResponse;
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
-import com.dirtyduty.app.dto.household.HouseholdInvitationSummaryResponse;
 import com.dirtyduty.app.dto.household.HouseholdResponse;
-import com.dirtyduty.app.dto.household.JoinHouseholdRequest;
 import com.dirtyduty.app.dto.household.RemoveMemberResponse;
 import com.dirtyduty.app.entity.Household;
-import com.dirtyduty.app.entity.HouseholdInvitation;
 import com.dirtyduty.app.entity.HouseholdMembership;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.HouseholdRole;
 import com.dirtyduty.app.entity.enums.MembershipStatus;
-import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
-import com.dirtyduty.app.exception.InvalidInvitationException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.mapper.HouseholdMapper;
-import com.dirtyduty.app.notification.NotificationEvent;
-import com.dirtyduty.app.notification.NotificationEventService;
 import com.dirtyduty.app.repository.ChoreCategoryRepository;
-import com.dirtyduty.app.repository.HouseholdInvitationRepository;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.HouseholdRepository;
 import com.dirtyduty.app.repository.UserRepository;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -52,47 +34,29 @@ public class HouseholdService {
 
   // TODO: Record HOUSEHOLD_CREATED and HOUSEHOLD_JOINED when activity-event persistence is
   // available.
-  private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-  private static final int INVITE_TOKEN_BYTES = 32;
-  private static final HouseholdRole INVITATION_ROLE = HouseholdRole.MEMBER;
   private final HouseholdRepository householdRepository;
   private final HouseholdMembershipRepository householdMembershipRepository;
-  private final HouseholdInvitationRepository householdInvitationRepository;
   private final ChoreCategoryRepository choreCategoryRepository;
   private final MembershipExitCleanupService membershipExitCleanupService;
   private final UserRepository userRepository;
-  private final NotificationEventService notificationEventService;
   private final JdbcTemplate jdbc;
   private final PasswordEncoder passwordEncoder;
-  private final Duration invitationExpiration;
-  private final ObjectProvider<OccurrenceService> occurrenceService;
 
   public HouseholdService(
       HouseholdRepository householdRepository,
       HouseholdMembershipRepository householdMembershipRepository,
-      HouseholdInvitationRepository householdInvitationRepository,
       ChoreCategoryRepository choreCategoryRepository,
       UserRepository userRepository,
-      NotificationEventService notificationEventService,
       MembershipExitCleanupService membershipExitCleanupService,
       JdbcTemplate jdbc,
-      PasswordEncoder passwordEncoder,
-      @Value("${app.households.invitation-expiration:7d}") Duration invitationExpiration,
-      ObjectProvider<OccurrenceService> occurrenceService) {
-    this.occurrenceService = occurrenceService;
+      PasswordEncoder passwordEncoder) {
     this.householdRepository = householdRepository;
     this.householdMembershipRepository = householdMembershipRepository;
-    this.householdInvitationRepository = householdInvitationRepository;
     this.choreCategoryRepository = choreCategoryRepository;
     this.membershipExitCleanupService = membershipExitCleanupService;
     this.userRepository = userRepository;
-    this.notificationEventService = notificationEventService;
     this.jdbc = jdbc;
     this.passwordEncoder = passwordEncoder;
-    if (invitationExpiration.isZero() || invitationExpiration.isNegative()) {
-      throw new IllegalArgumentException("Household invitation expiration must be positive.");
-    }
-    this.invitationExpiration = invitationExpiration;
   }
 
   @Transactional(readOnly = true)
@@ -143,126 +107,6 @@ public class HouseholdService {
     householdMembershipRepository.save(ownerMembership);
 
     return HouseholdMapper.toResponse(household, HouseholdRole.OWNER);
-  }
-
-  @Transactional
-  public CreateInvitationResponse createInvitation(
-      UUID householdId, Authentication authentication) {
-    User user = resolveUser(authentication);
-    HouseholdMembership membership =
-        householdMembershipRepository
-            .findByHousehold_IdAndUser_Id(householdId, user.getId())
-            .filter(existing -> existing.getStatus() == MembershipStatus.ACTIVE)
-            .orElseThrow(
-                () ->
-                    new HouseholdAccessDeniedException(
-                        "You are not authorized to invite members."));
-
-    if (membership.getRole() != HouseholdRole.OWNER
-        && membership.getRole() != HouseholdRole.ADMIN) {
-      throw new HouseholdAccessDeniedException("You are not authorized to invite members.");
-    }
-
-    byte[] tokenBytes = new byte[INVITE_TOKEN_BYTES];
-    SECURE_RANDOM.nextBytes(tokenBytes);
-    String inviteCode = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
-    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-    OffsetDateTime expiresAt = now.plus(invitationExpiration);
-
-    HouseholdInvitation invitation = new HouseholdInvitation();
-    invitation.setHousehold(membership.getHousehold());
-    invitation.setCreatedByUser(user);
-    invitation.setInviteCode(hashInviteCode(inviteCode));
-    invitation.setRoleToAssign(INVITATION_ROLE);
-    invitation.setExpiresAt(expiresAt);
-    householdInvitationRepository.save(invitation);
-
-    return new CreateInvitationResponse(inviteCode, expiresAt);
-  }
-
-  @Transactional(readOnly = true)
-  public List<HouseholdInvitationSummaryResponse> listActiveInvitations(
-      UUID householdId, Authentication authentication) {
-    User user = resolveUser(authentication);
-    HouseholdMembership membership =
-        householdMembershipRepository
-            .findByHousehold_IdAndUser_Id(householdId, user.getId())
-            .filter(existing -> existing.getStatus() == MembershipStatus.ACTIVE)
-            .orElseThrow(
-                () ->
-                    new HouseholdAccessDeniedException(
-                        "You are not authorized to manage household invitations."));
-
-    if (membership.getRole() != HouseholdRole.OWNER
-        && membership.getRole() != HouseholdRole.ADMIN) {
-      throw new HouseholdAccessDeniedException(
-          "You are not authorized to manage household invitations.");
-    }
-
-    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-    return householdInvitationRepository
-        .findByHousehold_IdOrderByCreatedAtDesc(householdId)
-        .stream()
-        .map(
-            invitation -> {
-              String status = "ACTIVE";
-              if (invitation.getRevokedAt() != null) {
-                status = "REVOKED";
-              } else if (invitation.getUsedAt() != null) {
-                status = "USED";
-              } else if (invitation.getExpiresAt() != null
-                  && !now.isBefore(invitation.getExpiresAt())) {
-                status = "EXPIRED";
-              }
-              return new HouseholdInvitationSummaryResponse(
-                  invitation.getId(),
-                  invitation.getCreatedAt(),
-                  invitation.getExpiresAt(),
-                  status,
-                  invitation.getCreatedByUser() == null
-                      ? null
-                      : invitation.getCreatedByUser().getDisplayName(),
-                  invitation.getRoleToAssign());
-            })
-        .filter(
-            invitation ->
-                !"USED".equals(invitation.status())
-                    && !"REVOKED".equals(invitation.status())
-                    && !"EXPIRED".equals(invitation.status()))
-        .sorted((left, right) -> right.createdAt().compareTo(left.createdAt()))
-        .toList();
-  }
-
-  @Transactional
-  public void revokeInvitation(UUID householdId, UUID invitationId, Authentication authentication) {
-    User user = resolveUser(authentication);
-    HouseholdMembership membership =
-        householdMembershipRepository
-            .findByHousehold_IdAndUser_Id(householdId, user.getId())
-            .filter(existing -> existing.getStatus() == MembershipStatus.ACTIVE)
-            .orElseThrow(
-                () ->
-                    new HouseholdAccessDeniedException(
-                        "You are not authorized to manage household invitations."));
-
-    if (membership.getRole() != HouseholdRole.OWNER
-        && membership.getRole() != HouseholdRole.ADMIN) {
-      throw new HouseholdAccessDeniedException(
-          "You are not authorized to manage household invitations.");
-    }
-
-    HouseholdInvitation invitation =
-        householdInvitationRepository
-            .findById(invitationId)
-            .orElseThrow(() -> new ResourceNotFoundException("Invitation was not found."));
-    if (!invitation.getHousehold().getId().equals(householdId)) {
-      throw new ResourceNotFoundException("Invitation was not found in this household.");
-    }
-    if (invitation.getUsedAt() != null || invitation.getRevokedAt() != null) {
-      return;
-    }
-    invitation.setRevokedAt(OffsetDateTime.now(ZoneOffset.UTC));
-    householdInvitationRepository.save(invitation);
   }
 
   @Transactional
@@ -328,7 +172,6 @@ public class HouseholdService {
     jdbc.update("DELETE FROM chore_schedules WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM chores WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM chore_categories WHERE household_id = ?", householdId);
-    jdbc.update("DELETE FROM household_invitations WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM household_memberships WHERE household_id = ?", householdId);
     householdRepository.delete(household);
   }
@@ -337,109 +180,6 @@ public class HouseholdService {
   public void deleteHousehold(
       UUID householdId, DeleteHouseholdRequest request, Authentication authentication) {
     deleteHousehold(householdId, request, authentication, false);
-  }
-
-  @Transactional
-  public HouseholdResponse joinHousehold(
-      JoinHouseholdRequest request, Authentication authentication) {
-    String submittedCode = request.inviteCode().strip();
-    String inviteCodeHash = hashInviteCode(submittedCode);
-    UUID householdId =
-        jdbc
-            .query(
-                "SELECT household_id FROM household_invitations WHERE invite_code=?",
-                (rs, row) -> rs.getObject("household_id", UUID.class),
-                inviteCodeHash)
-            .stream()
-            .findFirst()
-            .orElseThrow(InvalidInvitationException::new);
-    membershipExitCleanupService.lockHousehold(householdId);
-    HouseholdInvitation invitation =
-        householdInvitationRepository
-            .findByInviteCodeForUpdate(inviteCodeHash)
-            .filter(existing -> existing.getHousehold().getId().equals(householdId))
-            .orElseThrow(InvalidInvitationException::new);
-    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-    if (invitation.getUsedAt() != null
-        || invitation.getRevokedAt() != null
-        || invitation.getExpiresAt() == null
-        || !now.isBefore(invitation.getExpiresAt())) {
-      throw new InvalidInvitationException();
-    }
-
-    User user = resolveUser(authentication);
-    if (!membershipExitCleanupService.lockActiveUser(user.getId())) {
-      throw new HouseholdAccessDeniedException("Authenticated user is unavailable.");
-    }
-    HouseholdMembership membership =
-        householdMembershipRepository
-            .findByHousehold_IdAndUser_Id(invitation.getHousehold().getId(), user.getId())
-            .orElse(null);
-    if (membership != null && membership.getStatus() == MembershipStatus.ACTIVE) {
-      throw new DuplicateResourceException("You are already a member of this household.");
-    }
-    boolean rejoining =
-        membership != null
-            && (membership.getStatus() == MembershipStatus.REMOVED
-                || membership.getStatus() == MembershipStatus.LEFT);
-    if (membership == null) {
-      membership = new HouseholdMembership();
-      membership.setHousehold(invitation.getHousehold());
-      membership.setUser(user);
-    }
-
-    membership.setRole(rejoining ? HouseholdRole.MEMBER : invitation.getRoleToAssign());
-    membership.setStatus(MembershipStatus.ACTIVE);
-    membership.setJoinedAt(now);
-    membership.setLeftAt(null);
-    membership.setRemovedAtLinkVersion(null);
-    householdMembershipRepository.save(membership);
-
-    invitation.setUsedAt(now);
-    householdInvitationRepository.save(invitation);
-    // Chores shared with everyone take the new member in now (level), not on the next pass.
-    householdMembershipRepository.flush();
-    occurrenceService.getObject().generateHousehold(householdId);
-
-    if (rejoining) {
-      recordActivityEvent(
-          householdId,
-          user.getId(),
-          "MEMBER_REJOINED",
-          "HOUSEHOLD_MEMBERSHIP",
-          membership.getUser().getId(),
-          java.util.Map.of());
-    }
-    List<UUID> otherMembers =
-        householdMembershipRepository
-            .findByHousehold_IdAndStatus(householdId, MembershipStatus.ACTIVE)
-            .stream()
-            .map(HouseholdMembership::getUser)
-            .map(User::getId)
-            .filter(memberId -> !memberId.equals(user.getId()))
-            .toList();
-    notificationEventService.publish(
-        new NotificationEvent(
-            "HOUSEHOLD_JOINED",
-            user.getId(),
-            householdId,
-            "HOUSEHOLD",
-            householdId,
-            "HOUSEHOLD_UPDATE",
-            java.util.Map.of(),
-            otherMembers));
-    notificationEventService.publish(
-        new NotificationEvent(
-            "INVITE_ACCEPTED",
-            user.getId(),
-            householdId,
-            "INVITATION",
-            invitation.getId(),
-            "HOUSEHOLD_UPDATE",
-            java.util.Map.of(),
-            List.of(invitation.getCreatedByUser().getId())));
-
-    return HouseholdMapper.toResponse(invitation.getHousehold(), membership.getRole());
   }
 
   @Transactional
@@ -652,15 +392,5 @@ public class HouseholdService {
         .findByEmailIgnoreCase(authentication.getName())
         .orElseThrow(
             () -> new HouseholdAccessDeniedException("Authenticated user is unavailable."));
-  }
-
-  private String hashInviteCode(String inviteCode) {
-    try {
-      byte[] hash =
-          MessageDigest.getInstance("SHA-256").digest(inviteCode.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(hash);
-    } catch (NoSuchAlgorithmException exception) {
-      throw new IllegalStateException("SHA-256 is unavailable.", exception);
-    }
   }
 }

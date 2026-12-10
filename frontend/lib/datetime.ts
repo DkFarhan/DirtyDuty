@@ -197,3 +197,9 @@ export function hourIn(input: DateInput, timeZone?: string | null) {
   const time = clockIn(timeZone, input)
   return time ? Number(time.slice(0, 2)) : 0
 }
+
+/** A countdown as minutes and seconds ("0:59"), rounding up to the next whole second. */
+export function formatCountdown(milliseconds: number) {
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+}
