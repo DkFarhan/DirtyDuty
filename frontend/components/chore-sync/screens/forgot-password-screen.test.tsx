@@ -24,7 +24,6 @@ vi.mock("@/lib/auth/auth-context", () => ({
 
 import { clearAllAuthDrafts, handOffEmail } from "@/lib/auth/auth-draft"
 import { ForgotPasswordScreen } from "./forgot-password-screen"
-import styles from "./auth-screens.module.css"
 
 describe("forgot password screen", () => {
   beforeEach(() => {
@@ -43,9 +42,10 @@ describe("forgot password screen", () => {
     mocks.requestPasswordReset.mockResolvedValueOnce(undefined)
     render(<ForgotPasswordScreen />)
     const brand = screen.getByRole("banner")
-    expect(brand.className).toContain(styles.centeredBrand)
+    expect(brand.hasAttribute("data-brand-header")).toBe(true)
     expect(brand.querySelector('img[alt="DirtyDuty"]')).toBeTruthy()
-    expect(brand.textContent).toContain("Keep your home running smoothly")
+    // The tagline belongs to sign in and create account only.
+    expect(brand.textContent).not.toContain("Keep your home running smoothly")
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "person@example.com" } })
     fireEvent.click(screen.getByRole("button", { name: "Send reset instructions" }))
 
@@ -71,7 +71,7 @@ describe("forgot password screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send reset instructions" }))
     await screen.findByRole("heading", { name: "Check your email" })
     fireEvent.click(screen.getByRole("button", { name: "Received a recovery code?" }))
-    expect(screen.getByRole("banner").className).toContain(styles.centeredBrand)
+    expect(screen.getByRole("banner").hasAttribute("data-brand-header")).toBe(true)
     fireEvent.change(screen.getByLabelText("Six-digit recovery code"), {
       target: { value: "123456" },
     })

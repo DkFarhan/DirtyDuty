@@ -1,11 +1,30 @@
+import { BrandHeader } from "@/components/brand/brand-header"
+import authStyles from "./screens/auth-screens.module.css"
 import styles from "./app-shell-status.module.css"
+
+/**
+ * The page, brand header and button of the sign-up screens, so the logo stays put when the real
+ * screen replaces this one.
+ */
+function StatusPage({ children }: { children: React.ReactNode }) {
+  return (
+    <main className={authStyles.page}>
+      <div className={`${authStyles.shell} ${styles.shell}`}>
+        <BrandHeader />
+        <div className={styles.body}>{children}</div>
+      </div>
+    </main>
+  )
+}
 
 export function AppShellLoading() {
   return (
-    <div className={styles.screen} role="status">
-      <span aria-hidden="true" className={styles.spinner} />
-      <p className={styles.loadingMessage}>Loading…</p>
-    </div>
+    <StatusPage>
+      <div className={styles.loading} role="status">
+        <span aria-hidden="true" className={styles.spinner} />
+        <p className={styles.loadingMessage}>Loading…</p>
+      </div>
+    </StatusPage>
   )
 }
 
@@ -22,14 +41,18 @@ export function AppShellError({
   onRetry: () => void
 }) {
   return (
-    <div className={styles.screen}>
+    <StatusPage>
       <div className={styles.messageGroup} role="alert">
         {title && <h1 className={styles.title}>{title}</h1>}
         <p className={styles.message}>{message}</p>
       </div>
-      <button className={styles.retry} onClick={onRetry} type="button">
+      <button
+        className={`${authStyles.primaryButton} ${styles.retry}`}
+        onClick={onRetry}
+        type="button"
+      >
         {retryLabel}
       </button>
-    </div>
+    </StatusPage>
   )
 }

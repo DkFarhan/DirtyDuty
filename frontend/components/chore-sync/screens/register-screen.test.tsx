@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/auth/api"
 
@@ -101,10 +101,10 @@ describe("RegisterScreen", () => {
   it("uses the same centered stacked brand while retaining back navigation", () => {
     render(<RegisterScreen />)
     const brand = screen.getByRole("banner")
-    expect(brand.className).toContain(styles.centeredBrand)
+    expect(brand.hasAttribute("data-brand-header")).toBe(true)
     expect(brand.querySelector('img[alt="DirtyDuty"]')).toBeTruthy()
     expect(brand.textContent).toContain("Keep your home running smoothly")
-    expect(screen.getByRole("button", { name: "Back to sign in" })).toBeTruthy()
+    expect(within(brand).getByRole("button", { name: "Back to sign in" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Create account" }).className).toContain(
       styles.title,
     )

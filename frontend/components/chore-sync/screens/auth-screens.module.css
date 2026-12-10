@@ -17,6 +17,7 @@
   /* Home's primary button (chore-card-tokens.module.css --primary-bg / --primary-text). */
   --auth-primary-bg: #10756f;
   --auth-primary-foreground: #ffffff;
+  --brand-muted: var(--auth-muted);
   min-height: 100vh;
   min-height: 100dvh;
   padding: calc(18px + var(--app-safe-top)) 20px max(30px, env(safe-area-inset-bottom));
@@ -58,17 +59,6 @@
   padding-bottom: 12px;
 }
 
-.topBar {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-}
-
-.topBarSpace {
-  display: block;
-  min-height: 44px;
-}
-
 .backButton {
   display: inline-flex;
   min-height: 44px;
@@ -99,58 +89,6 @@
   border-color: var(--auth-accent);
   background: var(--auth-accent-soft);
   color: var(--auth-ink);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 24px 0 31px;
-}
-
-.brand :global(.auth-logo-surface) {
-  flex: 0 0 auto;
-  background: transparent;
-  box-shadow: none;
-}
-
-.logo {
-  display: block;
-  width: 250px;
-  height: auto;
-  max-width: 100%;
-  padding: 0;
-}
-
-.brandPhrase {
-  max-width: 210px;
-  margin: 0;
-  color: var(--auth-muted);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.centeredBrand {
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  margin: 16px 0 27px;
-  text-align: center;
-}
-
-.centeredBrand :global(.auth-logo-surface) {
-  justify-content: center;
-}
-
-.centeredBrand .brandPhrase {
-  max-width: none;
-  margin-top: 0;
-  text-align: center;
-}
-
-:global(.dark) .centeredBrand :global(.auth-logo-surface) {
-  background: transparent;
 }
 
 .intro {
@@ -354,7 +292,7 @@
 :global(.dark) .secondaryButton:disabled {
   border-color: #315d5e;
   background: #315d5e;
-  color: #f6f8f2;
+  color: var(--auth-ink);
 }
 
 .secondaryButton {
@@ -672,30 +610,6 @@
     padding-left: max(17px, env(safe-area-inset-left));
   }
 
-  .brand {
-    gap: 11px;
-    margin-top: 19px;
-    margin-bottom: 27px;
-  }
-
-  .logo {
-    width: 132px;
-  }
-
-  .brandPhrase {
-    font-size: 12px;
-  }
-
-  .centeredBrand {
-    gap: 0;
-    margin-top: 12px;
-    margin-bottom: 25px;
-  }
-
-  .centeredBrand .logo {
-    width: 244px;
-  }
-
   .card {
     border-radius: 20px;
     padding: 20px 18px;
@@ -704,12 +618,6 @@
   .fields,
   .formStack {
     gap: 15px;
-  }
-}
-
-@media (min-width: 768px) {
-  .centeredBrand .logo {
-    width: 260px;
   }
 }
 

@@ -142,6 +142,9 @@ describe("household link join", () => {
     render(<AppShell initialScreen="join-link" joinToken={token} />)
 
     expect(await screen.findByRole("heading", { name: "The Common Room" }, launch)).toBeTruthy()
+    // The shared brand header, without the tagline.
+    expect(document.querySelectorAll("[data-brand-header]")).toHaveLength(1)
+    expect(screen.queryByText("Keep your home running smoothly")).toBeNull()
     expect(screen.getByText("4 members")).toBeTruthy()
     expect(screen.getByText("You’ll join as a member")).toBeTruthy()
     expect(screen.getByText("You’ll join The Common Room right after you sign in.")).toBeTruthy()
@@ -170,6 +173,7 @@ describe("household link join", () => {
     render(<AppShell initialScreen="join-link" joinToken={token} />)
 
     const join = await screen.findByRole("button", { name: "Join The Common Room" }, launch)
+    expect(document.querySelectorAll("[data-brand-header]")).toHaveLength(1)
     expect(screen.getByText(/Signed in as Sam\./)).toBeTruthy()
     expect(screen.getByRole("button", { name: "Switch account" })).toBeTruthy()
     expect(joinCalls()).toHaveLength(0)

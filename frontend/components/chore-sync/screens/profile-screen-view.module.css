@@ -418,22 +418,21 @@
   letter-spacing: 0;
 }
 
+/* Same as Home's bell badge: the accent, with the screen colour for the count. */
 .unreadBadge {
   min-width: 22px;
   padding: 3px 7px;
-  border: 1px solid rgba(226, 151, 142, 0.25);
   border-radius: 999px;
-  color: #efb4aa;
-  background: rgba(173, 79, 77, 0.16);
+  color: #061923;
+  background: #76e9de;
   font-size: 10px;
   font-weight: 700;
   text-align: center;
 }
 
 .light .unreadBadge {
-  border-color: rgba(159, 73, 72, 0.2);
-  color: #984b4d;
-  background: rgba(173, 79, 77, 0.09);
+  color: #edf8f4;
+  background: #0d706c;
 }
 
 .chevron {
@@ -1703,10 +1702,16 @@
   flex: 0 0 auto;
   margin-top: 7px;
   border-radius: 50%;
-  background: #83eddd;
+  background: #76e9de;
 }
 
-.notificationStatus[data-read="true"] {
+/* The unread dot matches the unread badges: mint in dark, teal in light. */
+.light .notificationStatus {
+  background: #0d706c;
+}
+
+.notificationStatus[data-read="true"],
+.light .notificationStatus[data-read="true"] {
   background: #87a8b1;
 }
 

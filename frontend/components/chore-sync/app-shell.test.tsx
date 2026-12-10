@@ -3,6 +3,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppShell } from "./app-shell"
+import statusStyles from "./app-shell-status.module.css"
+import authStyles from "./screens/auth-screens.module.css"
 import { clearCsrfToken } from "../../lib/auth/api"
 import { stubAuthFeatures } from "../../test/stub-auth-features"
 
@@ -291,22 +293,31 @@ describe("authentication screens", () => {
     expect(screen.queryByRole("status", { name: "Starting DirtyDuty" })).toBeNull()
   })
 
-  it("keeps authentication screens light without changing a saved dark preference", async () => {
+  it("shows the sign-in screens in a saved dark theme", async () => {
     localStorage.setItem("dirtyduty-theme", "dark")
     fetchMock.mockResolvedValueOnce(jsonResponse({}, 401))
 
     await openLogin()
 
     await waitFor(() => {
-      expect(document.documentElement.classList.contains("dark")).toBe(false)
-      expect(document.documentElement.dataset.theme).toBe("light")
+      expect(document.documentElement.classList.contains("dark")).toBe(true)
+      expect(document.documentElement.dataset.theme).toBe("dark")
     })
-    expect(localStorage.getItem("dirtyduty-theme")).toBe("dark")
 
     fireEvent.click(screen.getByRole("button", { name: "Sign up" }))
     expect(screen.getByRole("heading", { name: "Create account" })).toBeTruthy()
-    expect(document.documentElement.classList.contains("dark")).toBe(false)
+    expect(document.documentElement.classList.contains("dark")).toBe(true)
     expect(localStorage.getItem("dirtyduty-theme")).toBe("dark")
+  })
+
+  it("shows the sign-in screens in a saved light theme", async () => {
+    localStorage.setItem("dirtyduty-theme", "light")
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, 401))
+
+    await openLogin()
+
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("light"))
+    expect(document.documentElement.classList.contains("dark")).toBe(false)
   })
 
   it("toggles login password visibility without changing the value or submitting", async () => {
@@ -1024,11 +1035,10 @@ describe("app shell full-page states", () => {
     const loading = screen.getByText("Loading…").closest('[role="status"]')
     expect(loading).toBeTruthy()
     expect(loading?.className).not.toContain("bg-white")
-    // Entry routes start on an authentication screen, so session restoration keeps the light
-    // presentation even though the saved preference is dark.
-    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("light"))
-    expect(document.documentElement.classList.contains("dark")).toBe(false)
-    expect(localStorage.getItem("dirtyduty-theme")).toBe("dark")
+    // Branded like the sign-up screens, and in the saved theme.
+    expect(document.querySelectorAll("[data-brand-header]")).toHaveLength(1)
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"))
+    expect(document.documentElement.classList.contains("dark")).toBe(true)
     expect(callsTo("/api/households")).toBe(0)
 
     resolveMe(jsonResponse(user))
@@ -1052,14 +1062,15 @@ describe("app shell full-page states", () => {
     render(<AppShell />)
     await waitForSplashToFinish()
 
-    expect(screen.getByRole("heading", { name: "Can’t reach DirtyDuty" })).toBeTruthy()
+    const title = screen.getByRole("heading", { level: 1, name: "Can’t reach DirtyDuty" })
+    expect(title.className).toContain(statusStyles.title)
     expect(screen.getByRole("alert").textContent).toContain("Check your connection and try again.")
     expect(screen.queryByText(/verify your session/)).toBeNull()
-    // Signed-out states keep the intentional light presentation without changing the saved theme.
-    expect(document.documentElement.classList.contains("dark")).toBe(false)
-    expect(localStorage.getItem("dirtyduty-theme")).toBe("dark")
+    expect(document.querySelectorAll("[data-brand-header]")).toHaveLength(1)
+    expect(document.documentElement.classList.contains("dark")).toBe(true)
 
     const retry = screen.getByRole("button", { name: "Try again" })
+    expect(retry.className).toContain(authStyles.primaryButton)
     expect(retry.getAttribute("type")).toBe("button")
     retry.focus()
     expect(document.activeElement).toBe(retry)
@@ -1087,6 +1098,8 @@ describe("app shell full-page states", () => {
       "Unable to verify your session. Please try again.",
     )
     expect(screen.queryByText("Can’t reach DirtyDuty")).toBeNull()
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
+    expect(document.querySelectorAll("[data-brand-header]")).toHaveLength(1)
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
   })
 

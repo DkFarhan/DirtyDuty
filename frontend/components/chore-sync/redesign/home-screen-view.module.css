@@ -211,36 +211,23 @@
   background-image: url("./assets/light-notification-bell.svg");
 }
 
+/* Unread count: the accent, not coral (coral is for late and errors). The screen colour on the
+   accent reads at 12:1 in dark and 5.5:1 in light. */
 .notificationBadge {
   position: absolute;
   top: 5px;
   right: -3px;
   display: block;
-  width: 18px;
+  box-sizing: border-box;
+  min-width: 18px;
   height: 18px;
-}
-
-.notificationBadgeArt {
-  position: absolute;
-  inset: 0;
-  display: block;
-  background: url("./assets/dark-notification-badge.svg") no-repeat;
-  pointer-events: none;
-}
-
-.lightTheme .notificationBadgeArt {
-  background-image: url("./assets/light-notification-badge.svg");
-}
-
-.notificationBadgeText {
-  position: absolute;
-  top: 2px;
-  left: 0;
-  width: 18px;
-  color: #fff;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--screen-bg);
   font-size: 10px;
   font-weight: 700;
-  line-height: 12px;
+  line-height: 18px;
   text-align: center;
 }
 

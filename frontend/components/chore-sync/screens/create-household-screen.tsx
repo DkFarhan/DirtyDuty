@@ -4,7 +4,7 @@ import { deviceTimeZone } from "@/lib/datetime"
 import { useState } from "react"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useHouseholds } from "@/lib/household/household-context"
-import { ProductLogo } from "@/components/brand/product-logo"
+import { BrandHeader } from "@/components/brand/brand-header"
 import { ChevronLeftIcon } from "../icons"
 import { Info } from "lucide-react"
 import styles from "./setup-screens.module.css"
@@ -44,15 +44,16 @@ export function CreateHouseholdScreen() {
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
-        <header className={styles.topBar}>
-          <button className={styles.backButton} onClick={() => navigate("welcome")} type="button">
-            <ChevronLeftIcon className="h-5 w-5" />
-            <span>Back</span>
-          </button>
-        </header>
+        <BrandHeader
+          start={
+            <button className={styles.backButton} onClick={() => navigate("welcome")} type="button">
+              <ChevronLeftIcon className="h-5 w-5" />
+              <span>Back</span>
+            </button>
+          }
+        />
         <section className={styles.formContent}>
           <div className={styles.formHeading}>
-            <ProductLogo className={styles.logo} themeAware />
             <p className={styles.eyebrow}>Make it your own</p>
             <h1 className={styles.title}>Create household</h1>
             <p className={styles.description}>

@@ -101,7 +101,7 @@ export function LoginScreen() {
 
   return (
     <AuthScreenLayout
-      centeredBrand
+      tagline
       description="Sign in to pick up where your household left off."
       eyebrow="Welcome home"
       footer={

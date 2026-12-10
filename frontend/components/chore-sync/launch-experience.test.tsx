@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs"
 import { act, cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LaunchExperience } from "./launch-experience"
+import styles from "./launch-experience.module.css"
 
 describe("launch experience", () => {
   beforeEach(() => {
@@ -30,6 +32,26 @@ describe("launch experience", () => {
     expect(splash.querySelector('img[src="/brand/dirtyduty-splash-wordmark.svg"]')).toBeTruthy()
     expect(splash.querySelector('img[src="/brand/dirtyduty-splash-tagline.svg"]')).toBeTruthy()
     expect(screen.queryByRole("button", { name: "App content" })).toBeNull()
+  })
+
+  it("has a dark copy of each ink layer and a dark canvas, so it follows the theme", () => {
+    render(
+      <LaunchExperience isReady={false}>
+        <span />
+      </LaunchExperience>,
+    )
+
+    const splash = screen.getByRole("status", { name: "Starting DirtyDuty" })
+    for (const layer of ["mark-dark", "wordmark", "tagline"]) {
+      const light = splash.querySelector(`img[src="/brand/dirtyduty-splash-${layer}.svg"]`)
+      const dark = splash.querySelector(`img[src="/brand/dirtyduty-splash-${layer}-on-dark.svg"]`)
+      expect(light?.className).toContain(styles.onLight)
+      expect(dark?.className).toContain(styles.onDark)
+    }
+    const css = readFileSync("components/chore-sync/launch-experience.module.css", "utf8")
+    expect(css).toMatch(
+      /:global\(\.dark\) \.splash \{[^}]*background-color: #061923;[^}]*splash-background-on-dark\.svg/,
+    )
   })
 
   it("keeps a fast startup splash for at least 900ms, then fades out", async () => {

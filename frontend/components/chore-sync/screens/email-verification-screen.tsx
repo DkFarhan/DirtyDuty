@@ -6,7 +6,7 @@ import { formatCountdown } from "@/lib/datetime"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
-import { ProductLogo } from "@/components/brand/product-logo"
+import { BrandHeader } from "@/components/brand/brand-header"
 import styles from "./setup-screens.module.css"
 
 function timeRemaining(timestamp: string | null, now: number) {
@@ -160,165 +160,164 @@ export function EmailVerificationScreen() {
 
   return (
     <main className={`${styles.page} ${styles.emailPage}`}>
-      <section className={styles.emailShell}>
-        <header className={styles.emailHeader}>
-          <div className={styles.emailBrand}>
-            <ProductLogo className={styles.emailLogo} themeAware />
-            <p className={styles.emailBrandPhrase}>Keep your home running smoothly</p>
-          </div>
-          <p className={styles.emailEyebrow}>Account security</p>
-          <h1 className={styles.title}>Verify your email</h1>
-          <p className={styles.emailDescription}>
-            Enter the six-digit code for <span className={styles.emailAddress}>{email}</span>.
-          </p>
-        </header>
-
-        <div className={styles.emailCard} ref={containerRef}>
-          {emailVerificationStatus?.deliveryState === "SENT" && (
-            <p className={`${styles.emailDelivery} ${styles.emailDeliverySent}`} role="status">
-              We sent you a verification code.
+      <div className={styles.shell}>
+        <BrandHeader />
+        <section className={styles.emailShell}>
+          <div className={styles.emailHeader}>
+            <p className={styles.emailEyebrow}>Account security</p>
+            <h1 className={styles.title}>Verify your email</h1>
+            <p className={styles.emailDescription}>
+              Enter the six-digit code for <span className={styles.emailAddress}>{email}</span>.
             </p>
-          )}
-          {emailVerificationStatus?.deliveryState === "FAILED" && (
-            <p className={`${styles.emailDelivery} ${styles.emailDeliveryFailed}`} role="status">
-              We couldn&apos;t deliver a verification code. You can try sending another one below.
-            </p>
-          )}
-          {emailVerificationStatus?.deliveryState === "NONE" && (
-            <p className={`${styles.emailDelivery} ${styles.emailDeliveryNone}`} role="status">
-              No verification code is available yet. Request one below to continue.
-            </p>
-          )}
-          {emailVerificationStatus?.deliveryState === "PENDING" && (
-            <p className={`${styles.emailDelivery} ${styles.emailDeliveryPending}`} role="status">
-              Your verification email is being prepared. You can request another code below when
-              available.
-            </p>
-          )}
-
-          <form className="contents" noValidate onSubmit={(event) => void handleVerify(event)}>
-            <label className={styles.emailCodeLabel} htmlFor="verification-code">
-              Six-digit code
-            </label>
-            <input
-              autoComplete="one-time-code"
-              autoFocus
-              className={styles.emailCodeInput}
-              disabled={isSubmitting}
-              id="verification-code"
-              inputMode="numeric"
-              maxLength={6}
-              name="one-time-code"
-              onChange={(event) => {
-                setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-                setError("")
-              }}
-              pattern="[0-9]{6}"
-              type="text"
-              value={code}
-            />
-            {emailVerificationStatus?.codeExpiresAt && codeExpiry > 0 && (
-              <p className={styles.emailExpiry} role="status">
-                This code expires in {formatCountdown(codeExpiry)}.
-              </p>
-            )}
-
-            {error && (
-              <p className={styles.emailError} role="alert" tabIndex={-1}>
-                {error}
-              </p>
-            )}
-            {isCheckingStatus && (
-              <p className={styles.emailChecking} role="status">
-                Checking verification status…
-              </p>
-            )}
-
-            <button
-              className={styles.emailPrimaryButton}
-              disabled={code.length !== 6 || isSubmitting}
-              type="submit"
-            >
-              {isSubmitting ? "Verifying…" : "Verify email"}
-            </button>
-          </form>
-
-          <div className={styles.emailResend}>
-            <p>Didn&apos;t receive a code?</p>
-            <button
-              className={styles.emailResendButton}
-              disabled={isResending || resendDelay > 0}
-              onClick={() => void handleResend()}
-              type="button"
-            >
-              {isResending
-                ? "Sending…"
-                : resendDelay > 0
-                  ? `Resend available in ${formatCountdown(resendDelay)}`
-                  : "Resend code"}
-            </button>
           </div>
 
-          <div className={styles.emailCorrection}>
-            <button
-              className={styles.emailSecondaryButton}
-              onClick={() => {
-                setIsChangingEmail((current) => !current)
-                setError("")
-              }}
-              type="button"
-            >
-              {isChangingEmail ? "Cancel email change" : "Wrong email address?"}
-            </button>
-            {isChangingEmail && (
-              <form
-                className={styles.emailCorrectionForm}
-                noValidate
-                onSubmit={(event) => void handleCorrectEmail(event)}
+          <div className={styles.emailCard} ref={containerRef}>
+            {emailVerificationStatus?.deliveryState === "SENT" && (
+              <p className={`${styles.emailDelivery} ${styles.emailDeliverySent}`} role="status">
+                We sent you a verification code.
+              </p>
+            )}
+            {emailVerificationStatus?.deliveryState === "FAILED" && (
+              <p className={`${styles.emailDelivery} ${styles.emailDeliveryFailed}`} role="status">
+                We couldn&apos;t deliver a verification code. You can try sending another one below.
+              </p>
+            )}
+            {emailVerificationStatus?.deliveryState === "NONE" && (
+              <p className={`${styles.emailDelivery} ${styles.emailDeliveryNone}`} role="status">
+                No verification code is available yet. Request one below to continue.
+              </p>
+            )}
+            {emailVerificationStatus?.deliveryState === "PENDING" && (
+              <p className={`${styles.emailDelivery} ${styles.emailDeliveryPending}`} role="status">
+                Your verification email is being prepared. You can request another code below when
+                available.
+              </p>
+            )}
+
+            <form className="contents" noValidate onSubmit={(event) => void handleVerify(event)}>
+              <label className={styles.emailCodeLabel} htmlFor="verification-code">
+                Six-digit code
+              </label>
+              <input
+                autoComplete="one-time-code"
+                autoFocus
+                className={styles.emailCodeInput}
+                disabled={isSubmitting}
+                id="verification-code"
+                inputMode="numeric"
+                maxLength={6}
+                name="one-time-code"
+                onChange={(event) => {
+                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                  setError("")
+                }}
+                pattern="[0-9]{6}"
+                type="text"
+                value={code}
+              />
+              {emailVerificationStatus?.codeExpiresAt && codeExpiry > 0 && (
+                <p className={styles.emailExpiry} role="status">
+                  This code expires in {formatCountdown(codeExpiry)}.
+                </p>
+              )}
+
+              {error && (
+                <p className={styles.emailError} role="alert" tabIndex={-1}>
+                  {error}
+                </p>
+              )}
+              {isCheckingStatus && (
+                <p className={styles.emailChecking} role="status">
+                  Checking verification status…
+                </p>
+              )}
+
+              <button
+                className={styles.emailPrimaryButton}
+                disabled={code.length !== 6 || isSubmitting}
+                type="submit"
               >
-                <label className={styles.emailFieldLabel} htmlFor="verification-new-email">
-                  Correct email
-                </label>
-                <input
-                  autoComplete="email"
-                  className={styles.emailTextInput}
-                  id="verification-new-email"
-                  onChange={(event) => setNewEmail(event.target.value)}
-                  type="email"
-                  value={newEmail}
-                />
-                <label className={styles.emailFieldLabel} htmlFor="verification-password">
-                  Password
-                </label>
-                <input
-                  autoComplete="current-password"
-                  className={styles.emailTextInput}
-                  id="verification-password"
-                  onChange={(event) => setPassword(event.target.value)}
-                  type="password"
-                  value={password}
-                />
-                <button
-                  className={styles.emailCorrectionButton}
-                  disabled={isCorrectingEmail || !newEmail.trim() || !password}
-                  type="submit"
-                >
-                  {isCorrectingEmail ? "Updating email…" : "Update email and sign in"}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
+                {isSubmitting ? "Verifying…" : "Verify email"}
+              </button>
+            </form>
 
-        <button
-          className={styles.emailSignOut}
-          disabled={isLoggingOut}
-          onClick={() => void handleLogout()}
-          type="button"
-        >
-          {isLoggingOut ? "Signing out…" : "Sign out"}
-        </button>
-      </section>
+            <div className={styles.emailResend}>
+              <p>Didn&apos;t receive a code?</p>
+              <button
+                className={styles.emailResendButton}
+                disabled={isResending || resendDelay > 0}
+                onClick={() => void handleResend()}
+                type="button"
+              >
+                {isResending
+                  ? "Sending…"
+                  : resendDelay > 0
+                    ? `Resend available in ${formatCountdown(resendDelay)}`
+                    : "Resend code"}
+              </button>
+            </div>
+
+            <div className={styles.emailCorrection}>
+              <button
+                className={styles.emailSecondaryButton}
+                onClick={() => {
+                  setIsChangingEmail((current) => !current)
+                  setError("")
+                }}
+                type="button"
+              >
+                {isChangingEmail ? "Cancel email change" : "Wrong email address?"}
+              </button>
+              {isChangingEmail && (
+                <form
+                  className={styles.emailCorrectionForm}
+                  noValidate
+                  onSubmit={(event) => void handleCorrectEmail(event)}
+                >
+                  <label className={styles.emailFieldLabel} htmlFor="verification-new-email">
+                    Correct email
+                  </label>
+                  <input
+                    autoComplete="email"
+                    className={styles.emailTextInput}
+                    id="verification-new-email"
+                    onChange={(event) => setNewEmail(event.target.value)}
+                    type="email"
+                    value={newEmail}
+                  />
+                  <label className={styles.emailFieldLabel} htmlFor="verification-password">
+                    Password
+                  </label>
+                  <input
+                    autoComplete="current-password"
+                    className={styles.emailTextInput}
+                    id="verification-password"
+                    onChange={(event) => setPassword(event.target.value)}
+                    type="password"
+                    value={password}
+                  />
+                  <button
+                    className={styles.emailCorrectionButton}
+                    disabled={isCorrectingEmail || !newEmail.trim() || !password}
+                    type="submit"
+                  >
+                    {isCorrectingEmail ? "Updating email…" : "Update email and sign in"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+
+          <button
+            className={styles.emailSignOut}
+            disabled={isLoggingOut}
+            onClick={() => void handleLogout()}
+            type="button"
+          >
+            {isLoggingOut ? "Signing out…" : "Sign out"}
+          </button>
+        </section>
+      </div>
     </main>
   )
 }
