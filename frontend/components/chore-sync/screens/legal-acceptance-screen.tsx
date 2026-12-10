@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useHouseholds } from "@/lib/household/household-context"
-import { ProductLogo } from "@/components/brand/product-logo"
+import { BrandHeader } from "@/components/brand/brand-header"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import { ArrowRight } from "lucide-react"
 import styles from "./setup-screens.module.css"
@@ -60,9 +60,9 @@ export function LegalAcceptanceScreen() {
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
+        <BrandHeader />
         <section className={styles.formContent}>
           <div className={styles.formHeading}>
-            <ProductLogo className={styles.logo} themeAware />
             <p className={styles.eyebrow}>Legal updates</p>
             <h1 className={styles.title}>Review our policies</h1>
             <p className={styles.description}>

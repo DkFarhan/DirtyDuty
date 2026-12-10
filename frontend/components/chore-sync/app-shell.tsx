@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useRef } from "react"
 import { ThemeProvider, useTheme } from "@/components/theme/theme-provider"
 import type { Screen } from "@/lib/chore-sync/types"
 import { AUTH_OFFLINE_ERROR, AuthProvider, useAuth } from "@/lib/auth/auth-context"
@@ -54,14 +54,6 @@ import { ThanksProvider } from "@/lib/progress/thanks-context"
 import { ProgressMomentLayer } from "@/components/progress/moments/moment-layer"
 import { ProgressStoryLayer } from "@/components/progress/stories/story-layer"
 
-const authenticationScreens = new Set<Screen>([
-  "login",
-  "register",
-  "forgot-password",
-  "reset-password",
-  "verify-email",
-])
-
 const screenTargets = new Map<string, Screen>([
   ["dashboard", "dashboard"],
   ["my-chores", "my-chores"],
@@ -90,7 +82,7 @@ function ScreenRouter() {
     clearAccountDeletion,
   } = useChoreSync()
   const { user, isAuthenticated, isLoading, authError, refreshUser, features } = useAuth()
-  const { setPresentationLight, resolvedTheme } = useTheme()
+  const { resolvedTheme } = useTheme()
   const skipNextRouteGuard = useRef(false)
   const {
     households,
@@ -100,18 +92,7 @@ function ScreenRouter() {
   } = useHouseholds()
   const verificationEnabled = features.emailVerification !== false
   const emailVerified = !verificationEnabled || user?.emailVerified === true
-  const requiresEmailVerification =
-    isAuthenticated && verificationEnabled && user?.emailVerified === false
   const { pending: pendingLink } = useJoinLink()
-
-  useLayoutEffect(() => {
-    setPresentationLight(
-      authenticationScreens.has(screen) ||
-        requiresEmailVerification ||
-        // A household link page follows the theme even when signed out.
-        (!isAuthenticated && !isLoading && screen !== "join-link"),
-    )
-  }, [isAuthenticated, isLoading, requiresEmailVerification, screen, setPresentationLight])
 
   // Before the query navigation below: the store tags every history entry with the signed-in
   // user, and an entry written before it knows them could not be restored by Back (effects run

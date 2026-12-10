@@ -144,7 +144,6 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
   return (
     <AuthScreenLayout
       backLabel="Back to sign in"
-      centeredBrand
       description={
         confirmationState
           ? "We’ll send instructions to your email."

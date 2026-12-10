@@ -1,0 +1,72 @@
+/*
+ * Taken from the sign-in screen's centred brand header. The page around it sets --brand-muted
+ * (the tagline colour) from its own tokens.
+ */
+.header {
+  display: block;
+}
+
+.controls {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.controlSlot {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 16px 0 27px;
+  text-align: center;
+}
+
+.brand :global(.auth-logo-surface) {
+  flex: 0 0 auto;
+  justify-content: center;
+  background: transparent;
+  box-shadow: none;
+}
+
+.logo {
+  display: block;
+  width: 250px;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+}
+
+.tagline {
+  margin: 0;
+  color: var(--brand-muted, currentColor);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .brand {
+    margin-top: 12px;
+    margin-bottom: 25px;
+  }
+
+  .logo {
+    width: 244px;
+  }
+
+  .tagline {
+    font-size: 12px;
+  }
+}
+
+@media (min-width: 768px) {
+  .logo {
+    width: 260px;
+  }
+}

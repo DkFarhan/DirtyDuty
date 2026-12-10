@@ -2,7 +2,7 @@
 
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useAuth } from "@/lib/auth/auth-context"
-import { ProductLogo } from "@/components/brand/product-logo"
+import { BrandHeader } from "@/components/brand/brand-header"
 import { ArrowRight, HousePlus, Link2, LogOut, ShieldCheck } from "lucide-react"
 import { useState } from "react"
 import styles from "./setup-screens.module.css"
@@ -29,21 +29,21 @@ export function WelcomeScreen() {
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
-        <header className={styles.topBar}>
-          <span aria-hidden="true" />
-          <button
-            className={styles.signOutButton}
-            disabled={loggingOut}
-            onClick={handleLogout}
-            type="button"
-          >
-            <LogOut aria-hidden="true" size={16} />
-            {loggingOut ? "Signing out…" : "Sign out"}
-          </button>
-        </header>
+        <BrandHeader
+          end={
+            <button
+              className={styles.signOutButton}
+              disabled={loggingOut}
+              onClick={handleLogout}
+              type="button"
+            >
+              <LogOut aria-hidden="true" size={16} />
+              {loggingOut ? "Signing out…" : "Sign out"}
+            </button>
+          }
+        />
         <section className={styles.welcomeContent}>
           <div className={styles.intro}>
-            <ProductLogo className={styles.logo} themeAware />
             <p className={styles.eyebrow}>A better rhythm at home</p>
             <h1 className={styles.title}>Welcome!</h1>
             <p className={styles.description}>

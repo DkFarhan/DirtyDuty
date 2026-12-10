@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { ProductLogo } from "@/components/brand/product-logo"
+import { BrandHeader } from "@/components/brand/brand-header"
 import { ChevronLeftIcon } from "../icons"
 import styles from "./auth-screens.module.css"
 
@@ -11,7 +11,8 @@ type AuthScreenLayoutProps = {
   description: string
   onBack?: () => void
   backLabel?: string
-  centeredBrand?: boolean
+  /** Only sign in and create account show the tagline under the logo. */
+  tagline?: boolean
   footer?: ReactNode
   children: ReactNode
 }
@@ -22,27 +23,24 @@ export function AuthScreenLayout({
   description,
   onBack,
   backLabel = "Back to sign in",
-  centeredBrand = false,
+  tagline = false,
   footer,
   children,
 }: AuthScreenLayoutProps) {
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
-        <div className={styles.topBar}>
-          {onBack ? (
-            <button className={styles.backButton} onClick={onBack} type="button">
-              <ChevronLeftIcon aria-hidden="true" className={styles.backIcon} />
-              <span>{backLabel}</span>
-            </button>
-          ) : (
-            <span aria-hidden="true" className={styles.topBarSpace} />
-          )}
-        </div>
-        <header className={`${styles.brand} ${centeredBrand ? styles.centeredBrand : ""}`}>
-          <ProductLogo className={styles.logo} themeAware />
-          <p className={styles.brandPhrase}>Keep your home running smoothly</p>
-        </header>
+        <BrandHeader
+          start={
+            onBack && (
+              <button className={styles.backButton} onClick={onBack} type="button">
+                <ChevronLeftIcon aria-hidden="true" className={styles.backIcon} />
+                <span>{backLabel}</span>
+              </button>
+            )
+          }
+          tagline={tagline}
+        />
         <section aria-labelledby="auth-screen-title" className={styles.intro}>
           <p className={styles.eyebrow}>{eyebrow}</p>
           <h1 className={styles.title} id="auth-screen-title">

@@ -13,9 +13,10 @@
   /* Home's primary button (chore-card-tokens.module.css --primary-bg / --primary-text). */
   --page-primary-bg: #10756f;
   --page-primary-foreground: #ffffff;
+  --brand-muted: var(--page-muted);
   min-height: 100vh;
   min-height: 100dvh;
-  padding: calc(20px + var(--app-safe-top)) 24px max(32px, env(safe-area-inset-bottom));
+  padding: calc(18px + var(--app-safe-top)) 24px max(32px, env(safe-area-inset-bottom));
   background:
     radial-gradient(ellipse at 91% 8%, rgb(179 222 208 / 43%), transparent 29rem),
     linear-gradient(126deg, #edf8f4 8%, #e2f1ed 54%, #f5faf6 96%);
@@ -45,16 +46,9 @@
 .shell {
   display: flex;
   width: min(100%, 840px);
-  min-height: calc(100dvh - (20px + var(--app-safe-top)) - max(32px, env(safe-area-inset-bottom)));
+  min-height: calc(100dvh - (18px + var(--app-safe-top)) - max(32px, env(safe-area-inset-bottom)));
   flex-direction: column;
   margin-inline: auto;
-}
-
-.topBar {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
 }
 
 .backButton,
@@ -124,21 +118,13 @@
 
 .welcomeContent {
   width: min(100%, 780px);
-  margin: clamp(42px, 9vh, 92px) auto 32px;
+  margin: 0 auto 32px;
 }
 
 .intro {
   max-width: 590px;
   margin: 0 auto 34px;
   text-align: center;
-}
-
-.logo {
-  display: block;
-  width: 164px;
-  max-width: 100%;
-  height: auto;
-  margin: 0 auto 27px;
 }
 
 .eyebrow {
@@ -281,21 +267,16 @@
 
 .formContent {
   width: min(100%, 650px);
-  margin: auto;
-  padding-block: clamp(34px, 7vh, 72px);
+  margin: 0 auto;
+  padding-bottom: 32px;
 }
 
 .formHeading {
-  margin: 34px 0 22px;
+  margin: 0 0 22px;
 }
 
 .formHeading .description {
   margin-inline: 0;
-}
-
-.formHeading .logo {
-  width: 164px;
-  margin: 0 0 24px;
 }
 
 .formCard {
@@ -430,7 +411,7 @@
 :global(.dark) .page .primaryButton:disabled {
   border-color: #315d5e;
   background: #315d5e;
-  color: #f6f8f2;
+  color: var(--page-ink);
 }
 
 .quietButton {
@@ -472,8 +453,8 @@
 
 .personalizationContent {
   width: min(100%, 620px);
-  margin: auto;
-  padding-block: clamp(44px, 10vh, 100px);
+  margin: 0 auto;
+  padding-bottom: 32px;
 }
 
 .personalizationCard {
@@ -574,43 +555,18 @@
 }
 
 .emailPage {
-  display: flex;
-  flex-direction: column;
-  padding: calc(24px + var(--app-safe-top)) 20px max(24px, env(safe-area-inset-bottom));
+  padding-inline: 20px;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
 }
 
 .emailShell {
   width: min(100%, 620px);
-  margin: auto;
-  padding-block: 20px;
+  margin: 0 auto;
+  padding-bottom: 20px;
 }
 
 .emailHeader {
   margin-bottom: 24px;
-}
-
-.emailBrand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 27px;
-}
-
-.emailLogo {
-  display: block;
-  width: 250px;
-  max-width: 100%;
-  height: auto;
-  margin: 0;
-}
-
-.emailBrandPhrase {
-  margin: 0;
-  color: var(--page-muted);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-  text-align: center;
 }
 
 .emailEyebrow {
@@ -738,7 +694,7 @@
   height: 8px;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: #0d706c;
+  background: var(--page-accent);
   content: "";
   animation: emailStatusPulse 1s ease-in-out infinite alternate;
 }
@@ -893,13 +849,6 @@
   }
 }
 
-:global(.dark) .emailDescription,
-:global(.dark) .emailExpiry,
-:global(.dark) .emailChecking,
-:global(.dark) .emailResend > p {
-  color: #a7bec0;
-}
-
 :global(.dark) .emailCard {
   background: color-mix(in srgb, var(--page-surface) 92%, transparent);
 }
@@ -922,24 +871,12 @@
 :global(.dark) .emailTextInput {
   border-color: #355a62;
   background: #0b2731;
-  color: #f6f8f2;
 }
 
 :global(.dark) .emailCodeInput:focus,
 :global(.dark) .emailTextInput:focus {
-  border-color: #7ae8da;
   background: var(--page-surface-strong);
   box-shadow: 0 0 0 3px rgb(122 232 218 / 18%);
-}
-
-:global(.dark) .emailChecking::before {
-  background: #7ae8da;
-}
-
-:global(.dark) .emailError {
-  border-color: var(--page-danger-border);
-  background: var(--page-danger-bg);
-  color: var(--page-danger);
 }
 
 :global(.dark) .emailPrimaryButton,
@@ -959,7 +896,7 @@
 :global(.dark) .emailCorrectionButton:disabled {
   border-color: #315d5e;
   background: #315d5e;
-  color: #f6f8f2;
+  color: var(--page-ink);
 }
 
 :global(.dark) .emailPrimaryButton:focus-visible,
@@ -968,11 +905,6 @@
 :global(.dark) .emailSecondaryButton:focus-visible,
 :global(.dark) .emailSignOut:focus-visible {
   outline-color: color-mix(in srgb, var(--page-accent) 65%, transparent);
-}
-
-:global(.dark) .emailResendButton,
-:global(.dark) .emailSecondaryButton {
-  color: #7ae8da;
 }
 
 :global(.dark) .emailResendButton:disabled {
@@ -984,16 +916,8 @@
   color: #a7f3e7;
 }
 
-:global(.dark) .emailCorrection {
-  border-top-color: var(--page-line);
-}
-
-:global(.dark) .emailSignOut {
-  color: #a7bec0;
-}
-
 :global(.dark) .emailSignOut:hover:not(:disabled) {
-  color: #f6f8f2;
+  color: var(--page-ink);
 }
 
 @media (max-width: 360px) {
@@ -1023,21 +947,8 @@
     padding-inline: 18px;
   }
 
-  .welcomeContent {
-    margin-top: clamp(34px, 7vh, 62px);
-  }
-
   .intro {
     margin-bottom: 27px;
-  }
-
-  .logo {
-    width: 144px;
-    margin-bottom: 21px;
-  }
-
-  .formHeading .logo {
-    width: 144px;
   }
 
   .choiceCard {
@@ -1052,18 +963,7 @@
   }
 
   .formContent {
-    padding-block: 28px;
-  }
-
-  .formHeading {
-    margin-top: 27px;
-  }
-}
-
-@media (min-width: 768px) {
-  .logo,
-  .formHeading .logo {
-    width: 184px;
+    padding-bottom: 28px;
   }
 }
 
@@ -1096,12 +996,7 @@
 .joinContent {
   width: min(100%, 650px);
   margin: 0 auto;
-  padding: 44px 0 32px;
-}
-
-.joinContent .logo {
-  width: 164px;
-  margin: 0 0 24px;
+  padding: 0 0 32px;
 }
 
 .joinContent .description {

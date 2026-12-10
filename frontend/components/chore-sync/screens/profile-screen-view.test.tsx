@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Profile } from "@/lib/profile/api"
 import { ProfileScreenView } from "./profile-screen-view"
+import styles from "./profile-screen-view.module.css"
 
 const profile: Profile = {
   id: "profile-1",
@@ -44,6 +46,11 @@ describe("ProfileScreenView", () => {
       />,
     )
 
+    // The unread count uses Home's badge colours (accent, not coral).
+    expect(screen.getByLabelText("2 unread").className).toContain(styles.unreadBadge)
+    const css = readFileSync("components/chore-sync/screens/profile-screen-view.module.css", "utf8")
+    expect(css).toMatch(/\n\.unreadBadge \{[^}]*color: #061923;[^}]*background: #76e9de;/)
+    expect(css).toMatch(/\.light \.unreadBadge \{[^}]*color: #edf8f4;[^}]*background: #0d706c;/)
     expect(screen.getByText("Riley Chen")).toBeTruthy()
     expect(screen.getByText("riley@example.test")).toBeTruthy()
     expect(screen.getByText("Cedar House")).toBeTruthy()

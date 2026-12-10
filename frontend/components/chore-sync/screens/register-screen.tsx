@@ -168,7 +168,7 @@ export function RegisterScreen() {
   return (
     <AuthScreenLayout
       backLabel={fromInvite ? "Back to invite" : undefined}
-      centeredBrand
+      tagline
       description={
         joiningHousehold
           ? `Create an account to join ${joiningHousehold}.`

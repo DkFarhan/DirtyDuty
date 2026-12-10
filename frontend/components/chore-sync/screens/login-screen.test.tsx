@@ -61,7 +61,7 @@ describe("LoginScreen", () => {
   it("uses the centered stacked brand above the left-aligned introduction", () => {
     render(<LoginScreen />)
     const brand = screen.getByRole("banner")
-    expect(brand.className).toContain(styles.centeredBrand)
+    expect(brand.hasAttribute("data-brand-header")).toBe(true)
     expect(brand.querySelector('img[alt="DirtyDuty"]')).toBeTruthy()
     expect(brand.textContent).toContain("Keep your home running smoothly")
     expect(screen.getByRole("heading", { name: "Welcome back" }).className).toContain(styles.title)

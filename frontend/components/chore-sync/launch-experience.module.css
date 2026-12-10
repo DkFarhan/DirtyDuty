@@ -15,6 +15,27 @@
   transition: opacity 180ms cubic-bezier(0, 0, 0.58, 1);
 }
 
+:global(.dark) .splash {
+  background-color: #061923;
+  background-image: url("/brand/dirtyduty-splash-background-on-dark.svg");
+}
+
+/* Each ink layer comes in two copies; only the applied theme's is shown. */
+.markLayer.onDark,
+.wordmark.onDark,
+.tagline.onDark,
+:global(.dark) .markLayer.onLight,
+:global(.dark) .wordmark.onLight,
+:global(.dark) .tagline.onLight {
+  display: none;
+}
+
+:global(.dark) .markLayer.onDark,
+:global(.dark) .wordmark.onDark,
+:global(.dark) .tagline.onDark {
+  display: block;
+}
+
 .exiting {
   opacity: 0;
   pointer-events: none;

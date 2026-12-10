@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { House, Users } from "lucide-react"
-import { ProductLogo } from "@/components/brand/product-logo"
+import { BrandHeader } from "@/components/brand/brand-header"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
@@ -314,8 +314,8 @@ function JoinLayout({
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
+        <BrandHeader />
         <section className={styles.joinContent}>
-          <ProductLogo className={styles.logo} themeAware />
           <p className={styles.eyebrow}>{eyebrow}</p>
           <h1 className={styles.title}>{title}</h1>
           <p className={styles.description}>{description}</p>

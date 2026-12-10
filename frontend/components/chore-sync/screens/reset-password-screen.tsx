@@ -146,7 +146,6 @@ export function ResetPasswordScreen() {
   if (linkState === "invalid" && !complete) {
     return (
       <AuthScreenLayout
-        centeredBrand
         description={INVALID_LINK_MESSAGE}
         eyebrow="Account security"
         onBack={backToSignIn}
@@ -167,7 +166,6 @@ export function ResetPasswordScreen() {
 
   return (
     <AuthScreenLayout
-      centeredBrand
       description={
         complete
           ? "Your account is secure with its new password."

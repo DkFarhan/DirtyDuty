@@ -8,7 +8,6 @@ type ThemeContextValue = {
   theme: Theme
   resolvedTheme: Exclude<Theme, "system">
   setTheme: (theme: Theme) => void
-  setPresentationLight: (forceLight: boolean) => void
 }
 
 const THEME_STORAGE_KEY = "dirtyduty-theme"
@@ -61,7 +60,6 @@ function applyTheme(theme: Theme) {
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("system")
   const [systemPrefersDark, setSystemPrefersDark] = useState(false)
-  const [presentationLight, setPresentationLightState] = useState(false)
   const [initialized, setInitialized] = useState(false)
   const resolvedTheme = theme === "system" ? (systemPrefersDark ? "dark" : "light") : theme
 
@@ -96,25 +94,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!initialized) return
-    applyTheme(presentationLight ? "light" : resolvedTheme)
-  }, [initialized, presentationLight, resolvedTheme])
+    applyTheme(resolvedTheme)
+  }, [initialized, resolvedTheme])
 
   const setTheme = useCallback((nextTheme: Theme) => {
     saveTheme(nextTheme)
     setThemeState(nextTheme)
   }, [])
 
-  const setPresentationLight = useCallback(
-    (forceLight: boolean) => {
-      setPresentationLightState(forceLight)
-      if (initialized) applyTheme(forceLight ? "light" : theme)
-    },
-    [initialized, theme],
-  )
-
   const value = useMemo(
-    () => ({ theme, resolvedTheme, setTheme, setPresentationLight }),
-    [resolvedTheme, setPresentationLight, setTheme, theme],
+    () => ({ theme, resolvedTheme, setTheme }),
+    [resolvedTheme, setTheme, theme],
   )
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }

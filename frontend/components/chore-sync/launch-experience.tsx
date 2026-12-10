@@ -8,6 +8,29 @@ import styles from "./launch-experience.module.css"
 const MINIMUM_SPLASH_DURATION = 900
 const SPLASH_EXIT_DURATION = 180
 
+/**
+ * An ink-coloured splash layer: the dark ink on the light canvas, the dark logo's pale ink on the
+ * dark one. Only the copy for the applied theme is shown.
+ */
+function SplashLayer({ className, name }: { className: string; name: string }) {
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        alt=""
+        className={`${className} ${styles.onLight}`}
+        src={`/brand/dirtyduty-splash-${name}.svg`}
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        alt=""
+        className={`${className} ${styles.onDark}`}
+        src={`/brand/dirtyduty-splash-${name}-on-dark.svg`}
+      />
+    </>
+  )
+}
+
 export function LaunchSplash({ exiting = false }: { exiting?: boolean }) {
   return (
     <div
@@ -18,12 +41,7 @@ export function LaunchSplash({ exiting = false }: { exiting?: boolean }) {
       <div aria-hidden="true" className={styles.referenceStage}>
         <div className={styles.logoContainer}>
           {/* Keep the exported SVG layers unoptimized so their Figma geometry remains exact. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            alt=""
-            className={`${styles.markLayer} ${styles.darkMark}`}
-            src="/brand/dirtyduty-splash-mark-dark.svg"
-          />
+          <SplashLayer className={`${styles.markLayer} ${styles.darkMark}`} name="mark-dark" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             alt=""
@@ -32,10 +50,8 @@ export function LaunchSplash({ exiting = false }: { exiting?: boolean }) {
           />
         </div>
         {/* The status label already announces the brand; these artwork images are decorative. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img alt="" className={styles.wordmark} src="/brand/dirtyduty-splash-wordmark.svg" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img alt="" className={styles.tagline} src="/brand/dirtyduty-splash-tagline.svg" />
+        <SplashLayer className={styles.wordmark} name="wordmark" />
+        <SplashLayer className={styles.tagline} name="tagline" />
       </div>
     </div>
   )

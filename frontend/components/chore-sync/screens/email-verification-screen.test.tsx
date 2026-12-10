@@ -59,8 +59,10 @@ describe("EmailVerificationScreen", () => {
     expect(screen.getByRole("heading", { name: "Verify your email" })).toBeTruthy()
     expect(screen.getByText("pending@example.com")).toBeTruthy()
     expect(document.querySelector("main")?.className).toContain("emailPage")
-    const brandPhrase = screen.getByText("Keep your home running smoothly")
-    expect(brandPhrase.parentElement?.querySelector('img[alt="DirtyDuty"]')).toBeTruthy()
+    const brand = screen.getByRole("banner")
+    expect(brand.hasAttribute("data-brand-header")).toBe(true)
+    expect(brand.querySelector('img[alt="DirtyDuty"]')).toBeTruthy()
+    expect(screen.queryByText("Keep your home running smoothly")).toBeNull()
     expect(await screen.findByText("We sent you a verification code.")).toBeTruthy()
     // The address is shown once, in the description.
     expect(screen.getAllByText(/pending@example\.com/)).toHaveLength(1)

@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { profileApi } from "@/lib/profile/api"
+import { BrandHeader } from "@/components/brand/brand-header"
 import styles from "./setup-screens.module.css"
 
 export function DisplayNamePersonalizationScreen() {
@@ -51,6 +52,7 @@ export function DisplayNamePersonalizationScreen() {
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
+        <BrandHeader />
         <section className={styles.personalizationContent}>
           <div className={styles.personalizationCard}>
             <div className={styles.personalizationIcon}>

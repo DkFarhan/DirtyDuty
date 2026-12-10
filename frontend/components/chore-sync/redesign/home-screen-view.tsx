@@ -306,10 +306,7 @@ export function HomeScreenView({
                 <span aria-hidden="true" className={styles.bellIcon} />
                 {viewModel.notificationCount > 0 && (
                   <span className={styles.notificationBadge}>
-                    <span aria-hidden="true" className={styles.notificationBadgeArt} />
-                    <span className={styles.notificationBadgeText}>
-                      {viewModel.notificationCount > 99 ? "99+" : viewModel.notificationCount}
-                    </span>
+                    {viewModel.notificationCount > 99 ? "99+" : viewModel.notificationCount}
                   </span>
                 )}
               </button>

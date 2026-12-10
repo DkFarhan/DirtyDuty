@@ -273,6 +273,34 @@ describe("HomeScreenView", () => {
     expect(container.firstElementChild?.getAttribute("data-preview-theme")).toBe("light")
   })
 
+  it("shows the unread count on an accent badge, not coral", () => {
+    renderHome()
+    const bell = screen.getByRole("button", { name: "Notifications, 3 unread" })
+    const badge = bell.querySelector(`.${styles.notificationBadge}`)
+    expect(badge?.textContent).toBe("3")
+    // A CSS badge on the theme's accent; no coral artwork.
+    expect(badge?.children).toHaveLength(0)
+    const css = readFileSync("components/chore-sync/redesign/home-screen-view.module.css", "utf8")
+    expect(css).toMatch(
+      /\.notificationBadge \{[^}]*background: var\(--accent\);[^}]*color: var\(--screen-bg\);/,
+    )
+    expect(css).not.toMatch(/notification-badge\.svg/)
+    // The accent each theme puts behind the count: mint in dark, teal in light.
+    expect(css).toMatch(/^\.screen \{[^}]*--screen-bg: #061923;[^}]*--accent: #76e9de;/m)
+    expect(css).toMatch(/^\.lightTheme \{[^}]*--screen-bg: #edf8f4;[^}]*--accent: #0d706c;/m)
+  })
+
+  it("caps the unread badge at 99+", () => {
+    renderHome({
+      viewModel: { ...homePreviewFixture, notificationCount: 120 },
+    })
+    expect(
+      screen
+        .getByRole("button", { name: "Notifications, 120 unread" })
+        .querySelector(`.${styles.notificationBadge}`)?.textContent,
+    ).toBe("99+")
+  })
+
   it("renders the approved Figma asset layers in their component slots", () => {
     const { container } = renderHome({ theme: "light" })
     const assetSlots = [
@@ -280,7 +308,6 @@ describe("HomeScreenView", () => {
       styles.backgroundAtmosphereTwilight,
       styles.notificationGlass,
       styles.bellIcon,
-      styles.notificationBadgeArt,
       styles.avatarGlass,
       styles.avatarRim,
       styles.avatarArt,
