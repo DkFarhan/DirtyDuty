@@ -249,6 +249,9 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       // Reload only while the saved household is on screen: after a switch, this reload (and its
       // sequence bump) would be the old household's and would drop the new one's load.
       if (activeHouseholdIdRef.current === savedHouseholdId) {
+        // The server holds the new style now: make it the baseline first, so a refresh that
+        // fails can't leave Save comparing against the old one.
+        applySaved(savedHouseholdId, (current) => ({ ...current, notificationStyle: styleToSave }))
         await loadSettings()
       }
     } catch (cause) {

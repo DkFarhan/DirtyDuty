@@ -147,7 +147,7 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
       centeredBrand
       description={
         confirmationState
-          ? "We’ve sent a link to reset your password."
+          ? "We’ll send instructions to your email."
           : "Enter your email and we’ll send reset instructions if an account is registered."
       }
       eyebrow={confirmationState ? "Account recovery" : "Account security"}
@@ -158,11 +158,13 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
         {confirmationState ? (
           <>
             <div className={styles.success} role="status">
-              If an account uses this email, we&apos;ll send it a password reset link.
+              If your account is eligible for recovery, we&apos;ll send instructions to this email.
             </div>
             <p className={styles.confirmationEmail}>{confirmationEmail}</p>
             <p className={styles.supportingText}>
-              Check your inbox and spam folder. The link expires after 30&nbsp;minutes.
+              Check your inbox and spam folder. Most accounts get a reset link, which expires after
+              30&nbsp;minutes. If your email isn&apos;t verified yet, you&apos;ll get a 6-digit code
+              instead: enter it below within 10&nbsp;minutes.
             </p>
             <p className={`${styles.supportingText} mt-2`}>
               If you no longer have access to this email or still need help,{" "}

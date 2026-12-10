@@ -180,4 +180,27 @@ describe("theme selection", () => {
     })
     expect(localStorage.getItem(themeStorageKey)).toBe("system")
   })
+
+  it("keeps working when site storage is blocked", async () => {
+    const blocked = () => {
+      throw new DOMException("The operation is insecure.", "SecurityError")
+    }
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked)
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked)
+    try {
+      prefersDark = true
+      expect(() => renderTheme()).not.toThrow()
+      // Nothing saved can be read, so it follows the system theme.
+      await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true))
+      expect(screen.getByTestId("selected-theme").textContent).toBe("system")
+
+      // A choice still applies for the visit; it just isn't saved.
+      fireEvent.click(screen.getByRole("radio", { name: "Light" }))
+      await waitFor(() => expect(document.documentElement.classList.contains("light")).toBe(true))
+      expect(setItem).toHaveBeenCalled()
+    } finally {
+      getItem.mockRestore()
+      setItem.mockRestore()
+    }
+  })
 })

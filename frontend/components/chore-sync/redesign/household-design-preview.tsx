@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import type { HouseholdNavigationDestination, HouseholdVisualTheme } from "./household-screen-view"
 import { HouseholdScreenView } from "./household-screen-view"
-import { InviteHousemateDialog } from "../invite-housemate-dialog"
+import { InviteHousemateDialog, type InviteLinkSource } from "../invite-housemate-dialog"
 import {
   createHouseholdPreviewFixture,
   householdPreviewScenarios,
@@ -12,6 +12,20 @@ import {
   type HouseholdPreviewScenario,
 } from "./household-preview-fixtures"
 import styles from "./household-design-preview.module.css"
+
+/** Fixture links for the preview household, which the API doesn't know: no network calls. */
+let previewResets = 0
+function previewLink() {
+  const token = `preview-link-${String(previewResets).padStart(30, "0")}`
+  return { url: `/join/${token}`, token }
+}
+const previewLinkSource: InviteLinkSource = {
+  inviteLink: async () => previewLink(),
+  resetInviteLink: async () => {
+    previewResets += 1
+    return previewLink()
+  },
+}
 
 function isScenario(value: string | null): value is HouseholdPreviewScenario {
   return value !== null && householdPreviewScenarios.includes(value as HouseholdPreviewScenario)
@@ -182,6 +196,7 @@ export function HouseholdDesignPreview() {
           createdAt: "2026-10-01T00:00:00Z",
         }}
         onOpenChange={(open) => setFixture((current) => ({ ...current, inviteOpen: open }))}
+        linkSource={previewLinkSource}
         open={fixture.inviteOpen}
         theme={theme}
       />

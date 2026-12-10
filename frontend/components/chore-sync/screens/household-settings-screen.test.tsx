@@ -212,6 +212,39 @@ describe("household settings screen", () => {
     expect(mocks.setHouseholdStyle).toHaveBeenCalledWith("home-a", "FUNNY")
   })
 
+  it("treats a saved style as the baseline even when the refresh after it fails", async () => {
+    mocks.settings.mockResolvedValueOnce(homeASettings)
+    render(<HouseholdSettingsScreen />)
+    const select = await screen.findByLabelText("Default notification style")
+    const save = screen.getByRole("button", { name: "Save default style" }) as HTMLButtonElement
+
+    fireEvent.change(select, { target: { value: "FUNNY" } })
+    mocks.setHouseholdStyle.mockResolvedValueOnce(undefined)
+    mocks.settings.mockRejectedValueOnce(new Error("offline"))
+    fireEvent.click(save)
+    await waitFor(() => expect(mocks.setHouseholdStyle).toHaveBeenCalledWith("home-a", "FUNNY"))
+    await screen.findByText("Default style saved.")
+    await waitFor(() => expect(save.disabled).toBe(true))
+
+    // Going back to the old style is a change from what the server now holds.
+    fireEvent.change(select, { target: { value: "NORMAL" } })
+    expect(save.disabled).toBe(false)
+  })
+
+  it("keeps the old baseline when the style save itself fails", async () => {
+    mocks.settings.mockResolvedValueOnce(homeASettings)
+    render(<HouseholdSettingsScreen />)
+    const select = await screen.findByLabelText("Default notification style")
+    const save = screen.getByRole("button", { name: "Save default style" }) as HTMLButtonElement
+
+    fireEvent.change(select, { target: { value: "FUNNY" } })
+    mocks.setHouseholdStyle.mockRejectedValueOnce(new Error("offline"))
+    fireEvent.click(save)
+    await screen.findByText("Unable to save the household notification style.")
+    fireEvent.change(select, { target: { value: "NORMAL" } })
+    expect(save.disabled).toBe(true)
+  })
+
   it("sets the reminder level for new chores from its sheet", async () => {
     mocks.settings.mockResolvedValue({ ...homeASettings, defaultReminderMode: "STANDARD" })
     mocks.updateReminders.mockResolvedValue({ ...homeASettings, defaultReminderMode: "FRIENDLY" })

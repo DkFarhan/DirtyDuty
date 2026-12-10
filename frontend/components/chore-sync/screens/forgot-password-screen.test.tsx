@@ -50,13 +50,15 @@ describe("forgot password screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send reset instructions" }))
 
     expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy()
+    // Neutral: verified accounts get a link, unverified ones a 6-digit code, and it names both.
     expect(screen.getByRole("status").textContent).toBe(
-      "If an account uses this email, we'll send it a password reset link.",
+      "If your account is eligible for recovery, we'll send instructions to this email.",
     )
-    expect(
-      screen.getByText("Check your inbox and spam folder. The link expires after 30 minutes."),
-    ).toBeTruthy()
-    expect(screen.queryByText(/recovery codes? expire/)).toBeNull()
+    expect(screen.queryByText(/We’ve sent a link/)).toBeNull()
+    const guidance = screen.getByText(/Most accounts get a reset link/).textContent ?? ""
+    expect(guidance.replace(/\s+/g, " ")).toBe(
+      "Check your inbox and spam folder. Most accounts get a reset link, which expires after 30 minutes. If your email isn't verified yet, you'll get a 6-digit code instead: enter it below within 10 minutes.",
+    )
     expect(screen.queryByLabelText("Email")).toBeNull()
     expect(screen.getByRole("banner")).toBe(brand)
     expect(mocks.requestPasswordReset).toHaveBeenCalledWith("person@example.com")

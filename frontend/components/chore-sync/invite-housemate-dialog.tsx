@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Check, Copy, Link2, QrCode, RotateCcw, Share, X } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
-import { householdApi, type Household } from "@/lib/household/api"
+import { householdApi, type Household, type HouseholdInviteLink } from "@/lib/household/api"
 import { useDialogFocus } from "./use-dialog-focus"
 import householdStyles from "./redesign/household-screen-view.module.css"
 
@@ -13,6 +13,13 @@ type InviteHousemateDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   theme?: "dark" | "light"
+  /** Where the link comes from. The real API unless a design preview passes fixtures. */
+  linkSource?: InviteLinkSource
+}
+
+export type InviteLinkSource = {
+  inviteLink: (householdId: string) => Promise<HouseholdInviteLink>
+  resetInviteLink: (householdId: string) => Promise<HouseholdInviteLink>
 }
 
 type LinkState =
@@ -41,6 +48,7 @@ export function InviteHousemateDialog({
   open,
   onOpenChange,
   theme = "light",
+  linkSource = householdApi,
 }: InviteHousemateDialogProps) {
   const [link, setLink] = useState<LinkState>({ status: "loading" })
   const [view, setView] = useState<View>("link")
@@ -72,13 +80,13 @@ export function InviteHousemateDialog({
     const requestId = ++requestSequence.current
     setLink({ status: "loading" })
     try {
-      const result = await householdApi.inviteLink(household.id)
+      const result = await linkSource.inviteLink(household.id)
       if (requestId !== requestSequence.current) return
       setLink({ status: "ready", url: shareableUrl(result.token), token: result.token })
     } catch {
       if (requestId === requestSequence.current) setLink({ status: "error" })
     }
-  }, [household.id])
+  }, [household.id, linkSource])
 
   useEffect(() => {
     if (!open) return
@@ -162,7 +170,7 @@ export function InviteHousemateDialog({
     setNotice(null)
     let token: string | null = null
     try {
-      const result = await householdApi.resetInviteLink(householdId)
+      const result = await linkSource.resetInviteLink(householdId)
       token = typeof result?.token === "string" && result.token ? result.token : null
     } catch {
       token = null
