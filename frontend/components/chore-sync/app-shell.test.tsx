@@ -1094,11 +1094,12 @@ describe("app shell full-page states", () => {
     render(<AppShell />)
     await waitForSplashToFinish()
 
-    expect(screen.getByRole("alert").textContent).toBe(
+    expect(screen.getByRole("alert").querySelector("p")?.textContent).toBe(
       "Unable to verify your session. Please try again.",
     )
     expect(screen.queryByText("Can’t reach DirtyDuty")).toBeNull()
-    expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
+    const title = screen.getByRole("heading", { level: 1, name: "Something went wrong" })
+    expect(title.className).toContain(statusStyles.title)
     expect(document.querySelectorAll("[data-brand-header]")).toHaveLength(1)
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
   })
@@ -1143,6 +1144,9 @@ describe("app shell full-page states", () => {
 
     const alert = screen.getByRole("alert")
     expect(alert.textContent).toContain("Unable to connect to DirtyDuty")
+    const title = screen.getByRole("heading", { level: 1, name: "Something went wrong" })
+    expect(title.className).toContain(statusStyles.title)
+    expect(screen.queryByText("Can’t reach DirtyDuty")).toBeNull()
     expect(document.documentElement.classList.contains("dark")).toBe(true)
 
     const retry = screen.getByRole("button", { name: "Try again" })

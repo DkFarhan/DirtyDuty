@@ -956,8 +956,9 @@ describe("server-backed chore data", () => {
       .mockResolvedValueOnce(jsonResponse([household]))
       .mockRejectedValueOnce(new TypeError("offline"))
     render(<AppShell />)
-    expect(await screen.findByRole("alert", {}, { timeout: 3_000 })).toHaveProperty(
-      "textContent",
+    const alert = await screen.findByRole("alert", {}, { timeout: 3_000 })
+    expect(alert.querySelector("h1")?.textContent).toBe("Something went wrong")
+    expect(alert.querySelector("p")?.textContent).toBe(
       "Unable to connect to DirtyDuty. Please try again.",
     )
     expect(screen.queryByText("No chores due today!")).toBeNull()
