@@ -215,7 +215,7 @@ function ScreenRouter() {
         onRetry={() => void refreshUser().catch(() => undefined)}
         {...(authError === AUTH_OFFLINE_ERROR
           ? { title: "Can’t reach DirtyDuty", retryLabel: "Try again" }
-          : {})}
+          : { title: "Something went wrong" })}
       />
     )
   }
@@ -225,6 +225,7 @@ function ScreenRouter() {
   if (isAuthenticated && householdStatus === "error") {
     return (
       <AppShellError
+        title="Something went wrong"
         message={householdError ?? "Unable to load your households. Please try again."}
         onRetry={() => void refreshHouseholds().catch(() => undefined)}
       />
