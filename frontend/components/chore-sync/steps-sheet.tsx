@@ -182,7 +182,7 @@ export function StepsSheet({
               onClick={onComplete}
               type="button"
             >
-              {completing ? "Completing..." : "I did it"}
+              {completing ? "Completing…" : "I did it"}
             </button>
           </div>
         )}

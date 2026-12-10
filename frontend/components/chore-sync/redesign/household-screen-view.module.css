@@ -1330,7 +1330,7 @@
 
 .inviteLinkPanel button {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   gap: 6px;
   padding: 0 12px;
@@ -1464,6 +1464,11 @@
 /* Invite sheet: the household's one reusable invite link (Figma "Invite sheet", 573:648). */
 .inviteLinkSheet {
   min-height: 438px;
+}
+
+/* The reset confirmation is short: the sheet fits it instead of keeping the link view's height. */
+.inviteLinkSheet[data-invite-view="reset-confirm"] {
+  min-height: 0;
 }
 
 .inviteHeading {

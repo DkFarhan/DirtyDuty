@@ -314,8 +314,6 @@ export function ProgressDesignPreview() {
                   error=""
                   onChange={setShameOn}
                   today={new Date(2026, 10, 25)}
-                  viewerId="user-rubayet"
-                  viewerName="Rubayet"
                 />
               </div>
             ) : view === "trophy-medals" || view === "trophy-titles" ? (

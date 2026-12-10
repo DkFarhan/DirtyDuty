@@ -24,7 +24,7 @@ type MessageTemplate = {
 export const WEEK_SUMMARY_TEMPLATES: Record<WeekSummaryState, MessageTemplate[]> = {
   OVERDUE: [
     {
-      title: "You've got unfinished business 👀",
+      title: "You've got unfinished business.",
       body: "{overdue} {overdueChoreWord} slipped past the deadline.",
     },
     {
@@ -68,11 +68,11 @@ export const WEEK_SUMMARY_TEMPLATES: Record<WeekSummaryState, MessageTemplate[]>
   ],
   ALL_COMPLETE: [
     {
-      title: "You're all caught up 🎉",
+      title: "You're all caught up.",
       body: "Everything assigned to you is handled.",
     },
     {
-      title: "Clean sweep ✨",
+      title: "Clean sweep.",
       body: "You finished everything on your list.",
     },
     {
@@ -112,7 +112,7 @@ export const WEEK_SUMMARY_TEMPLATES: Record<WeekSummaryState, MessageTemplate[]>
   ],
   NO_ASSIGNMENTS: [
     {
-      title: "You're clear this week ✨",
+      title: "You're clear this week.",
       body: "Nothing has been assigned to you yet.",
     },
     {
@@ -121,7 +121,7 @@ export const WEEK_SUMMARY_TEMPLATES: Record<WeekSummaryState, MessageTemplate[]>
     },
     {
       title: "Nothing on your plate.",
-      body: "Enjoy it while it lasts 👀",
+      body: "Enjoy it while it lasts.",
     },
     {
       title: "The chore gods have spared you.",

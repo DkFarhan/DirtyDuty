@@ -138,7 +138,7 @@ export default function TermsPage() {
               </p>
               <p>
                 Invite links should be shared only with people you intend to invite. You are
-                responsible for invite links you distribute.
+                responsible for invite links you&nbsp;distribute.
               </p>
             </TermsSection>
 

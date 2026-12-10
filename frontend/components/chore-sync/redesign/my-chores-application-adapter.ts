@@ -235,7 +235,7 @@ function mapCompleted(
   const others = assignment.assignees.filter((assignee) => assignee.userId !== viewerId)
   const theirs = assignment.assignees.length > 0 && others.length === assignment.assignees.length
   let sub: string
-  if (completing) sub = "Completing..."
+  if (completing) sub = "Completing…"
   else if (!byViewer)
     // The viewer's own chore, done by a housemate: never "Completed by <your own name>".
     sub = `${firstName(assignment.completedByDisplayName ?? "Someone")} did it for you${

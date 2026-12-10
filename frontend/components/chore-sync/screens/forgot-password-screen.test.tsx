@@ -51,13 +51,12 @@ describe("forgot password screen", () => {
 
     expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy()
     expect(screen.getByRole("status").textContent).toBe(
-      "If your account is eligible for recovery, we'll send instructions to your email.",
+      "If an account uses this email, we'll send it a password reset link.",
     )
     expect(
-      screen.getByText(
-        "Check your inbox and spam folder. Password reset links expire after 30 minutes; recovery codes expire after 10 minutes.",
-      ),
+      screen.getByText("Check your inbox and spam folder. The link expires after 30 minutes."),
     ).toBeTruthy()
+    expect(screen.queryByText(/recovery codes? expire/)).toBeNull()
     expect(screen.queryByLabelText("Email")).toBeNull()
     expect(screen.getByRole("banner")).toBe(brand)
     expect(mocks.requestPasswordReset).toHaveBeenCalledWith("person@example.com")
@@ -192,12 +191,12 @@ describe("forgot password screen", () => {
       await Promise.resolve()
     })
 
-    expect(screen.getByRole("timer").textContent).toContain("60 seconds")
+    expect(screen.getByRole("timer").textContent).toContain("1:00")
     expect(screen.queryByRole("button", { name: "Resend email" })).toBeNull()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(59_000)
     })
-    expect(screen.getByRole("timer").textContent).toContain("1 second.")
+    expect(screen.getByRole("timer").textContent).toContain("0:01")
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000)
     })
@@ -208,7 +207,7 @@ describe("forgot password screen", () => {
       await Promise.resolve()
     })
     expect(mocks.requestPasswordReset).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole("timer").textContent).toContain("60 seconds")
+    expect(screen.getByRole("timer").textContent).toContain("1:00")
   })
 
   it("returns to the form and clears the prior email when choosing another address", async () => {
@@ -236,7 +235,7 @@ describe("forgot password screen", () => {
     fireEvent.click(submit)
 
     expect(mocks.requestPasswordReset).toHaveBeenCalledTimes(1)
-    expect((screen.getByRole("button", { name: "Sending..." }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole("button", { name: "Sending…" }) as HTMLButtonElement).disabled).toBe(
       true,
     )
     await act(async () => resolveRequest())
@@ -278,7 +277,7 @@ describe("forgot password screen", () => {
     })
     expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy()
     expect(screen.getByRole("alert").textContent).toContain("Unable to request")
-    expect(screen.getByRole("timer").textContent).toContain("60 seconds")
+    expect(screen.getByRole("timer").textContent).toContain("1:00")
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)

@@ -139,7 +139,7 @@ export function HouseholdJobCard({
               >
                 <span className={styles.buttonContent}>
                   <Check aria-hidden="true" size={17} strokeWidth={2.4} />
-                  {completing ? "Saving..." : job.completeLabel}
+                  {completing ? "Saving…" : job.completeLabel}
                 </span>
               </button>
             )}

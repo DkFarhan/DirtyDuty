@@ -3,6 +3,9 @@ const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:
   "",
 )
 
+export const INVALID_INVITE_LINK_MESSAGE =
+  "This invite isn’t valid anymore. Ask a housemate for a new link."
+
 export const apiUrl = (path: string) => `${API_BASE_URL}${path}`
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
@@ -435,6 +438,8 @@ function messageFor(
     return payload.message
   }
   if (status === 401 && path === "/api/auth/login") return "Invalid email or password"
+  // Invalid, reset or expired: one neutral message that never says which.
+  if (status === 404 && path.startsWith("/api/household-links/")) return INVALID_INVITE_LINK_MESSAGE
   if (status === 401 && path === "/api/auth/logout") {
     return "Unable to confirm sign out. Your session may still be active."
   }

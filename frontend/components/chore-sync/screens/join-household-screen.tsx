@@ -4,7 +4,6 @@ import { useState } from "react"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useOptionalJoinLink } from "@/lib/household/join-link-context"
 import { parseJoinInput, savePendingLink } from "@/lib/household/pending-link"
-import { cn } from "@/lib/utils"
 import { ProductLogo } from "@/components/brand/product-logo"
 import { ChevronLeftIcon } from "../icons"
 import { Info, Link2 } from "lucide-react"
@@ -45,7 +44,7 @@ export function JoinHouseholdScreen() {
           <div className={styles.formHeading}>
             <ProductLogo className={styles.logo} themeAware />
             <p className={styles.eyebrow}>Find your people</p>
-            <h1 className={styles.title}>Join with an invite link</h1>
+            <h1 className={styles.title}>Join with an invite&nbsp;link</h1>
             <p className={styles.description}>
               Paste the link a housemate sent you to see the household before you join.
             </p>
@@ -66,7 +65,7 @@ export function JoinHouseholdScreen() {
                 autoCapitalize="off"
                 autoComplete="off"
                 autoCorrect="off"
-                className={cn(styles.input, styles.linkOrCodeInput)}
+                className={styles.input}
                 id="invite-link"
                 inputMode="url"
                 onChange={(event) => {
@@ -88,7 +87,7 @@ export function JoinHouseholdScreen() {
               <p>Anyone in the household can share the invite link with you.</p>
             </div>
             <button className={styles.primaryButton} disabled={!link.trim()} type="submit">
-              Join Household
+              Join household
               <Link2 aria-hidden="true" size={17} />
             </button>
           </form>

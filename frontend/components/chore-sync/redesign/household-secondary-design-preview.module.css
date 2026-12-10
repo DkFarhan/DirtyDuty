@@ -1965,3 +1965,54 @@
     width: calc(100% - 24px);
   }
 }
+
+/*
+ * Household settings uses the shared Home / My Chores tokens: 52px fields (the chore form's), Home's
+ * 48px primary button, and nothing tappable under 44px.
+ */
+.settingsScreen .fieldLabel input,
+.settingsScreen .fieldLabel textarea,
+.settingsScreen .fieldLabel select,
+.settingsScreen .choiceButton {
+  min-height: 52px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+.settingsScreen .fieldLabel textarea {
+  min-height: 96px;
+}
+
+.settingsScreen .primaryButton,
+.settingsScreen .secondaryButton,
+.settingsScreen .dangerButton,
+.settingsScreen .dangerOutline {
+  min-height: 48px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.settingsScreen .primaryButton {
+  border-color: #10756f;
+  background: #10756f;
+  color: #ffffff;
+}
+
+.settingsScreen.dark .primaryButton {
+  border-color: #79e7de;
+  background: #79e7de;
+  color: #06222a;
+}
+
+.settingsScreen .primaryButton:disabled,
+.settingsScreen .secondaryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.settingsScreen .textButton {
+  min-height: 44px;
+}

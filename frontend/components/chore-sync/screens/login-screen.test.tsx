@@ -42,7 +42,7 @@ describe("LoginScreen", () => {
     render(<LoginScreen />)
     expect(screen.queryByRole("button", { name: "Recover a pending signup" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull()
-    expect(screen.getByRole("button", { name: "Sign In" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Sign up" })).toBeTruthy()
   })
 
@@ -79,7 +79,7 @@ describe("LoginScreen", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "sam@example.com" } })
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: secret } })
 
-    const submit = screen.getByRole("button", { name: "Sign In" })
+    const submit = screen.getByRole("button", { name: "Sign in" })
     expect(submit.getAttribute("type")).toBe("submit")
     const form = submit.closest("form")!
     expect(form.noValidate).toBe(true)
@@ -104,7 +104,7 @@ describe("LoginScreen", () => {
     fireEvent.change(screen.getByLabelText("Password"), {
       target: { value: `pw-${crypto.randomUUID()}` },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Sign In" }))
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
 
     const alert = await screen.findByRole("alert")
     expect(alert.textContent).toBe("Invalid email or password")

@@ -368,6 +368,11 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
     deleteConsent.three &&
     deleteName.trim() === (household?.name ?? "") &&
     (!hasPassword || deletePassword.trim().length > 0)
+  // Save stays off until a field actually differs from what's saved.
+  const detailsChanged =
+    settings !== null &&
+    (name.trim() !== settings.name || description.trim() !== (settings.description ?? "").trim())
+  const styleChanged = settings !== null && notificationStyle !== settings.notificationStyle
   const visibleStatus = !householdId
     ? status
     : settings
@@ -377,11 +382,13 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
         : "loading"
 
   return (
-    <div className={`min-h-screen pb-8 ${designStyles.liveRoot} ${designStyles[theme]}`}>
+    <div
+      className={`min-h-screen pb-8 ${designStyles.liveRoot} ${designStyles.settingsScreen} ${designStyles[theme]}`}
+    >
       {
         <HouseholdLiveDesignHeader
           eyebrow="Household · Your home"
-          heroDescription="The details and defaults that shape your shared space."
+          heroDescription={"The details and defaults that shape your shared\u00a0space."}
           heroEyebrow="A home, together"
           heroIcon="house"
           heroTitle={
@@ -488,7 +495,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
               {canEdit ? (
                 <button
                   className={designStyles.primaryButton}
-                  disabled={busy || name.trim().length < 2}
+                  disabled={busy || !detailsChanged || name.trim().length < 2}
                   onClick={() => void save()}
                   type="button"
                 >
@@ -553,7 +560,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
               {canEditNotificationStyle && (
                 <button
                   className={designStyles.secondaryButton}
-                  disabled={busy}
+                  disabled={busy || !styleChanged}
                   onClick={() => void saveNotificationStyle()}
                   type="button"
                 >
@@ -604,15 +611,13 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
               )}
             </section>
 
-            {canChangeWallOfShame && settings.progressEnabled && user && (
+            {canChangeWallOfShame && settings.progressEnabled && (
               <WallOfShameSetting
                 busy={wallBusy}
                 colorFor={colorFor}
                 enabled={settings.wallOfShameEnabled ?? false}
                 error={wallError}
                 onChange={(enabled) => void saveWallOfShame(enabled)}
-                viewerId={user.userId}
-                viewerName={user.displayName ?? ""}
               />
             )}
 
@@ -631,7 +636,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                 }
                 <p className={undefined}>
                   {
-                    "Deleting removes this household and its data for everyone. If you only want to stop managing the home, transfer ownership instead."
+                    "Deleting removes this household and its data for everyone. If you only want to stop managing the home, transfer ownership\u00a0instead."
                   }
                 </p>
                 {continuingAccountDeletion && (

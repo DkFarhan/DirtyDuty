@@ -163,7 +163,7 @@ describe("household onboarding", () => {
       "Unable to connect to DirtyDuty",
     )
     expect(screen.queryByText("Welcome!")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Try Again" }))
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
     expect(await screen.findByText("Welcome!")).toBeTruthy()
   })
 
@@ -180,14 +180,14 @@ describe("household onboarding", () => {
         .mockResolvedValueOnce(jsonResponse([household]))
         .mockResolvedValueOnce(jsonResponse(dashboard))
 
-      fireEvent.click(screen.getByRole("button", { name: /Create a Household/ }))
-      fireEvent.change(screen.getByLabelText(/Household Name/), {
+      fireEvent.click(screen.getByRole("button", { name: /Create a household/ }))
+      fireEvent.change(screen.getByLabelText(/Household name/), {
         target: { value: "  Our Place  " },
       })
       fireEvent.change(screen.getByLabelText(/Description/), {
         target: { value: "  A welcoming home  " },
       })
-      fireEvent.click(screen.getByRole("button", { name: "Create Household" }))
+      fireEvent.click(screen.getByRole("button", { name: "Create household" }))
 
       expect(await screen.findByText("Yours today")).toBeTruthy()
       const createRequest = fetchMock.mock.calls.find(
@@ -224,14 +224,14 @@ describe("household onboarding", () => {
       .mockResolvedValueOnce(jsonResponse(household, 201))
       .mockResolvedValueOnce(jsonResponse([household]))
       .mockResolvedValueOnce(jsonResponse(dashboard))
-    fireEvent.click(screen.getByRole("button", { name: /Create a Household/ }))
-    fireEvent.change(screen.getByLabelText(/Household Name/), {
+    fireEvent.click(screen.getByRole("button", { name: /Create a household/ }))
+    fireEvent.change(screen.getByLabelText(/Household name/), {
       target: { value: "Our Place" },
     })
     fireEvent.change(screen.getByLabelText(/Description/), {
       target: { value: "   " },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Create Household" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create household" }))
 
     expect(await screen.findByText("Yours today")).toBeTruthy()
     expect(
@@ -250,14 +250,14 @@ describe("household onboarding", () => {
 
   it("rejects descriptions over 2000 characters with a clear message", async () => {
     await openWelcome()
-    fireEvent.click(screen.getByRole("button", { name: /Create a Household/ }))
-    fireEvent.change(screen.getByLabelText(/Household Name/), {
+    fireEvent.click(screen.getByRole("button", { name: /Create a household/ }))
+    fireEvent.change(screen.getByLabelText(/Household name/), {
       target: { value: "Our Place" },
     })
     fireEvent.change(screen.getByLabelText(/Description/), {
       target: { value: "x".repeat(2001) },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Create Household" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create household" }))
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Household description must be at most 2000 characters.",
@@ -353,9 +353,9 @@ describe("household onboarding", () => {
       .mockResolvedValueOnce(jsonResponse([household]))
       .mockResolvedValueOnce(jsonResponse(dashboard))
 
-    fireEvent.click(screen.getByRole("button", { name: /Create a Household/ }))
-    fireEvent.change(screen.getByLabelText(/Household Name/), { target: { value: household.name } })
-    const submit = screen.getByRole("button", { name: "Create Household" })
+    fireEvent.click(screen.getByRole("button", { name: /Create a household/ }))
+    fireEvent.change(screen.getByLabelText(/Household name/), { target: { value: household.name } })
+    const submit = screen.getByRole("button", { name: "Create household" })
     fireEvent.click(submit)
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([, options]) => options?.method === "POST")).toBe(true),
@@ -373,14 +373,14 @@ describe("household onboarding", () => {
       .mockResolvedValueOnce(jsonResponse({ token: "csrf", headerName: "X-CSRF-TOKEN" }))
       .mockResolvedValueOnce(jsonResponse({ message: "backend details" }, 400))
 
-    fireEvent.click(screen.getByRole("button", { name: /Create a Household/ }))
-    fireEvent.change(screen.getByLabelText(/Household Name/), { target: { value: "Our Place" } })
-    fireEvent.click(screen.getByRole("button", { name: "Create Household" }))
+    fireEvent.click(screen.getByRole("button", { name: /Create a household/ }))
+    fireEvent.change(screen.getByLabelText(/Household name/), { target: { value: "Our Place" } })
+    fireEvent.click(screen.getByRole("button", { name: "Create household" }))
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Please check your information",
     )
-    expect(screen.getByRole("heading", { name: "Create Household" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Create household" })).toBeTruthy()
     expect(screen.queryByText("Yours today")).toBeNull()
   })
 
@@ -391,7 +391,7 @@ describe("household onboarding", () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
-    expect(await screen.findByRole("button", { name: "Sign In" })).toBeTruthy()
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy()
     expect(
       fetchMock.mock.calls.some(([url]) => url === "http://localhost:8080/api/auth/logout"),
     ).toBe(true)

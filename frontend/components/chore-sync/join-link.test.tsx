@@ -316,7 +316,7 @@ describe("household link join", () => {
     render(<AppShell initialScreen="join-link" joinToken={token} />)
 
     expect(
-      await screen.findByRole("heading", { name: "This link doesn’t work anymore." }, launch),
+      await screen.findByRole("heading", { name: /^This invite isn’t valid\sanymore\.$/ }, launch),
     ).toBeTruthy()
     expect(screen.queryByText(/invite code/i)).toBeNull()
     expect(screen.getByRole("button", { name: "Go to DirtyDuty" })).toBeTruthy()
@@ -330,7 +330,7 @@ describe("household link join", () => {
     fireEvent.change(field, {
       target: { value: `  ${window.location.origin}/join/${token} ` },
     })
-    fireEvent.click(await screen.findByRole("button", { name: "Join Household" }, launch))
+    fireEvent.click(await screen.findByRole("button", { name: "Join household" }, launch))
 
     expect(await screen.findByRole("button", { name: "Join The Common Room" })).toBeTruthy()
     await waitFor(() =>
@@ -344,7 +344,7 @@ describe("household link join", () => {
 
     const field = await screen.findByLabelText("Invite link", {}, launch)
     fireEvent.change(field, { target: { value: "abCd12" } })
-    fireEvent.click(await screen.findByRole("button", { name: "Join Household" }, launch))
+    fireEvent.click(await screen.findByRole("button", { name: "Join household" }, launch))
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "That doesn’t look like an invite link. Ask a housemate to send you the link.",

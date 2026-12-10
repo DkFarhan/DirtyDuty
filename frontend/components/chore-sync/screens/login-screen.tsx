@@ -196,7 +196,7 @@ export function LoginScreen() {
             disabled={isSubmitting}
             type="submit"
           >
-            {isSubmitting ? "Signing In..." : "Sign In"}
+            {isSubmitting ? "Signing in…" : "Sign in"}
           </button>
         </div>
       </form>
@@ -213,7 +213,7 @@ export function LoginScreen() {
             onClick={() => void linkGoogle()}
             type="button"
           >
-            {linkBusy ? "Linking Google..." : "Sign in and link Google"}
+            {linkBusy ? "Linking Google…" : "Sign in and link Google"}
           </button>
         </div>
       )}

@@ -168,8 +168,9 @@
 }
 
 .contents a {
-  display: inline-block;
-  padding-block: 4px;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
   font-size: 0.875rem;
   line-height: 1.5;
 }

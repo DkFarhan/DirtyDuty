@@ -61,7 +61,7 @@ export function WelcomeScreen() {
                 <HousePlus aria-hidden="true" size={21} />
               </span>
               <span className={styles.choiceTitle}>
-                Create a Household <ArrowRight aria-hidden="true" size={18} />
+                Create a household <ArrowRight aria-hidden="true" size={18} />
               </span>
               <span className={styles.choiceText}>Start fresh and invite your housemates.</span>
             </button>
@@ -74,7 +74,7 @@ export function WelcomeScreen() {
                 <Link2 aria-hidden="true" size={20} />
               </span>
               <span className={styles.choiceTitle}>
-                Join a Household <ArrowRight aria-hidden="true" size={18} />
+                Join a household <ArrowRight aria-hidden="true" size={18} />
               </span>
               <span className={styles.choiceText}>Join with a link from a housemate.</span>
             </button>

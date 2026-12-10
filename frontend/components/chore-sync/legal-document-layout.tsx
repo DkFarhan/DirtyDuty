@@ -1,5 +1,6 @@
 import { ProductLogo } from "@/components/brand/product-logo"
 import { LegalDocumentBackLink } from "@/components/chore-sync/legal-document-back-link"
+import { ThemeProvider } from "@/components/theme/theme-provider"
 import styles from "./legal-document-layout.module.css"
 
 export type LegalDocumentSectionLink = {
@@ -20,23 +21,26 @@ export function LegalDocumentLayout({
   effectiveDate,
   children,
 }: LegalDocumentLayoutProps) {
+  // Follows the system light/dark setting live, like the app, unless a theme was saved.
   return (
-    <div className={styles.page}>
-      <header className={styles.siteHeader}>
-        <div className={styles.headerInner}>
-          <div className={styles.headerNav}>
-            <LegalDocumentBackLink />
-            <ProductLogo className={styles.logo} themeAware />
+    <ThemeProvider>
+      <div className={styles.page}>
+        <header className={styles.siteHeader}>
+          <div className={styles.headerInner}>
+            <div className={styles.headerNav}>
+              <LegalDocumentBackLink />
+              <ProductLogo className={styles.logo} themeAware />
+            </div>
+            <div className={styles.headerCopy}>
+              <p className={styles.eyebrow}>{eyebrow}</p>
+              <h1 className={styles.title}>{title}</h1>
+              <p className={styles.effectiveDate}>Effective date: {effectiveDate}</p>
+            </div>
           </div>
-          <div className={styles.headerCopy}>
-            <p className={styles.eyebrow}>{eyebrow}</p>
-            <h1 className={styles.title}>{title}</h1>
-            <p className={styles.effectiveDate}>Effective date: {effectiveDate}</p>
-          </div>
-        </div>
-      </header>
-      {children}
-    </div>
+        </header>
+        {children}
+      </div>
+    </ThemeProvider>
   )
 }
 

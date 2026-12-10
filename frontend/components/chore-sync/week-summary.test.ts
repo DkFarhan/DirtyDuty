@@ -75,7 +75,7 @@ describe("YOUR WEEK summary", () => {
     ] as const) {
       expect(WEEK_SUMMARY_TEMPLATES[state]).toHaveLength(5)
     }
-    expect(WEEK_SUMMARY_TEMPLATES.OVERDUE[0].title).toBe("You've got unfinished business 👀")
+    expect(WEEK_SUMMARY_TEMPLATES.OVERDUE[0].title).toBe("You've got unfinished business.")
     expect(WEEK_SUMMARY_TEMPLATES.DUE_TODAY[0].body).toBe("Then you're clear.")
     expect(WEEK_SUMMARY_TEMPLATES.ALL_COMPLETE[3].title).toBe("Chore zero achieved.")
     expect(WEEK_SUMMARY_TEMPLATES.ON_TRACK[0].body).toBe(

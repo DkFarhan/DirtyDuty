@@ -195,9 +195,9 @@ export function JoinLinkScreen() {
   if (phase.kind === "invalid") {
     return (
       <JoinLayout
-        description="Someone in the household may have reset it. Ask them to send you the new link."
+        description="Ask a housemate to send you a new invite link."
         eyebrow="Invite link"
-        title="This link doesn’t work anymore."
+        title="This invite isn’t valid anymore."
       >
         <div className={styles.joinActions}>
           <button className={styles.primaryButton} onClick={() => leaveTo("welcome")} type="button">

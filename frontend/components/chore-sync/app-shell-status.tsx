@@ -4,7 +4,7 @@ export function AppShellLoading() {
   return (
     <div className={styles.screen} role="status">
       <span aria-hidden="true" className={styles.spinner} />
-      <p className={styles.loadingMessage}>Loading...</p>
+      <p className={styles.loadingMessage}>Loading…</p>
     </div>
   )
 }
@@ -12,7 +12,7 @@ export function AppShellLoading() {
 export function AppShellError({
   title,
   message,
-  retryLabel = "Try Again",
+  retryLabel = "Try again",
   onRetry,
 }: {
   /** A short heading above the message, e.g. "Can't reach DirtyDuty" when offline. */

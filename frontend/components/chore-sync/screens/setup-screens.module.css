@@ -10,7 +10,9 @@
   --page-danger: #8e2733;
   --page-danger-bg: #fff0ee;
   --page-danger-border: #b56e78;
-  --page-primary-foreground: #fff;
+  /* Home's primary button (chore-card-tokens.module.css --primary-bg / --primary-text). */
+  --page-primary-bg: #10756f;
+  --page-primary-foreground: #ffffff;
   min-height: 100vh;
   min-height: 100dvh;
   padding: calc(20px + var(--app-safe-top)) 24px max(32px, env(safe-area-inset-bottom));
@@ -33,7 +35,8 @@
   --page-danger: #f8b9ba;
   --page-danger-bg: #20323b;
   --page-danger-border: #b67c84;
-  --page-primary-foreground: #061923;
+  --page-primary-bg: #79e7de;
+  --page-primary-foreground: #06222a;
   background:
     radial-gradient(ellipse at 92% 9%, rgb(13 87 91 / 31%), transparent 30rem),
     radial-gradient(ellipse at -5% 62%, rgb(45 52 96 / 22%), transparent 34rem), var(--page-bg);
@@ -389,19 +392,19 @@
 .primaryButton {
   display: inline-flex;
   width: 100%;
-  min-height: 52px;
+  min-height: 48px;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   padding: 0 18px;
-  border: 1px solid var(--page-accent);
-  border-radius: 15px;
-  background: var(--page-accent);
+  border: 1px solid var(--page-primary-bg);
+  border-radius: 14px;
+  background: var(--page-primary-bg);
   color: var(--page-primary-foreground);
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
   transition:
     background 150ms ease,
     border-color 150ms ease,
@@ -410,9 +413,9 @@
 }
 
 .primaryButton:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--page-accent) 80%, #061923);
-  background: color-mix(in srgb, var(--page-accent) 88%, #061923);
-  box-shadow: 0 9px 22px color-mix(in srgb, var(--page-accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--page-primary-bg) 80%, #061923);
+  background: color-mix(in srgb, var(--page-primary-bg) 88%, #061923);
+  box-shadow: 0 9px 22px color-mix(in srgb, var(--page-primary-bg) 20%, transparent);
 }
 
 .primaryButton:disabled {
@@ -484,7 +487,6 @@
 /* A longer question than other setup titles: smaller and balanced so it sits on two lines on a
    phone. */
 .personalizationCard .title {
-  font-size: clamp(28px, 7.2vw, 36px);
   text-wrap: balance;
 }
 
@@ -757,18 +759,18 @@
 .emailCorrectionButton {
   display: inline-flex;
   width: 100%;
-  min-height: 52px;
+  min-height: 48px;
   align-items: center;
   justify-content: center;
   padding: 0 18px;
-  border: 1px solid var(--page-accent);
-  border-radius: 15px;
-  background: var(--page-accent);
+  border: 1px solid var(--page-primary-bg);
+  border-radius: 14px;
+  background: var(--page-primary-bg);
   color: var(--page-primary-foreground);
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
   transition:
     background 150ms ease,
     border-color 150ms ease,
@@ -778,9 +780,9 @@
 
 .emailPrimaryButton:hover:not(:disabled),
 .emailCorrectionButton:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--page-accent) 80%, #061923);
-  background: color-mix(in srgb, var(--page-accent) 88%, #061923);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--page-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--page-primary-bg) 80%, #061923);
+  background: color-mix(in srgb, var(--page-primary-bg) 88%, #061923);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--page-primary-bg) 16%, transparent);
 }
 
 .emailPrimaryButton:active:not(:disabled),
@@ -949,8 +951,8 @@
 
 :global(.dark) .emailPrimaryButton:hover:not(:disabled),
 :global(.dark) .emailCorrectionButton:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--page-accent) 80%, #061923);
-  background: color-mix(in srgb, var(--page-accent) 88%, #061923);
+  border-color: color-mix(in srgb, var(--page-primary-bg) 80%, #061923);
+  background: color-mix(in srgb, var(--page-primary-bg) 88%, #061923);
 }
 
 :global(.dark) .emailPrimaryButton:disabled,
@@ -1204,13 +1206,4 @@
 .inlineLink:disabled {
   cursor: wait;
   opacity: 0.7;
-}
-
-/* Join Household accepts a pasted link or a code. */
-.linkOrCodeInput {
-  min-height: 70px;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-align: center;
 }

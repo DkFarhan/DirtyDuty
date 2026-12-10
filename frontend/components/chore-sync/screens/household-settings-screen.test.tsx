@@ -307,6 +307,33 @@ describe("household settings screen", () => {
     ).toBe("true")
   })
 
+  it("keeps Save off until a field actually changes", async () => {
+    render(<HouseholdSettingsScreen />)
+    const save = (await screen.findByRole("button", {
+      name: "Save household details",
+    })) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    const name = screen.getByLabelText("Household name")
+    fireEvent.change(name, { target: { value: "Home A, upstairs" } })
+    expect(save.disabled).toBe(false)
+    fireEvent.change(name, { target: { value: " Home A " } })
+    expect(save.disabled).toBe(true)
+    expect(
+      (screen.getByRole("button", { name: "Save default style" }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it("previews the Wall of Shame with a sample housemate, not a real one", async () => {
+    mocks.settings.mockResolvedValue({
+      ...homeASettings,
+      progressEnabled: true,
+      wallOfShameEnabled: false,
+    })
+    render(<HouseholdSettingsScreen />)
+    await screen.findByRole("switch", { name: "Show the Wall of Shame" })
+    expect(screen.getByText("Alex")).toBeTruthy()
+  })
+
   it("keeps a Wall of Shame toggle when an older details save lands after it", async () => {
     const homeA = { ...homeASettings, progressEnabled: true, wallOfShameEnabled: false }
     mocks.settings.mockResolvedValue(homeA)
@@ -319,6 +346,9 @@ describe("household settings screen", () => {
     const toggle = await screen.findByRole("switch", { name: "Show the Wall of Shame" })
 
     // The details save is in flight while the Wall of Shame is switched on and saved.
+    fireEvent.change(screen.getByLabelText("Household name"), {
+      target: { value: "Home A renamed" },
+    })
     fireEvent.click(screen.getByRole("button", { name: "Save household details" }))
     fireEvent.click(toggle)
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))

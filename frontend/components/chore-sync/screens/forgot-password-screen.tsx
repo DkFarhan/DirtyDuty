@@ -10,8 +10,10 @@ import {
   saveAuthDraft,
 } from "@/lib/auth/auth-draft"
 import { useChoreSync } from "@/lib/chore-sync/store"
+import { formatCountdown } from "@/lib/datetime"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { PasswordInput } from "@/components/ui/password-input"
+import { getSupportEmail } from "../support-message"
 import { AuthScreenLayout } from "./auth-screen-layout"
 import styles from "./auth-screens.module.css"
 
@@ -137,6 +139,7 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
   }
 
   const confirmationState = Boolean(confirmationEmail)
+  const supportEmail = getSupportEmail()
 
   return (
     <AuthScreenLayout
@@ -144,7 +147,7 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
       centeredBrand
       description={
         confirmationState
-          ? "Recovery guidance for your account."
+          ? "We’ve sent a link to reset your password."
           : "Enter your email and we’ll send reset instructions if an account is registered."
       }
       eyebrow={confirmationState ? "Account recovery" : "Account security"}
@@ -155,16 +158,22 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
         {confirmationState ? (
           <>
             <div className={styles.success} role="status">
-              If your account is eligible for recovery, we&apos;ll send instructions to your email.
+              If an account uses this email, we&apos;ll send it a password reset link.
             </div>
             <p className={styles.confirmationEmail}>{confirmationEmail}</p>
             <p className={styles.supportingText}>
-              Check your inbox and spam folder. Password reset links expire after 30 minutes;
-              recovery codes expire after 10 minutes.
+              Check your inbox and spam folder. The link expires after 30&nbsp;minutes.
             </p>
             <p className={`${styles.supportingText} mt-2`}>
-              If you no longer have access to this email or still need help, contact DirtyDuty
-              support.
+              If you no longer have access to this email or still need help,{" "}
+              {supportEmail ? (
+                <a className={styles.legalLink} href={`mailto:${supportEmail}`}>
+                  contact DirtyDuty&nbsp;support
+                </a>
+              ) : (
+                "contact DirtyDuty support"
+              )}
+              .
             </p>
 
             {!showRecoveryCodeForm ? (
@@ -235,7 +244,7 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
                   }
                   type="submit"
                 >
-                  {recoveryBusy ? "Recovering account..." : "Verify code and continue"}
+                  {recoveryBusy ? "Recovering account…" : "Verify code and continue"}
                 </button>
               </form>
             )}
@@ -244,7 +253,7 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
               <p className={styles.panelTitle}>Didn&apos;t receive an email?</p>
               {cooldown > 0 ? (
                 <p className={styles.timer} role="timer">
-                  Resend available in {cooldown} {cooldown === 1 ? "second" : "seconds"}.
+                  Resend available in {formatCountdown(cooldown * 1000)}
                 </p>
               ) : (
                 <button
@@ -253,7 +262,7 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
                   onClick={() => void sendResetRequest(true)}
                   type="button"
                 >
-                  {busy ? "Sending..." : "Resend email"}
+                  {busy ? "Sending…" : "Resend email"}
                 </button>
               )}
             </div>
@@ -305,7 +314,7 @@ export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: str
                 disabled={busy || !email.trim()}
                 type="submit"
               >
-                {busy ? "Sending..." : "Send reset instructions"}
+                {busy ? "Sending…" : "Send reset instructions"}
               </button>
             </div>
           </form>
