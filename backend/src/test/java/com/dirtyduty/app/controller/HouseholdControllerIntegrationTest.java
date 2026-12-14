@@ -2536,6 +2536,69 @@ class HouseholdControllerIntegrationTest {
         .andExpect(jsonPath("$.lists[0].name").value("Shopping"));
   }
 
+  /**
+   * Versions are compared by value, not as boxed Longs (which only matched by chance up to 127).
+   */
+  @Test
+  void editVersionsAboveOneHundredTwentySevenStillMatchAndAStaleOneIsRefused() throws Exception {
+    WebSession owner = login("versionabove127");
+    UUID householdId = createHousehold(owner, "Version Home", "UTC");
+    String base = "/api/households/" + householdId;
+    MvcResult created =
+        mockMvc
+            .perform(
+                post(base + "/chores")
+                    .cookie(owner.cookie())
+                    .header(owner.csrfHeader(), owner.csrfToken())
+                    .contentType(APPLICATION_JSON)
+                    .content(
+                        """
+                        {
+                          "title": "Dishes",
+                          "schedule": {
+                            "recurrenceRule": "FREQ=DAILY",
+                            "timezone": "UTC",
+                            "startsOn": "%s",
+                            "assignmentStrategy": "FIXED",
+                            "fixedAssigneeUserId": "%s"
+                          }
+                        }
+                        """
+                            .formatted(LocalDate.now(ZoneOffset.UTC), owner.userId())))
+            .andExpect(status().isCreated())
+            .andReturn();
+    UUID choreId =
+        UUID.fromString(
+            objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+    jdbcTemplate.update("UPDATE chore_schedules SET version=200 WHERE chore_id=?", choreId);
+
+    mockMvc
+        .perform(
+            put(base + "/chores/" + choreId)
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken())
+                .contentType(APPLICATION_JSON)
+                .content("{\"version\":200,\"title\":\"Wash the dishes\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.title").value("Wash the dishes"))
+        .andExpect(jsonPath("$.version").value(201));
+    assertThat(choreVersion(choreId)).isEqualTo(201);
+
+    mockMvc
+        .perform(
+            put(base + "/chores/" + choreId)
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken())
+                .contentType(APPLICATION_JSON)
+                .content("{\"version\":199,\"title\":\"Do the dishes\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").value("CHORE_EDIT_CONFLICT"));
+    assertThat(choreVersion(choreId)).isEqualTo(201);
+    mockMvc
+        .perform(get(base + "/chores/" + choreId).cookie(owner.cookie()))
+        .andExpect(jsonPath("$.title").value("Wash the dishes"));
+  }
+
   @Test
   void dashboardIncludesPersonalOverdueCarryoverOutsideCurrentWeek() throws Exception {
     WebSession owner = login("overduecarryover");

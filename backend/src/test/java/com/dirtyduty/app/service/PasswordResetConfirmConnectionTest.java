@@ -29,22 +29,22 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
- * B2: confirming a password reset holds one database connection at a time. The rate limiter (its
- * own REQUIRES_NEW transaction) runs before the reset transaction opens, and the sessions are
- * signed out (Spring Session's own transaction) after it commits; nothing runs inside it that would
- * need a second pooled connection.
+ * B2: confirming a password reset holds one database connection at a time, in order: the rate
+ * limiter (its own REQUIRES_NEW transaction), a read-only check of the link, signing out the
+ * account's sessions (Spring Session's own transaction), the reset transaction, then signing out
+ * once more. Nothing runs inside a transaction that would need a second pooled connection.
  */
 class PasswordResetConfirmConnectionTest {
   private final List<String> calls = new ArrayList<>();
   private boolean inResetTransaction;
 
-  /** Records when the reset transaction is open; every getTransaction is the reset's own. */
+  /** Records when a transaction is open, and whether it is the read-only check. */
   private final PlatformTransactionManager transactions =
       new PlatformTransactionManager() {
         @Override
         public TransactionStatus getTransaction(TransactionDefinition definition) {
           inResetTransaction = true;
-          calls.add("begin");
+          calls.add(definition.isReadOnly() ? "begin read-only" : "begin");
           return new SimpleTransactionStatus(true);
         }
 
@@ -63,7 +63,7 @@ class PasswordResetConfirmConnectionTest {
 
   @Test
   @SuppressWarnings("unchecked")
-  void theLimiterRunsBeforeAndTheSignOutAfterTheResetTransactionNeverInsideIt() {
+  void eachStepRunsOnItsOwnAndSessionsAreSignedOutBeforeAndAfterTheReset() {
     UUID userId = UUID.randomUUID();
     String email = "reset-" + userId + "@example.test";
     User user = mock(User.class);
@@ -71,6 +71,7 @@ class PasswordResetConfirmConnectionTest {
     when(user.getEmail()).thenReturn(email);
 
     UserRepository users = mock(UserRepository.class);
+    when(users.findById(userId)).thenReturn(Optional.of(user));
     when(users.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
     JdbcTemplate jdbc = mock(JdbcTemplate.class);
     when(jdbc.queryForObject(anyString(), eq(UUID.class), any(Object[].class)))
@@ -123,6 +124,10 @@ class PasswordResetConfirmConnectionTest {
     assertThat(calls)
         .containsExactly(
             "limiter in tx=false",
+            "begin read-only",
+            "query in tx=true",
+            "commit",
+            "sign-out in tx=false",
             "begin",
             "query in tx=true",
             "query in tx=true",
