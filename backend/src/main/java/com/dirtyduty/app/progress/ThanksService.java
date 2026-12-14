@@ -170,7 +170,8 @@ public class ThanksService {
     jdbc.query(
         """
             SELECT DISTINCT ON (a.id) a.id AS assignment_id, c.id, c.completed_by_user_id,
-                   u.display_name, u.avatar_url, c.completed_at, a.title_snapshot,
+                   CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+                   u.avatar_url, c.completed_at, a.title_snapshot,
                    cat.name AS category_name
             FROM chore_assignments a
             JOIN chore_completions c ON c.assignment_id=a.id
@@ -237,7 +238,8 @@ public class ThanksService {
     Map<String, Integer> stickerCounts = new LinkedHashMap<>();
     jdbc.query(
         """
-            SELECT t.sender_user_id, u.display_name, u.avatar_url, t.source_type, t.source_id,
+            SELECT t.sender_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=t.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+                   u.avatar_url, t.source_type, t.source_id,
                    t.sticker_key,
                    CASE t.source_type
                        WHEN 'COMPLETION' THEN (SELECT a.title_snapshot FROM chore_completions c
@@ -284,7 +286,8 @@ public class ThanksService {
       // Current only: the latest attempt on an occurrence that is still COMPLETED.
       jdbc.query(
           """
-              SELECT c.id, c.completed_by_user_id, u.display_name, u.avatar_url, c.completed_at,
+              SELECT c.id, c.completed_by_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=c.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+                     u.avatar_url, c.completed_at,
                      a.title_snapshot, cat.name AS category_name
               FROM chore_completions c
               JOIN chore_assignments a ON a.id=c.assignment_id AND a.status='COMPLETED'
@@ -306,7 +309,8 @@ public class ThanksService {
     } else {
       jdbc.query(
           """
-              SELECT p.id, p.fixed_by_user_id, u.display_name, u.avatar_url, p.fixed_at, p.title
+              SELECT p.id, p.fixed_by_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=p.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+                     u.avatar_url, p.fixed_at, p.title
               FROM board_posts p
               LEFT JOIN users u ON u.id=p.fixed_by_user_id
               WHERE p.household_id=? AND p.id = ANY(CAST(? AS uuid[]))
@@ -356,7 +360,8 @@ public class ThanksService {
     Map<UUID, List<Row>> rows = new HashMap<>();
     jdbc.query(
         """
-            SELECT t.source_id, t.sender_user_id, u.display_name, u.avatar_url, t.sticker_key
+            SELECT t.source_id, t.sender_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=t.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+                   u.avatar_url, t.sticker_key
             FROM thanks t
             JOIN users u ON u.id=t.sender_user_id
             WHERE t.household_id=? AND t.source_type=? AND t.source_id = ANY(CAST(? AS uuid[]))

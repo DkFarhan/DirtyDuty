@@ -21,7 +21,15 @@ public class DefaultNotificationGenerator implements NotificationGenerator {
    * two notifications, though they share the household reference. Their key adds the persisted
    * event's id, so only a re-delivery of the same event deduplicates.
    */
-  private static final Set<String> PER_EVENT_TYPES = Set.of("HOUSEHOLD_JOINED");
+  private static final Set<String> PER_EVENT_TYPES =
+      Set.of(
+          "HOUSEHOLD_JOINED",
+          "HOUSEHOLD_MEMBER_LEFT",
+          "HOUSEHOLD_NEW_OWNER",
+          "HOUSEHOLD_OWNER_CHANGED",
+          "CHORE_NEEDS_SOMEONE",
+          "CHORE_TURN_MOVED",
+          "CHORE_COVERING");
 
   private final NotificationTemplateResolver templateResolver;
   private final JdbcTemplate jdbc;

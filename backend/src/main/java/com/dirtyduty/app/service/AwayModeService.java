@@ -57,6 +57,7 @@ public class AwayModeService {
   private final BoardPostService boardPostService;
   private final NotificationEventService notificationEventService;
   private final AwayPeriods awayPeriods;
+  private final MembershipNotices notices;
   private Clock clock = Clock.systemUTC();
 
   public AwayModeService(
@@ -67,7 +68,8 @@ public class AwayModeService {
       EntityManager entityManager,
       BoardPostService boardPostService,
       NotificationEventService notificationEventService,
-      AwayPeriods awayPeriods) {
+      AwayPeriods awayPeriods,
+      MembershipNotices notices) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.occurrenceService = occurrenceService;
@@ -76,6 +78,7 @@ public class AwayModeService {
     this.boardPostService = boardPostService;
     this.notificationEventService = notificationEventService;
     this.awayPeriods = awayPeriods;
+    this.notices = notices;
   }
 
   /** Tests pin the clock; {@code null} restores the system clock. */
@@ -326,8 +329,18 @@ public class AwayModeService {
   // ---- Helpers ---------------------------------------------------------------------------------
 
   private void replan(Access access) {
+    List<MembershipNotices.Cover> coversBefore =
+        notices.covers(access.householdId(), access.targetId());
     occurrenceService.replanForAway(access.householdId());
     cancelAwayReminders(access.householdId(), access.targetId());
+    // Whoever now covers one of their turns hears it (not whoever set the away dates).
+    notices.covering(
+        access.householdId(),
+        access.targetId(),
+        access.targetName(),
+        coversBefore,
+        notices.covers(access.householdId(), access.targetId()),
+        access.actorId());
   }
 
   /**

@@ -3,9 +3,11 @@ package com.dirtyduty.app.service;
 import com.dirtyduty.app.entity.ChoreSchedule;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
+import com.dirtyduty.app.entity.enums.AssignmentStrategy;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import jakarta.persistence.EntityManager;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -77,28 +80,66 @@ public class MembershipExitCleanupService {
   private final JdbcTemplate jdbc;
   private final ChoreScheduleRepository scheduleRepository;
   private final EntityManager entityManager;
+  private final ChoreRequestService choreRequests;
+  private final ObjectProvider<OccurrenceService> occurrences;
+  private final MembershipNotices notices;
 
   public MembershipExitCleanupService(
       JdbcTemplate jdbc,
       ChoreScheduleRepository scheduleRepository,
       EntityManager entityManager,
-      ChoreRequestService choreRequests) {
+      ChoreRequestService choreRequests,
+      ObjectProvider<OccurrenceService> occurrences,
+      MembershipNotices notices) {
     this.jdbc = jdbc;
     this.scheduleRepository = scheduleRepository;
     this.entityManager = entityManager;
     this.choreRequests = choreRequests;
+    this.occurrences = occurrences;
+    this.notices = notices;
   }
 
-  private final ChoreRequestService choreRequests;
+  /** What leaving did to the leaver's chores: re-planned, or left with nobody. */
+  private record ScheduleOutcome(List<ChoreSchedule> carryOn, List<ChoreSchedule> needSomeone) {}
 
-  /**
-   * Reconciles only current/future PENDING assignments. Past-dated overdue work and SUBMITTED or
-   * completed assignments retain their existing audit and approval state.
-   */
+  /** As below, for someone leaving on their own (leaving, or deleting their account). */
   @Transactional(propagation = Propagation.MANDATORY)
   public int cleanupMembershipExit(UUID householdId, UUID userId) {
+    return cleanupMembershipExit(householdId, userId, userId);
+  }
+
+  /**
+   * Everything that follows a member leaving, being removed or deleting their account (the same in
+   * each case). Only current/future PENDING assignments are reconciled: past-dated overdue work and
+   * SUBMITTED or completed assignments keep their audit and approval state.
+   *
+   * <p>Their chores carry on with the people still in them, at once: a rotation is re-planned to
+   * the others with no gaps, a group chore carries on without them. A chore that only they did
+   * "needs someone": it is paused with its upcoming turns cancelled, and owners and admins are told
+   * once. Then the household hears they left, and anyone whose next turn moved is told. {@code
+   * actorId} (who did it) is never told about it. Returns how many chores now need someone.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public int cleanupMembershipExit(UUID householdId, UUID userId, UUID actorId) {
+    return cleanupMembershipExit(householdId, userId, actorId, false);
+  }
+
+  /**
+   * As above. {@code accountDeleted}: they are deleting their account, so the notices never carry
+   * their name, only "Former member".
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public int cleanupMembershipExit(
+      UUID householdId, UUID userId, UUID actorId, boolean accountDeleted) {
     lockHousehold(householdId);
     entityManager.flush();
+    // The household's own date on the scheduling clock, so the turns cancelled here are exactly
+    // the ones the re-plan fills (not the database server's date).
+    LocalDate today = notices.today(householdId);
+    Map<UUID, Map<UUID, MembershipNotices.Turn>> turnsBefore = notices.nextTurns(householdId);
+    String realName =
+        jdbc.queryForObject("SELECT display_name FROM users WHERE id=?", String.class, userId);
+    String memberName = accountDeleted ? MemberNames.FORMER_MEMBER : realName;
 
     List<UUID> scheduleIds =
         jdbc.query(
@@ -115,7 +156,7 @@ public class MembershipExitCleanupService {
                     SELECT a.schedule_id
                     FROM chore_assignments a
                     WHERE a.household_id=? AND a.schedule_id IS NOT NULL
-                      AND (a.scheduled_for >= CURRENT_DATE OR a.kind_snapshot <> 'CALENDAR')
+                      AND (a.scheduled_for >= ? OR a.kind_snapshot <> 'CALENDAR')
                       AND a.status='PENDING'
                       AND (
                         a.assigned_to_user_id=?
@@ -135,19 +176,85 @@ public class MembershipExitCleanupService {
             userId,
             userId.toString(),
             householdId,
+            today,
             userId,
             userId);
 
-    int pausedSchedules = reconcileSchedules(scheduleIds, userId);
+    ScheduleOutcome outcome = reconcileSchedules(scheduleIds, userId);
     entityManager.flush();
-    reconcileAssignments(householdId, userId);
+    reconcileAssignments(householdId, userId, today);
     // Their hand-off and swap requests close, and any whose chores just changed (E11).
     choreRequests.closeForMember(householdId, userId);
     cleanupAway(householdId, userId);
     cleanupBoard(householdId, userId);
     cancelMemberNotifications(householdId, userId);
     entityManager.flush();
-    return pausedSchedules;
+
+    // The chores they were in carry on with the others now, not on the next generation pass.
+    OccurrenceService occurrenceService = occurrences.getObject();
+    for (ChoreSchedule schedule : outcome.carryOn()) {
+      occurrenceService.replanAfterExit(schedule);
+    }
+    entityManager.flush();
+
+    // Notifications last (lock order): the household update, chores with nobody left, then
+    // whoever's next turn moved. Older notifications stop naming them.
+    renameInPastNotifications(householdId, userId, realName);
+    notices.memberLeft(householdId, memberName, actorId);
+    notices.needsSomeone(
+        householdId,
+        outcome.needSomeone().stream().map(schedule -> schedule.getChore().getTitle()).toList(),
+        memberName,
+        actorId);
+    notices.turnsMoved(
+        householdId,
+        turnsBefore,
+        notices.nextTurns(householdId),
+        new java.util.HashSet<>(java.util.Arrays.asList(actorId, userId)));
+    entityManager.flush();
+    return outcome.needSomeone().size();
+  }
+
+  /**
+   * Notifications other people already have stop naming someone who left: a message or title that
+   * starts with their name ("Ben completed ...") reads "Former member completed ..." instead, the
+   * one label used for ex-members everywhere.
+   */
+  private void renameInPastNotifications(UUID householdId, UUID userId, String name) {
+    if (name == null || name.isBlank()) {
+      return;
+    }
+    String renamed =
+        """
+        CASE WHEN left(%1$s, length(?))=?
+                  AND (length(%1$s)=length(?) OR substr(%1$s, length(?)+1, 1) !~ '[[:alnum:]]')
+             THEN ? || substr(%1$s, length(?)+1) ELSE %1$s END
+        """;
+    jdbc.update(
+        "UPDATE notifications n SET title="
+            + renamed.formatted("n.title")
+            + ", message="
+            + renamed.formatted("n.message")
+            + """
+             FROM notification_events e
+            WHERE e.id=n.event_id AND e.household_id=? AND e.actor_user_id=?
+              AND n.recipient_user_id<>?
+            """,
+        name,
+        name,
+        name,
+        name,
+        MemberNames.FORMER_MEMBER,
+        name,
+        name,
+        name,
+        name,
+        name,
+        MemberNames.FORMER_MEMBER,
+        name,
+        householdId,
+        userId,
+        userId);
   }
 
   /**
@@ -305,8 +412,15 @@ public class MembershipExitCleanupService {
             notificationId));
   }
 
-  private int reconcileSchedules(List<UUID> scheduleIds, UUID departingUserId) {
-    int pausedSchedules = 0;
+  /**
+   * Takes the leaver out of each chore's people. A chore with someone left carries on with them
+   * (fewer people per turn if fewer are left than it needed). A chore with nobody left (only the
+   * leaver did it) needs someone: it is paused, and stays paused until an owner or admin chooses
+   * who does it. A chore without a list of people (no rotation) is left as it was.
+   */
+  private ScheduleOutcome reconcileSchedules(List<UUID> scheduleIds, UUID departingUserId) {
+    List<ChoreSchedule> carryOn = new ArrayList<>();
+    List<ChoreSchedule> needSomeone = new ArrayList<>();
     List<ChoreSchedule> schedules = scheduleRepository.findAllById(scheduleIds);
     for (ChoreSchedule schedule : schedules) {
       entityManager.refresh(schedule);
@@ -341,6 +455,12 @@ public class MembershipExitCleanupService {
         remainingOffsets.remove(departingUserId.toString());
         config.put("turnOffsets", remainingOffsets);
       }
+      boolean hasPeople = schedule.getAssignmentStrategy() != AssignmentStrategy.MANUAL;
+      if (hasPeople && !remaining.isEmpty() && remaining.size() < peopleNeeded(config)) {
+        // Fewer people left than a turn needed: each turn goes to everyone who is left (a group
+        // chore carries on without them), and an edit still validates.
+        config.put("peopleNeeded", remaining.size());
+      }
       schedule.setStrategyConfig(config);
 
       if (fixedStrategy) {
@@ -356,16 +476,26 @@ public class MembershipExitCleanupService {
         schedule.setFixedAssignee(null);
       }
 
-      if (schedule.isActive() && remaining.size() < peopleNeeded(config)) {
+      if (hasPeople && remaining.isEmpty()) {
+        // Nobody left to do it: paused and flagged (stored, not inferred), so Manage chores asks
+        // for someone. Its upcoming turns stay cancelled until then.
+        boolean newlyNeeded = schedule.isActive() && !schedule.isNeedsSomeone();
         schedule.setActive(false);
-        pausedSchedules++;
+        schedule.setNeedsSomeone(true);
+        if (newlyNeeded) {
+          needSomeone.add(schedule);
+        }
+      } else {
+        carryOn.add(schedule);
       }
+      // The chore's people changed: an edit form opened before this is stale.
+      schedule.setVersion(schedule.getVersion() + 1);
       scheduleRepository.save(schedule);
     }
-    return pausedSchedules;
+    return new ScheduleOutcome(carryOn, needSomeone);
   }
 
-  private void reconcileAssignments(UUID householdId, UUID departingUserId) {
+  private void reconcileAssignments(UUID householdId, UUID departingUserId, LocalDate today) {
     List<UUID> assignmentIds =
         jdbc.query(
             """
@@ -374,7 +504,7 @@ public class MembershipExitCleanupService {
             WHERE a.household_id=?
               -- An "After it's done" or "When needed" open copy is the live occurrence even when
               -- overdue; the next generation pass repairs it if it ends up cancelled here.
-              AND (a.scheduled_for >= CURRENT_DATE OR a.kind_snapshot <> 'CALENDAR')
+              AND (a.scheduled_for >= ? OR a.kind_snapshot <> 'CALENDAR')
               AND a.status='PENDING'
               AND (
                 a.assigned_to_user_id=?
@@ -389,6 +519,7 @@ public class MembershipExitCleanupService {
             """,
             (rs, row) -> rs.getObject("id", UUID.class),
             householdId,
+            today,
             departingUserId,
             departingUserId);
 

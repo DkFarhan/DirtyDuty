@@ -12,7 +12,7 @@ import com.dirtyduty.app.dto.auth.CsrfResponse;
 import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.BadgeService;
-import com.dirtyduty.app.progress.ProgressScoringService;
+import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.service.AuthService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,8 +50,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class ProgressMedalsTitlesIntegrationTest {
   private static final String PASSWORD = "StrongPassword123!";
   private static final Instant NOW = Instant.parse("2026-11-25T15:00:00Z");
-  private static final LocalDate THIS_WEEK =
-      ProgressScoringService.currentWeekStart(NOW, ZoneOffset.UTC);
+  private static final LocalDate THIS_WEEK = ProgressWeeks.openWeek(NOW, ZoneOffset.UTC);
 
   @TestConfiguration
   static class FixedClock {
@@ -364,7 +363,7 @@ class ProgressMedalsTitlesIntegrationTest {
         points,
         UUID.randomUUID(),
         at.atOffset(ZoneOffset.UTC),
-        ProgressScoringService.currentWeekStart(at, ZoneOffset.UTC),
+        ProgressWeeks.openWeek(at, ZoneOffset.UTC),
         !takeover,
         dueAt == null ? null : dueAt.toString(),
         takeover ? UUID.randomUUID().toString() : userId.toString());

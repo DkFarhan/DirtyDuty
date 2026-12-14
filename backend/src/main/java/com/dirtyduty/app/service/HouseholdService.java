@@ -41,6 +41,7 @@ public class HouseholdService {
   private final UserRepository userRepository;
   private final JdbcTemplate jdbc;
   private final PasswordEncoder passwordEncoder;
+  private final MembershipNotices notices;
 
   public HouseholdService(
       HouseholdRepository householdRepository,
@@ -49,7 +50,8 @@ public class HouseholdService {
       UserRepository userRepository,
       MembershipExitCleanupService membershipExitCleanupService,
       JdbcTemplate jdbc,
-      PasswordEncoder passwordEncoder) {
+      PasswordEncoder passwordEncoder,
+      MembershipNotices notices) {
     this.householdRepository = householdRepository;
     this.householdMembershipRepository = householdMembershipRepository;
     this.choreCategoryRepository = choreCategoryRepository;
@@ -57,6 +59,7 @@ public class HouseholdService {
     this.userRepository = userRepository;
     this.jdbc = jdbc;
     this.passwordEncoder = passwordEncoder;
+    this.notices = notices;
   }
 
   @Transactional(readOnly = true)
@@ -277,7 +280,8 @@ public class HouseholdService {
             "SELECT invite_link_version FROM households WHERE id=?", Integer.class, householdId));
     householdMembershipRepository.save(targetMembership);
     int pausedScheduleCount =
-        membershipExitCleanupService.cleanupMembershipExit(householdId, targetUserId);
+        membershipExitCleanupService.cleanupMembershipExit(
+            householdId, targetUserId, actorUser.getId());
 
     recordActivityEvent(
         householdId,
@@ -342,6 +346,8 @@ public class HouseholdService {
     }
 
     householdMembershipRepository.saveAll(activeMembers);
+    notices.ownerChanged(
+        householdId, targetUserId, targetMembership.getUser().getDisplayName(), actorUser.getId());
     recordActivityEvent(
         householdId,
         actorUser.getId(),

@@ -206,7 +206,8 @@ public class CalendarService {
     Map<UUID, List<AssigneeResponse>> assignees = new HashMap<>();
     jdbc.query(
         """
-            SELECT aa.assignment_id, aa.user_id, u.display_name
+            SELECT aa.assignment_id, aa.user_id,
+                   CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END display_name
             FROM chore_assignment_assignees aa
             JOIN chore_assignments a ON a.id=aa.assignment_id
             LEFT JOIN chore_schedules s ON s.id=a.schedule_id
@@ -263,7 +264,8 @@ public class CalendarService {
     Map<UUID, List<AssigneeResponse>> turns = new HashMap<>();
     jdbc.query(
         """
-            SELECT aa.assignment_id, aa.user_id, u.display_name
+            SELECT aa.assignment_id, aa.user_id,
+                   CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END display_name
             FROM chore_assignment_assignees aa
             JOIN chore_assignments a ON a.id=aa.assignment_id
             LEFT JOIN chore_schedules s ON s.id=a.schedule_id

@@ -89,6 +89,18 @@ function minutesUp(minutes: number | null) {
   return Math.min(MAX_MINUTES, minutes < 60 ? minutes + 5 : minutes + 15)
 }
 
+/** A 409 from an edit based on an older version of the chore (someone else saved since). */
+function isEditConflict(cause: unknown) {
+  if (!(cause instanceof ApiError) || cause.status !== 409) return false
+  const details = cause.details
+  return (
+    details !== null &&
+    typeof details === "object" &&
+    "error" in details &&
+    (details as { error: unknown }).error === "CHORE_EDIT_CONFLICT"
+  )
+}
+
 /** The open occurrence the edit hero describes: whose turn, when it's due, when it was last done. */
 function openOccurrence(
   dashboard: Awaited<ReturnType<typeof choreApi.dashboard>>,
@@ -105,7 +117,8 @@ function openOccurrence(
 }
 
 export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
-  const { state, screen, navigate, editingChoreId, choreDraft, clearChoreDraft } = useChoreSync()
+  const { state, screen, navigate, editingChoreId, editChoreStep, choreDraft, clearChoreDraft } =
+    useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const isEditing = screen === "edit-chore"
   /**
@@ -131,6 +144,10 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<QuickError | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  /** Someone else saved the chore after this form loaded: the edit is kept until Reload. */
+  const [conflict, setConflict] = useState(false)
+  /** Bumped by Reload to load the chore again. */
+  const [reloads, setReloads] = useState(0)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -245,6 +262,10 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         setOptions(nextOptions)
         setValues(nextValues)
         setSavedValues(JSON.stringify(nextValues))
+        setConflict(false)
+        setSaveError(null)
+        // "Choose who" on a chore that needs someone opens straight on Who.
+        if (loaded && editChoreStep === "who") setSheet("who")
       } catch (cause) {
         if (!cancelled) {
           setLoadError(
@@ -261,8 +282,9 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     return () => {
       cancelled = true
     }
-    // The draft is read once, when the form opens, so it isn't a dependency.
-  }, [editingChoreId, householdId, isEditing, missingChore, timezone, viewerId])
+    // The draft and the opening step are read once, when the form opens, so they aren't
+    // dependencies; Reload (reloads) loads the chore again.
+  }, [editingChoreId, householdId, isEditing, missingChore, reloads, timezone, viewerId])
 
   // "What needs doing?" gets focus when a new chore's form appears.
   const ready = values !== null
@@ -307,13 +329,21 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     setSaveError(null)
     try {
       if (isEditing && editingChoreId) {
-        await choreApi.update(householdId, editingChoreId, result.request)
+        await choreApi.update(householdId, editingChoreId, {
+          ...result.request,
+          version: chore?.version ?? 0,
+        })
       } else {
         await choreApi.create(householdId, result.request)
       }
       invalidateChores()
       exit()
     } catch (cause) {
+      if (isEditConflict(cause)) {
+        // Nothing was overwritten: the form stays open with this edit until Reload.
+        setConflict(true)
+        return
+      }
       setSaveError(
         cause instanceof ApiError ? cause.message : "Unable to save this chore. Please try again.",
       )
@@ -824,6 +854,21 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
 
       <div className={styles.footer}>
         <div className={styles.footerInner}>
+          {conflict && (
+            <div className={styles.footerConflict} role="alert">
+              <p className={styles.footerError}>
+                Someone else changed this chore. Reload to see their changes.
+              </p>
+              <button
+                className={styles.footerConflictAction}
+                onClick={() => setReloads((count) => count + 1)}
+                type="button"
+              >
+                <RefreshCw aria-hidden="true" size={14} />
+                Reload
+              </button>
+            </div>
+          )}
           {saveError && (
             <p className={styles.footerError} role="alert">
               {saveError}

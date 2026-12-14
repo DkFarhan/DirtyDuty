@@ -188,7 +188,8 @@ public class ProgressStoriesService {
     List<Map<String, Object>> results =
         jdbc.queryForList(
             """
-                SELECT r.user_id, u.display_name, r.counted, r.done, r.on_time, r.unfinished,
+                SELECT r.user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=r.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END display_name,
+                       r.counted, r.done, r.on_time, r.unfinished,
                        r.outcome, r.points, r.rank, r.on_time_rate, r.streak_after
                 FROM weekly_results r JOIN users u ON u.id=r.user_id
                 WHERE r.household_id=? AND r.week_start=?

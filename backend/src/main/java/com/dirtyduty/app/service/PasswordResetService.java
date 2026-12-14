@@ -21,7 +21,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class PasswordResetService {
@@ -43,6 +45,7 @@ public class PasswordResetService {
   private final int emailLimit;
   private final int ipLimit;
   private final int confirmIpLimit;
+  private final TransactionTemplate transaction;
 
   public PasswordResetService(
       UserRepository userRepository,
@@ -52,6 +55,7 @@ public class PasswordResetService {
       PersistentAuthRateLimiter rateLimiter,
       PasswordLoginProtectionService loginProtection,
       FindByIndexNameSessionRepository<? extends Session> sessions,
+      PlatformTransactionManager transactionManager,
       @Value("${app.auth.password-reset.enabled:false}") boolean enabled,
       @Value("${app.auth.email-verification.enabled:false}") boolean emailVerificationEnabled,
       @Value("${app.auth.password-reset.token-ttl:30m}") Duration ttl,
@@ -71,6 +75,7 @@ public class PasswordResetService {
     this.emailLimit = emailLimit;
     this.ipLimit = ipLimit;
     this.confirmIpLimit = confirmIpLimit;
+    this.transaction = new TransactionTemplate(transactionManager);
   }
 
   @Transactional
@@ -148,11 +153,15 @@ public class PasswordResetService {
   }
 
   /**
+   * One database connection at a time on this unauthenticated endpoint: the rate limiter commits
+   * its own short transaction first, then the reset runs in one transaction, and the person's
+   * sessions are signed out after it commits (Spring Session uses a transaction of its own). None
+   * of them waits for a second pooled connection while holding the first.
+   *
    * @return whether the password was changed (false: the link is invalid or expired)
    * @throws PasswordResetRateLimitedException when this address is rate limited; the link isn't
    *     looked at, so it may still be good
    */
-  @Transactional
   public boolean confirm(String token, String newPassword, String sourceIp) {
     if (!enabled || token == null || !token.matches("[A-Za-z0-9_-]{43}")) {
       return false;
@@ -163,7 +172,16 @@ public class PasswordResetService {
     if (newPassword == null || newPassword.length() < 12 || newPassword.length() > 128) {
       return false;
     }
+    String changedFor = transaction.execute(status -> resetPassword(token, newPassword));
+    if (changedFor == null) {
+      return false;
+    }
+    invalidateSessions(changedFor);
+    return true;
+  }
 
+  /** The reset itself, in the caller's transaction. Returns the account's email, or null. */
+  private String resetPassword(String token, String newPassword) {
     UUID userId;
     try {
       userId =
@@ -178,7 +196,7 @@ public class PasswordResetService {
               UUID.class,
               tokenHash(token));
     } catch (org.springframework.dao.EmptyResultDataAccessException exception) {
-      return false;
+      return null;
     }
 
     User user =
@@ -186,7 +204,7 @@ public class PasswordResetService {
             .findByIdForUpdate(userId)
             .filter(found -> found.getAccountStatus() == AccountStatus.ACTIVE)
             .orElse(null);
-    if (user == null) return false;
+    if (user == null) return null;
     if (emailVerificationEnabled && user.getEmailVerifiedAt() == null) {
       jdbc.update(
           """
@@ -196,7 +214,7 @@ public class PasswordResetService {
           """,
           tokenHash(token),
           userId);
-      return false;
+      return null;
     }
 
     if (user.getPasswordHash() != null
@@ -219,7 +237,7 @@ public class PasswordResetService {
           tokenHash(token),
           userId);
     } catch (org.springframework.dao.EmptyResultDataAccessException exception) {
-      return false;
+      return null;
     }
 
     user.setPasswordHash(passwordEncoder.encode(newPassword));
@@ -228,8 +246,7 @@ public class PasswordResetService {
     jdbc.update(
         "UPDATE password_reset_token SET used_at = COALESCE(used_at, NOW()) WHERE user_id = ?",
         userId);
-    invalidateSessions(user.getEmail());
-    return true;
+    return user.getEmail();
   }
 
   public String genericResponse() {

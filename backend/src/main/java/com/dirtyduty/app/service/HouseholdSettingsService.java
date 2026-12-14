@@ -33,17 +33,20 @@ public class HouseholdSettingsService {
   private final HouseholdMembershipRepository membershipRepository;
   private final UserRepository userRepository;
   private final MembershipExitCleanupService membershipExitCleanupService;
+  private final MembershipNotices notices;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   public HouseholdSettingsService(
       JdbcTemplate jdbc,
       HouseholdMembershipRepository membershipRepository,
       UserRepository userRepository,
-      MembershipExitCleanupService membershipExitCleanupService) {
+      MembershipExitCleanupService membershipExitCleanupService,
+      MembershipNotices notices) {
     this.jdbc = jdbc;
     this.membershipRepository = membershipRepository;
     this.userRepository = userRepository;
     this.membershipExitCleanupService = membershipExitCleanupService;
+    this.notices = notices;
   }
 
   @Transactional(readOnly = true)
@@ -216,6 +219,11 @@ public class HouseholdSettingsService {
       targetMembership.setRole(HouseholdRole.OWNER);
       membershipRepository.saveAll(java.util.List.of(membership, targetMembership));
       membershipExitCleanupService.cleanupMembershipExit(householdId, membership.getUser().getId());
+      notices.ownerChanged(
+          householdId,
+          targetMembership.getUser().getId(),
+          targetMembership.getUser().getDisplayName(),
+          membership.getUser().getId());
       recordActivityEvent(
           householdId,
           membership.getUser().getId(),
@@ -255,7 +263,7 @@ public class HouseholdSettingsService {
     membership.setLeftAt(OffsetDateTime.now(ZoneOffset.UTC));
     membership.setRole(HouseholdRole.MEMBER);
     membershipRepository.save(membership);
-    membershipExitCleanupService.cleanupMembershipExit(householdId, userId);
+    membershipExitCleanupService.cleanupMembershipExit(householdId, userId, userId, true);
     recordActivityEvent(
         householdId, userId, "MEMBER_LEFT", "HOUSEHOLD_MEMBERSHIP", userId, Map.of());
   }

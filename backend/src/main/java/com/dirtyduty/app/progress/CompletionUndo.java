@@ -1,6 +1,5 @@
 package com.dirtyduty.app.progress;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -68,20 +67,11 @@ public class CompletionUndo {
       weeks =
           jdbc.query(
               """
-                  SELECT c.completed_at, a.due_at, a.scheduled_for
-                  FROM chore_completions c JOIN chore_assignments a ON a.id=c.assignment_id
-                  WHERE c.id=?
+                  SELECT c.completed_at FROM chore_completions c WHERE c.id=?
                   """,
-              (rs, row) -> {
-                Instant completedAt =
-                    rs.getObject("completed_at", OffsetDateTime.class).toInstant();
-                LocalDate due =
-                    ProgressWeeks.dueDate(
-                        rs.getObject("due_at", OffsetDateTime.class),
-                        rs.getObject("scheduled_for", LocalDate.class),
-                        zone);
-                return ProgressScoringService.weekStartFor(completedAt, due, zone);
-              },
+              (rs, row) ->
+                  ProgressScoringService.weekStartFor(
+                      rs.getObject("completed_at", OffsetDateTime.class).toInstant(), zone),
               completionId);
     }
     for (LocalDate week : weeks) {

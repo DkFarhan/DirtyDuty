@@ -240,6 +240,39 @@ describe("admin screen household isolation", () => {
     await waitFor(() => expect(mocks.pause).toHaveBeenCalledWith("home-a", "chore-a"))
   })
 
+  it("shows an amber Needs someone chip with a Choose who action for a chore nobody is left to do", async () => {
+    const orphaned = {
+      ...choreA,
+      title: "Take out the bins",
+      schedule: {
+        recurrenceRule: "FREQ=WEEKLY;BYDAY=MO",
+        timezone: "UTC",
+        startsOn: "2026-10-05",
+        endsOn: null,
+        dueTime: null,
+        assignmentStrategy: "FIXED" as const,
+        peopleNeeded: 1,
+        fixedAssigneeUserId: null,
+        participantUserIds: [],
+        active: false,
+        needsSomeone: true,
+      },
+    }
+    mocks.list.mockResolvedValueOnce([orphaned])
+
+    render(<AdminScreen />)
+    const card = (await screen.findByRole("heading", { name: "Take out the bins" })).closest(
+      "article",
+    ) as HTMLElement
+    const chip = within(card).getByText("Needs someone")
+    expect(chip.className).toContain(designStyles.needsSomeonePill)
+    expect(within(card).queryByText("Active")).toBeNull()
+    expect(within(card).queryByText(/Fixed assignment/)).toBeNull()
+
+    fireEvent.click(within(card).getByRole("button", { name: "Choose who" }))
+    expect(mocks.editChore).toHaveBeenCalledWith(orphaned.id, "who")
+  })
+
   it("contains focus in the archive dialog and restores its action trigger", async () => {
     render(<AdminScreen />)
     await screen.findByRole("heading", { name: "Home A chore" })

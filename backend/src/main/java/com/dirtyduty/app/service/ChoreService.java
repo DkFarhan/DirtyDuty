@@ -22,6 +22,7 @@ import com.dirtyduty.app.entity.enums.HouseholdRole;
 import com.dirtyduty.app.entity.enums.IntervalUnit;
 import com.dirtyduty.app.entity.enums.MembershipStatus;
 import com.dirtyduty.app.entity.enums.ScheduleKind;
+import com.dirtyduty.app.exception.ChoreEditConflictException;
 import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
@@ -261,9 +262,34 @@ public class ChoreService {
   @Transactional
   public ChoreResponse updateChore(
       UUID householdId, UUID choreId, ChoreRequest request, Authentication authentication) {
+    return updateChore(householdId, choreId, request, authentication, false);
+  }
+
+  /**
+   * As above. {@code versionRequired} (the API): an edit must say which version it was based on,
+   * checked after permission so someone who can't edit is told that first.
+   */
+  @Transactional
+  public ChoreResponse updateChore(
+      UUID householdId,
+      UUID choreId,
+      ChoreRequest request,
+      Authentication authentication,
+      boolean versionRequired) {
     lockHousehold(householdId);
     authorize(householdId, authentication);
     Chore chore = findMutableChore(householdId, choreId);
+    if (versionRequired && request.version() == null) {
+      throw new InvalidHouseholdException("This page is out of date. Reload to edit this chore.");
+    }
+    // Optimistic locking (under the household lock, so two saves are checked one after the
+    // other): an edit based on an older version is refused rather than overwriting the other one.
+    java.util.Optional<ChoreSchedule> current =
+        choreScheduleRepository.findByChore_IdAndHousehold_IdForUpdate(choreId, householdId);
+    long currentVersion = current.map(ChoreSchedule::getVersion).orElse(0L);
+    if (request.version() != null && request.version().longValue() != currentVersion) {
+      throw new ChoreEditConflictException();
+    }
     choreSteps.validate(request.steps());
     String reminderMode = ReminderModes.parse(request.reminderMode());
     applyChoreFields(chore, householdId, request);
@@ -276,7 +302,19 @@ public class ChoreService {
       choreRepository.save(chore);
       cancelPlannedReminders(chore.getId());
     }
+    bumpVersion(householdId, choreId);
     return toResponse(chore);
+  }
+
+  /** Every saved change to a chore makes edit forms opened before it stale. */
+  private void bumpVersion(UUID householdId, UUID choreId) {
+    choreScheduleRepository
+        .findByChore_IdAndHousehold_IdForUpdate(choreId, householdId)
+        .ifPresent(
+            schedule -> {
+              schedule.setVersion(schedule.getVersion() + 1);
+              choreScheduleRepository.saveAndFlush(schedule);
+            });
   }
 
   @Transactional
@@ -290,6 +328,7 @@ public class ChoreService {
         .ifPresent(
             schedule -> {
               schedule.setActive(false);
+              schedule.setVersion(schedule.getVersion() + 1);
               occurrenceService.synchronizeSchedule(schedule);
             });
     return toResponse(chore);
@@ -314,6 +353,9 @@ public class ChoreService {
               occurrenceService.validateOneTimeActivation(schedule);
               chore.setActive(true);
               schedule.setActive(true);
+              // Its people were just checked, so it no longer needs someone.
+              schedule.setNeedsSomeone(false);
+              schedule.setVersion(schedule.getVersion() + 1);
               occurrenceService.synchronizeSchedule(schedule, true, true);
             });
     chore.setActive(true);
@@ -574,6 +616,9 @@ public class ChoreService {
     }
     schedule.setStrategyConfig(config);
     schedule.setActive(chore.isActive());
+    // The people were chosen (and checked above): a chore that needed someone has them now, and
+    // the revival below brings its cancelled turns back.
+    schedule.setNeedsSomeone(false);
     // A COUNT series keeps its total across rule edits (see anchorCountRemainder); an edit that
     // leaves the rule and start date alone keeps the existing anchor.
     if (parsedRule == null || parsedRule.count().isEmpty()) {
@@ -846,9 +891,12 @@ public class ChoreService {
   }
 
   private ChoreResponse toResponse(Chore chore) {
+    java.util.Optional<ChoreSchedule> stored =
+        choreScheduleRepository.findByChore_IdAndHousehold_Id(
+            chore.getId(), chore.getHousehold().getId());
+    long scheduleVersion = stored.map(ChoreSchedule::getVersion).orElse(0L);
     ChoreScheduleResponse scheduleResponse =
-        choreScheduleRepository
-            .findByChore_IdAndHousehold_Id(chore.getId(), chore.getHousehold().getId())
+        stored
             .map(
                 schedule ->
                     new ChoreScheduleResponse(
@@ -869,7 +917,8 @@ public class ChoreService {
                         schedule.getIntervalUnit(),
                         schedule.getBackstopDays(),
                         RotationConfig.everyone(schedule.getStrategyConfig()),
-                        RotationConfig.weeks(schedule.getStrategyConfig())))
+                        RotationConfig.weeks(schedule.getStrategyConfig()),
+                        schedule.isNeedsSomeone()))
             .orElse(null);
     return new ChoreResponse(
         chore.getId(),
@@ -887,7 +936,8 @@ public class ChoreService {
         chore.getUpdatedAt(),
         scheduleResponse,
         choreSteps.stepsOf(chore.getId()),
-        chore.getReminderMode());
+        chore.getReminderMode(),
+        scheduleVersion);
   }
 
   private List<ChoreCategoryResponse> categoriesFor(UUID householdId) {

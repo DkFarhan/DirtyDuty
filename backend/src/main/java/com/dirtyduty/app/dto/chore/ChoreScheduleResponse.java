@@ -11,7 +11,8 @@ import java.util.UUID;
 /**
  * {@code recurrenceRule} is null for AFTER_COMPLETION and AS_NEEDED schedules. {@code everyone}:
  * the people are every active member, including people who join later. {@code rotationWeeks}: Week
- * by week, each person has it for this many weeks (null otherwise).
+ * by week, each person has it for this many weeks (null otherwise). {@code needsSomeone}: everyone
+ * who did it has left, so it is paused until an owner or admin chooses who does it.
  */
 public record ChoreScheduleResponse(
     String recurrenceRule,
@@ -29,4 +30,5 @@ public record ChoreScheduleResponse(
     IntervalUnit intervalUnit,
     Integer backstopDays,
     boolean everyone,
-    Integer rotationWeeks) {}
+    Integer rotationWeeks,
+    boolean needsSomeone) {}

@@ -259,7 +259,8 @@ public class ChoreController {
       @PathVariable UUID choreId,
       @Valid @RequestBody ChoreRequest request,
       Authentication authentication) {
-    return choreService.updateChore(householdId, choreId, request, authentication);
+    // An edit says which version it was based on, so a stale one can't overwrite another save.
+    return choreService.updateChore(householdId, choreId, request, authentication, true);
   }
 
   @PostMapping("/chores/{choreId}/pause")

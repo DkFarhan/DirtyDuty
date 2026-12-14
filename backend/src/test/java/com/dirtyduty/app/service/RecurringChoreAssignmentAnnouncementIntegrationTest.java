@@ -1488,7 +1488,7 @@ class RecurringChoreAssignmentAnnouncementIntegrationTest {
   }
 
   @Test
-  void ordinaryGenerationDoesNotReopenExitCancelledRecurringAssignments() {
+  void theExitReplansTheLeaversTurnAndOrdinaryGenerationKeepsIt() {
     UUID ownerId = createUser("exit-generation-owner");
     UUID departingUserId = createUser("exit-generation-member");
     householdId = createHousehold(ownerId);
@@ -1546,9 +1546,11 @@ class RecurringChoreAssignmentAnnouncementIntegrationTest {
       generateHousehold();
     }
 
-    assertThat(assignmentStatus(exitCancelledId)).isEqualTo("CANCELLED");
-    assertThat(assignmentPrimaryAssignee(exitCancelledId)).isNull();
-    assertThat(normalizedAssignees(exitCancelledId)).isEmpty();
+    // The exit re-planned the leaver's turn to the one still in the rotation (PR A1), and
+    // ordinary generation afterwards keeps it as it is.
+    assertThat(assignmentStatus(exitCancelledId)).isEqualTo("PENDING");
+    assertThat(assignmentPrimaryAssignee(exitCancelledId)).isEqualTo(ownerId);
+    assertThat(normalizedAssignees(exitCancelledId)).containsExactly(ownerId);
     assertThat(assignmentStatus(unaffectedId)).isEqualTo("PENDING");
     assertThat(assignmentPrimaryAssignee(unaffectedId)).isEqualTo(ownerId);
     assertThat(normalizedAssignees(unaffectedId)).containsExactly(ownerId);

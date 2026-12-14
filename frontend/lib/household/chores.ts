@@ -63,6 +63,11 @@ export type ChoreSchedule = {
   everyone?: boolean | null
   /** Week by week: each person has it for this many weeks; null for other chores. */
   rotationWeeks?: number | null
+  /**
+   * Everyone who did it has left: it is paused until an owner or admin chooses who does it.
+   * Absent from older responses.
+   */
+  needsSomeone?: boolean
 }
 
 export type Chore = {
@@ -84,6 +89,8 @@ export type Chore = {
   steps?: ChoreStep[]
   /** Its reminder level (E13). Absent from older responses. */
   reminderMode?: ReminderMode
+  /** The version an edit is based on; sent back with the edit (409 when someone saved since). */
+  version?: number
 }
 
 /** One step of a chore's checklist (E12). */
@@ -117,7 +124,7 @@ export type ChoreRequest = {
   estimatedMinutes: number | null
   requiresVerification: boolean
   /** {@link ChoreSchedule.everyone}: every member, now and later (participantUserIds sets a rotation's order). */
-  schedule: Omit<ChoreSchedule, "active"> & { backstopEnabled?: boolean | null }
+  schedule: Omit<ChoreSchedule, "active" | "needsSomeone"> & { backstopEnabled?: boolean | null }
   /**
    * The whole checklist in order; an existing step keeps its id (and its ticks). Leaving it out
    * keeps the chore's steps as they are.
@@ -125,6 +132,8 @@ export type ChoreRequest = {
   steps?: { id: string | null; text: string }[]
   /** The reminder level (E13); left out, a new chore takes the household default. */
   reminderMode?: ReminderMode
+  /** Edits only: the {@link Chore.version} the form loaded. */
+  version?: number
 }
 
 export type AssignmentDTO = {

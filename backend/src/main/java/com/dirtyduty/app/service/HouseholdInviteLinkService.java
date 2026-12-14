@@ -28,6 +28,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
@@ -63,6 +64,7 @@ public class HouseholdInviteLinkService {
   private final MembershipExitCleanupService membershipExitCleanupService;
   private final NotificationEventService notificationEventService;
   private final ObjectProvider<OccurrenceService> occurrenceService;
+  private final MembershipNotices notices;
   private final PersistentAuthRateLimiter rateLimiter;
   private final byte[] secret;
   private final String appBaseUrl;
@@ -75,6 +77,7 @@ public class HouseholdInviteLinkService {
       MembershipExitCleanupService membershipExitCleanupService,
       NotificationEventService notificationEventService,
       ObjectProvider<OccurrenceService> occurrenceService,
+      MembershipNotices notices,
       PersistentAuthRateLimiter rateLimiter,
       @Value("${app.households.invite-link-secret:}") String secret,
       @Value("${app.base-url}") String appBaseUrl) {
@@ -91,6 +94,7 @@ public class HouseholdInviteLinkService {
     this.membershipExitCleanupService = membershipExitCleanupService;
     this.notificationEventService = notificationEventService;
     this.occurrenceService = occurrenceService;
+    this.notices = notices;
     this.rateLimiter = rateLimiter;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
     this.appBaseUrl =
@@ -234,8 +238,12 @@ public class HouseholdInviteLinkService {
     membership.setRemovedAtLinkVersion(null);
     householdMembershipRepository.save(membership);
     // Chores shared with everyone take the new member in now (level), not on the next pass.
+    // Anyone whose next turn moved because of that is told (not the person joining).
     householdMembershipRepository.flush();
+    Map<UUID, Map<UUID, MembershipNotices.Turn>> turnsBefore = notices.nextTurns(householdId);
     occurrenceService.getObject().generateHousehold(householdId);
+    notices.turnsMoved(
+        householdId, turnsBefore, notices.nextTurns(householdId), Set.of(user.getId()));
 
     if (rejoining) {
       jdbc.update(
