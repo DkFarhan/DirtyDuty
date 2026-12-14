@@ -17,6 +17,11 @@ updates:
       frontend-dependencies:
         patterns:
           - "*"
+    ignore:
+      # Blocked until typescript-eslint supports TypeScript 7; the grouped PR
+      # fails CI otherwise. Remove this rule once it does.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "maven"
     directory: "/backend"

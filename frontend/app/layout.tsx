@@ -1,4 +1,3 @@
-import { Analytics } from "@vercel/analytics/next"
 import type { Viewport } from "next"
 import { Inter, Libre_Baskerville } from "next/font/google"
 import "./globals.css"
@@ -48,10 +47,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="antialiased">
-        {children}
-        {process.env.NODE_ENV === "production" && <Analytics />}
-      </body>
+      <body className="antialiased">{children}</body>
     </html>
   )
 }
