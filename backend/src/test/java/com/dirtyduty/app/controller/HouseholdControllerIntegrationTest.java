@@ -2611,8 +2611,11 @@ class HouseholdControllerIntegrationTest {
             householdId);
     UUID choreId = UUID.randomUUID();
     UUID assignmentId = UUID.randomUUID();
-    LocalDate currentWeekMonday = LocalDate.now(ZoneOffset.UTC).with(java.time.DayOfWeek.MONDAY);
-    LocalDate priorSunday = currentWeekMonday.minusDays(1);
+    // The day before the open Progress week starts (the same source the dashboard uses), so it
+    // is last week's chore at any time, including Monday morning before the noon close.
+    LocalDate openWeek =
+        com.dirtyduty.app.progress.ProgressWeeks.openWeek(java.time.Instant.now(), ZoneOffset.UTC);
+    LocalDate priorSunday = openWeek.minusDays(1);
     OffsetDateTime dueAt = priorSunday.atTime(23, 0).atOffset(ZoneOffset.UTC);
     jdbcTemplate.update(
         """
@@ -3630,7 +3633,7 @@ class HouseholdControllerIntegrationTest {
                 INSERT INTO chore_schedules
                     (household_id, chore_id, recurrence_rule, timezone, starts_on,
                      assignment_strategy, strategy_config)
-                VALUES (?, ?, 'FREQ=DAILY', 'UTC', CURRENT_DATE, 'ROUND_ROBIN',
+                VALUES (?, ?, 'FREQ=DAILY', 'UTC', (NOW() AT TIME ZONE 'UTC')::date, 'ROUND_ROBIN',
                         jsonb_build_object('peopleNeeded', 1, 'participantUserIds',
                             jsonb_build_array(?::text, ?::text)))
                 """,
@@ -3645,7 +3648,7 @@ class HouseholdControllerIntegrationTest {
                 INSERT INTO chore_assignments
                     (id, household_id, chore_id, scheduled_for, status, assigned_to_user_id,
                      title_snapshot, priority_snapshot, difficulty_snapshot)
-                VALUES (?, ?, ?, CURRENT_DATE - 1, 'COMPLETED', ?, 'Old chore title', 'NORMAL', 1)
+                VALUES (?, ?, ?, (NOW() AT TIME ZONE 'UTC')::date - 1, 'COMPLETED', ?, 'Old chore title', 'NORMAL', 1)
                 """,
         historicalAssignmentId,
         householdId,
@@ -3676,7 +3679,7 @@ class HouseholdControllerIntegrationTest {
         INSERT INTO chore_assignments
             (id, household_id, chore_id, assigned_to_user_id, scheduled_for, due_at, status,
              title_snapshot, priority_snapshot, difficulty_snapshot, estimated_minutes_snapshot)
-        SELECT ?, c.household_id, c.id, ?, CURRENT_DATE + ?, TIMESTAMPTZ '2030-01-01 12:00:00+00',
+        SELECT ?, c.household_id, c.id, ?, (NOW() AT TIME ZONE 'UTC')::date + ?, TIMESTAMPTZ '2030-01-01 12:00:00+00',
                'PENDING', 'Shared exit assignment', 'NORMAL', 1, 25
         FROM chores c WHERE c.household_id=? ORDER BY c.created_at LIMIT 1
         """;
@@ -3715,7 +3718,7 @@ class HouseholdControllerIntegrationTest {
         INSERT INTO chore_assignments
             (id, household_id, chore_id, assigned_to_user_id, scheduled_for, due_at, status,
              title_snapshot, priority_snapshot, difficulty_snapshot, estimated_minutes_snapshot)
-        SELECT ?, c.household_id, c.id, ?, CURRENT_DATE, TIMESTAMPTZ '2030-01-01 12:00:00+00',
+        SELECT ?, c.household_id, c.id, ?, (NOW() AT TIME ZONE 'UTC')::date, TIMESTAMPTZ '2030-01-01 12:00:00+00',
                'SUBMITTED', 'Submitted exit assignment', 'NORMAL', 1, 25
         FROM chores c WHERE c.household_id=? ORDER BY c.created_at LIMIT 1
         """,
@@ -3727,7 +3730,7 @@ class HouseholdControllerIntegrationTest {
         INSERT INTO chore_assignments
             (id, household_id, chore_id, assigned_to_user_id, scheduled_for, due_at, status,
              title_snapshot, priority_snapshot, difficulty_snapshot, estimated_minutes_snapshot)
-        SELECT ?, c.household_id, c.id, ?, CURRENT_DATE - 1, NOW() - INTERVAL '1 day',
+        SELECT ?, c.household_id, c.id, ?, (NOW() AT TIME ZONE 'UTC')::date - 1, NOW() - INTERVAL '1 day',
                'PENDING', 'Overdue exit assignment', 'NORMAL', 1, 25
         FROM chores c WHERE c.household_id=? ORDER BY c.created_at LIMIT 1
         """,

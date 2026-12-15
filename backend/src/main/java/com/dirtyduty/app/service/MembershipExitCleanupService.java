@@ -99,8 +99,15 @@ public class MembershipExitCleanupService {
     this.notices = notices;
   }
 
-  /** What leaving did to the leaver's chores: re-planned, or left with nobody. */
-  private record ScheduleOutcome(List<ChoreSchedule> carryOn, List<ChoreSchedule> needSomeone) {}
+  /**
+   * What leaving did to the leaver's chores: re-planned ({@code carryOn}), or left with nobody
+   * ({@code nobodyLeft}); {@code needSomeone} is the part of those that only now needs someone
+   * (owners and admins are told about these).
+   */
+  private record ScheduleOutcome(
+      List<ChoreSchedule> carryOn,
+      List<ChoreSchedule> nobodyLeft,
+      List<ChoreSchedule> needSomeone) {}
 
   /** As below, for someone leaving on their own (leaving, or deleting their account). */
   @Transactional(propagation = Propagation.MANDATORY)
@@ -183,6 +190,7 @@ public class MembershipExitCleanupService {
     ScheduleOutcome outcome = reconcileSchedules(scheduleIds, userId);
     entityManager.flush();
     reconcileAssignments(householdId, userId, today);
+    cancelTurnsWithNobodyLeft(householdId, outcome.nobodyLeft(), today);
     // Their hand-off and swap requests close, and any whose chores just changed (E11).
     choreRequests.closeForMember(householdId, userId);
     cleanupAway(householdId, userId);
@@ -420,6 +428,7 @@ public class MembershipExitCleanupService {
    */
   private ScheduleOutcome reconcileSchedules(List<UUID> scheduleIds, UUID departingUserId) {
     List<ChoreSchedule> carryOn = new ArrayList<>();
+    List<ChoreSchedule> nobodyLeft = new ArrayList<>();
     List<ChoreSchedule> needSomeone = new ArrayList<>();
     List<ChoreSchedule> schedules = scheduleRepository.findAllById(scheduleIds);
     for (ChoreSchedule schedule : schedules) {
@@ -482,6 +491,7 @@ public class MembershipExitCleanupService {
         boolean newlyNeeded = schedule.isActive() && !schedule.isNeedsSomeone();
         schedule.setActive(false);
         schedule.setNeedsSomeone(true);
+        nobodyLeft.add(schedule);
         if (newlyNeeded) {
           needSomeone.add(schedule);
         }
@@ -492,7 +502,70 @@ public class MembershipExitCleanupService {
       schedule.setVersion(schedule.getVersion() + 1);
       scheduleRepository.save(schedule);
     }
-    return new ScheduleOutcome(carryOn, needSomeone);
+    return new ScheduleOutcome(carryOn, nobodyLeft, needSomeone);
+  }
+
+  /**
+   * A chore with nobody left keeps no turn anyone could still complete: every current and future
+   * PENDING turn of it is cancelled, including one handed to someone else by hand (which {@link
+   * #reconcileAssignments} leaves alone, as the leaver isn't on it). Same cutoff and same exit
+   * flag, so choosing someone brings them back. Overdue, submitted and completed turns keep their
+   * state. Their planned reminders are cancelled too, as for a paused chore.
+   */
+  private void cancelTurnsWithNobodyLeft(
+      UUID householdId, List<ChoreSchedule> schedules, LocalDate today) {
+    for (ChoreSchedule schedule : schedules) {
+      List<UUID> turnIds =
+          jdbc.query(
+              """
+              SELECT a.id FROM chore_assignments a
+              WHERE a.household_id=? AND a.schedule_id=? AND a.status='PENDING'
+                AND (a.scheduled_for >= ? OR a.kind_snapshot <> 'CALENDAR')
+              ORDER BY a.id
+              FOR UPDATE
+              """,
+              (rs, row) -> rs.getObject("id", UUID.class),
+              householdId,
+              schedule.getId(),
+              today);
+      for (UUID turnId : turnIds) {
+        jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", turnId);
+        jdbc.update(
+            """
+            UPDATE chore_assignments
+            SET status='CANCELLED', assigned_to_user_id=NULL, updated_at=NOW(),
+                cancelled_by_membership_exit=TRUE
+            WHERE id=? AND status='PENDING'
+            """,
+            turnId);
+        cancelTimedReminders(turnId);
+      }
+    }
+  }
+
+  /** The due-soon, due-now and overdue reminders still planned for a cancelled turn. */
+  private void cancelTimedReminders(UUID assignmentId) {
+    String reminders =
+        """
+        SELECT n.id FROM notifications n
+        WHERE n.reference_type='CHORE_ASSIGNMENT' AND n.reference_id=? AND n.status='PENDING'
+          AND n.type IN ('CHORE_DUE_SOON','CHORE_DUE_NOW','CHORE_OVERDUE')
+        """;
+    jdbc.update(
+        "UPDATE notification_push_delivery_targets SET status='CANCELLED', next_attempt_at=NULL,"
+            + " updated_at=NOW() WHERE status IN ('PENDING','FAILED') AND notification_id IN ("
+            + reminders
+            + ")",
+        assignmentId);
+    jdbc.update(
+        "UPDATE notification_deliveries SET status='CANCELLED'"
+            + " WHERE status IN ('PENDING','FAILED') AND notification_id IN ("
+            + reminders
+            + ")",
+        assignmentId);
+    jdbc.update(
+        "UPDATE notifications SET status='CANCELLED' WHERE id IN (" + reminders + ")",
+        assignmentId);
   }
 
   private void reconcileAssignments(UUID householdId, UUID departingUserId, LocalDate today) {

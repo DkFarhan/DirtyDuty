@@ -220,6 +220,50 @@ class MembershipExitReplanIntegrationTest {
     assertThat(plan.values()).allSatisfy(people -> assertThat(people).containsExactly(ana));
   }
 
+  @Test
+  void aTurnHandedToSomeoneElseIsCancelledTooWhenTheChoreNeedsSomeone() {
+    UUID bins = daily("Take out the bins", AssignmentStrategy.FIXED, List.of(ben), 1);
+    UUID dishes = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana), 1);
+    // Thursday's bins turn was handed to Ana by hand: Ben isn't on it any more.
+    UUID anasTurn =
+        jdbc.queryForObject(
+            "SELECT id FROM chore_assignments WHERE chore_id=? AND planned_for=?",
+            UUID.class,
+            bins,
+            THU);
+    occurrenceService.reassign(householdId, anasTurn, List.of(ana), auth(owner));
+    assertThat(people(bins, THU)).containsExactly(ana);
+    Map<LocalDate, List<UUID>> dishesBefore = plan(dishes, WED, WED.plusDays(20));
+
+    exit(Exit.LEAVE);
+
+    assertThat(needsSomeone(bins)).isTrue();
+    // Nothing of it is left to do: Ana's turn is cancelled with the others, by the exit (so
+    // choosing someone brings it back), and can't be completed.
+    assertThat(plan(bins, WED, WED.plusDays(20))).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status || ' ' || cancelled_by_membership_exit FROM chore_assignments"
+                    + " WHERE id=?",
+                String.class,
+                anasTurn))
+        .isEqualTo("CANCELLED true");
+    assertThatThrownBy(() -> occurrenceService.complete(householdId, anasTurn, auth(ana)))
+        .isInstanceOf(RuntimeException.class);
+    // A chore Ben wasn't in is untouched.
+    assertThat(plan(dishes, WED, WED.plusDays(20))).isEqualTo(dishesBefore);
+    assertThat(needsSomeone(dishes)).isFalse();
+
+    // Choosing someone brings Thursday back with the rest.
+    choreService.updateChore(
+        householdId,
+        bins,
+        request(
+            "Take out the bins", schedule("FREQ=DAILY", AssignmentStrategy.FIXED, List.of(ana), 1)),
+        auth(owner));
+    assertThat(people(bins, THU)).containsExactly(ana);
+  }
+
   // ---- (c) "Everyone" chores carry on without them ----------------------------------------------
 
   @ParameterizedTest
