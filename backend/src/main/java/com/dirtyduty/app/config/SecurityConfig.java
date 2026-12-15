@@ -1,5 +1,7 @@
 package com.dirtyduty.app.config;
 
+import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.CredentialsVersionFilter;
 import com.dirtyduty.app.security.CustomUserDetailsService;
 import com.dirtyduty.app.security.EmailVerificationFilter;
 import com.dirtyduty.app.security.GoogleAuthenticationFailureHandler;
@@ -57,6 +59,11 @@ public class SecurityConfig {
   }
 
   @Bean
+  public CredentialsVersionFilter credentialsVersionFilter(UserRepository userRepository) {
+    return new CredentialsVersionFilter(userRepository);
+  }
+
+  @Bean
   public EmailVerificationFilter emailVerificationFilter(
       EmailVerificationService emailVerificationService, JsonMapper jsonMapper) {
     return new EmailVerificationFilter(emailVerificationService, jsonMapper);
@@ -71,6 +78,7 @@ public class SecurityConfig {
       ClientRegistrationRepository clientRegistrationRepository,
       GoogleAuthenticationSuccessHandler googleSuccessHandler,
       GoogleAuthenticationFailureHandler googleFailureHandler,
+      CredentialsVersionFilter credentialsVersionFilter,
       LegalAcceptanceFilter legalAcceptanceFilter,
       EmailVerificationFilter emailVerificationFilter)
       throws Exception {
@@ -83,6 +91,11 @@ public class SecurityConfig {
                     .ignoringRequestMatchers(
                         PathPatternRequestMatcher.withDefaults()
                             .matcher(HttpMethod.POST, "/api/household-links/preview")))
+        // Same anchor, so these run in this order: a stale session is signed out before anything
+        // else answers it.
+        .addFilterBefore(
+            credentialsVersionFilter,
+            org.springframework.security.web.access.intercept.AuthorizationFilter.class)
         .addFilterBefore(
             legalAcceptanceFilter,
             org.springframework.security.web.access.intercept.AuthorizationFilter.class)

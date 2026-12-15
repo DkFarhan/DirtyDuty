@@ -1,5 +1,6 @@
 package com.dirtyduty.app.security;
 
+import com.dirtyduty.app.repository.UserSessionState;
 import com.dirtyduty.app.service.EmailVerificationService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -38,7 +39,13 @@ public class EmailVerificationFilter extends OncePerRequestFilter {
       return;
     }
 
-    if (!verification.isVerified(authentication.getName())) {
+    // Reuses the user row CredentialsVersionFilter read for this request.
+    boolean verified =
+        request.getAttribute(CredentialsVersionFilter.STATE_ATTRIBUTE)
+                instanceof UserSessionState state
+            ? verification.isVerified(state)
+            : verification.isVerified(authentication.getName());
+    if (!verified) {
       response.setStatus(HttpServletResponse.SC_FORBIDDEN);
       response.setContentType(MediaType.APPLICATION_JSON_VALUE);
       jsonMapper.writeValue(

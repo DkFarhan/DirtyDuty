@@ -9,6 +9,7 @@ import com.dirtyduty.app.exception.EmailVerificationRateLimitException;
 import com.dirtyduty.app.exception.EmailVerificationUnavailableException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.repository.UserSessionState;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -78,6 +79,11 @@ public class EmailVerificationService {
         .findByEmailIgnoreCase(email)
         .map(user -> user.getEmailVerifiedAt() != null)
         .orElse(false);
+  }
+
+  /** {@link #isVerified(String)} for a user row already read this request. */
+  public boolean isVerified(UserSessionState state) {
+    return !enabled || state.emailVerifiedAt() != null;
   }
 
   public String sendInitial(UUID userId, String sourceIp) {
@@ -263,6 +269,7 @@ public class EmailVerificationService {
               current.setEmailVerifiedAt(OffsetDateTime.now(ZoneOffset.UTC));
               current.setPasswordHash(passwordEncoder.encode(newPassword));
               User saved = users.saveAndFlush(current);
+              users.bumpCredentialsVersion(current.getId());
               jdbc.update("DELETE FROM email_verification WHERE user_id = ?", current.getId());
               invalidateSessions(normalizedEmail);
               return saved;

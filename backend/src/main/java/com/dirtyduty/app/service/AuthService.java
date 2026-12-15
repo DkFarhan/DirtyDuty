@@ -139,6 +139,8 @@ public class AuthService {
 
     user.setPasswordHash(passwordEncoder.encode(newPassword));
     userRepository.saveAndFlush(user);
+    // Signs out every session; the deletes below are cleanup.
+    userRepository.bumpCredentialsVersion(user.getId());
     loginProtection.clearAccountFailures(user.getEmail());
     invalidateAllSessionsForUser(email);
   }
@@ -251,6 +253,7 @@ public class AuthService {
     user.setAccountStatus(AccountStatus.DELETED);
     user.setEmailVerifiedAt(null);
     userRepository.saveAndFlush(user);
+    userRepository.bumpCredentialsVersion(user.getId());
   }
 
   @Transactional

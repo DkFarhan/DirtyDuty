@@ -25,6 +25,8 @@ vi.mock("./api", () => {
     api: { get: vi.fn(), post: vi.fn() },
     clearCsrfToken: vi.fn(),
     getCsrfToken: vi.fn(),
+    setSessionEndedHandler: vi.fn(),
+    currentAuthGeneration: vi.fn(() => 0),
   }
 })
 

@@ -40,6 +40,54 @@ type CsrfResponse = {
 
 let csrfState: CsrfResponse | null = null
 
+/**
+ * Routes whose 401 means "wrong password" (or no session yet), not "this session is gone". Every
+ * other 401 comes from the server's sign-in check: the session expired or was signed out, e.g. by a
+ * password change elsewhere.
+ */
+const CREDENTIAL_401_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/register",
+  "/api/auth/google/link",
+  "/api/auth/email-verification/correct-email",
+  "/api/auth/email-verification/recovery/complete",
+])
+
+/**
+ * Calls whose success changes which session this browser has: signing in (login, register,
+ * recovery, Google link) or out. Each one starts a new auth generation. Landing back from Google
+ * sign-in is a full page load, which starts the count afresh with no older requests in flight.
+ */
+const SESSION_CHANGING_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/email-verification/recovery/complete",
+  "/api/auth/google/link",
+  "/api/auth/logout",
+  "/api/auth/change-password",
+  "/api/auth/delete-account",
+  "/api/auth/email-verification/correct-email",
+])
+
+let authGeneration = 0
+
+/**
+ * Goes up whenever a sign-in or sign-out succeeds. A 401 only ends the session if the request was
+ * sent in the current generation: a late answer to a request sent under an earlier session must not
+ * sign out someone who has just signed in again.
+ */
+export function currentAuthGeneration() {
+  return authGeneration
+}
+
+let sessionEndedHandler: (() => void) | null = null
+
+/** Called whenever an API call finds the session gone, so the app can return to sign-in. */
+export function setSessionEndedHandler(handler: (() => void) | null) {
+  sessionEndedHandler = handler
+}
+
 function errorKind(status: number): ApiErrorKind {
   if (status === 401) return "unauthenticated"
   if (status === 403) return "forbidden"
@@ -539,6 +587,7 @@ export function registerFieldErrors(error: unknown): Partial<Record<RegisterFiel
 }
 
 async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const generation = authGeneration
   const method = options.method ?? "GET"
   const headers = new Headers(options.headers)
   if (options.body !== undefined) headers.set("Content-Type", "application/json")
@@ -562,6 +611,15 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
 
   if (!response.ok) {
     if (response.status === 403) csrfState = null
+    if (
+      response.status === 401 &&
+      !CREDENTIAL_401_PATHS.has(path) &&
+      generation === authGeneration
+    ) {
+      // The session's CSRF token went with it.
+      csrfState = null
+      sessionEndedHandler?.()
+    }
     const payload = await readPayload(response)
     throw new ApiError(
       messageFor(response.status, path, payload, method),
@@ -571,6 +629,7 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
     )
   }
 
+  if (SESSION_CHANGING_PATHS.has(path)) authGeneration += 1
   const payload = await readPayload(response)
   return payload as T
 }

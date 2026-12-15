@@ -35,7 +35,8 @@ class ProfileServiceTest {
     user.setEmail("new-user@example.com");
     user.setDisplayName("Original Name");
     user.setDisplayNamePersonalizationCompleted(false);
-    when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+    when(userRepository.findByEmailIgnoreCaseForUpdate(user.getEmail()))
+        .thenReturn(Optional.of(user));
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(user.getEmail(), null, List.of());
 
