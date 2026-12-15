@@ -8,7 +8,7 @@ import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
 import { useHouseholds } from "@/lib/household/household-context"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { optimisticAssignmentCompletion } from "@/lib/household/assignment-state"
-import { completionCountsInOpenWeek, openProgressWeek } from "@/lib/progress/open-week"
+import { openProgressWeek } from "@/lib/progress/open-week"
 import {
   cardFeedback,
   CONFIRMATION_MS,
@@ -69,7 +69,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   // The Done counter: the viewer's open Progress week, the same number as Home and Progress. It
   // loads on its own (not with the lists), so nothing that discards a list load leaves it stale.
   const [weekDone, setWeekDone] = useState<number | null>(null)
-  // A refresh failed after the count may have moved: show it as unavailable until one succeeds.
+  // The count shown may no longer be right (a completion is waiting for the server's figure, or a
+  // refresh failed): show it as "—" until a status refresh returns. Never computed here.
   const [weekDoneUnavailable, setWeekDoneUnavailable] = useState(false)
   const statusSequence = useRef(0)
   const statusHouseholdId = useRef<string | null>(null)
@@ -261,14 +262,11 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       const confirmed = await choreApi.complete(household.id, assignmentId)
       requestSequence.current += 1
       progressMoments.completionConfirmed(confirmed)
-      if (
-        statusHouseholdId.current === household.id &&
-        completionCountsInOpenWeek(confirmed, household.timezone)
-      ) {
-        // Counted at once; the refresh the invalidation starts brings the server's figure, and a
-        // count fetched before this completion is dropped.
-        statusSequence.current += 1
-        setWeekDone((count) => (count === null ? count : count + 1))
+      if (statusHouseholdId.current === household.id) {
+        // Whether and where it counts is the server's call: show DONE as updating and ask again.
+        // The new request supersedes any in flight, so an older snapshot can't land after it.
+        if (weekDoneShown.current) setWeekDoneUnavailable(true)
+        void refreshStatus()
       }
       if (loadedHouseholdId.current === household.id) {
         const reconciledUpcoming = upcomingRef.current.filter(
@@ -489,7 +487,10 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
           />
         }
         onNavigate={onNavigate}
-        onRetry={() => void loadChores()}
+        onRetry={() => {
+          void loadChores()
+          void refreshStatus()
+        }}
         onAddBasics={() => void basics.add()}
         onMakeOwnChore={basics.makeOwn}
         onOpenCalendar={() => navigate("calendar")}
