@@ -658,7 +658,7 @@ class OccurrenceActionsIntegrationTest {
   // ---- Member exit ----------------------------------------------------------------------------
 
   @Test
-  void memberExitCleansUpMovedAndReassignedOccurrences() {
+  void memberExitGivesAMovedReassignedTurnBackToTheChoresPerson() {
     LocalDate planned = today.plusDays(5);
     UUID choreId = fixedChore("Clean windows", yearlyOn(planned), today, home.ana());
     UUID occurrence = occurrenceOn(choreId, planned);
@@ -668,10 +668,14 @@ class OccurrenceActionsIntegrationTest {
 
     householdService.removeMember(home.householdId(), home.ben(), auth(home.owner()));
 
-    assertThat(status(occurrence)).isEqualTo("CANCELLED");
-    assertThat(column(occurrence, "cancelled_by_membership_exit", Boolean.class)).isTrue();
+    // Ben's one-off turn (moved for him) goes back to the chore's own person on its own day, at
+    // once (PR A1); generation afterwards leaves it as it is.
+    assertThat(status(occurrence)).isEqualTo("PENDING");
+    assertThat(assignees(occurrence)).containsExactly(home.ana());
+    assertThat(column(occurrence, "scheduled_for", LocalDate.class)).isEqualTo(planned);
     occurrenceService.generateHousehold(home.householdId());
-    assertThat(status(occurrence)).isEqualTo("CANCELLED");
+    assertThat(status(occurrence)).isEqualTo("PENDING");
+    assertThat(assignees(occurrence)).containsExactly(home.ana());
     assertThat(rowCount(choreId)).isEqualTo(1);
   }
 

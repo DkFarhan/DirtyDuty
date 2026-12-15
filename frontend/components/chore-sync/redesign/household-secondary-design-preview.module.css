@@ -462,6 +462,28 @@
   color: var(--muted);
 }
 
+/* Amber: waiting on an owner or admin (everyone who did the chore has left). */
+.needsSomeonePill {
+  border: 1px solid var(--request-chip-border);
+  background: var(--request-chip-bg);
+  color: var(--request-chip-ink);
+}
+
+.chooseWhoButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--request-chip-border);
+  border-radius: 999px;
+  background: var(--request-chip-bg);
+  color: var(--request-chip-ink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 750;
+}
+
 .metaLine {
   margin: 6px 0 0;
   color: var(--muted);

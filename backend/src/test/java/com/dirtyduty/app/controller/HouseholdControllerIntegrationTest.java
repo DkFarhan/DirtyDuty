@@ -2080,7 +2080,9 @@ class HouseholdControllerIntegrationTest {
     mockMvc
         .perform(get(base + "/chores/" + choreId).cookie(owner.cookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.title").value("Sweep kitchen"));
+        .andExpect(jsonPath("$.title").value("Sweep kitchen"))
+        .andExpect(jsonPath("$.version").value(choreVersion(choreId)));
+    long opened = choreVersion(choreId);
     mockMvc
         .perform(
             put(base + "/chores/" + choreId)
@@ -2090,6 +2092,7 @@ class HouseholdControllerIntegrationTest {
                 .content(
                     """
                         {
+                          "version":%d,
                           "title": "Mop kitchen",
                           "categoryId": "%s",
                           "defaultPriority": "URGENT",
@@ -2097,11 +2100,38 @@ class HouseholdControllerIntegrationTest {
                           "estimatedMinutes": 20
                         }
                         """
-                        .formatted(categoryId)))
+                        .formatted(opened, categoryId)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.title").value("Mop kitchen"))
         .andExpect(jsonPath("$.defaultPriority").value("URGENT"))
-        .andExpect(jsonPath("$.categoryId").value(categoryId.toString()));
+        .andExpect(jsonPath("$.categoryId").value(categoryId.toString()))
+        .andExpect(jsonPath("$.version").value(opened + 1));
+
+    // A form opened before that save is out of date: refused, nothing overwritten.
+    mockMvc
+        .perform(
+            put(base + "/chores/" + choreId)
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken())
+                .contentType(APPLICATION_JSON)
+                .content("{\"version\":%d,\"title\":\"Sweep again\"}".formatted(opened)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").value("CHORE_EDIT_CONFLICT"))
+        .andExpect(
+            jsonPath("$.message")
+                .value("Someone else changed this chore. Reload to see their changes."));
+    // An edit without a version (an old client) is refused too.
+    mockMvc
+        .perform(
+            put(base + "/chores/" + choreId)
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken())
+                .contentType(APPLICATION_JSON)
+                .content("{\"title\":\"Sweep again\"}"))
+        .andExpect(status().isBadRequest());
+    mockMvc
+        .perform(get(base + "/chores/" + choreId).cookie(owner.cookie()))
+        .andExpect(jsonPath("$.title").value("Mop kitchen"));
 
     mockMvc
         .perform(
@@ -2506,6 +2536,69 @@ class HouseholdControllerIntegrationTest {
         .andExpect(jsonPath("$.lists[0].name").value("Shopping"));
   }
 
+  /**
+   * Versions are compared by value, not as boxed Longs (which only matched by chance up to 127).
+   */
+  @Test
+  void editVersionsAboveOneHundredTwentySevenStillMatchAndAStaleOneIsRefused() throws Exception {
+    WebSession owner = login("versionabove127");
+    UUID householdId = createHousehold(owner, "Version Home", "UTC");
+    String base = "/api/households/" + householdId;
+    MvcResult created =
+        mockMvc
+            .perform(
+                post(base + "/chores")
+                    .cookie(owner.cookie())
+                    .header(owner.csrfHeader(), owner.csrfToken())
+                    .contentType(APPLICATION_JSON)
+                    .content(
+                        """
+                        {
+                          "title": "Dishes",
+                          "schedule": {
+                            "recurrenceRule": "FREQ=DAILY",
+                            "timezone": "UTC",
+                            "startsOn": "%s",
+                            "assignmentStrategy": "FIXED",
+                            "fixedAssigneeUserId": "%s"
+                          }
+                        }
+                        """
+                            .formatted(LocalDate.now(ZoneOffset.UTC), owner.userId())))
+            .andExpect(status().isCreated())
+            .andReturn();
+    UUID choreId =
+        UUID.fromString(
+            objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+    jdbcTemplate.update("UPDATE chore_schedules SET version=200 WHERE chore_id=?", choreId);
+
+    mockMvc
+        .perform(
+            put(base + "/chores/" + choreId)
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken())
+                .contentType(APPLICATION_JSON)
+                .content("{\"version\":200,\"title\":\"Wash the dishes\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.title").value("Wash the dishes"))
+        .andExpect(jsonPath("$.version").value(201));
+    assertThat(choreVersion(choreId)).isEqualTo(201);
+
+    mockMvc
+        .perform(
+            put(base + "/chores/" + choreId)
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken())
+                .contentType(APPLICATION_JSON)
+                .content("{\"version\":199,\"title\":\"Do the dishes\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").value("CHORE_EDIT_CONFLICT"));
+    assertThat(choreVersion(choreId)).isEqualTo(201);
+    mockMvc
+        .perform(get(base + "/chores/" + choreId).cookie(owner.cookie()))
+        .andExpect(jsonPath("$.title").value("Wash the dishes"));
+  }
+
   @Test
   void dashboardIncludesPersonalOverdueCarryoverOutsideCurrentWeek() throws Exception {
     WebSession owner = login("overduecarryover");
@@ -2518,8 +2611,11 @@ class HouseholdControllerIntegrationTest {
             householdId);
     UUID choreId = UUID.randomUUID();
     UUID assignmentId = UUID.randomUUID();
-    LocalDate currentWeekMonday = LocalDate.now(ZoneOffset.UTC).with(java.time.DayOfWeek.MONDAY);
-    LocalDate priorSunday = currentWeekMonday.minusDays(1);
+    // The day before the open Progress week starts (the same source the dashboard uses), so it
+    // is last week's chore at any time, including Monday morning before the noon close.
+    LocalDate openWeek =
+        com.dirtyduty.app.progress.ProgressWeeks.openWeek(java.time.Instant.now(), ZoneOffset.UTC);
+    LocalDate priorSunday = openWeek.minusDays(1);
     OffsetDateTime dueAt = priorSunday.atTime(23, 0).atOffset(ZoneOffset.UTC);
     jdbcTemplate.update(
         """
@@ -2577,9 +2673,10 @@ class HouseholdControllerIntegrationTest {
         .perform(get(base + "/dashboard").cookie(owner.cookie()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.overdue.length()").value(0))
-        // Done this week, so it counts this week (credit goes to the week it was done).
-        .andExpect(jsonPath("$.weekSummary.totalCount").value(1))
-        .andExpect(jsonPath("$.weekSummary.completedCount").value(1));
+        // The house card is the Progress house figure: last week's chore belongs to last week,
+        // even done this week (the completer's personal credit still lands this week).
+        .andExpect(jsonPath("$.weekSummary.totalCount").value(0))
+        .andExpect(jsonPath("$.weekSummary.completedCount").value(0));
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT scheduled_for FROM chore_assignments WHERE id=?",
@@ -2795,6 +2892,7 @@ class HouseholdControllerIntegrationTest {
                 .content(
                     """
                         {
+                          "version":%d,
                           "title":"Clean together",
                           "schedule":{
                             "recurrenceRule":"FREQ=DAILY",
@@ -2809,7 +2907,11 @@ class HouseholdControllerIntegrationTest {
                         }
                         """
                         .formatted(
-                            startsOn, startsOn.plusDays(1), owner.userId(), nonAssignee.userId())))
+                            choreVersion(choreId),
+                            startsOn,
+                            startsOn.plusDays(1),
+                            owner.userId(),
+                            nonAssignee.userId())))
         .andExpect(status().isOk());
     assertThat(
             jdbcTemplate.queryForObject(
@@ -2846,6 +2948,7 @@ class HouseholdControllerIntegrationTest {
                 .content(
                     """
                         {
+                          "version":%d,
                           "title":"Clean together",
                           "schedule":{
                             "recurrenceRule":"FREQ=ONCE",
@@ -2856,7 +2959,8 @@ class HouseholdControllerIntegrationTest {
                           }
                         }
                         """
-                        .formatted(today, owner.userId(), nonAssignee.userId())))
+                        .formatted(
+                            choreVersion(choreId), today, owner.userId(), nonAssignee.userId())))
         .andExpect(status().isBadRequest());
     assertThat(
             jdbcTemplate.queryForObject(
@@ -2890,6 +2994,7 @@ class HouseholdControllerIntegrationTest {
                 .content(
                     """
                         {
+                          "version":%d,
                           "title":"Clean together",
                           "schedule":{
                             "recurrenceRule":"FREQ=DAILY",
@@ -2903,7 +3008,12 @@ class HouseholdControllerIntegrationTest {
                           }
                         }
                         """
-                        .formatted(startsOn, startsOn, owner.userId(), nonAssignee.userId())))
+                        .formatted(
+                            choreVersion(choreId),
+                            startsOn,
+                            startsOn,
+                            owner.userId(),
+                            nonAssignee.userId())))
         .andExpect(status().isOk());
     assertThat(
             jdbcTemplate.queryForObject(
@@ -3523,7 +3633,7 @@ class HouseholdControllerIntegrationTest {
                 INSERT INTO chore_schedules
                     (household_id, chore_id, recurrence_rule, timezone, starts_on,
                      assignment_strategy, strategy_config)
-                VALUES (?, ?, 'FREQ=DAILY', 'UTC', CURRENT_DATE, 'ROUND_ROBIN',
+                VALUES (?, ?, 'FREQ=DAILY', 'UTC', (NOW() AT TIME ZONE 'UTC')::date, 'ROUND_ROBIN',
                         jsonb_build_object('peopleNeeded', 1, 'participantUserIds',
                             jsonb_build_array(?::text, ?::text)))
                 """,
@@ -3538,7 +3648,7 @@ class HouseholdControllerIntegrationTest {
                 INSERT INTO chore_assignments
                     (id, household_id, chore_id, scheduled_for, status, assigned_to_user_id,
                      title_snapshot, priority_snapshot, difficulty_snapshot)
-                VALUES (?, ?, ?, CURRENT_DATE - 1, 'COMPLETED', ?, 'Old chore title', 'NORMAL', 1)
+                VALUES (?, ?, ?, (NOW() AT TIME ZONE 'UTC')::date - 1, 'COMPLETED', ?, 'Old chore title', 'NORMAL', 1)
                 """,
         historicalAssignmentId,
         householdId,
@@ -3569,7 +3679,7 @@ class HouseholdControllerIntegrationTest {
         INSERT INTO chore_assignments
             (id, household_id, chore_id, assigned_to_user_id, scheduled_for, due_at, status,
              title_snapshot, priority_snapshot, difficulty_snapshot, estimated_minutes_snapshot)
-        SELECT ?, c.household_id, c.id, ?, CURRENT_DATE + ?, TIMESTAMPTZ '2030-01-01 12:00:00+00',
+        SELECT ?, c.household_id, c.id, ?, (NOW() AT TIME ZONE 'UTC')::date + ?, TIMESTAMPTZ '2030-01-01 12:00:00+00',
                'PENDING', 'Shared exit assignment', 'NORMAL', 1, 25
         FROM chores c WHERE c.household_id=? ORDER BY c.created_at LIMIT 1
         """;
@@ -3608,7 +3718,7 @@ class HouseholdControllerIntegrationTest {
         INSERT INTO chore_assignments
             (id, household_id, chore_id, assigned_to_user_id, scheduled_for, due_at, status,
              title_snapshot, priority_snapshot, difficulty_snapshot, estimated_minutes_snapshot)
-        SELECT ?, c.household_id, c.id, ?, CURRENT_DATE, TIMESTAMPTZ '2030-01-01 12:00:00+00',
+        SELECT ?, c.household_id, c.id, ?, (NOW() AT TIME ZONE 'UTC')::date, TIMESTAMPTZ '2030-01-01 12:00:00+00',
                'SUBMITTED', 'Submitted exit assignment', 'NORMAL', 1, 25
         FROM chores c WHERE c.household_id=? ORDER BY c.created_at LIMIT 1
         """,
@@ -3620,7 +3730,7 @@ class HouseholdControllerIntegrationTest {
         INSERT INTO chore_assignments
             (id, household_id, chore_id, assigned_to_user_id, scheduled_for, due_at, status,
              title_snapshot, priority_snapshot, difficulty_snapshot, estimated_minutes_snapshot)
-        SELECT ?, c.household_id, c.id, ?, CURRENT_DATE - 1, NOW() - INTERVAL '1 day',
+        SELECT ?, c.household_id, c.id, ?, (NOW() AT TIME ZONE 'UTC')::date - 1, NOW() - INTERVAL '1 day',
                'PENDING', 'Overdue exit assignment', 'NORMAL', 1, 25
         FROM chores c WHERE c.household_id=? ORDER BY c.created_at LIMIT 1
         """,
@@ -4433,5 +4543,13 @@ class HouseholdControllerIntegrationTest {
   @FunctionalInterface
   private interface HouseholdHttpRequest {
     MvcResult perform() throws Exception;
+  }
+
+  /** The version an edit form would have loaded for the chore (0 before it has a schedule). */
+  private long choreVersion(UUID choreId) {
+    return jdbcTemplate.queryForObject(
+        "SELECT COALESCE((SELECT version FROM chore_schedules WHERE chore_id=?), 0)",
+        Long.class,
+        choreId);
   }
 }

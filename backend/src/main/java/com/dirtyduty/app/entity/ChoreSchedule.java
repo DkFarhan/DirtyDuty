@@ -96,6 +96,21 @@ public class ChoreSchedule {
   private boolean active = true;
 
   /**
+   * Everyone who did this chore has left: it is paused, its upcoming turns stay cancelled, and it
+   * waits for an owner or admin to choose who does it (an edit with people clears it).
+   */
+  @Column(name = "needs_someone", nullable = false)
+  private boolean needsSomeone;
+
+  /**
+   * Edit version for optimistic locking, checked explicitly by chore edits (not JPA {@code
+   * Version}, so background generation never makes an open edit form stale). Bumped by every chore
+   * edit, pause or activation, and when a member leaving changes the chore's people.
+   */
+  @Column(name = "version", nullable = false)
+  private long version;
+
+  /**
    * Set when a rule edit re-anchors a COUNT series: from this date the schedule produces only
    * {@code COUNT - countProducedBefore} more occurrences, still anchored on {@link #startsOn}.
    */

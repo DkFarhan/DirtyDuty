@@ -185,7 +185,7 @@ public class ProgressDetailsService {
     OrbLadder.Step orb = OrbLadder.current(streak);
 
     Instant now = clock.instant();
-    LocalDate weekStart = ProgressScoringService.currentWeekStart(now, zone);
+    LocalDate weekStart = ProgressWeeks.openWeek(now, zone);
     WeekSnapshotReader.MemberWeek week =
         weekSnapshots.read(householdId, zone, weekStart, now).members().stream()
             .filter(member -> member.userId().equals(memberId))

@@ -29,12 +29,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -88,6 +92,9 @@ class AuthenticationCompletionIntegrationTest {
   @MockitoBean private PasswordResetMailer mailer;
 
   @MockitoBean private EmailVerificationMailer emailVerificationMailer;
+
+  /** The real session store; a test can make one sign-out fail. */
+  @MockitoSpyBean private JdbcIndexedSessionRepository sessionRepository;
 
   @Test
   void unifiedRecoveryRoutesOnlyToTheEligibleAccountFlow() {
@@ -153,6 +160,7 @@ class AuthenticationCompletionIntegrationTest {
 
   @AfterEach
   void cleanUp() {
+    org.mockito.Mockito.reset(sessionRepository);
     for (User user : testUsers) {
       jdbc.update("DELETE FROM household_memberships WHERE user_id = ?", user.getId());
       jdbc.update("DELETE FROM households WHERE created_by_user_id = ?", user.getId());
@@ -350,6 +358,65 @@ class AuthenticationCompletionIntegrationTest {
                 java.time.OffsetDateTime.class,
                 user.getId()))
         .isNotNull();
+  }
+
+  @Test
+  void aSignOutFailureBeforeTheResetChangesNothingAndTheLinkStillWorks() {
+    User user = createUser("reset-signout-first");
+    String token = issueResetToken(user);
+    String sessionId = signedInSession(user);
+    String originalPasswordHash = user.getPasswordHash();
+    org.mockito.Mockito.doThrow(new DataAccessResourceFailureException("session store down"))
+        .when(sessionRepository)
+        .findByPrincipalName(user.getEmail());
+
+    // Generated per run: no credential-like literals in the source.
+    String newSecret = "Pw-" + UUID.randomUUID();
+    assertThatThrownBy(() -> passwordResetService.confirm(token, newSecret, uniqueTestIp()))
+        .isInstanceOf(DataAccessResourceFailureException.class);
+
+    // Nothing changed: same password, the link unused and still usable, the session still there.
+    assertThat(userRepository.findById(user.getId()).orElseThrow().getPasswordHash())
+        .isEqualTo(originalPasswordHash);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT used_at FROM password_reset_token WHERE user_id = ?",
+                java.time.OffsetDateTime.class,
+                user.getId()))
+        .isNull();
+    assertThat(passwordResetService.check(token, uniqueTestIp())).isTrue();
+    assertThat(sessionRepository.findById(sessionId)).isNotNull();
+
+    // Retrying once the store is back works, and signs the old session out.
+    org.mockito.Mockito.reset(sessionRepository);
+    assertThat(passwordResetService.confirm(token, newSecret, uniqueTestIp())).isTrue();
+    assertThat(
+            passwordEncoder.matches(
+                newSecret, userRepository.findById(user.getId()).orElseThrow().getPasswordHash()))
+        .isTrue();
+    assertThat(sessionRepository.findById(sessionId)).isNull();
+  }
+
+  @Test
+  void aSignOutFailureAfterTheResetIsOnlyLoggedAndEarlierSessionsAreAlreadyGone() {
+    User user = createUser("reset-signout-after");
+    String token = issueResetToken(user);
+    String sessionId = signedInSession(user);
+    // The first sign-out (before the reset) works; the one after it commits fails.
+    org.mockito.Mockito.doCallRealMethod()
+        .doThrow(new DataAccessResourceFailureException("session store down"))
+        .when(sessionRepository)
+        .findByPrincipalName(user.getEmail());
+
+    String newSecret = "Pw-" + UUID.randomUUID();
+    assertThat(passwordResetService.confirm(token, newSecret, uniqueTestIp())).isTrue();
+
+    assertThat(
+            passwordEncoder.matches(
+                newSecret, userRepository.findById(user.getId()).orElseThrow().getPasswordHash()))
+        .isTrue();
+    assertThat(sessionRepository.findById(sessionId)).isNull();
+    assertThat(passwordResetService.check(token, uniqueTestIp())).isFalse();
   }
 
   @Test
@@ -623,6 +690,19 @@ class AuthenticationCompletionIntegrationTest {
     user.setEmailVerifiedAt(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
     testUsers.add(userRepository.saveAndFlush(user));
     return testUsers.get(testUsers.size() - 1);
+  }
+
+  /** A saved session signed in as {@code user}; returns its id. */
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  private String signedInSession(User user) {
+    // Through the public interface: the store's own session class isn't accessible here.
+    FindByIndexNameSessionRepository store = sessionRepository;
+    org.springframework.session.Session session = store.createSession();
+    session.setAttribute(
+        FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, user.getEmail());
+    store.save(session);
+    assertThat(sessionRepository.findById(session.getId())).isNotNull();
+    return session.getId();
   }
 
   private String issueResetToken(User user) {

@@ -71,7 +71,7 @@ public class ProgressService {
 
     ZoneId zone = ProgressScoringService.zone(timezone);
     Instant now = clock.instant();
-    LocalDate weekStart = ProgressScoringService.currentWeekStart(now, zone);
+    LocalDate weekStart = ProgressWeeks.openWeek(now, zone);
     WeekSnapshotReader.MemberWeek viewerWeek =
         weekSnapshots.read(householdId, zone, weekStart, now).members().stream()
             .filter(member -> member.userId().equals(userId))
@@ -269,8 +269,8 @@ public class ProgressService {
             HouseStages.stageFor(best),
             memberCount);
 
-    LocalDate weekStart = ProgressScoringService.currentWeekStart(now, zone);
-    WeekSnapshotReader.Snapshot week = weekSnapshots.read(householdId, zone, weekStart, now);
+    LocalDate weekStart = ProgressWeeks.openWeek(now, zone);
+    WeekSnapshotReader.Snapshot week = weekSnapshots.readLive(householdId, zone, weekStart, now);
     ProgressHouseholdResponse.ThisWeek thisWeek =
         new ProgressHouseholdResponse.ThisWeek(
             weekStart,
@@ -282,9 +282,18 @@ public class ProgressService {
 
     Map<UUID, WeekSnapshotReader.MemberWeek> members = new HashMap<>();
     week.members().forEach(member -> members.put(member.userId(), member));
+    // The ranking lists current members only; work by people who left still counts in the house
+    // totals above.
+    java.util.Set<UUID> active =
+        new java.util.HashSet<>(
+            jdbc.queryForList(
+                "SELECT user_id FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
+                UUID.class,
+                householdId));
     List<WeekRules.RankEntry> ranked =
         WeekRules.rank(
             week.members().stream()
+                .filter(member -> active.contains(member.userId()))
                 .map(
                     member ->
                         new WeekRules.RankEntry(

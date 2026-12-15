@@ -51,6 +51,17 @@ public class GlobalExceptionHandler {
     return buildResponse(HttpStatus.CONFLICT, "Conflict", ex.getMessage(), request.getRequestURI());
   }
 
+  /** The error field carries the code the client matches on. */
+  @ExceptionHandler(ChoreEditConflictException.class)
+  public ResponseEntity<ApiErrorResponse> handleChoreEditConflict(
+      ChoreEditConflictException ex, HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.CONFLICT,
+        ChoreEditConflictException.CODE,
+        ex.getMessage(),
+        request.getRequestURI());
+  }
+
   @ExceptionHandler(InvalidHouseholdException.class)
   public ResponseEntity<ApiErrorResponse> handleInvalidHousehold(
       InvalidHouseholdException ex, HttpServletRequest request) {

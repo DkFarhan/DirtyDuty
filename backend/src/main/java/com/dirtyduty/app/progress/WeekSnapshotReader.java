@@ -131,6 +131,15 @@ public class WeekSnapshotReader {
   }
 
   /**
+   * The open week as of {@code now}, counting completions up to and including {@code now}: what
+   * Home's house card and Progress's house figure both show, so a chore completed in the same
+   * instant as the read is never left out of one of them.
+   */
+  public Snapshot readLive(UUID householdId, ZoneId zone, LocalDate weekStart, Instant now) {
+    return read(householdId, zone, weekStart, now.plusNanos(1_000));
+  }
+
+  /**
    * One of a member's counted chores in a week (the same rules as {@link #read}).
    *
    * @param dueDate the household-local due date
@@ -217,7 +226,10 @@ public class WeekSnapshotReader {
     Map<UUID, String> present = new LinkedHashMap<>();
     jdbc.query(
         """
-            SELECT m.user_id, u.display_name FROM household_memberships m
+            SELECT m.user_id,
+                   CASE WHEN m.status='ACTIVE' THEN u.display_name ELSE 'Former member' END
+                       AS display_name
+            FROM household_memberships m
             JOIN users u ON u.id=m.user_id
             WHERE m.household_id=? AND m.status <> 'INVITED'
               AND COALESCE(m.joined_at, m.created_at) < ?

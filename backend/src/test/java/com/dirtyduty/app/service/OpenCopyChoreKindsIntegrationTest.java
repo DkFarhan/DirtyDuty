@@ -349,7 +349,7 @@ class OpenCopyChoreKindsIntegrationTest {
   }
 
   @Test
-  void removingAParticipantOrAMemberExitRecomputesTheTurn() {
+  void removingAParticipantOrAMemberExitRecomputesTheTurnAtOnce() {
     UUID chore = whenNeeded("Garbage", 2, EIGHT_PM, List.of(home.owner(), home.ana()));
     complete(openOf(chore), home.owner());
     UUID anaTurn = openOf(chore);
@@ -360,23 +360,17 @@ class OpenCopyChoreKindsIntegrationTest {
     assertThat(openOf(chore)).isEqualTo(anaTurn);
     assertThat(assignees(anaTurn)).containsExactly(home.ben());
 
+    LocalDate planned = column(anaTurn, "planned_for", LocalDate.class);
     householdService.removeMember(home.householdId(), home.ben(), auth(home.owner()));
-    assertThat(openCount(chore)).isZero();
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT cancelled_by_membership_exit FROM chore_assignments WHERE id=?",
-                Boolean.class,
-                anaTurn))
-        .isTrue();
-
-    // The hourly job repairs the missing open copy once, for the remaining participant.
-    generationScheduler.run();
-    generationScheduler.run();
+    // At once, not on the next hourly pass: the open copy goes to the remaining participant on
+    // the same day, and generation afterwards leaves it alone.
     assertThat(openCount(chore)).isEqualTo(1);
     UUID repaired = openOf(chore);
     assertThat(assignees(repaired)).containsExactly(home.owner());
-    assertThat(column(repaired, "planned_for", LocalDate.class))
-        .isEqualTo(column(anaTurn, "planned_for", LocalDate.class));
+    assertThat(column(repaired, "planned_for", LocalDate.class)).isEqualTo(planned);
+    generationScheduler.run();
+    assertThat(openCount(chore)).isEqualTo(1);
+    assertThat(openOf(chore)).isEqualTo(repaired);
   }
 
   @Test
@@ -623,7 +617,7 @@ class OpenCopyChoreKindsIntegrationTest {
   }
 
   @Test
-  void weekTotalsCountByDueDayAndUndatedJobsOnlyOnceDone() {
+  void weekTotalsCountByDueDayAndNeverCountUndatedJobs() {
     DashboardResponse.WeekSummary before =
         occurrenceService.dashboard(home.householdId(), auth(home.owner())).weekSummary();
     UUID chore = whenNeeded("Toilet paper", null, null, List.of(home.owner(), home.ana()));
@@ -631,12 +625,13 @@ class OpenCopyChoreKindsIntegrationTest {
         occurrenceService.dashboard(home.householdId(), auth(home.owner())).weekSummary();
     assertThat(open.totalCount()).isEqualTo(before.totalCount());
 
+    // Home's house card is the Progress house figure, which never counts a job with no
+    // deadline, done or not.
     complete(openOf(chore), home.ana());
     DashboardResponse.WeekSummary done =
         occurrenceService.dashboard(home.householdId(), auth(home.owner())).weekSummary();
-    assertThat(done.totalCount()).isEqualTo(before.totalCount() + 1);
-    assertThat(done.completedCount()).isEqualTo(before.completedCount() + 1);
-    assertThat(done.completionPercentage()).isEqualTo(100.0);
+    assertThat(done.totalCount()).isEqualTo(before.totalCount());
+    assertThat(done.completedCount()).isEqualTo(before.completedCount());
   }
 
   // ---- Pause, activate, archive, edits ---------------------------------------------------------

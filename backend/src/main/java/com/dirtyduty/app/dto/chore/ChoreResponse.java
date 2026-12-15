@@ -21,7 +21,8 @@ public record ChoreResponse(
     OffsetDateTime updatedAt,
     ChoreScheduleResponse schedule,
     List<Step> steps,
-    String reminderMode) {
+    String reminderMode,
+    long version) {
 
   /** One step of the chore's checklist, in order (E12). */
   public record Step(UUID id, String text) {}

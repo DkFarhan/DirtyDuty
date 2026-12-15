@@ -98,6 +98,12 @@ jobs:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ runner.os }}-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
 
+      - name: Download Maven Wrapper (with retries)
+        working-directory: backend
+        # The wrapper cache can be empty (e.g. several jobs starting at once on a new key); a
+        # failed download then fails the job, so try it a few times before the build needs it.
+        run: for i in 1 2 3; do ./mvnw -B -q --version && break; sleep 15; done
+
       - name: Check backend formatting
         working-directory: backend
         run: ./mvnw -B spotless:check
@@ -146,6 +152,12 @@ jobs:
         with:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ runner.os }}-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Download Maven Wrapper (with retries)
+        working-directory: backend
+        # The wrapper cache can be empty (e.g. several jobs starting at once on a new key); a
+        # failed download then fails the job, so try it a few times before the build needs it.
+        run: for i in 1 2 3; do ./mvnw -B -q --version && break; sleep 15; done
 
       - name: Validate fresh database migration and startup
         working-directory: backend

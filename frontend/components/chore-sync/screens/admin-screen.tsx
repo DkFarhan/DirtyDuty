@@ -299,6 +299,8 @@ export function AdminScreen({
                 ? managementOptions?.categories.find((item) => item.id === chore.categoryId)
                 : undefined
               const categoryLabel = category?.name
+              // Everyone who did it has left: it waits for someone to be chosen.
+              const needsSomeone = chore.schedule?.needsSomeone === true
               const peopleNeeded = chore.schedule?.peopleNeeded ?? 1
               const participantCount = chore.schedule?.participantUserIds.length ?? 0
               const fixedAssignee = managementOptions?.activeMembers.find(
@@ -307,8 +309,9 @@ export function AdminScreen({
               const peopleLabel = `${participantCount} ${
                 participantCount === 1 ? "person" : "people"
               }`
-              const assignment =
-                chore.schedule?.assignmentStrategy === "FIXED"
+              const assignment = needsSomeone
+                ? null
+                : chore.schedule?.assignmentStrategy === "FIXED"
                   ? fixedAssignee
                     ? `Fixed · ${fixedAssignee.displayName}`
                     : "Fixed assignment"
@@ -370,10 +373,14 @@ export function AdminScreen({
                         </h3>
                         <span
                           className={`${designStyles.statusPill} ${
-                            chore.active ? designStyles.activePill : designStyles.pausedPill
+                            needsSomeone
+                              ? designStyles.needsSomeonePill
+                              : chore.active
+                                ? designStyles.activePill
+                                : designStyles.pausedPill
                           }`}
                         >
-                          {chore.active ? "Active" : "Paused"}
+                          {needsSomeone ? "Needs someone" : chore.active ? "Active" : "Paused"}
                         </span>
                       </div>
                       {(categoryScheduleParts.length > 0 || false) && (
@@ -399,6 +406,15 @@ export function AdminScreen({
                         >
                           {choreDetails}
                         </p>
+                      )}
+                      {needsSomeone && (
+                        <button
+                          className={designStyles.chooseWhoButton}
+                          onClick={() => editChore(chore.id, "who")}
+                          type="button"
+                        >
+                          Choose who
+                        </button>
                       )}
                     </div>
                     <button

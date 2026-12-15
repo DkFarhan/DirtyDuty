@@ -73,7 +73,7 @@ public class ProgressMomentsService {
   public ProgressMomentsResponse moments(UUID householdId, Authentication authentication) {
     UUID userId = progressService.requireActiveMember(householdId, authentication);
     ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
-    LocalDate weekStart = ProgressScoringService.currentWeekStart(clock.instant(), zone);
+    LocalDate weekStart = ProgressWeeks.openWeek(clock.instant(), zone);
 
     // Settle quests and award whatever the user has reached first (each in its own transaction),
     // so a quest toast or a medal shows on the next refresh even if a listener failed. Then the
@@ -209,7 +209,7 @@ public class ProgressMomentsService {
   @Transactional
   public void markWelcomeSeen(UUID householdId, UUID userId, List<String> keys, LocalDate week) {
     ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
-    LocalDate weekStart = ProgressScoringService.currentWeekStart(clock.instant(), zone);
+    LocalDate weekStart = ProgressWeeks.openWeek(clock.instant(), zone);
     int level = ProgressLevels.levelFor(totalPoints(userId));
     // Two statements rather than one upsert, so only the request that first sets welcome_seen_at
     // goes on to the baselines; a concurrent second request waits on the row and changes nothing.
@@ -278,9 +278,7 @@ public class ProgressMomentsService {
   @Transactional(readOnly = true)
   public LocalDate welcomeWeek(UUID householdId, UUID userId, ZoneId zone) {
     LocalDate latest = latestClosedWeek(householdId, userId);
-    return latest != null
-        ? latest
-        : ProgressScoringService.currentWeekStart(clock.instant(), zone).minusWeeks(2);
+    return latest != null ? latest : ProgressWeeks.openWeek(clock.instant(), zone).minusWeeks(2);
   }
 
   /** The highest "level:N" in {@code keys}, else {@code fallback}. */

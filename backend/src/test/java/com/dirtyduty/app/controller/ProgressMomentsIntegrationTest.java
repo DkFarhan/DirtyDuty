@@ -11,7 +11,7 @@ import com.dirtyduty.app.dto.auth.CsrfResponse;
 import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
 import com.dirtyduty.app.notification.WebPushClient;
-import com.dirtyduty.app.progress.ProgressScoringService;
+import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.service.AuthService;
 import com.dirtyduty.app.service.HouseholdService;
@@ -48,8 +48,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class ProgressMomentsIntegrationTest {
   private static final String PASSWORD = "StrongPassword123!";
   private static final Instant NOW = Instant.parse("2026-11-25T15:00:00Z");
-  private static final LocalDate THIS_WEEK =
-      ProgressScoringService.currentWeekStart(NOW, ZoneOffset.UTC);
+  private static final LocalDate THIS_WEEK = ProgressWeeks.openWeek(NOW, ZoneOffset.UTC);
 
   @TestConfiguration
   static class FixedClock {

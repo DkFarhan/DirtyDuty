@@ -26,7 +26,9 @@ import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
 import com.dirtyduty.app.progress.ChoreCompletedEvent;
 import com.dirtyduty.app.progress.CompletionUndo;
+import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.progress.ThanksService;
+import com.dirtyduty.app.progress.WeekSnapshotReader;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.UserRepository;
@@ -77,6 +79,11 @@ public class OccurrenceService {
   private final ApplicationEventPublisher events;
   private final ThanksService thanks;
   private final CompletionUndo completionUndo;
+  private final WeekSnapshotReader weekSnapshots;
+
+  /** Set while {@link #replanAfterExit} runs: only then do exit-cancelled turns come back. */
+  private final ThreadLocal<Boolean> replanningExit = ThreadLocal.withInitial(() -> false);
+
   private final int horizonDays;
 
   /**
@@ -102,6 +109,7 @@ public class OccurrenceService {
       ApplicationEventPublisher events,
       ThanksService thanks,
       CompletionUndo completionUndo,
+      WeekSnapshotReader weekSnapshots,
       @Value("${app.chores.occurrence-horizon-days:30}") int horizonDays) {
     if (horizonDays < 1 || horizonDays > 90) {
       throw new IllegalArgumentException("Occurrence horizon must be between 1 and 90 days.");
@@ -119,6 +127,7 @@ public class OccurrenceService {
     this.events = events;
     this.thanks = thanks;
     this.completionUndo = completionUndo;
+    this.weekSnapshots = weekSnapshots;
     this.horizonDays = horizonDays;
   }
 
@@ -385,8 +394,14 @@ public class OccurrenceService {
                         rs.getBoolean("assignees_overridden")),
                 occurrenceId);
         boolean exitCancelled = state.exitCancelled();
-        // A fixed list waits for an edit after someone leaves; "everyone" carries on without them.
-        if (exitCancelled && !userInitiatedEdit && !everyone) {
+        // A turn cancelled because its people left comes back with whoever is in the chore now,
+        // but only in the re-plan at the exit itself (a chore with nobody left is paused, "needs
+        // someone", and isn't re-planned). Background generation never reopens one: older exits
+        // stay as they were. "Everyone" carries on without them; a chore nobody is picked for
+        // (no rotation or list) waits for an edit, as it can't pick anyone.
+        boolean reviveOnExit =
+            replanningExit.get() && schedule.getAssignmentStrategy() != AssignmentStrategy.MANUAL;
+        if (exitCancelled && !userInitiatedEdit && !everyone && !reviveOnExit) {
           continue;
         }
         // A cancelled row coming back is a fresh occurrence: earlier per-date overrides go.
@@ -2284,17 +2299,13 @@ public class OccurrenceService {
         overdueAssignmentList(householdId, actor.getUser().getId());
     List<AssignmentResponse> householdJobs = householdJobs(householdId, actor.getUser().getId());
     WeekWindow week = new WeekWindow(monday, zone);
-    Map<String, Object> household =
-        jdbc.queryForMap(
-            WEEK_CREDIT
-                + """
-                SELECT (SELECT COUNT(*) FROM done_this_week) completed,
-                       (SELECT COUNT(*) FROM (SELECT id FROM planned
-                                              UNION SELECT assignment_id FROM done_this_week) w) total
-                """,
-            week.parameters(householdId));
-    long completed = ((Number) household.get("completed")).longValue();
-    long total = ((Number) household.get("total")).longValue();
+    // The house card shows exactly what Progress shows: the open Progress week's house totals
+    // (Monday to Sunday, open until Monday 12:00 household time).
+    java.time.Instant now = clock.instant();
+    WeekSnapshotReader.Snapshot houseWeek =
+        weekSnapshots.readLive(householdId, zone, ProgressWeeks.openWeek(now, zone), now);
+    long completed = houseWeek.houseDone();
+    long total = houseWeek.houseDue();
     double percentage = total == 0 ? 0 : Math.round(completed * 1000.0 / total) / 10.0;
     UUID viewerId = actor.getUser().getId();
     Map<String, Object> personal =
@@ -3779,6 +3790,69 @@ public class OccurrenceService {
     }
   }
 
+  // ---- Someone left (leave, removal, account deletion)
+  // ---------------------------------------------------------------------------------------
+
+  /**
+   * After a member left: a chore that still has people carries on with them at once, with no gaps.
+   * A calendar rotation (Take turns, Week by week) is re-picked the way a join re-plans it (Week by
+   * week from the next period, so whoever has this one keeps it; the leaver's own turns are always
+   * re-picked); other chores only fill the turns the leaver had. A one-time chore that was only
+   * theirs goes to someone still in it. Runs in the caller's transaction, under its household and
+   * schedule locks.
+   */
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+  public void replanAfterExit(ChoreSchedule schedule) {
+    entityManager.refresh(schedule.getChore());
+    if (!scheduleEnabled(schedule) || schedule.isNeedsSomeone() || !hasSupportedRule(schedule)) {
+      return;
+    }
+    if ("FREQ=ONCE".equals(schedule.getRecurrenceRule())) {
+      reviveExitCancelledOneTime(schedule);
+      return;
+    }
+    LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
+    boolean rotation =
+        schedule.getKind() == ScheduleKind.CALENDAR
+            && schedule.getAssignmentStrategy() == AssignmentStrategy.ROUND_ROBIN;
+    replanningExit.set(true);
+    try {
+      synchronizeSchedule(
+          schedule, rotation, false, rotation ? weekByWeekBoundary(schedule, today) : null);
+    } finally {
+      replanningExit.remove();
+    }
+  }
+
+  private void reviveExitCancelledOneTime(ChoreSchedule schedule) {
+    Household household = schedule.getHousehold();
+    LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
+    if (schedule.getStartsOn().isBefore(today)) {
+      return;
+    }
+    List<UUID> cancelled =
+        jdbc.queryForList(
+            """
+                SELECT id FROM chore_assignments a
+                WHERE a.schedule_id=? AND a.household_id=? AND a.kind_snapshot='CALENDAR'
+                  AND a.scheduled_for=? AND a.status='CANCELLED' AND a.cancelled_by_membership_exit
+                  AND NOT EXISTS (
+                      SELECT 1 FROM chore_assignments o
+                      WHERE o.schedule_id=a.schedule_id
+                        AND o.status IN ('PENDING','SUBMITTED','COMPLETED','SKIPPED'))
+                """,
+            UUID.class,
+            schedule.getId(),
+            household.getId(),
+            schedule.getStartsOn());
+    if (cancelled.isEmpty()
+        || activeMembersOnly(household.getId(), selectedAssignees(schedule, schedule.getStartsOn()))
+            .isEmpty()) {
+      return;
+    }
+    reviveOneTimeOccurrence(schedule, household, cancelled.getFirst(), true);
+  }
+
   // ---- Away mode (E10)
   // ---------------------------------------------------------------------------
 
@@ -4056,7 +4130,8 @@ public class OccurrenceService {
                 SELECT a.id, a.household_id, a.chore_id, a.scheduled_for, a.due_at, a.status,
                        a.title_snapshot, a.priority_snapshot, a.difficulty_snapshot,
                        a.estimated_minutes_snapshot, c.name category_name, c.icon_key category_icon,
-                       cc.completed_at, cu.display_name completed_by,
+                       cc.completed_at,
+                       CASE WHEN cu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=cu.id AND fm.status='ACTIVE') THEN cu.display_name ELSE 'Former member' END completed_by,
                        cc.completed_by_user_id completed_by_id, cc.id completion_id,
                        (cc.completed_at AT TIME ZONE h.timezone)::date completed_on,
                        a.schedule_id, a.metadata->>'nextCopyId' next_copy_id, h.timezone,
@@ -4068,19 +4143,21 @@ public class OccurrenceService {
                        (NOW() AT TIME ZONE h.timezone)::date household_today,
                        vm.role viewer_role,
                        a.kind_snapshot, a.flagged_at, a.flagged_by_user_id,
-                       fu.display_name flagged_by, s.interval_count, s.interval_unit,
+                       CASE WHEN fu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=fu.id AND fm.status='ACTIVE') THEN fu.display_name ELSE 'Former member' END flagged_by,
+                       s.interval_count, s.interval_unit,
                        s.backstop_days, s.due_time schedule_due_time,
                        COALESCE(jsonb_exists(s.strategy_config->'participantUserIds', ?::text), FALSE)
                            viewer_participant,
                        ld.completed_at last_done_at, ld.completed_by_user_id last_done_by_id,
                        ld.display_name last_done_by, ld.completion_id last_done_completion_id,
-                       a.away_from_user_id, au.display_name away_from_name,
+                       a.away_from_user_id,
+                       CASE WHEN au.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=au.id AND fm.status='ACTIVE') THEN au.display_name ELSE 'Former member' END away_from_name,
                        a.metadata->'requestNote'->>'type' request_note_type,
                        a.metadata->'requestNote'->>'userId' request_note_user,
                        s.strategy_config->>'rotationWeeks' rotation_weeks,
                        s.strategy_config->>'rotationStartsOn' rotation_starts_on,
                        COALESCE(a.away_from_user_id, a.assigned_to_user_id) week_owner_id,
-                       wo.display_name week_owner_name,
+                       CASE WHEN wo.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=wo.id AND fm.status='ACTIVE') THEN wo.display_name ELSE 'Former member' END week_owner_name,
                        a.steps_total, a.steps_ticked, ch.reminder_mode
                 FROM chore_assignments a
                 LEFT JOIN users au ON au.id=a.away_from_user_id
@@ -4098,7 +4175,8 @@ public class OccurrenceService {
                 LEFT JOIN users cu ON cu.id=cc.completed_by_user_id
                 LEFT JOIN users fu ON fu.id=a.flagged_by_user_id
                 LEFT JOIN LATERAL (
-                    SELECT c2.completed_at, c2.completed_by_user_id, u2.display_name,
+                    SELECT c2.completed_at, c2.completed_by_user_id,
+                           CASE WHEN u2.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u2.id AND fm.status='ACTIVE') THEN u2.display_name ELSE 'Former member' END display_name,
                            c2.id completion_id
                     FROM chore_assignments a2
                     JOIN chore_completions c2 ON c2.assignment_id=a2.id
@@ -4145,7 +4223,8 @@ public class OccurrenceService {
     List<AssigneeResponse> assignees =
         jdbc.query(
             """
-                SELECT aa.user_id, u.display_name FROM chore_assignment_assignees aa
+                SELECT aa.user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=aa.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END display_name
+                FROM chore_assignment_assignees aa
                 JOIN users u ON u.id=aa.user_id
                 WHERE aa.assignment_id=? AND aa.household_id=?
                 ORDER BY aa.created_at, aa.user_id

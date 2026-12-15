@@ -1,0 +1,650 @@
+package com.dirtyduty.app.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.dirtyduty.app.dto.chore.ChoreRequest;
+import com.dirtyduty.app.dto.chore.ChoreScheduleRequest;
+import com.dirtyduty.app.dto.household.AwayPeriodRequest;
+import com.dirtyduty.app.entity.enums.AssignmentStrategy;
+import com.dirtyduty.app.entity.enums.ScheduleKind;
+import com.dirtyduty.app.exception.ChoreEditConflictException;
+import com.dirtyduty.app.notification.WebPushClient;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * A member leaving, being removed or deleting their account (PR A1): their chores carry on with the
+ * people still in them at once, a chore only they did "needs someone", and people are told what
+ * changed. Also ownership transfer and away-cover notices, and edit conflicts. Real PostgreSQL; the
+ * scheduling clock is pinned to Wednesday, March 3, 2027 in Halifax.
+ */
+@SpringBootTest(
+    properties = {
+      "app.notifications.scheduler-delay=3600000",
+      "app.notifications.scheduler-initial-delay=3600000",
+      "app.notifications.web-push.public-key=test-public-key",
+      "app.notifications.web-push.private-key=test-private-key",
+      "app.chores.generation.enabled=false"
+    })
+class MembershipExitReplanIntegrationTest {
+  private static final LocalTime NINE_PM = LocalTime.of(21, 0);
+  private static final LocalDate WED = LocalDate.of(2027, 3, 3);
+  private static final LocalDate THU = WED.plusDays(1);
+
+  /** The three ways out of a household; each must do the same to the chores. */
+  enum Exit {
+    LEAVE,
+    REMOVE,
+    DELETE
+  }
+
+  @Autowired private JdbcTemplate jdbc;
+  @Autowired private ChoreService choreService;
+  @Autowired private OccurrenceService occurrenceService;
+  @Autowired private AwayModeService awayModeService;
+  @Autowired private HouseholdService householdService;
+  @Autowired private HouseholdSettingsService settingsService;
+  @Autowired private AuthService authService;
+  @MockitoBean private WebPushClient webPushClient;
+
+  private final List<UUID> userIds = new ArrayList<>();
+  private UUID householdId;
+  private UUID owner;
+  private UUID ana;
+  private UUID ben;
+  private int joined;
+
+  @BeforeEach
+  void setUp() {
+    pin(WED.atTime(14, 0).atOffset(ZoneOffset.UTC));
+    owner = createUser("Oli");
+    ana = createUser("Ana");
+    ben = createUser("Ben");
+    householdId = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO households (id, name, timezone, created_by_user_id)"
+            + " VALUES (?, 'Maple Street', 'America/Halifax', ?)",
+        householdId,
+        owner);
+    addMember(owner, "OWNER");
+    addMember(ana, "ADMIN");
+    addMember(ben, "MEMBER");
+  }
+
+  @AfterEach
+  void cleanFixtures() {
+    occurrenceService.useClock(null);
+    awayModeService.useClock(null);
+    String notificationIds =
+        """
+        SELECT n.id FROM notifications n
+        WHERE (n.reference_type='CHORE_ASSIGNMENT'
+               AND n.reference_id IN (SELECT id FROM chore_assignments WHERE household_id=?))
+           OR n.event_id IN (SELECT id FROM notification_events WHERE household_id=?)
+        """;
+    jdbc.update(
+        "DELETE FROM notification_push_delivery_targets WHERE notification_id IN ("
+            + notificationIds
+            + ")",
+        householdId,
+        householdId);
+    jdbc.update(
+        "DELETE FROM notification_deliveries WHERE notification_id IN (" + notificationIds + ")",
+        householdId,
+        householdId);
+    jdbc.update(
+        "DELETE FROM notifications WHERE id IN (" + notificationIds + ")",
+        householdId,
+        householdId);
+    jdbc.update("DELETE FROM notification_events WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM activity_events WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM member_away_periods WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM board_posts WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_completions WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_assignment_assignees WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chore_assignments WHERE household_id=?", householdId);
+    jdbc.update(
+        "DELETE FROM recurring_chore_assignment_announcements WHERE schedule_id IN "
+            + "(SELECT id FROM chore_schedules WHERE household_id=?)",
+        householdId);
+    jdbc.update("DELETE FROM chore_schedules WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM chores WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM household_memberships WHERE household_id=?", householdId);
+    jdbc.update("DELETE FROM households WHERE id=?", householdId);
+    for (UUID userId : userIds) {
+      jdbc.update("DELETE FROM notifications WHERE recipient_user_id=?", userId);
+      jdbc.update("DELETE FROM notification_preferences WHERE user_id=?", userId);
+      jdbc.update("DELETE FROM users WHERE id=?", userId);
+    }
+    userIds.clear();
+  }
+
+  // ---- (a) A rotation carries on with the others, with no gaps ----------------------------------
+
+  @ParameterizedTest
+  @EnumSource(Exit.class)
+  void aDailyRotationOfThreeCarriesOnWithTheOtherTwoTakingTurnsAndNoGaps(Exit exit) {
+    UUID dishes = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana, ben), 1);
+    assertThat(plan(dishes, WED, WED.plusDays(20)).values().stream().flatMap(List::stream))
+        .contains(ben);
+
+    exit(exit);
+
+    assertThat(participants(dishes)).containsExactly(owner, ana);
+    Map<LocalDate, List<UUID>> plan = plan(dishes, WED, WED.plusDays(20));
+    // Every day still has someone: none of Ben's days was left cancelled.
+    assertThat(plan).hasSize(21);
+    assertThat(plan.values()).allSatisfy(people -> assertThat(people).hasSize(1));
+    List<UUID> order = plan.values().stream().map(List::getFirst).toList();
+    assertThat(order).doesNotContain(ben);
+    // The two who are left alternate: nobody has two days in a row.
+    for (int i = 1; i < order.size(); i++) {
+      assertThat(order.get(i)).as("day %d", i).isNotEqualTo(order.get(i - 1));
+    }
+    assertThat(needsSomeone(dishes)).isFalse();
+    assertThat(scheduleActive(dishes)).isTrue();
+  }
+
+  // ---- (b) A chore only the leaver did needs someone --------------------------------------------
+
+  @ParameterizedTest
+  @EnumSource(Exit.class)
+  void aChoreOnlyTheLeaverDidNeedsSomeoneUntilSomeoneIsChosen(Exit exit) {
+    UUID bins = daily("Take out the bins", AssignmentStrategy.FIXED, List.of(ben), 1);
+    long version = version(bins);
+
+    exit(exit);
+
+    assertThat(needsSomeone(bins)).isTrue();
+    assertThat(scheduleActive(bins)).isFalse();
+    assertThat(version(bins)).isGreaterThan(version);
+    assertThat(choreService.getChore(householdId, bins, auth(owner)).schedule().needsSomeone())
+        .isTrue();
+    // Its upcoming turns stay cancelled while it waits.
+    assertThat(plan(bins, WED, WED.plusDays(20))).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM chore_assignments
+                WHERE chore_id=? AND scheduled_for>=? AND status='CANCELLED'
+                  AND cancelled_by_membership_exit
+                """,
+                Integer.class,
+                bins,
+                WED))
+        .isPositive();
+    // Owners and admins hear once (not whoever removed Ben).
+    List<UUID> told = exit == Exit.REMOVE ? List.of(ana) : List.of(owner, ana);
+    assertThat(notices(MembershipNotices.NEEDS_SOMEONE))
+        .containsExactlyInAnyOrderElementsOf(
+            told.stream()
+                .map(
+                    id ->
+                        id
+                            + ": Take out the bins needs someone now that "
+                            + name(exit)
+                            + " has left.")
+                .toList());
+
+    // Choosing someone clears it and brings the cancelled turns back, every day.
+    choreService.updateChore(
+        householdId,
+        bins,
+        request(
+            "Take out the bins", schedule("FREQ=DAILY", AssignmentStrategy.FIXED, List.of(ana), 1)),
+        auth(owner));
+    assertThat(needsSomeone(bins)).isFalse();
+    assertThat(scheduleActive(bins)).isTrue();
+    Map<LocalDate, List<UUID>> plan = plan(bins, WED, WED.plusDays(20));
+    assertThat(plan).hasSize(21);
+    assertThat(plan.values()).allSatisfy(people -> assertThat(people).containsExactly(ana));
+  }
+
+  @Test
+  void aTurnHandedToSomeoneElseIsCancelledTooWhenTheChoreNeedsSomeone() {
+    UUID bins = daily("Take out the bins", AssignmentStrategy.FIXED, List.of(ben), 1);
+    UUID dishes = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana), 1);
+    // Thursday's bins turn was handed to Ana by hand: Ben isn't on it any more.
+    UUID anasTurn =
+        jdbc.queryForObject(
+            "SELECT id FROM chore_assignments WHERE chore_id=? AND planned_for=?",
+            UUID.class,
+            bins,
+            THU);
+    occurrenceService.reassign(householdId, anasTurn, List.of(ana), auth(owner));
+    assertThat(people(bins, THU)).containsExactly(ana);
+    Map<LocalDate, List<UUID>> dishesBefore = plan(dishes, WED, WED.plusDays(20));
+
+    exit(Exit.LEAVE);
+
+    assertThat(needsSomeone(bins)).isTrue();
+    // Nothing of it is left to do: Ana's turn is cancelled with the others, by the exit (so
+    // choosing someone brings it back), and can't be completed.
+    assertThat(plan(bins, WED, WED.plusDays(20))).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status || ' ' || cancelled_by_membership_exit FROM chore_assignments"
+                    + " WHERE id=?",
+                String.class,
+                anasTurn))
+        .isEqualTo("CANCELLED true");
+    assertThatThrownBy(() -> occurrenceService.complete(householdId, anasTurn, auth(ana)))
+        .isInstanceOf(RuntimeException.class);
+    // A chore Ben wasn't in is untouched.
+    assertThat(plan(dishes, WED, WED.plusDays(20))).isEqualTo(dishesBefore);
+    assertThat(needsSomeone(dishes)).isFalse();
+
+    // Choosing someone brings Thursday back with the rest.
+    choreService.updateChore(
+        householdId,
+        bins,
+        request(
+            "Take out the bins", schedule("FREQ=DAILY", AssignmentStrategy.FIXED, List.of(ana), 1)),
+        auth(owner));
+    assertThat(people(bins, THU)).containsExactly(ana);
+  }
+
+  // ---- (c) "Everyone" chores carry on without them ----------------------------------------------
+
+  @ParameterizedTest
+  @EnumSource(Exit.class)
+  void everyoneChoresCarryOnWithoutThem(Exit exit) {
+    UUID shared =
+        choreService
+            .createChore(
+                householdId,
+                request(
+                    "Sweep",
+                    schedule("FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, List.of(), 1),
+                    true),
+                auth(owner))
+            .id();
+    UUID together = daily("Deep clean", AssignmentStrategy.FIXED, List.of(owner, ana, ben), 3);
+    assertThat(people(together, THU)).containsExactlyInAnyOrder(owner, ana, ben);
+
+    exit(exit);
+
+    assertThat(participants(shared)).containsExactly(owner, ana);
+    Map<LocalDate, List<UUID>> sweep = plan(shared, WED, WED.plusDays(20));
+    assertThat(sweep).hasSize(21);
+    assertThat(sweep.values().stream().flatMap(List::stream)).doesNotContain(ben);
+    assertThat(needsSomeone(shared)).isFalse();
+
+    // Done together: the two who are left still do it together, every day.
+    Map<LocalDate, List<UUID>> clean = plan(together, WED, WED.plusDays(20));
+    assertThat(clean).hasSize(21);
+    assertThat(clean.values())
+        .allSatisfy(people -> assertThat(people).containsExactlyInAnyOrder(owner, ana));
+    assertThat(needsSomeone(together)).isFalse();
+    assertThat(scheduleActive(together)).isTrue();
+  }
+
+  // ---- Notifications
+  // -----------------------------------------------------------------------------
+
+  @ParameterizedTest
+  @EnumSource(Exit.class)
+  void theHouseholdHearsSomeoneLeftButNotWhoeverDidIt(Exit exit) {
+    exit(exit);
+    List<UUID> told = exit == Exit.REMOVE ? List.of(ana) : List.of(owner, ana);
+    assertThat(notices(MembershipNotices.MEMBER_LEFT))
+        .containsExactlyInAnyOrderElementsOf(
+            told.stream()
+                .map(id -> id + ": " + name(exit) + " is no longer in Maple Street.")
+                .toList());
+  }
+
+  @Test
+  void peopleWhoseNextTurnMovedAreToldOnceWithEveryChoreThatMoved() {
+    UUID dishes = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana, ben), 1);
+    UUID bins = daily("Bins", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana, ben), 1);
+    pin(THU.atTime(14, 0).atOffset(ZoneOffset.UTC));
+    occurrenceService.generateHousehold(householdId);
+    Map<UUID, LocalDate> dishesBefore = nextTurns(dishes);
+    Map<UUID, LocalDate> binsBefore = nextTurns(bins);
+
+    exit(Exit.LEAVE);
+
+    Map<UUID, LocalDate> dishesAfter = nextTurns(dishes);
+    Map<UUID, LocalDate> binsAfter = nextTurns(bins);
+    for (UUID member : List.of(owner, ana)) {
+      List<String> moved = new ArrayList<>();
+      if (!dishesAfter.get(member).equals(dishesBefore.get(member))) moved.add("Dishes");
+      if (!binsAfter.get(member).equals(binsBefore.get(member))) moved.add("Bins");
+      List<String> sent = notices(MembershipNotices.TURN_MOVED, member);
+      if (moved.isEmpty()) {
+        assertThat(sent).isEmpty();
+      } else {
+        // One notification for everything that moved.
+        assertThat(sent).hasSize(1);
+        assertThat(sent.getFirst())
+            .startsWith(moved.size() == 1 ? "Your next " + moved.getFirst() : "Your next turns");
+      }
+    }
+    // Leaving moved someone's next turn here (Ben had Friday).
+    assertThat(notices(MembershipNotices.TURN_MOVED)).isNotEmpty();
+    assertThat(notices(MembershipNotices.TURN_MOVED, ben)).isEmpty();
+  }
+
+  @Test
+  void anOwnershipTransferTellsTheNewOwnerAndTheOthersButNotTheOldOwner() {
+    householdService.transferOwnership(householdId, ana, auth(owner));
+    assertThat(notices(MembershipNotices.NEW_OWNER))
+        .containsExactly(ana + ": You're now the owner of Maple Street.");
+    assertThat(notices(MembershipNotices.OWNER_CHANGED))
+        .containsExactly(ben + ": Ana is now the owner of Maple Street.");
+  }
+
+  @Test
+  void whoeverCoversAnAwayMembersTurnIsTold() {
+    UUID dishes = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana, ben), 1);
+    LocalDate bensDay =
+        plan(dishes, THU, THU.plusDays(6)).entrySet().stream()
+            .filter(entry -> entry.getValue().contains(ben))
+            .map(Map.Entry::getKey)
+            .findFirst()
+            .orElseThrow();
+
+    awayModeService.set(
+        householdId, ben, new AwayPeriodRequest(bensDay, bensDay, false, false), auth(ben));
+
+    UUID coverer = people(dishes, bensDay).getFirst();
+    assertThat(coverer).isNotEqualTo(ben);
+    List<String> sent = notices(MembershipNotices.COVERING, coverer);
+    assertThat(sent).hasSize(1);
+    assertThat(sent.getFirst())
+        .startsWith("You're covering Dishes on ")
+        .endsWith(" while Ben is away.");
+    assertThat(notices(MembershipNotices.COVERING, ben)).isEmpty();
+  }
+
+  // ---- Edit conflicts
+  // ----------------------------------------------------------------------------
+
+  @Test
+  void aStaleVersionIsRefusedAndOverwritesNothing() {
+    UUID dishes = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana), 1);
+    long opened = version(dishes);
+    // The owner saves first...
+    choreService.updateChore(
+        householdId,
+        dishes,
+        new ChoreRequest(
+            "Wash the dishes",
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            schedule("FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana), 1),
+            null,
+            null,
+            opened),
+        auth(owner));
+    assertThat(version(dishes)).isGreaterThan(opened);
+
+    // ...then the admin saves the form they opened before that.
+    assertThatThrownBy(
+            () ->
+                choreService.updateChore(
+                    householdId,
+                    dishes,
+                    new ChoreRequest(
+                        "Do the dishes",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        schedule(
+                            "FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, List.of(owner, ana), 1),
+                        null,
+                        null,
+                        opened),
+                    auth(ana)))
+        .isInstanceOf(ChoreEditConflictException.class);
+    assertThat(title(dishes)).isEqualTo("Wash the dishes");
+
+    assertThat(title(dishes)).isEqualTo("Wash the dishes");
+  }
+
+  // ---- Helpers
+  // -----------------------------------------------------------------------------------
+
+  /** How notices name Ben: never by name once his account is deleted. */
+  private static String name(Exit exit) {
+    return exit == Exit.DELETE ? MemberNames.FORMER_MEMBER : "Ben";
+  }
+
+  private void exit(Exit exit) {
+    switch (exit) {
+      case LEAVE -> settingsService.leave(householdId, null, auth(ben));
+      case REMOVE -> householdService.removeMember(householdId, ben, auth(owner));
+      case DELETE -> {
+        String email = email(ben);
+        // Ben signs in with Google (no password), recently re-authenticated.
+        authService.deleteAccount(email, null, email, true);
+      }
+    }
+  }
+
+  private void pin(OffsetDateTime at) {
+    occurrenceService.useClock(Clock.fixed(at.toInstant(), ZoneOffset.UTC));
+    awayModeService.useClock(Clock.fixed(at.toInstant(), ZoneOffset.UTC));
+  }
+
+  private UUID daily(String title, AssignmentStrategy strategy, List<UUID> people, int needed) {
+    return choreService
+        .createChore(
+            householdId,
+            request(title, schedule("FREQ=DAILY", strategy, people, needed)),
+            auth(owner))
+        .id();
+  }
+
+  private static ChoreScheduleRequest schedule(
+      String rule, AssignmentStrategy strategy, List<UUID> people, int needed) {
+    return schedule(rule, strategy, people, needed, false);
+  }
+
+  private static ChoreScheduleRequest schedule(
+      String rule, AssignmentStrategy strategy, List<UUID> people, int needed, boolean everyone) {
+    return new ChoreScheduleRequest(
+        rule,
+        null,
+        WED,
+        null,
+        NINE_PM,
+        strategy,
+        null,
+        people,
+        needed,
+        ScheduleKind.CALENDAR,
+        null,
+        null,
+        null,
+        null,
+        everyone,
+        null);
+  }
+
+  private static ChoreRequest request(String title, ChoreScheduleRequest schedule) {
+    return new ChoreRequest(title, null, null, null, null, null, false, schedule);
+  }
+
+  private static ChoreRequest request(
+      String title, ChoreScheduleRequest schedule, boolean everyone) {
+    ChoreScheduleRequest withEveryone =
+        new ChoreScheduleRequest(
+            schedule.recurrenceRule(),
+            schedule.timezone(),
+            schedule.startsOn(),
+            schedule.endsOn(),
+            schedule.dueTime(),
+            schedule.assignmentStrategy(),
+            schedule.fixedAssigneeUserId(),
+            schedule.participantUserIds(),
+            schedule.peopleNeeded(),
+            schedule.kind(),
+            schedule.intervalCount(),
+            schedule.intervalUnit(),
+            schedule.backstopEnabled(),
+            schedule.backstopDays(),
+            everyone,
+            schedule.rotationWeeks());
+    return request(title, withEveryone);
+  }
+
+  private List<UUID> participants(UUID chore) {
+    return jdbc.queryForList(
+        """
+        SELECT value::uuid FROM chore_schedules s,
+               jsonb_array_elements_text(s.strategy_config->'participantUserIds')
+               WITH ORDINALITY AS p(value, position)
+        WHERE s.chore_id=? ORDER BY position
+        """,
+        UUID.class,
+        chore);
+  }
+
+  private List<UUID> people(UUID chore, LocalDate day) {
+    return jdbc.queryForList(
+        "SELECT aa.user_id FROM chore_assignment_assignees aa"
+            + " JOIN chore_assignments a ON a.id=aa.assignment_id"
+            + " WHERE a.chore_id=? AND a.planned_for=? AND a.status NOT IN ('CANCELLED','SKIPPED')"
+            + " ORDER BY aa.user_id",
+        UUID.class,
+        chore,
+        day);
+  }
+
+  /** Each day's people from {@code from} to {@code until} (inclusive), skipping cancelled days. */
+  private Map<LocalDate, List<UUID>> plan(UUID chore, LocalDate from, LocalDate until) {
+    Map<LocalDate, List<UUID>> plan = new TreeMap<>();
+    for (LocalDate day = from; !day.isAfter(until); day = day.plusDays(1)) {
+      List<UUID> people = people(chore, day);
+      if (!people.isEmpty()) {
+        plan.put(day, people);
+      }
+    }
+    return plan;
+  }
+
+  /** Each member's next pending turn of the chore, from Thursday. */
+  private Map<UUID, LocalDate> nextTurns(UUID chore) {
+    Map<UUID, LocalDate> next = new java.util.HashMap<>();
+    jdbc.query(
+        """
+        SELECT aa.user_id, MIN(a.scheduled_for) AS day
+        FROM chore_assignments a JOIN chore_assignment_assignees aa ON aa.assignment_id=a.id
+        WHERE a.chore_id=? AND a.status='PENDING' AND a.scheduled_for>=?
+        GROUP BY aa.user_id
+        """,
+        rs -> {
+          next.put(rs.getObject("user_id", UUID.class), rs.getObject("day", LocalDate.class));
+        },
+        chore,
+        THU);
+    return next;
+  }
+
+  /** "recipient: message" for each in-app notification of {@code type} in the household. */
+  private List<String> notices(String type) {
+    return jdbc.queryForList(
+        """
+        SELECT n.recipient_user_id || ': ' || n.message FROM notifications n
+        JOIN notification_events e ON e.id=n.event_id
+        WHERE e.household_id=? AND n.type=? ORDER BY n.recipient_user_id
+        """,
+        String.class,
+        householdId,
+        type);
+  }
+
+  private List<String> notices(String type, UUID recipient) {
+    return jdbc.queryForList(
+        """
+        SELECT n.message FROM notifications n
+        JOIN notification_events e ON e.id=n.event_id
+        WHERE e.household_id=? AND n.type=? AND n.recipient_user_id=?
+        """,
+        String.class,
+        householdId,
+        type,
+        recipient);
+  }
+
+  private boolean needsSomeone(UUID chore) {
+    return jdbc.queryForObject(
+        "SELECT needs_someone FROM chore_schedules WHERE chore_id=?", Boolean.class, chore);
+  }
+
+  private boolean scheduleActive(UUID chore) {
+    return jdbc.queryForObject(
+        "SELECT is_active FROM chore_schedules WHERE chore_id=?", Boolean.class, chore);
+  }
+
+  private long version(UUID chore) {
+    return jdbc.queryForObject(
+        "SELECT version FROM chore_schedules WHERE chore_id=?", Long.class, chore);
+  }
+
+  private String title(UUID chore) {
+    return jdbc.queryForObject("SELECT title FROM chores WHERE id=?", String.class, chore);
+  }
+
+  private UUID createUser(String name) {
+    UUID id = UUID.randomUUID();
+    userIds.add(id);
+    // No password: these people sign in with Google, so deleting an account needs none.
+    jdbc.update(
+        "INSERT INTO users (id, email, password_hash, display_name) VALUES (?, ?, NULL, ?)",
+        id,
+        "exit-" + name.toLowerCase() + "-" + id + "@example.test",
+        name);
+    return id;
+  }
+
+  /** Members join one minute apart, in the order they are added. */
+  private void addMember(UUID userId, String role) {
+    jdbc.update(
+        """
+        INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)
+        VALUES (?, ?, ?, 'ACTIVE', TIMESTAMPTZ '2027-01-01 00:00:00+00' + ? * INTERVAL '1 minute')
+        """,
+        householdId,
+        userId,
+        role,
+        joined++);
+  }
+
+  private String email(UUID userId) {
+    return jdbc.queryForObject("SELECT email FROM users WHERE id=?", String.class, userId);
+  }
+
+  private Authentication auth(UUID userId) {
+    return new UsernamePasswordAuthenticationToken(email(userId), null);
+  }
+}

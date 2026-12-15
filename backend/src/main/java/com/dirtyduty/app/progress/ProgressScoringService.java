@@ -61,7 +61,7 @@ public class ProgressScoringService {
         completion.dueAt() == null || !completedAt.isAfter(completion.dueAt().toInstant());
     int points =
         completion.effort() * (onTime ? ON_TIME_POINTS_PER_EFFORT : LATE_POINTS_PER_EFFORT);
-    LocalDate weekStart = weekStartFor(completedAt, dueDate(completion, zone), zone);
+    LocalDate weekStart = weekStartFor(completedAt, zone);
     String dueAt =
         completion.dueAt() == null
             ? null
@@ -314,36 +314,13 @@ public class ProgressScoringService {
   }
 
   /**
-   * The household-local Monday a completion's points count towards.
-   *
-   * <p>A chore counts for the week of its due date ({@link ProgressWeeks#dueDate}) if it was done
-   * during that week or before the week's close at noon the following Monday (a grace period for
-   * weekend chores). Done before its week started, or after that close, it counts for the week it
-   * was actually done in.
+   * The household-local Monday a completion's points count towards: the week that is open when it
+   * is done ({@link ProgressWeeks#openWeek}). A week runs Monday to Sunday and closes at noon the
+   * following Monday, so a chore done on Monday morning still counts for last week, the same week
+   * the Quests card and the house figures show until the close.
    */
-  public static LocalDate weekStartFor(Instant completedAt, LocalDate dueDate, ZoneId zone) {
-    LocalDate dueWeek = ProgressWeeks.mondayOf(dueDate);
-    if (completedAt.isBefore(ProgressWeeks.opensAt(dueWeek, zone))
-        || !completedAt.isBefore(ProgressWeeks.closesAt(dueWeek, zone))) {
-      return ProgressWeeks.mondayOf(completedAt.atZone(zone).toLocalDate());
-    }
-    return dueWeek;
-  }
-
-  /**
-   * "This week": the household-local calendar week containing {@code now}, named by its Monday.
-   *
-   * <p>The Monday-noon close does not move this boundary. It only decides which week a late weekend
-   * chore counts for ({@link #weekStartFor}); closing last week is the Phase 2 close job's work. So
-   * from Monday 00:00 local, a chore done that morning already shows in this week.
-   */
-  public static LocalDate currentWeekStart(Instant now, ZoneId zone) {
-    return ProgressWeeks.mondayOf(now.atZone(zone).toLocalDate());
-  }
-
-  /** {@link #currentWeekStart(Instant, ZoneId)} for the injected clock. */
-  public LocalDate currentWeekStart(ZoneId zone) {
-    return currentWeekStart(clock.instant(), zone);
+  public static LocalDate weekStartFor(Instant completedAt, ZoneId zone) {
+    return ProgressWeeks.openWeek(completedAt, zone);
   }
 
   /** The household's zone, falling back to UTC for a value Java doesn't recognise. */

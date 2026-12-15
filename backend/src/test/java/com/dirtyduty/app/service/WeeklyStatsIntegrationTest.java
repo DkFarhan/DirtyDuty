@@ -195,9 +195,11 @@ class WeeklyStatsIntegrationTest {
     assertThat(after.get(turn).completedThisWeek()).isZero();
     assertThat(after.get(turn).assignedThisWeek()).isZero();
     assertNeverMoreCompletedThanAssigned(after);
+    // Home's house card is the Progress house figure, by due date: the copy is due next week, so
+    // it isn't in this week's house numbers (the completer's own credit above still is).
     DashboardResponse.WeekSummary household = dashboard(owner).weekSummary();
-    assertThat(household.completedCount()).isEqualTo(1);
-    assertThat(household.totalCount()).isEqualTo(1);
+    assertThat(household.completedCount()).isZero();
+    assertThat(household.totalCount()).isZero();
     assertThat(dashboard(other).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(1, 1));
   }
 

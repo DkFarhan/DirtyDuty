@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   role: "OWNER",
   screen: "create-chore",
   editingChoreId: null as string | null,
+  editChoreStep: null as "who" | null,
   choreDraft: null as {
     title: string
     once?: { date: string; time?: string }
@@ -29,6 +30,7 @@ vi.mock("@/lib/chore-sync/store", () => ({
     screen: mocks.screen,
     navigate: mocks.navigate,
     editingChoreId: mocks.editingChoreId,
+    editChoreStep: mocks.editChoreStep,
     choreDraft: mocks.choreDraft,
     clearChoreDraft: vi.fn(),
   }),
@@ -115,6 +117,7 @@ describe("ChoreFormScreen · quick create", () => {
     mocks.role = "OWNER"
     mocks.screen = "create-chore"
     mocks.editingChoreId = null
+    mocks.editChoreStep = null
   })
 
   afterEach(() => {
@@ -928,6 +931,72 @@ describe("ChoreFormScreen · quick create", () => {
         fixedAssigneeUserId: null,
         participantUserIds: ["user-1", "user-2", "user-3"],
       })
+    })
+
+    it("sends the version it loaded with the edit", async () => {
+      mocks.get.mockResolvedValue({ ...savedChore, version: 7 })
+      await renderForm()
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
+      expect(mocks.update.mock.calls[0][2].version).toBe(7)
+    })
+
+    it("keeps the form open on a 409 edit conflict and reloads the chore on Reload", async () => {
+      mocks.get.mockResolvedValue({ ...savedChore, version: 3 })
+      mocks.update.mockRejectedValueOnce(
+        new ApiError(
+          "Someone else changed this chore. Reload to see their changes.",
+          409,
+          "conflict",
+          {
+            status: 409,
+            error: "CHORE_EDIT_CONFLICT",
+            message: "Someone else changed this chore. Reload to see their changes.",
+          },
+        ),
+      )
+      await renderForm()
+      fireEvent.change(nameInput(), { target: { value: "Take out recycling" } })
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+
+      const alert = await screen.findByText(
+        "Someone else changed this chore. Reload to see their changes.",
+      )
+      expect(alert).toBeTruthy()
+      // Nothing was overwritten and the form stays open with the edit.
+      expect(mocks.navigate).not.toHaveBeenCalled()
+      expect(mocks.invalidate).not.toHaveBeenCalled()
+      expect(nameInput().value).toBe("Take out recycling")
+
+      mocks.get.mockResolvedValue({ ...savedChore, title: "Bins (their change)", version: 4 })
+      fireEvent.click(screen.getByRole("button", { name: "Reload" }))
+      await waitFor(() => expect(nameInput().value).toBe("Bins (their change)"))
+      expect(
+        screen.queryByText("Someone else changed this chore. Reload to see their changes."),
+      ).toBeNull()
+
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
+      expect(mocks.update.mock.calls[1][2].version).toBe(4)
+    })
+
+    it("opens on Who for Choose who on a chore that needs someone", async () => {
+      mocks.editChoreStep = "who"
+      mocks.get.mockResolvedValue({
+        ...savedChore,
+        active: true,
+        schedule: {
+          ...savedChore.schedule,
+          recurrenceRule: "FREQ=WEEKLY;BYDAY=MO",
+          assignmentStrategy: "FIXED",
+          participantUserIds: [],
+          fixedAssigneeUserId: null,
+          active: false,
+          needsSomeone: true,
+        },
+      })
+      await renderForm()
+      expect(await screen.findByRole("dialog", { name: "Who does it?" })).toBeTruthy()
     })
 
     it("archives after confirmation", async () => {

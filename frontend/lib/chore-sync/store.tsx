@@ -120,6 +120,8 @@ export type ChoreDraft = {
 type View = {
   adminTab: "members" | "chores"
   editingChoreId: string | null
+  /** The edit form opens on this step ("Choose who" on a chore that needs someone). */
+  editChoreStep: "who" | null
   boardPostId: string | null
   boardPostReturn: Screen
   editingBoardPostId: string | null
@@ -136,6 +138,7 @@ type View = {
 const initialView: View = {
   adminTab: "chores",
   editingChoreId: null,
+  editChoreStep: null,
   boardPostId: null,
   boardPostReturn: "board",
   editingBoardPostId: null,
@@ -160,6 +163,8 @@ interface ChoreSyncContextValue {
   screen: Screen
   adminTab: "members" | "chores"
   editingChoreId: string | null
+  /** The step the edit form opens on, if any ("who": choose who does it). */
+  editChoreStep: "who" | null
   /** The post Board details shows, and where its back button goes. */
   boardPostId: string | null
   boardPostReturn: Screen
@@ -189,7 +194,7 @@ interface ChoreSyncContextValue {
   clearAccountDeletion: () => void
   openNotifications: (returnTo: Screen) => void
   returnFromNotifications: () => void
-  editChore: (choreId: string) => void
+  editChore: (choreId: string, step?: "who") => void
   /** {@link history} "replace" for an open the app makes by itself (a notification's URL). */
   openBoardPost: (postId: string, returnTo?: Screen, history?: "push" | "replace") => void
   openBoardPostForm: (postId: string | null) => void
@@ -358,7 +363,12 @@ export function ChoreSyncProvider({
   }, [show])
 
   const editChore = useCallback(
-    (choreId: string) => show("edit-chore", "push", { editingChoreId: choreId, choreDraft: null }),
+    (choreId: string, step?: "who") =>
+      show("edit-chore", "push", {
+        editingChoreId: choreId,
+        editChoreStep: step ?? null,
+        choreDraft: null,
+      }),
     [show],
   )
 
@@ -439,6 +449,7 @@ export function ChoreSyncProvider({
       screen,
       adminTab: view.adminTab,
       editingChoreId: view.editingChoreId,
+      editChoreStep: view.editChoreStep,
       boardPostId: view.boardPostId,
       boardPostReturn: view.boardPostReturn,
       editingBoardPostId: view.editingBoardPostId,

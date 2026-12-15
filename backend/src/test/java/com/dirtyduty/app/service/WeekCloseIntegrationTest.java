@@ -338,8 +338,9 @@ class WeekCloseIntegrationTest {
   @Test
   void theScoringBudgetStopsBeforeClosingAndTheNextRunCarriesOn() {
     LocalDate week = thisMonday.minusWeeks(2);
+    // Done after noon: a Monday-morning completion would count for the week before (still open).
     for (int day = 0; day < 3; day++) {
-      done(chore(ana, week.plusDays(day), 1), ana, at(week.plusDays(day), 10));
+      done(chore(ana, week.plusDays(day), 1), ana, at(week.plusDays(day), 13));
     }
 
     WeekCloseService.Budget first = new WeekCloseService.Budget(100, 2);

@@ -11,6 +11,7 @@ import com.dirtyduty.app.dto.auth.CsrfResponse;
 import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.ProgressScoringService;
+import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.service.AuthService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -134,7 +135,7 @@ class ProgressControllerIntegrationTest {
   @Test
   void returnsTheViewersLevelRankAndWeekWhenTheFlagIsOn() throws Exception {
     jdbc.update("UPDATE households SET progress_enabled=TRUE WHERE id=?", householdId);
-    LocalDate thisWeek = ProgressScoringService.currentWeekStart(NOW, ZoneOffset.UTC);
+    LocalDate thisWeek = ProgressWeeks.openWeek(NOW, ZoneOffset.UTC);
     ledgerRow(700, true, thisWeek);
     ledgerRow(15, false, thisWeek);
     ledgerRow(25, true, thisWeek.minusWeeks(1));
@@ -168,7 +169,7 @@ class ProgressControllerIntegrationTest {
   @Test
   void householdAndStreakShapesWhenTheFlagIsOn() throws Exception {
     jdbc.update("UPDATE households SET progress_enabled=TRUE WHERE id=?", householdId);
-    LocalDate thisWeek = ProgressScoringService.currentWeekStart(NOW, ZoneOffset.UTC);
+    LocalDate thisWeek = ProgressWeeks.openWeek(NOW, ZoneOffset.UTC);
     LocalDate lastWeek = thisWeek.minusWeeks(1);
     jdbc.update(
         "INSERT INTO household_progress (household_id, house_streak, best_house_streak, "
@@ -260,8 +261,9 @@ class ProgressControllerIntegrationTest {
   }
 
   @Test
-  void aMondayChoreDoneOnMondayMorningIsInThisWeekBeforeNoon() throws Exception {
-    // Monday 2026-11-30 10:00 in Halifax (14:00 UTC): before the Monday-noon close of last week.
+  void aMondayChoreDoneOnMondayMorningCountsForTheWeekStillOpenUntilNoon() throws Exception {
+    // Monday 2026-11-30 10:00 in Halifax (14:00 UTC): last week is open until its Monday-noon
+    // close, so "this week" is still last week's, and the completion counts there (one week).
     LocalDate monday = LocalDate.of(2026, 11, 30);
     Instant mondayMorning =
         LocalDateTime.of(monday, java.time.LocalTime.of(10, 0)).atZone(HALIFAX).toInstant();
@@ -275,7 +277,7 @@ class ProgressControllerIntegrationTest {
     mockMvc
         .perform(get(path).cookie(session))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.thisWeek.weekStart").value(monday.toString()))
+        .andExpect(jsonPath("$.thisWeek.weekStart").value(monday.minusWeeks(1).toString()))
         .andExpect(jsonPath("$.thisWeek.points").value(20))
         .andExpect(jsonPath("$.thisWeek.onTimeCount").value(1))
         .andExpect(jsonPath("$.thisWeek.lateCount").value(0));
