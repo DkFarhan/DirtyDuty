@@ -160,7 +160,11 @@ export function AdminScreen({
     loadedHouseholdId.current === activeHouseholdId || choreState === "error"
       ? choreState
       : "loading"
-  const activeChoreCount = visibleChores.filter((chore) => chore.active).length
+  // A chore that needs someone has no one to do it, so it isn't counted as Active (its card says
+  // "Needs someone", not "Active").
+  const activeChoreCount = visibleChores.filter(
+    (chore) => chore.active && chore.schedule?.needsSomeone !== true,
+  ).length
   const pausedChoreCount = visibleChores.filter((chore) => !chore.active).length
   const routineCountLabel = `${visibleChores.length} ${
     visibleChores.length === 1 ? "routine" : "routines"

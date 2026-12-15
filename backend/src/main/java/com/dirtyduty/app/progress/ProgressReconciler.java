@@ -46,20 +46,17 @@ public class ProgressReconciler {
 
   private static final String LOCK_NAME = "dirtyduty.progress.reconcile";
 
-  /** Completions with no CHORE_COMPLETED row. */
+  /** Completions someone credited with has no CHORE_COMPLETED row for. */
   private static final String UNSCORED =
-      """
-      SELECT c.id, c.household_id, c.completed_at FROM chore_completions c
-      WHERE NOT EXISTS (SELECT 1 FROM progress_events e
-                        WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
-                          AND e.event_type='CHORE_COMPLETED')
-      """;
+      "SELECT c.id, c.household_id, c.completed_at FROM chore_completions c WHERE "
+          + ProgressScoringService.UNSCORED;
 
   /**
-   * Clutch Save backfill: scored completions that were late, by someone not on the chore, that have
-   * never been evaluated (no progress_clutch_evaluations row) and whose week is still open. The
-   * Clutch Save window ends at most 7.5 days after the deadline, so anything later can't qualify.
-   * Each candidate is evaluated once, awarded or not; only a failed evaluation is tried again.
+   * Clutch Save backfill: scored completions that were late, credited to someone not on the chore,
+   * that have never been evaluated (no progress_clutch_evaluations row) and whose week is still
+   * open. The Clutch Save window ends at most 7.5 days after the deadline, so anything later can't
+   * qualify. Each candidate is evaluated once, awarded or not; only a failed evaluation is tried
+   * again.
    */
   private static final String CLUTCH_CANDIDATES =
       """
@@ -67,8 +64,7 @@ public class ProgressReconciler {
       JOIN chore_assignments a ON a.id=c.assignment_id
       WHERE a.due_at IS NOT NULL AND c.completed_at > a.due_at
         AND c.completed_at < a.due_at + INTERVAL '8 days'
-        AND NOT EXISTS (SELECT 1 FROM chore_assignment_assignees aa
-                        WHERE aa.assignment_id=a.id AND aa.user_id=c.completed_by_user_id)
+        AND %s
         AND EXISTS (SELECT 1 FROM progress_events e
                     WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
                       AND e.event_type='CHORE_COMPLETED')
@@ -79,7 +75,8 @@ public class ProgressReconciler {
                         WHERE ev.completion_id=c.id)
         AND NOT EXISTS (SELECT 1 FROM household_weeks w
                         WHERE w.household_id=c.household_id AND w.closes_at > c.completed_at)
-      """;
+      """
+          .formatted(ProgressScoringService.CREDITS_A_HELPER);
 
   private final JdbcTemplate jdbc;
   private final ProgressScoringService scoringService;

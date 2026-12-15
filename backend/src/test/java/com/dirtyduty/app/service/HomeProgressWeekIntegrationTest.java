@@ -199,6 +199,7 @@ class HomeProgressWeekIntegrationTest {
         occurrence,
         by,
         local.atZone(HALIFAX).toOffsetDateTime());
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
     jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", occurrence);
   }
 

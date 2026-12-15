@@ -481,6 +481,7 @@ class MonthCloseIntegrationTest {
         by,
         at,
         occurrence);
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
     jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", occurrence);
   }
 

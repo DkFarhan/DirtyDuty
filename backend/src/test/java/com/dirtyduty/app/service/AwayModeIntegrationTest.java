@@ -461,6 +461,7 @@ class AwayModeIntegrationTest {
         completed,
         ana,
         now);
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
     jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", completed);
 
     away(ana, ana, today, today.plusDays(2));

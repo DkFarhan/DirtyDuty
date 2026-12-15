@@ -264,9 +264,11 @@ class WeekCloseIntegrationTest {
     scoringSpy.scoreCompletion(clutch);
     scoringSpy.scoreCompletion(notClutch);
 
-    assertThat(points(clutch, "CHORE_COMPLETED")).isEqualTo(10);
-    assertThat(points(clutch, "CLUTCH_SAVE")).isEqualTo(30);
-    assertThat(points(notClutch, "CHORE_COMPLETED")).isEqualTo(10);
+    // Helping is never late for the helper: on time, effort × 10; the Clutch Save adds effort × 10,
+    // so the save is still worth effort × 20 in all.
+    assertThat(points(clutch, "CHORE_COMPLETED")).isEqualTo(20);
+    assertThat(points(clutch, "CLUTCH_SAVE")).isEqualTo(20);
+    assertThat(points(notClutch, "CHORE_COMPLETED")).isEqualTo(20);
     assertThat(points(notClutch, "CLUTCH_SAVE")).isNull();
   }
 
@@ -282,7 +284,7 @@ class WeekCloseIntegrationTest {
 
     assertThat(scoringSpy.scoreCompletion(completion)).isTrue();
 
-    assertThat(points(completion, "CHORE_COMPLETED")).isEqualTo(10);
+    assertThat(points(completion, "CHORE_COMPLETED")).isEqualTo(20);
     assertThat(points(completion, "CLUTCH_SAVE")).isNull();
     // No evaluation marker either, so the backfill tries it again.
     assertThat(
@@ -462,6 +464,7 @@ class WeekCloseIntegrationTest {
         by,
         at,
         occurrence);
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
     jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", occurrence);
     return completionId;
   }

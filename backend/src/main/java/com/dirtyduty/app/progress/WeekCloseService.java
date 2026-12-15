@@ -41,9 +41,9 @@ public class WeekCloseService {
 
   /**
    * Completions whose points can land in the week being closed or an earlier one: chores due in or
-   * before it (late ones included), and anything done before the next week opens (a chore done
-   * early scores into the week it was done in). Parameters: next week's opening instant, the week's
-   * Sunday, next week's opening instant again.
+   * before it (late ones included), and anything done before the week closes (a chore scores into
+   * the week open when it is done: done early, the week it was done in; done on Monday morning, the
+   * week before). Parameters: next week's opening instant, the week's Sunday, the week's close.
    */
   private static final String MAY_SCORE_INTO_WEEK =
       """
@@ -183,8 +183,8 @@ public class WeekCloseService {
 
   /**
    * Closes the due weeks of one household, oldest first, within {@code budget}: from the week after
-   * the last closed one (or, the first time, the week of its earliest counted chore) up to the
-   * latest week whose close has passed.
+   * the last closed one (or, the first time, {@link #firstWeekWithChores}) up to the latest week
+   * whose close has passed.
    *
    * <p>Before each week it scores, in short separate transactions, the completions that week can
    * depend on: unscored completions that may land in it or earlier (see {@link
@@ -262,9 +262,9 @@ public class WeekCloseService {
                   AND """
                 + MAY_SCORE_INTO_WEEK
                 + """
-                  AND NOT EXISTS (SELECT 1 FROM progress_events e
-                                  WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
-                                    AND e.event_type='CHORE_COMPLETED')
+                  AND """
+                + ProgressScoringService.UNSCORED
+                + """
                 ORDER BY c.completed_at, c.id
                 """,
             UUID.class,
@@ -272,7 +272,7 @@ public class WeekCloseService {
             utc(closesAt),
             utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
             weekStart.plusDays(6),
-            utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)));
+            utc(closesAt));
     if (!attempt(backlog, budget, scoringService::scoreCompletion, "score")) {
       return false;
     }
@@ -285,9 +285,9 @@ public class WeekCloseService {
                 JOIN chore_assignments a ON a.id=c.assignment_id
                 WHERE c.household_id=? AND a.due_at >= ? AND a.due_at < ?
                   AND c.completed_at > a.due_at AND c.completed_at >= ? AND c.completed_at < ?
-                  AND NOT EXISTS (SELECT 1 FROM chore_assignment_assignees aa
-                                  WHERE aa.assignment_id=a.id
-                                    AND aa.user_id=c.completed_by_user_id)
+                  AND """
+                + ProgressScoringService.CREDITS_A_HELPER
+                + """
                   AND EXISTS (SELECT 1 FROM progress_events e
                               WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
                                 AND e.event_type='CHORE_COMPLETED')
@@ -359,7 +359,8 @@ public class WeekCloseService {
     }
     // No scoring here: it all happened before this transaction (scoreBeforeClose), so a completion
     // that can't be scored never blocks the close. Streaks and house numbers read completions
-    // directly; an unscored one only costs its member ranking points, so say so and carry on.
+    // directly; an unscored one only leaves out its ranking points until it is scored (scoring
+    // into a closed week brings its stored points and ranking up to date), so say so and carry on.
     for (UUID completionId :
         jdbc.queryForList(
             """
@@ -369,16 +370,16 @@ public class WeekCloseService {
                   AND """
                 + MAY_SCORE_INTO_WEEK
                 + """
-                  AND NOT EXISTS (SELECT 1 FROM progress_events e
-                                  WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
-                                    AND e.event_type='CHORE_COMPLETED')
+                  AND """
+                + ProgressScoringService.UNSCORED
+                + """
                 """,
             UUID.class,
             householdId,
             utc(closesAt),
             utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
             weekStart.plusDays(6),
-            utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)))) {
+            utc(closesAt))) {
       log.warn(
           "Weekly close of {} for household {} without points for unscored completion {}",
           weekStart,
@@ -549,12 +550,25 @@ public class WeekCloseService {
   }
 
   /**
-   * The week of the household's earliest counted-kind chore (not skipped or cancelled, not a
-   * deadline-free When-needed copy), or null when it has none.
+   * The first week to close: the earlier of the week of the household's earliest counted-kind chore
+   * (not skipped or cancelled, not a deadline-free When-needed copy) and the week its earliest
+   * completion scores into ({@link ProgressScoringService#weekStartFor}: a Monday-morning
+   * completion scores into the week before, which can be before any chore's week). Null when it has
+   * neither.
    */
-  private LocalDate firstWeekWithChores(UUID householdId, ZoneId zone) {
+  LocalDate firstWeekWithChores(UUID householdId, ZoneId zone) {
     LocalDate first = firstChoreDay(householdId, zone);
-    return first == null ? null : ProgressWeeks.mondayOf(first);
+    LocalDate week = first == null ? null : ProgressWeeks.mondayOf(first);
+    OffsetDateTime firstDone =
+        jdbc.queryForObject(
+            "SELECT MIN(completed_at) FROM chore_completions WHERE household_id=?",
+            OffsetDateTime.class,
+            householdId);
+    if (firstDone != null) {
+      LocalDate scored = ProgressScoringService.weekStartFor(firstDone.toInstant(), zone);
+      week = week == null || scored.isBefore(week) ? scored : week;
+    }
+    return week;
   }
 
   /**

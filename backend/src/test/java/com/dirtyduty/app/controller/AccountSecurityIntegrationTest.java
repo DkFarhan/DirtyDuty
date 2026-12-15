@@ -12,6 +12,7 @@ import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.service.AuthService;
+import com.dirtyduty.app.service.TestCompletionCredits;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
@@ -256,6 +257,7 @@ class AccountSecurityIntegrationTest {
         historicalAssignmentId,
         member.getId(),
         OffsetDateTime.now(ZoneOffset.UTC).minusDays(2));
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
 
     addCleanupSchedules(householdId, choreId, member.getId());
     addUserNotificationsAndPreferences(member.getId());

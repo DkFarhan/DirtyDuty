@@ -1998,13 +1998,14 @@ public class OccurrenceService {
     }
     jdbc.query(
         """
-            SELECT last.completed_by_user_id, MAX(last.completed_at)
+            SELECT cr.user_id, MAX(last.completed_at)
             FROM chore_assignments a
-            JOIN LATERAL (SELECT completed_by_user_id, completed_at FROM chore_completions c
+            JOIN LATERAL (SELECT id, completed_at FROM chore_completions c
                           WHERE c.assignment_id=a.id
                           ORDER BY c.completed_at DESC, c.attempt_number DESC LIMIT 1) last ON TRUE
+            JOIN completion_credits cr ON cr.completion_id=last.id
             WHERE a.schedule_id=? AND a.status='COMPLETED'
-            GROUP BY last.completed_by_user_id
+            GROUP BY cr.user_id
             """,
         rs -> {
           last.put(rs.getObject(1, UUID.class), rs.getObject(2, OffsetDateTime.class));
@@ -2013,7 +2014,7 @@ public class OccurrenceService {
     return last;
   }
 
-  /** Completions of this schedule's occurrences, credited to whoever completed each one. */
+  /** Completions of this schedule's occurrences, per person credited with each one. */
   private Map<UUID, Integer> completionCounts(UUID scheduleId) {
     Map<UUID, Integer> counts = new java.util.HashMap<>();
     if (scheduleId == null) {
@@ -2021,13 +2022,14 @@ public class OccurrenceService {
     }
     jdbc.query(
         """
-            SELECT last.completed_by_user_id, COUNT(*) n
+            SELECT cr.user_id, COUNT(*) n
             FROM chore_assignments a
-            JOIN LATERAL (SELECT completed_by_user_id FROM chore_completions c
+            JOIN LATERAL (SELECT id FROM chore_completions c
                           WHERE c.assignment_id=a.id
                           ORDER BY c.completed_at DESC, c.attempt_number DESC LIMIT 1) last ON TRUE
+            JOIN completion_credits cr ON cr.completion_id=last.id
             WHERE a.schedule_id=? AND a.status='COMPLETED'
-            GROUP BY last.completed_by_user_id
+            GROUP BY cr.user_id
             """,
         rs -> {
           counts.put(rs.getObject(1, UUID.class), rs.getInt(2));
@@ -2195,8 +2197,8 @@ public class OccurrenceService {
     HouseholdMembership actor = requireActiveMember(householdId, authentication);
     generateHousehold(householdId);
     // Besides their own occurrences, everyone in a "When needed" rotation sees its open copy (so
-    // they can do it when it is someone else's turn). Completed lists what the viewer actually
-    // did, whatever the kind (credit goes to whoever completed it), and the viewer's own chores
+    // they can do it when it is someone else's turn). Completed lists what the viewer is credited
+    // with, whatever the kind (completion_credits), and the viewer's own chores
     // someone else did for them (to thank them).
     String predicate =
         switch (status == null ? "UPCOMING" : status) {
@@ -2214,7 +2216,8 @@ public class OccurrenceService {
               """
               a.status='COMPLETED'
               AND (EXISTS (SELECT 1 FROM chore_completions c
-                           WHERE c.assignment_id=a.id AND c.completed_by_user_id=?::uuid)
+                           JOIN completion_credits cr ON cr.completion_id=c.id
+                           WHERE c.assignment_id=a.id AND cr.user_id=?::uuid)
                    OR EXISTS (SELECT 1 FROM chore_assignment_assignees aa
                               WHERE aa.assignment_id=a.id AND aa.user_id=?::uuid))
               """;
@@ -2298,7 +2301,6 @@ public class OccurrenceService {
     List<AssignmentResponse> overdueAssignments =
         overdueAssignmentList(householdId, actor.getUser().getId());
     List<AssignmentResponse> householdJobs = householdJobs(householdId, actor.getUser().getId());
-    WeekWindow week = new WeekWindow(monday, zone);
     // The house card shows exactly what Progress shows: the open Progress week's house totals
     // (Monday to Sunday, open until Monday 12:00 household time).
     java.time.Instant now = clock.instant();
@@ -2308,22 +2310,8 @@ public class OccurrenceService {
     long total = houseWeek.houseDue();
     double percentage = total == 0 ? 0 : Math.round(completed * 1000.0 / total) / 10.0;
     UUID viewerId = actor.getUser().getId();
-    Map<String, Object> personal =
-        jdbc.queryForMap(
-            WEEK_CREDIT
-                + """
-                SELECT (SELECT COUNT(*) FROM done_this_week WHERE completed_by_user_id=?) completed,
-                       (SELECT COUNT(*) FROM (
-                          SELECT p.id FROM planned p
-                          JOIN chore_assignment_assignees aa ON aa.assignment_id=p.id AND aa.user_id=?
-                            AND NOT EXISTS (SELECT 1 FROM member_away_periods w
-                                            WHERE w.household_id=aa.household_id
-                                              AND w.user_id=aa.user_id
-                                              AND p.scheduled_for BETWEEN w.starts_on AND w.ends_on)
-                          UNION
-                          SELECT assignment_id FROM done_this_week WHERE completed_by_user_id=?) w) assigned
-                """,
-            week.parameters(householdId, viewerId, viewerId, viewerId));
+    // "Your week" is the viewer's own line of that same open Progress week.
+    DashboardResponse.PersonalWeek personalWeek = personalWeek(houseWeek, viewerId);
     List<List<AssignmentResponse>> lists =
         withThanks(
             householdId,
@@ -2337,9 +2325,7 @@ public class OccurrenceService {
                 houseOverdue(householdId, viewerId)));
     return new DashboardResponse(
         new DashboardResponse.WeekSummary(completed, total, percentage),
-        new DashboardResponse.PersonalWeek(
-            ((Number) personal.get("assigned")).longValue(),
-            ((Number) personal.get("completed")).longValue()),
+        personalWeek,
         lists.get(0),
         lists.get(1),
         lists.get(2),
@@ -2380,7 +2366,7 @@ public class OccurrenceService {
     return ids.stream().map(id -> assignmentResponse(id, viewerId)).toList();
   }
 
-  /** The "When needed" occurrences the viewer completed today, household time. */
+  /** The "When needed" occurrences the viewer is credited with today, household time. */
   private List<AssignmentResponse> jobsDoneToday(
       UUID householdId, UUID viewerId, LocalDate today, ZoneId zone) {
     List<UUID> ids =
@@ -2388,8 +2374,9 @@ public class OccurrenceService {
             """
                 SELECT a.id FROM chore_assignments a
                 JOIN chore_completions c ON c.assignment_id=a.id
+                JOIN completion_credits cr ON cr.completion_id=c.id
                 WHERE a.household_id=? AND a.kind_snapshot='AS_NEEDED' AND a.status='COMPLETED'
-                  AND c.completed_by_user_id=? AND c.completed_at>=? AND c.completed_at<?
+                  AND cr.user_id=? AND c.completed_at>=? AND c.completed_at<?
                 ORDER BY c.completed_at, a.id
                 """,
             UUID.class,
@@ -2412,8 +2399,13 @@ public class OccurrenceService {
   /** Whether the household has any chore, for every member. */
   @Transactional(readOnly = true)
   public ChoreStatusResponse choreStatus(UUID householdId, Authentication authentication) {
-    requireActiveMember(householdId, authentication);
-    return new ChoreStatusResponse(hasChores(householdId));
+    HouseholdMembership actor = requireActiveMember(householdId, authentication);
+    ZoneId zone = ZoneId.of(actor.getHousehold().getTimezone());
+    java.time.Instant now = clock.instant();
+    WeekSnapshotReader.Snapshot week =
+        weekSnapshots.readLive(householdId, zone, ProgressWeeks.openWeek(now, zone), now);
+    return new ChoreStatusResponse(
+        hasChores(householdId), personalWeek(week, actor.getUser().getId()));
   }
 
   private boolean hasChores(UUID householdId) {
@@ -2531,102 +2523,50 @@ public class OccurrenceService {
       UUID householdId, Authentication authentication) {
     HouseholdMembership actor = requireActiveMember(householdId, authentication);
     ZoneId zone = ZoneId.of(actor.getHousehold().getTimezone());
-    LocalDate monday = LocalDate.now(clock.withZone(zone)).with(DayOfWeek.MONDAY);
-    WeekWindow week = new WeekWindow(monday, zone);
+    // Each member's counts are their line of the open Progress week, exactly as Progress, Home's
+    // "Your week" and its house card read it (WeekSnapshotReader).
+    java.time.Instant now = clock.instant();
+    WeekSnapshotReader.Snapshot week =
+        weekSnapshots.readLive(householdId, zone, ProgressWeeks.openWeek(now, zone), now);
     return jdbc.query(
-        WEEK_CREDIT
-            + """
-                SELECT m.user_id, u.display_name, m.role, m.joined_at,
-                    (SELECT COUNT(*) FROM (
-                       SELECT p.id FROM planned p
-                       JOIN chore_assignment_assignees aa
-                         ON aa.assignment_id=p.id AND aa.user_id=m.user_id
-                            AND NOT EXISTS (SELECT 1 FROM member_away_periods w
-                                            WHERE w.household_id=aa.household_id
-                                              AND w.user_id=aa.user_id
-                                              AND p.scheduled_for BETWEEN w.starts_on AND w.ends_on)
-                       UNION
-                       SELECT d.assignment_id FROM done_this_week d
-                       WHERE d.completed_by_user_id=m.user_id) w) assigned_count,
-                    (SELECT COUNT(*) FROM done_this_week d
-                     WHERE d.completed_by_user_id=m.user_id) completed_count,
-                    aw.starts_on away_starts_on, aw.ends_on away_ends_on
-                FROM household_memberships m JOIN users u ON u.id=m.user_id
-                LEFT JOIN LATERAL (
-                    SELECT w.starts_on, w.ends_on FROM member_away_periods w
-                    WHERE w.household_id=m.household_id AND w.user_id=m.user_id AND w.ends_on>=?
-                    ORDER BY w.starts_on LIMIT 1) aw ON TRUE
-                WHERE m.household_id=? AND m.status='ACTIVE'
-                ORDER BY m.joined_at, u.display_name
-                """,
-        (rs, row) ->
-            new HouseholdMemberStatsResponse(
-                rs.getObject("user_id", UUID.class),
-                rs.getString("display_name"),
-                HouseholdRole.valueOf(rs.getString("role")),
-                rs.getObject("joined_at", OffsetDateTime.class),
-                rs.getLong("assigned_count"),
-                rs.getLong("completed_count"),
-                rs.getObject("away_starts_on", LocalDate.class),
-                rs.getObject("away_ends_on", LocalDate.class)),
-        week.parameters(householdId, LocalDate.now(clock.withZone(zone)), householdId));
+        """
+            SELECT m.user_id, u.display_name, m.role, m.joined_at,
+                aw.starts_on away_starts_on, aw.ends_on away_ends_on
+            FROM household_memberships m JOIN users u ON u.id=m.user_id
+            LEFT JOIN LATERAL (
+                SELECT w.starts_on, w.ends_on FROM member_away_periods w
+                WHERE w.household_id=m.household_id AND w.user_id=m.user_id AND w.ends_on>=?
+                ORDER BY w.starts_on LIMIT 1) aw ON TRUE
+            WHERE m.household_id=? AND m.status='ACTIVE'
+            ORDER BY m.joined_at, u.display_name
+            """,
+        (rs, row) -> {
+          UUID userId = rs.getObject("user_id", UUID.class);
+          DashboardResponse.PersonalWeek counts = personalWeek(week, userId);
+          return new HouseholdMemberStatsResponse(
+              userId,
+              rs.getString("display_name"),
+              HouseholdRole.valueOf(rs.getString("role")),
+              rs.getObject("joined_at", OffsetDateTime.class),
+              counts.assignedCount(),
+              counts.completedCount(),
+              rs.getObject("away_starts_on", LocalDate.class),
+              rs.getObject("away_ends_on", LocalDate.class));
+        },
+        LocalDate.now(clock.withZone(zone)),
+        householdId);
   }
 
   /**
-   * Week credit, in the household's time zone from Monday to Sunday. {@code done_this_week} holds
-   * the occurrences completed this week with whoever completed them (the latest completion of a
-   * completed occurrence). {@code planned} holds the occurrences planned this week: not cancelled
-   * or skipped, not completed in another week, and not an open copy of an "After it's done" or
-   * "When needed" chore that is still waiting with no deadline this week. A member's assigned count
-   * is their planned occurrences (except on their away days: those aren't theirs) plus what they
-   * completed this week; completion credit goes to the completer alone, so completed never exceeds
-   * assigned.
+   * A member's counted and done chores in a read of the open Progress week (the one credit rule,
+   * {@link com.dirtyduty.app.progress.CreditRules}); zero when they weren't present in it.
    */
-  private static final String WEEK_CREDIT =
-      """
-      WITH done AS (
-        SELECT DISTINCT ON (c.assignment_id)
-               c.assignment_id, c.completed_by_user_id, c.completed_at
-        FROM chore_completions c
-        JOIN chore_assignments a ON a.id=c.assignment_id AND a.status='COMPLETED'
-        WHERE c.household_id=?
-        ORDER BY c.assignment_id, c.completed_at DESC, c.attempt_number DESC
-      ),
-      done_this_week AS (
-        SELECT assignment_id, completed_by_user_id FROM done
-        WHERE completed_at>=? AND completed_at<?
-      ),
-      planned AS (
-        SELECT a.id, a.scheduled_for FROM chore_assignments a
-        LEFT JOIN done d ON d.assignment_id=a.id
-        WHERE a.household_id=? AND a.scheduled_for>=? AND a.scheduled_for<?
-          AND a.status NOT IN ('CANCELLED','SKIPPED')
-          AND NOT (a.kind_snapshot<>'CALENDAR' AND a.status IN ('PENDING','SUBMITTED')
-                   AND (a.due_at IS NULL OR a.due_at>=?))
-          AND (d.completed_at IS NULL OR (d.completed_at>=? AND d.completed_at<?))
-      )
-      """;
-
-  /** This week, Monday to Sunday in the household's zone, as the bind values for WEEK_CREDIT. */
-  private record WeekWindow(LocalDate monday, ZoneId zone) {
-    Object[] parameters(UUID householdId, Object... more) {
-      OffsetDateTime start = monday.atStartOfDay(zone).toOffsetDateTime();
-      OffsetDateTime end = monday.plusDays(7).atStartOfDay(zone).toOffsetDateTime();
-      List<Object> values =
-          new ArrayList<>(
-              List.of(
-                  householdId,
-                  start,
-                  end,
-                  householdId,
-                  monday,
-                  monday.plusDays(7),
-                  end,
-                  start,
-                  end));
-      values.addAll(List.of(more));
-      return values.toArray();
-    }
+  private static DashboardResponse.PersonalWeek personalWeek(
+      WeekSnapshotReader.Snapshot week, UUID userId) {
+    WeekSnapshotReader.MemberWeek member = week.member(userId);
+    return member == null
+        ? new DashboardResponse.PersonalWeek(0, 0)
+        : new DashboardResponse.PersonalWeek(member.counted(), member.done());
   }
 
   @Transactional
@@ -2727,8 +2667,20 @@ public class OccurrenceService {
               actor.getUser().getId(),
               now,
               assignmentId);
-      // Progress points are scored after this transaction commits, in their own transaction.
+      // Who is credited with it (done, points, effort), in the same transaction: today just the
+      // person who completed it; completed_by_user_id stays who tapped. Progress points are
+      // scored after this transaction commits, in their own transaction.
       for (UUID completionId : completionIds) {
+        jdbc.update(
+            """
+                INSERT INTO completion_credits (completion_id, household_id, user_id, created_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (completion_id, user_id) DO NOTHING
+                """,
+            completionId,
+            householdId,
+            actorId,
+            now);
         events.publishEvent(new ChoreCompletedEvent(completionId));
       }
       jdbc.update(
@@ -2897,6 +2849,7 @@ public class OccurrenceService {
     // Everyone whose quests or medals this completion fed, read before anything goes.
     java.util.Set<UUID> affected = new java.util.LinkedHashSet<>();
     affected.add(actorId);
+    affected.addAll(completionUndo.credited(completionId));
     affected.addAll(currentAssignees(assignmentId));
     affected.addAll(completionUndo.thankers(completionId));
     affected.addAll(completionUndo.questOwnersCounting(householdId, assignmentId));

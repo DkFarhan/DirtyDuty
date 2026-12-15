@@ -635,15 +635,14 @@ public class NotificationScheduler {
     Map<UUID, Integer> completions = new HashMap<>();
     jdbc.query(
         """
-            SELECT completed_by_user_id, COUNT(*) AS completions FROM chore_completions
-            WHERE household_id=? AND completed_at >= date_trunc('week', NOW())
-              AND completed_by_user_id IS NOT NULL
-            GROUP BY completed_by_user_id
+            SELECT cr.user_id, COUNT(*) AS completions
+            FROM chore_completions c
+            JOIN completion_credits cr ON cr.completion_id=c.id
+            WHERE c.household_id=? AND c.completed_at >= date_trunc('week', NOW())
+            GROUP BY cr.user_id
             """,
         (RowCallbackHandler)
-            rs ->
-                completions.put(
-                    rs.getObject("completed_by_user_id", UUID.class), rs.getInt("completions")),
+            rs -> completions.put(rs.getObject("user_id", UUID.class), rs.getInt("completions")),
         householdId);
     return completions;
   }

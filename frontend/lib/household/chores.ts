@@ -11,6 +11,15 @@ export type AssignmentStrategy = "FIXED" | "ROUND_ROBIN" | "RANDOM" | "BALANCED"
 export type ScheduleKind = "CALENDAR" | "AFTER_COMPLETION" | "AS_NEEDED"
 export type IntervalUnit = "DAY" | "WEEK"
 
+/**
+ * A member's counted and done chores in the open Progress week: whoever is credited did it; an
+ * assignee someone else did it for in time isn't counted.
+ */
+export type PersonalWeek = {
+  assignedCount: number
+  completedCount: number
+}
+
 export type ChoreCategory = {
   id: string
   name: string
@@ -249,14 +258,10 @@ export type HouseholdDashboard = {
     completionPercentage: number
   }
   /**
-   * The viewer's week: planned for them plus what they did for others or early, and what they
-   * completed. Credit goes to whoever completed a chore, in the week they did it. Absent from older
-   * responses.
+   * The viewer's line of the open Progress week, by the one credit rule (the same numbers as
+   * Progress and Household member stats). Absent from older responses.
    */
-  personalWeek?: {
-    assignedCount: number
-    completedCount: number
-  }
+  personalWeek?: PersonalWeek
   today: AssignmentDTO[]
   thisWeek: AssignmentDTO[]
   overdue: AssignmentDTO[]
@@ -300,9 +305,14 @@ export const choreApi = {
     api.get<Chore>(`${householdPath(householdId)}/chores/${encodeURIComponent(choreId)}`),
   create: (householdId: string, request: ChoreRequest) =>
     api.post<Chore>(`${householdPath(householdId)}/chores`, request),
-  /** Whether the household has any chore (active or paused); any member. */
+  /**
+   * Whether the household has any chore (active or paused), and the viewer's open Progress week
+   * (My Chores' Done count); any member.
+   */
   status: (householdId: string) =>
-    api.get<{ hasChores: boolean }>(`${householdPath(householdId)}/chore-status`),
+    api.get<{ hasChores: boolean; personalWeek?: PersonalWeek }>(
+      `${householdPath(householdId)}/chore-status`,
+    ),
   /** Several chores at once, all or none (owners and admins). */
   createBatch: (householdId: string, chores: ChoreRequest[]) =>
     api.post<Chore[]>(`${householdPath(householdId)}/chores/batch`, { chores }),

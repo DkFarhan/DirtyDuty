@@ -14,6 +14,7 @@ import com.dirtyduty.app.progress.ProgressScoringService;
 import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.service.AuthService;
+import com.dirtyduty.app.service.TestCompletionCredits;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
@@ -322,6 +323,7 @@ class ProgressControllerIntegrationTest {
         occurrence,
         userId,
         OffsetDateTime.ofInstant(doneAt, ZoneOffset.UTC));
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
     return completionId;
   }
 

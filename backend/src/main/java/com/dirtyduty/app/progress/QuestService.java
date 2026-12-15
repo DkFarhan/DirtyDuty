@@ -70,6 +70,7 @@ public class QuestService {
   private final JdbcTemplate jdbc;
   private final ProgressService progressService;
   private final WeekSnapshotReader weekSnapshots;
+  private final OccurrenceCredits occurrenceCredits;
   private final TitleService titleService;
   private final BadgeService badgeService;
   private final TransactionTemplate newTransaction;
@@ -80,6 +81,7 @@ public class QuestService {
       JdbcTemplate jdbc,
       ProgressService progressService,
       WeekSnapshotReader weekSnapshots,
+      OccurrenceCredits occurrenceCredits,
       TitleService titleService,
       BadgeService badgeService,
       PlatformTransactionManager transactionManager,
@@ -87,6 +89,7 @@ public class QuestService {
     this.jdbc = jdbc;
     this.progressService = progressService;
     this.weekSnapshots = weekSnapshots;
+    this.occurrenceCredits = occurrenceCredits;
     this.titleService = titleService;
     this.badgeService = badgeService;
     this.newTransaction = new TransactionTemplate(transactionManager);
@@ -254,10 +257,7 @@ public class QuestService {
     Instant joinedAt = joined.getFirst() == null ? null : joined.getFirst().toInstant();
     if (joinedAt != null && joinedAt.isAfter(ProgressWeeks.opensAt(week, zone))) {
       LocalDate joinDay = joinedAt.atZone(zone).toLocalDate();
-      counted =
-          counted.stream()
-              .filter(c -> c.firstDoneAt() == null && !c.dueDate().isBefore(joinDay))
-              .toList();
+      counted = counted.stream().filter(c -> c.open() && !c.dueDate().isBefore(joinDay)).toList();
     }
     if (counted.isEmpty()) {
       return;
@@ -272,7 +272,7 @@ public class QuestService {
                         SpecialityCatalog.match(c.title(), c.category()),
                         c.dueAt() == null ? null : c.dueAt().toInstant(),
                         c.dueDate(),
-                        c.firstDoneAt() == null))
+                        c.open()))
             .toList();
     int housemates =
         jdbc.queryForObject(
@@ -391,13 +391,14 @@ public class QuestService {
     return jdbc.queryForObject(
         """
             SELECT COUNT(DISTINCT recipient) FROM (
-                SELECT c.completed_by_user_id AS recipient
+                SELECT cr.user_id AS recipient
                 FROM chore_completions c
+                JOIN completion_credits cr ON cr.completion_id=c.id
                 JOIN chore_assignments a ON a.id=c.assignment_id AND a.status='COMPLETED'
                 JOIN chores ch ON ch.id=a.chore_id
                 JOIN household_memberships m ON m.household_id=c.household_id
-                    AND m.user_id=c.completed_by_user_id AND m.status='ACTIVE'
-                WHERE c.household_id=? AND c.completed_by_user_id<>? AND c.completed_at >= ?
+                    AND m.user_id=cr.user_id AND m.status='ACTIVE'
+                WHERE c.household_id=? AND cr.user_id<>? AND c.completed_at >= ?
                   AND NOT EXISTS (SELECT 1 FROM chore_completions later
                                   WHERE later.assignment_id=c.assignment_id
                                     AND later.attempt_number > c.attempt_number)
@@ -672,7 +673,10 @@ public class QuestService {
     return reverted;
   }
 
-  /** After a completion commits: settles the completer's and the chore's assignees' quests. */
+  /**
+   * After a completion commits: settles the quests of the completer, everyone credited and the
+   * chore's assignees (a late completion by someone else is missed for an assignee).
+   */
   public void afterCompletion(UUID completionId) {
     // Its own read-only transaction: after commit the finished one's connection is still bound.
     List<Map<String, Object>> rows =
@@ -683,10 +687,14 @@ public class QuestService {
                 SELECT c.household_id, c.completed_by_user_id AS user_id FROM chore_completions c
                 WHERE c.id=?
                 UNION
+                SELECT cr.household_id, cr.user_id FROM completion_credits cr
+                WHERE cr.completion_id=?
+                UNION
                 SELECT c.household_id, aa.user_id FROM chore_completions c
                 JOIN chore_assignment_assignees aa ON aa.assignment_id=c.assignment_id
                 WHERE c.id=?
                 """,
+                    completionId,
                     completionId,
                     completionId));
     Set<UUID> users = new LinkedHashSet<>();
@@ -943,40 +951,53 @@ public class QuestService {
       return credits;
     }
 
-    /** A clean sweep stored without its set: the member's counted chores finished. */
+    /** A clean sweep stored without its set: the member's counted chores they're credited with. */
     private int choresDone() {
       return (int)
           weekSnapshots.memberChores(householdId, userId, zone, week, cutoff).stream()
-              .filter(chore -> chore.firstDoneAt() != null)
+              .filter(chore -> chore.outcome().done())
               .count();
     }
 
     /**
      * The quest's own chores: exactly the set it was generated with, so a chore finished before the
-     * quest existed never pays it early. {@code done} counts those finished (by anyone) before the
-     * close; {@code left} those done or still there to do, leaving out skipped, cancelled and
-     * deleted ones.
+     * quest existed never pays it early. Each one's outcome for the member is {@link
+     * CreditRules#outcomes}, as the week reader has it (current assignees, credits, away on its due
+     * date). {@code done} counts those the member is credited with before the close; {@code left}
+     * those done or still counted against them (unfinished, or done late by someone else while they
+     * were a current assignee not away), leaving out skipped, cancelled and deleted ones and every
+     * one that is neutral for them.
      */
     private Sweep sweep(Quest quest) {
       return sweeps.computeIfAbsent(
           quest.id(),
           id -> {
-            String ids = ThanksService.uuidArray(quest.occurrences());
-            return jdbc.queryForObject(
-                """
-                    SELECT COUNT(*) FILTER (WHERE done) AS done,
-                           COUNT(*) FILTER (WHERE done OR status NOT IN ('SKIPPED', 'CANCELLED'))
-                               AS left_to_do
-                    FROM (SELECT a.status,
-                                 EXISTS (SELECT 1 FROM chore_completions c
-                                         WHERE c.assignment_id=a.id AND c.completed_at < ?) AS done
-                          FROM chore_assignments a
-                          WHERE a.household_id=? AND a.id = ANY(CAST(? AS uuid[]))) chores
-                    """,
-                (rs, row) -> new Sweep(rs.getInt("done"), rs.getInt("left_to_do")),
-                utc(cutoff),
-                householdId,
-                ids);
+            List<LocalDate[]> away = awayPeriods(householdId, userId);
+            int done = 0;
+            int left = 0;
+            for (OccurrenceCredits.Occurrence occurrence :
+                occurrenceCredits.loadIds(householdId, quest.occurrences(), cutoff)) {
+              LocalDate dueDate =
+                  ProgressWeeks.dueDate(occurrence.dueAt(), occurrence.scheduledFor(), zone);
+              CreditRules.Outcome outcome =
+                  CreditRules.outcomes(
+                          occurrence.assignees(),
+                          occurrence.dueAt(),
+                          occurrence.doneAt(),
+                          occurrence.credited(),
+                          user -> user.equals(userId) && isAway(away, dueDate))
+                      .get(userId);
+              if (outcome == null || !outcome.counted()) {
+                continue; // neither on it nor credited, or neutral for them
+              }
+              if (outcome.done()) {
+                done++;
+                left++;
+              } else if (!SKIPPED_OR_CANCELLED.contains(occurrence.status())) {
+                left++;
+              }
+            }
+            return new Sweep(done, left);
           });
     }
 
@@ -997,6 +1018,29 @@ public class QuestService {
       }
       return thanked;
     }
+  }
+
+  private static final Set<String> SKIPPED_OR_CANCELLED = Set.of("SKIPPED", "CANCELLED");
+
+  /** The member's away periods in the household, as {starts_on, ends_on}. */
+  private List<LocalDate[]> awayPeriods(UUID householdId, UUID userId) {
+    return jdbc.query(
+        "SELECT starts_on, ends_on FROM member_away_periods WHERE household_id=? AND user_id=?",
+        (rs, row) ->
+            new LocalDate[] {
+              rs.getObject("starts_on", LocalDate.class), rs.getObject("ends_on", LocalDate.class)
+            },
+        householdId,
+        userId);
+  }
+
+  private static boolean isAway(List<LocalDate[]> periods, LocalDate day) {
+    for (LocalDate[] period : periods) {
+      if (!day.isBefore(period[0]) && !day.isAfter(period[1])) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** A clean sweep's chores: how many are done, and how many are done or still to do. */

@@ -268,6 +268,10 @@ describe("admin screen household isolation", () => {
     expect(chip.className).toContain(designStyles.needsSomeonePill)
     expect(within(card).queryByText("Active")).toBeNull()
     expect(within(card).queryByText(/Fixed assignment/)).toBeNull()
+    // The summary doesn't count it as Active either: nobody is left to do it.
+    const activeSummary = screen.getByText("Active", { selector: "span" }).closest("article")
+    expect(orphaned.active).toBe(true)
+    expect(activeSummary?.querySelector("strong")?.textContent).toBe("0")
 
     fireEvent.click(within(card).getByRole("button", { name: "Choose who" }))
     expect(mocks.editChore).toHaveBeenCalledWith(orphaned.id, "who")

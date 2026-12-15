@@ -187,6 +187,38 @@ describe("MyChoresScreenView", () => {
     expect(screen.queryByRole("button", { name: /I did it/ })).toBeNull()
   })
 
+  it("counts Done from the open Progress week when the server sends it", () => {
+    // The list holds chores done for the viewer too; the counter is what the viewer is credited
+    // with this Progress week, the same number as Home and Progress.
+    const { rerender } = renderScreen({
+      viewModel: { ...myChoresPreviewFixture, weekDoneCount: 7 },
+    })
+    expect(screen.getByLabelText("Chore totals").textContent).toContain("7DONE")
+
+    rerender(
+      <MyChoresScreenView
+        activeDestination="my-chores"
+        onCompleteChore={vi.fn()}
+        onNavigate={vi.fn()}
+        onRetry={vi.fn()}
+        onSelectTab={vi.fn()}
+        tab="upcoming"
+        theme="dark"
+        viewModel={{ ...myChoresPreviewFixture, weekDoneCount: null }}
+      />,
+    )
+    expect(screen.getByLabelText("Chore totals").textContent).toContain(
+      `${myChoresPreviewFixture.completedChores.length}DONE`,
+    )
+  })
+
+  it("shows Done as unavailable when its refresh failed", () => {
+    renderScreen({
+      viewModel: { ...myChoresPreviewFixture, weekDoneCount: 3, weekDoneUnavailable: true },
+    })
+    expect(screen.getByLabelText("Chore totals").textContent).toContain("—DONE")
+  })
+
   it("renders empty Upcoming and Completed variants", () => {
     const { rerender } = renderScreen({
       viewModel: {

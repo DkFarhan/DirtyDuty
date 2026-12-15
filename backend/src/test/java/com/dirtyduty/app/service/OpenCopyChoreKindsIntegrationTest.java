@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import static java.time.DayOfWeek.MONDAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -617,7 +618,12 @@ class OpenCopyChoreKindsIntegrationTest {
   }
 
   @Test
-  void weekTotalsCountByDueDayAndNeverCountUndatedJobs() {
+  void weekTotalsCountAnUndatedJobOnlyOnceItIsDone() {
+    // Wednesday noon of this Monday-to-Sunday week, whatever the real day: the open Progress week
+    // is this week at every instant used here.
+    LocalDate monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(MONDAY));
+    joinedOn(monday.minusDays(1));
+    pinCompletion(monday.plusDays(2), LocalTime.NOON);
     DashboardResponse.WeekSummary before =
         occurrenceService.dashboard(home.householdId(), auth(home.owner())).weekSummary();
     UUID chore = whenNeeded("Toilet paper", null, null, List.of(home.owner(), home.ana()));
@@ -625,13 +631,23 @@ class OpenCopyChoreKindsIntegrationTest {
         occurrenceService.dashboard(home.householdId(), auth(home.owner())).weekSummary();
     assertThat(open.totalCount()).isEqualTo(before.totalCount());
 
-    // Home's house card is the Progress house figure, which never counts a job with no
-    // deadline, done or not.
+    // Home's house card is the Progress house figure: a job with no deadline isn't counted while
+    // it waits, and counts once done, for whoever did it, dated the day it was done.
     complete(openOf(chore), home.ana());
+    // Read after the completion: a read counts completions strictly before its cutoff.
+    pinCompletion(monday.plusDays(2), LocalTime.NOON.plusMinutes(1));
     DashboardResponse.WeekSummary done =
         occurrenceService.dashboard(home.householdId(), auth(home.owner())).weekSummary();
-    assertThat(done.totalCount()).isEqualTo(before.totalCount());
-    assertThat(done.completedCount()).isEqualTo(before.completedCount());
+    assertThat(done.totalCount()).isEqualTo(before.totalCount() + 1);
+    assertThat(done.completedCount()).isEqualTo(before.completedCount() + 1);
+  }
+
+  /** Backdates the fixture's memberships to {@code day} (00:00 UTC). */
+  private void joinedOn(LocalDate day) {
+    jdbc.update(
+        "UPDATE household_memberships SET joined_at=? WHERE household_id=?",
+        day.atStartOfDay().atOffset(ZoneOffset.UTC),
+        home.householdId());
   }
 
   // ---- Pause, activate, archive, edits ---------------------------------------------------------

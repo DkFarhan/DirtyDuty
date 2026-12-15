@@ -72,8 +72,9 @@ public class ProgressService {
     ZoneId zone = ProgressScoringService.zone(timezone);
     Instant now = clock.instant();
     LocalDate weekStart = ProgressWeeks.openWeek(now, zone);
+    // The live read, like Home, Household member stats and the house figure, so all agree.
     WeekSnapshotReader.MemberWeek viewerWeek =
-        weekSnapshots.read(householdId, zone, weekStart, now).members().stream()
+        weekSnapshots.readLive(householdId, zone, weekStart, now).members().stream()
             .filter(member -> member.userId().equals(userId))
             .findFirst()
             .orElse(null);
