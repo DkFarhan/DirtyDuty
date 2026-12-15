@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.time.Instant;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -123,10 +122,7 @@ public class GoogleAuthenticationSuccessHandler implements AuthenticationSuccess
     Authentication dirtyDutyAuthentication =
         org.springframework.security.authentication.UsernamePasswordAuthenticationToken
             .authenticated(details, null, details.getAuthorities());
-    SecurityContext context = SecurityContextHolder.createEmptyContext();
-    context.setAuthentication(dirtyDutyAuthentication);
-    SecurityContextHolder.setContext(context);
-    contextRepository.saveContext(context, request, response);
+    SessionCredentials.signIn(dirtyDutyAuthentication, contextRepository, request, response);
   }
 
   private boolean isReauthReturnScreen(String screen) {

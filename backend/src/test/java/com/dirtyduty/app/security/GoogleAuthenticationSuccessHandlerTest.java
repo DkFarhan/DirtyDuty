@@ -61,10 +61,7 @@ class GoogleAuthenticationSuccessHandlerTest {
             "google-subject", "person@example.com", "Person", true))
         .thenReturn(new Result(ResultType.AUTHENTICATED, user));
     UserDetails details =
-        org.springframework.security.core.userdetails.User.withUsername("person@example.com")
-            .password("")
-            .authorities(List.of())
-            .build();
+        new CredentialsVersionedUser("person@example.com", "", true, true, List.of(), 0L);
     when(userDetailsService.loadUserByUsername("person@example.com")).thenReturn(details);
 
     OidcUser oidcUser = mock(OidcUser.class);

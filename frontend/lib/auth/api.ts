@@ -40,6 +40,27 @@ type CsrfResponse = {
 
 let csrfState: CsrfResponse | null = null
 
+/**
+ * Routes whose 401 means "wrong password" (or no session yet), not "this session is gone". Every
+ * other 401 comes from the server's sign-in check: the session expired or was signed out, e.g. by a
+ * password change elsewhere.
+ */
+const CREDENTIAL_401_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/register",
+  "/api/auth/google/link",
+  "/api/auth/email-verification/correct-email",
+  "/api/auth/email-verification/recovery/complete",
+])
+
+let sessionEndedHandler: (() => void) | null = null
+
+/** Called whenever an API call finds the session gone, so the app can return to sign-in. */
+export function setSessionEndedHandler(handler: (() => void) | null) {
+  sessionEndedHandler = handler
+}
+
 function errorKind(status: number): ApiErrorKind {
   if (status === 401) return "unauthenticated"
   if (status === 403) return "forbidden"
@@ -562,6 +583,11 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
 
   if (!response.ok) {
     if (response.status === 403) csrfState = null
+    if (response.status === 401 && !CREDENTIAL_401_PATHS.has(path)) {
+      // The session's CSRF token went with it.
+      csrfState = null
+      sessionEndedHandler?.()
+    }
     const payload = await readPayload(response)
     throw new ApiError(
       messageFor(response.status, path, payload, method),

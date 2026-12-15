@@ -168,10 +168,11 @@ public class PasswordResetService {
    *   <li>the account's sessions are signed out (Spring Session's own transaction). If that fails
    *       it throws: nothing else has changed and the link still works, so the person can retry;
    *   <li>the reset transaction checks the link again under the row lock (it may have been used
-   *       meanwhile), sets the password and uses up the account's links. If it no longer validates,
-   *       the person has only been signed out, which is safe;
+   *       meanwhile), sets the password, bumps the credentials version and uses up the account's
+   *       links. If it no longer validates, the person has only been signed out, which is safe;
    *   <li>after it commits, sessions are signed out once more, best effort, for anyone who signed
-   *       in between 3 and 4. A failure there is logged; the password stays changed.
+   *       in between 3 and 4. A failure there is logged; the password stays changed, and such a
+   *       session is still refused on its next request because its credentials version is stale.
    * </ol>
    *
    * <p>A link for an account whose email is no longer verified is used up (as before) and changes
@@ -325,6 +326,8 @@ public class PasswordResetService {
 
     user.setPasswordHash(passwordEncoder.encode(newPassword));
     userRepository.saveAndFlush(user);
+    // Signs out every session stamped before this commits, even if the sign-outs in confirm fail.
+    userRepository.bumpCredentialsVersion(userId);
     loginProtection.clearAccountFailures(user.getEmail());
     jdbc.update(
         "UPDATE password_reset_token SET used_at = COALESCE(used_at, NOW()) WHERE user_id = ?",

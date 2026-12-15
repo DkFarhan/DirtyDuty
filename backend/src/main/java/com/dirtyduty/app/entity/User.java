@@ -4,6 +4,7 @@ import com.dirtyduty.app.entity.enums.AccountStatus;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -53,6 +54,16 @@ public class User {
 
   @Column(name = "display_name_personalization_completed", nullable = false)
   private boolean displayNamePersonalizationCompleted = true;
+
+  /**
+   * Goes up by one whenever the password is set or cleared for an existing account, in the same
+   * transaction ({@code UserRepository.bumpCredentialsVersion}). Sessions are stamped with it at
+   * sign-in; one whose stamp differs is signed out. Read-only here: an entity saved from a stale
+   * read must never write an older version back.
+   */
+  @Setter(AccessLevel.NONE)
+  @Column(name = "credentials_version", nullable = false, insertable = false, updatable = false)
+  private long credentialsVersion;
 
   @Column(name = "created_at", nullable = false, updatable = false)
   private OffsetDateTime createdAt;

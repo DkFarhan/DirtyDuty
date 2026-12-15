@@ -92,7 +92,7 @@ class AuthControllerHttpTest {
             invocation -> {
               Authentication token = invocation.getArgument(0);
               return UsernamePasswordAuthenticationToken.authenticated(
-                  token.getName(), null, List.of());
+                  versionedPrincipal(token.getName()), null, List.of());
             });
     sessionAuthenticationStrategy = org.mockito.Mockito.mock(SessionAuthenticationStrategy.class);
     AuthController controller =
@@ -404,7 +404,8 @@ class AuthControllerHttpTest {
   void googleLinkLinksOnlyAfterPasswordAuthenticationSucceeds() throws Exception {
     MockHttpSession session = pendingGoogleLinkSession(Instant.now().toEpochMilli());
     Authentication authentication =
-        UsernamePasswordAuthenticationToken.authenticated("person@example.com", null, List.of());
+        UsernamePasswordAuthenticationToken.authenticated(
+            versionedPrincipal("person@example.com"), null, List.of());
     org.mockito.Mockito.when(
             authenticationManager.authenticate(
                 org.mockito.ArgumentMatchers.any(Authentication.class)))
@@ -492,5 +493,12 @@ class AuthControllerHttpTest {
                 .getStatusCode()
                 .value())
         .isEqualTo(409);
+  }
+
+  /** What CustomUserDetailsService returns: sign-in stamps the session with its version. */
+  private static com.dirtyduty.app.security.CredentialsVersionedUser versionedPrincipal(
+      String email) {
+    return new com.dirtyduty.app.security.CredentialsVersionedUser(
+        email, "", true, true, List.of(), 0L);
   }
 }

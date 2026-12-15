@@ -23,6 +23,7 @@ import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.exception.PasswordResetRateLimitedException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.SessionCredentials;
 import com.dirtyduty.app.service.AccountRecoveryService;
 import com.dirtyduty.app.service.AuthService;
 import com.dirtyduty.app.service.EmailVerificationService;
@@ -45,7 +46,6 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -273,10 +273,8 @@ public class AuthController {
       session.removeAttribute(GoogleIdentityService.PENDING_CREATED);
       session.setAttribute(
           GoogleIdentityService.REAUTHENTICATION_TIME, Instant.now().toEpochMilli());
-      SecurityContext context = SecurityContextHolder.createEmptyContext();
-      context.setAuthentication(authentication);
-      SecurityContextHolder.setContext(context);
-      securityContextRepository.saveContext(context, httpRequest, httpResponse);
+      SessionCredentials.signIn(
+          authentication, securityContextRepository, httpRequest, httpResponse);
       return ResponseEntity.noContent().build();
     } catch (BadCredentialsException exception) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unable to link Google account.");
@@ -329,10 +327,7 @@ public class AuthController {
       HttpServletRequest httpRequest,
       HttpServletResponse httpResponse) {
     sessionAuthenticationStrategy.onAuthentication(authentication, httpRequest, httpResponse);
-    SecurityContext context = SecurityContextHolder.createEmptyContext();
-    context.setAuthentication(authentication);
-    SecurityContextHolder.setContext(context);
-    securityContextRepository.saveContext(context, httpRequest, httpResponse);
+    SessionCredentials.signIn(authentication, securityContextRepository, httpRequest, httpResponse);
   }
 
   private Authentication authenticatePassword(String email, String password, String sourceIp) {

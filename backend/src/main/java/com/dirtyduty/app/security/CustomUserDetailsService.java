@@ -3,6 +3,7 @@ package com.dirtyduty.app.security;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.repository.UserRepository;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -27,14 +28,13 @@ public class CustomUserDetailsService implements UserDetailsService {
     boolean enabled = user.getAccountStatus() == AccountStatus.ACTIVE;
 
     boolean hasPassword = user.getPasswordHash() != null;
-    return org.springframework.security.core.userdetails.User.withUsername(user.getEmail())
-        .password(
-            hasPassword
-                ? user.getPasswordHash()
-                : "{noop}disabled-because-no-local-password-is-set")
-        .authorities("ROLE_USER")
-        .accountLocked(!enabled)
-        .disabled(!enabled || !hasPassword)
-        .build();
+    // The version comes from the same read as the hash the password is checked against.
+    return new CredentialsVersionedUser(
+        user.getEmail(),
+        hasPassword ? user.getPasswordHash() : "{noop}disabled-because-no-local-password-is-set",
+        enabled && hasPassword,
+        enabled,
+        AuthorityUtils.createAuthorityList("ROLE_USER"),
+        user.getCredentialsVersion());
   }
 }
