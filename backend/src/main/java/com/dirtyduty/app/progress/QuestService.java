@@ -70,6 +70,7 @@ public class QuestService {
   private final JdbcTemplate jdbc;
   private final ProgressService progressService;
   private final WeekSnapshotReader weekSnapshots;
+  private final OccurrenceCredits occurrenceCredits;
   private final TitleService titleService;
   private final BadgeService badgeService;
   private final TransactionTemplate newTransaction;
@@ -80,6 +81,7 @@ public class QuestService {
       JdbcTemplate jdbc,
       ProgressService progressService,
       WeekSnapshotReader weekSnapshots,
+      OccurrenceCredits occurrenceCredits,
       TitleService titleService,
       BadgeService badgeService,
       PlatformTransactionManager transactionManager,
@@ -87,6 +89,7 @@ public class QuestService {
     this.jdbc = jdbc;
     this.progressService = progressService;
     this.weekSnapshots = weekSnapshots;
+    this.occurrenceCredits = occurrenceCredits;
     this.titleService = titleService;
     this.badgeService = badgeService;
     this.newTransaction = new TransactionTemplate(transactionManager);
@@ -958,44 +961,43 @@ public class QuestService {
 
     /**
      * The quest's own chores: exactly the set it was generated with, so a chore finished before the
-     * quest existed never pays it early. {@code done} counts those the member is credited with
-     * before the close; {@code left} those done or still there to do, leaving out skipped,
-     * cancelled and deleted ones, and ones someone else did in time ({@link CreditRules}: neutral
-     * for the member). One someone else did late is missed: still in {@code left}, never done.
+     * quest existed never pays it early. Each one's outcome for the member is {@link
+     * CreditRules#outcomes}, as the week reader has it (current assignees, credits, away on its due
+     * date). {@code done} counts those the member is credited with before the close; {@code left}
+     * those done or still counted against them (unfinished, or done late by someone else while they
+     * were a current assignee not away), leaving out skipped, cancelled and deleted ones and every
+     * one that is neutral for them.
      */
     private Sweep sweep(Quest quest) {
       return sweeps.computeIfAbsent(
           quest.id(),
           id -> {
-            String ids = ThanksService.uuidArray(quest.occurrences());
-            return jdbc.queryForObject(
-                """
-                    SELECT COUNT(*) FILTER (WHERE done) AS done,
-                           COUNT(*) FILTER (WHERE done
-                                            OR (NOT neutral
-                                                AND status NOT IN ('SKIPPED', 'CANCELLED')))
-                               AS left_to_do
-                    FROM (SELECT a.status,
-                                 COALESCE(first.credited, FALSE) AS done,
-                                 (first.id IS NOT NULL AND NOT first.credited
-                                  AND (a.due_at IS NULL OR first.completed_at <= a.due_at))
-                                     AS neutral
-                          FROM chore_assignments a
-                          LEFT JOIN LATERAL (
-                              SELECT c.id, c.completed_at,
-                                     EXISTS (SELECT 1 FROM completion_credits cr
-                                             WHERE cr.completion_id=c.id AND cr.user_id=?)
-                                         AS credited
-                              FROM chore_completions c
-                              WHERE c.assignment_id=a.id AND c.completed_at < ?
-                              ORDER BY c.completed_at, c.id LIMIT 1) first ON TRUE
-                          WHERE a.household_id=? AND a.id = ANY(CAST(? AS uuid[]))) chores
-                    """,
-                (rs, row) -> new Sweep(rs.getInt("done"), rs.getInt("left_to_do")),
-                userId,
-                utc(cutoff),
-                householdId,
-                ids);
+            List<LocalDate[]> away = awayPeriods(householdId, userId);
+            int done = 0;
+            int left = 0;
+            for (OccurrenceCredits.Occurrence occurrence :
+                occurrenceCredits.loadIds(householdId, quest.occurrences(), cutoff)) {
+              LocalDate dueDate =
+                  ProgressWeeks.dueDate(occurrence.dueAt(), occurrence.scheduledFor(), zone);
+              CreditRules.Outcome outcome =
+                  CreditRules.outcomes(
+                          occurrence.assignees(),
+                          occurrence.dueAt(),
+                          occurrence.doneAt(),
+                          occurrence.credited(),
+                          user -> user.equals(userId) && isAway(away, dueDate))
+                      .get(userId);
+              if (outcome == null || !outcome.counted()) {
+                continue; // neither on it nor credited, or neutral for them
+              }
+              if (outcome.done()) {
+                done++;
+                left++;
+              } else if (!SKIPPED_OR_CANCELLED.contains(occurrence.status())) {
+                left++;
+              }
+            }
+            return new Sweep(done, left);
           });
     }
 
@@ -1016,6 +1018,29 @@ public class QuestService {
       }
       return thanked;
     }
+  }
+
+  private static final Set<String> SKIPPED_OR_CANCELLED = Set.of("SKIPPED", "CANCELLED");
+
+  /** The member's away periods in the household, as {starts_on, ends_on}. */
+  private List<LocalDate[]> awayPeriods(UUID householdId, UUID userId) {
+    return jdbc.query(
+        "SELECT starts_on, ends_on FROM member_away_periods WHERE household_id=? AND user_id=?",
+        (rs, row) ->
+            new LocalDate[] {
+              rs.getObject("starts_on", LocalDate.class), rs.getObject("ends_on", LocalDate.class)
+            },
+        householdId,
+        userId);
+  }
+
+  private static boolean isAway(List<LocalDate[]> periods, LocalDate day) {
+    for (LocalDate[] period : periods) {
+      if (!day.isBefore(period[0]) && !day.isAfter(period[1])) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** A clean sweep's chores: how many are done, and how many are done or still to do. */

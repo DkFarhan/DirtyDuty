@@ -66,7 +66,6 @@ public class WeekSnapshotReader {
 
   private Week week(UUID householdId, ZoneId zone, LocalDate weekStart, Instant doneBefore) {
     Instant opens = ProgressWeeks.opensAt(weekStart, zone);
-    Instant nextOpens = ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone);
     Instant closes = ProgressWeeks.closesAt(weekStart, zone);
     Instant cutoff = doneBefore.isBefore(closes) ? doneBefore : closes;
     LocalDate sunday = weekStart.plusDays(6);
@@ -74,7 +73,7 @@ public class WeekSnapshotReader {
     Map<UUID, String> present = presentMembers(householdId, weekStart, opens, closes);
     Map<UUID, List<LocalDate[]>> away = awayPeriods(householdId, weekStart, sunday);
     List<OccurrenceCredits.Occurrence> occurrences =
-        occurrenceCredits.load(householdId, opens, nextOpens, weekStart, sunday, cutoff);
+        occurrenceCredits.loadWeek(householdId, zone, weekStart, cutoff);
     List<Map<UUID, CreditRules.Outcome>> outcomes = new ArrayList<>();
     for (OccurrenceCredits.Occurrence occurrence : occurrences) {
       LocalDate dueDate =

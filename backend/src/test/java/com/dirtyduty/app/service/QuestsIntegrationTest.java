@@ -498,6 +498,56 @@ class QuestsIntegrationTest {
   }
 
   @Test
+  void aCleanSweepChoreSomeoneElseFinishedLateWhileTheOwnerWasAwayDoesNotCountAgainstThem() {
+    // Both due Tuesday 18:00; the second is shared with Bea and Alex is away that day.
+    UUID first = occurrence("Wash the dishes", at(-1, 18), alex);
+    UUID second = occurrence("Fold laundry", at(-1, 18), alex);
+    addAssignee(second, bea);
+    away(alex, THIS_WEEK.plusDays(1));
+    UUID quest = sweep(alex, 20, first, second);
+
+    done(first, alex, at(-1, 12));
+    done(second, bea, at(0, 10)); // late, credited to Bea alone
+
+    questService.quests(householdId, auth(alex));
+    assertThat(status(quest)).isEqualTo("DONE");
+    assertThat(questPoints(quest)).containsExactly(20);
+  }
+
+  @Test
+  void aCleanSweepChoreReassignedAwayAndFinishedLateDoesNotCountAgainstTheOwner() {
+    UUID first = occurrence("Wash the dishes", at(-1, 18), alex);
+    UUID second = occurrence("Fold laundry", at(-1, 18), alex);
+    UUID quest = sweep(alex, 20, first, second);
+    jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", second);
+    addAssignee(second, bea);
+
+    done(first, alex, at(-1, 12));
+    done(second, bea, at(0, 10));
+
+    questService.quests(householdId, auth(alex));
+    assertThat(status(quest)).isEqualTo("DONE");
+    assertThat(questPoints(quest)).containsExactly(20);
+  }
+
+  @Test
+  void aCleanSweepChoreSomeoneElseFinishedLateIsStillMissedForAPresentAssignee() {
+    UUID first = occurrence("Wash the dishes", at(-1, 18), alex);
+    UUID second = occurrence("Fold laundry", at(-1, 18), alex);
+    addAssignee(second, bea);
+    UUID quest = sweep(alex, 20, first, second);
+
+    done(first, alex, at(-1, 12));
+    done(second, bea, at(0, 10));
+
+    ProgressQuestsResponse.Quest card = only(questService.quests(householdId, auth(alex)));
+    assertThat(status(quest)).isEqualTo("ACTIVE");
+    assertThat(card.target()).isEqualTo(2);
+    assertThat(card.progress()).isEqualTo(1);
+    assertThat(questPoints(quest)).isEmpty();
+  }
+
+  @Test
   void questsAreNotFoundWhileProgressIsOffAndForbiddenToOutsiders() {
     UUID outsider = createUser("Out");
     assertThatThrownBy(() -> questService.quests(householdId, auth(outsider)))
@@ -597,6 +647,46 @@ class QuestsIntegrationTest {
         occurrence,
         assignee);
     return occurrence;
+  }
+
+  private void addAssignee(UUID occurrence, UUID user) {
+    jdbc.update(
+        "INSERT INTO chore_assignment_assignees (household_id, assignment_id, user_id) "
+            + "VALUES (?, ?, ?)",
+        householdId,
+        occurrence,
+        user);
+  }
+
+  private void away(UUID user, LocalDate day) {
+    jdbc.update(
+        "INSERT INTO member_away_periods (household_id, user_id, starts_on, ends_on) "
+            + "VALUES (?, ?, ?, ?)",
+        householdId,
+        user,
+        day,
+        day);
+  }
+
+  /** Completes {@code occurrence} at {@code when}, credited to {@code by} alone. */
+  private void done(UUID occurrence, UUID by, OffsetDateTime when) {
+    UUID completion = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO chore_completions (id, household_id, assignment_id, completed_by_user_id, "
+            + "completed_at, effort_points) VALUES (?, ?, ?, ?, ?, 2)",
+        completion,
+        householdId,
+        occurrence,
+        by,
+        when);
+    jdbc.update(
+        "INSERT INTO completion_credits (completion_id, household_id, user_id, created_at)"
+            + " VALUES (?, ?, ?, ?)",
+        completion,
+        householdId,
+        by,
+        when);
+    jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", occurrence);
   }
 
   /** A chore already finished by {@code by} at {@code at}; returns the completion id. */

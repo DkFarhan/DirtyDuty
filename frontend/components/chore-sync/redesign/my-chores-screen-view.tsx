@@ -64,6 +64,8 @@ export interface MyChoresViewModel {
    * Progress show the same). Absent or null: the number of completed rows.
    */
   weekDoneCount?: number | null
+  /** The Done count couldn't be refreshed after it may have changed: shows "—" until it is. */
+  weekDoneUnavailable?: boolean
   /** "When needed" jobs on the viewer's turn. */
   householdJobs?: MyChoreCardViewModel[]
   flaggingIds?: string[]
@@ -276,7 +278,9 @@ export function MyChoresScreenView({
               <span aria-hidden="true" className={styles.counterDivider} />
               <div className={styles.completedCounter}>
                 <span className={styles.completedNumber}>
-                  {hasLoaded ? (viewModel.weekDoneCount ?? completedCount) : "—"}
+                  {hasLoaded && !viewModel.weekDoneUnavailable
+                    ? (viewModel.weekDoneCount ?? completedCount)
+                    : "—"}
                 </span>
                 <span className={styles.completedCounterLabel}>DONE</span>
               </div>

@@ -43,6 +43,8 @@ export interface MyChoresApplicationViewModelInput {
    * number as Home and Progress); null until it loads.
    */
   weekDone?: number | null
+  /** The count couldn't be refreshed after it may have changed: shown as unavailable. */
+  weekDoneUnavailable?: boolean
   /** Start with the basics: whether the viewer may add chores, and the add request's state. */
   basics?: { canManage: boolean; adding: boolean; error: string | null }
   /** The viewer's name, for a completion the server sent without who did it. */
@@ -349,6 +351,7 @@ export function createMyChoresApplicationViewModel(
     }, taken care of.`,
     completingIds,
     weekDoneCount: input.weekDone ?? null,
+    weekDoneUnavailable: input.weekDoneUnavailable ?? false,
     basics: showBasics(input.hasChores)
       ? (input.basics ?? { canManage: false, adding: false, error: null })
       : null,

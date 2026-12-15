@@ -212,6 +212,13 @@ describe("MyChoresScreenView", () => {
     )
   })
 
+  it("shows Done as unavailable when its refresh failed", () => {
+    renderScreen({
+      viewModel: { ...myChoresPreviewFixture, weekDoneCount: 3, weekDoneUnavailable: true },
+    })
+    expect(screen.getByLabelText("Chore totals").textContent).toContain("—DONE")
+  })
+
   it("renders empty Upcoming and Completed variants", () => {
     const { rerender } = renderScreen({
       viewModel: {

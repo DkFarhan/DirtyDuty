@@ -35,10 +35,12 @@ public class ProgressScoringService {
   static final int LATE_POINTS_PER_EFFORT = 5;
 
   /**
-   * On top of the helper's on-time effort × 10 (a help is never late for the helper), so a Clutch
-   * Save is still worth effort × 20 in all.
+   * What a Clutch Save completion is worth to each helper in all, base and bonus together: double
+   * the on-time award (a help is never late for the helper). The bonus is whatever the helper's
+   * stored base CHORE_COMPLETED points leave of it, so a base scored under older rules still totals
+   * effort × 20.
    */
-  static final int CLUTCH_SAVE_POINTS_PER_EFFORT = 10;
+  static final int CLUTCH_SAVE_TOTAL_POINTS_PER_EFFORT = 2 * ON_TIME_POINTS_PER_EFFORT;
 
   static final int HANDOFF_LOOKBACK_HOURS = 48;
 
@@ -268,8 +270,9 @@ public class ProgressScoringService {
    * Clutch Save: someone who wasn't on the chore finishes it late, in the last stretch of its week
    * (Sunday 18:00 to the Monday-noon close), while the house is below its 90% goal, and it wasn't
    * handed over in an accepted request in the 48 hours before. Each credited helper (credited, not
-   * an assignee) gets effort × 10 on top of their on-time effort × 10, so the chore earns double
-   * the on-time points.
+   * an assignee) gets a bonus on top of their base points so the chore earns them double the
+   * on-time points in all ({@link #CLUTCH_SAVE_TOTAL_POINTS_PER_EFFORT}); the base event is never
+   * changed.
    */
   private boolean scoreClutchSave(UUID completionId, Completion completion, ZoneId zone) {
     if (completion.helpers().isEmpty() || completion.dueAt() == null) {
@@ -352,6 +355,25 @@ public class ProgressScoringService {
       UUID helper,
       LocalDate dueWeek,
       WeekSnapshotReader.Snapshot house) {
+    // The base award as stored, which a retry may have scored before the current rules (a helper
+    // at the late rate); without one, the on-time award it would get now.
+    List<Integer> stored =
+        jdbc.queryForList(
+            """
+                SELECT points FROM progress_events
+                WHERE source_type=? AND source_id=? AND event_type=? AND user_id=?
+                """,
+            Integer.class,
+            CHORE_COMPLETION,
+            completionId,
+            CHORE_COMPLETED,
+            helper);
+    int base =
+        stored.isEmpty() ? completion.effort() * ON_TIME_POINTS_PER_EFFORT : stored.getFirst();
+    int bonus = completion.effort() * CLUTCH_SAVE_TOTAL_POINTS_PER_EFFORT - base;
+    if (bonus <= 0) {
+      return 0;
+    }
     return jdbc.update(
         """
                 INSERT INTO progress_events
@@ -367,7 +389,7 @@ public class ProgressScoringService {
         completion.householdId(),
         helper,
         CLUTCH_SAVE,
-        completion.effort() * CLUTCH_SAVE_POINTS_PER_EFFORT,
+        bonus,
         CHORE_COMPLETION,
         completionId,
         completion.completedAt(),

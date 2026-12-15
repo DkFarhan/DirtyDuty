@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * commits, the monthly-wall medals. Each household month is closed once, in order, in its own
  * transaction with the household row locked first (the weekly close's order). Covers every
  * household whatever {@code progress_enabled} says; the first run for a household closes its whole
- * history, from the month of its earliest counted chore.
+ * history, from the month of its earliest counted work.
  *
  * <p>It runs after the weekly close in the same scheduler run (see {@link WeekCloseScheduler}) and
  * waits for every week that closes by the month's close, so the month's points and Clutch Saves are
@@ -118,9 +118,10 @@ public class MonthCloseService {
 
   /**
    * Closes the due months of one household, oldest first, within {@code budget}: from the month
-   * after the last closed one (or, the first time, the month of its earliest counted chore) up to
-   * the latest month whose close has passed. Stops at a month whose weeks aren't all closed yet.
-   * The medals of every winner are synced afterwards, once each, even if a later month failed.
+   * after the last closed one (or, the first time, the month of its earliest counted work, {@link
+   * #firstCountedDay}) up to the latest month whose close has passed. Stops at a month whose weeks
+   * aren't all closed yet. The medals of every winner are synced afterwards, once each, even if a
+   * later month failed.
    */
   public void closeDueMonths(UUID householdId, WeekCloseService.Budget budget) {
     List<Map<String, Object>> rows =
@@ -141,11 +142,11 @@ public class MonthCloseService {
     if (lastClosed != null && lastClosed.plusMonths(1).isAfter(latest)) {
       return; // nothing due: the usual case, without the earliest-chore query
     }
-    LocalDate firstChoreDay = weekCloseService.firstChoreDay(householdId, zone);
+    LocalDate firstDay = firstCountedDay(householdId, zone);
     LocalDate next =
         lastClosed != null
             ? lastClosed.plusMonths(1)
-            : firstChoreDay == null ? null : MonthRules.monthOf(firstChoreDay);
+            : firstDay == null ? null : MonthRules.monthOf(firstDay);
     if (next == null) {
       return;
     }
@@ -154,7 +155,7 @@ public class MonthCloseService {
     try {
       while (budget.closesLeft() && !next.isAfter(latest)) {
         LocalDate month = next;
-        if (!weeksClosedThrough(householdId, zone, month, firstChoreDay)) {
+        if (!weeksClosedThrough(householdId, zone, month, firstDay)) {
           return;
         }
         if (!scoreBeforeClose(householdId, zone, month, budget)) {
@@ -173,6 +174,32 @@ public class MonthCloseService {
       // lock. A failure is logged; the moments request and the reconciler award it later.
       winners.forEach(badgeService::syncQuietly);
     }
+  }
+
+  /**
+   * The local day of the household's earliest counted work: its earliest counted-kind chore ({@link
+   * WeekCloseService#firstChoreDay}) or, when earlier, its earliest completed deadline-free
+   * When-needed copy, dated as the month reader dates it (its {@code scheduled_for}, the day it was
+   * done). Unfinished copies don't count. Null when it has neither.
+   */
+  private LocalDate firstCountedDay(UUID householdId, ZoneId zone) {
+    LocalDate first = weekCloseService.firstChoreDay(householdId, zone);
+    // The day the month reader dates a done copy on: its scheduled_for, rewritten to the day it
+    // was done.
+    LocalDate firstCopyDay =
+        jdbc.queryForObject(
+            """
+                SELECT MIN(a.scheduled_for) FROM chore_assignments a
+                WHERE a.household_id=? AND a.status NOT IN ('SKIPPED', 'CANCELLED')
+                  AND a.kind_snapshot='AS_NEEDED' AND a.due_at IS NULL
+                  AND EXISTS (SELECT 1 FROM chore_completions c WHERE c.assignment_id=a.id)
+                """,
+            LocalDate.class,
+            householdId);
+    if (firstCopyDay != null && (first == null || firstCopyDay.isBefore(first))) {
+      first = firstCopyDay;
+    }
+    return first;
   }
 
   /**

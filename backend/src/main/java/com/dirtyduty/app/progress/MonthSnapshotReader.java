@@ -47,7 +47,7 @@ public class MonthSnapshotReader {
 
     Map<UUID, Tally> tallies = new HashMap<>();
     for (OccurrenceCredits.Occurrence occurrence :
-        occurrenceCredits.load(householdId, opens, nextOpens, month, lastDay, closes)) {
+        occurrenceCredits.loadMonth(householdId, opens, nextOpens, month, lastDay, closes)) {
       LocalDate dueDate =
           ProgressWeeks.dueDate(occurrence.dueAt(), occurrence.scheduledFor(), zone);
       CreditRules.outcomes(

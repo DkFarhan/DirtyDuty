@@ -11,6 +11,7 @@ import com.dirtyduty.app.dto.progress.ProgressHouseholdResponse;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
 import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.BadgeService;
+import com.dirtyduty.app.progress.MonthCloseService;
 import com.dirtyduty.app.progress.MonthRules;
 import com.dirtyduty.app.progress.MonthSnapshotReader;
 import com.dirtyduty.app.progress.ProgressScoringService;
@@ -52,7 +53,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  * helper), an assignee someone else did it for late is missed and in time is neutral, and the week
  * reader, the month reader, Home, Household member stats and Progress all show the same numbers.
  * Also the weekly close's earliest week and a retried scoring into a closed week, and V48's
- * backfill. Every instant is pinned (a UTC household, the week of Monday 8 March 2027).
+ * backfill, the first monthly close, Clutch Save totals and where a deadline-free copy done on a
+ * Monday morning counts. Every instant is pinned (a UTC household, the week of Monday 8 March
+ * 2027).
  */
 @SpringBootTest(
     properties = {
@@ -100,6 +103,7 @@ class OneCreditRuleIntegrationTest {
   @Autowired private WeekSnapshotReader weekSnapshots;
   @Autowired private MonthSnapshotReader monthSnapshots;
   @Autowired private WeekCloseService weekCloseService;
+  @Autowired private MonthCloseService monthCloseService;
   @Autowired private BadgeService badgeService;
   @MockitoSpyBean private ProgressScoringService scoring;
   @MockitoBean private WebPushClient webPushClient;
@@ -324,6 +328,104 @@ class OneCreditRuleIntegrationTest {
                 MON))
         .isEqualByComparingTo("30");
     doCallRealMethod().when(scoring).scoreCompletion(eq(kaziCompletion));
+  }
+
+  @Test
+  void aMondayMorningUndatedCopyCountsInTheWeekItScoresIntoAndNotTheNext() {
+    // Dated Monday (the day it was done), but done while last week was still open.
+    UUID copy = undatedCopy(MON, 1, kazi);
+    UUID completion = complete(copy, kazi, MON.atTime(9, 0), kazi);
+    at(MON.atTime(9, 30));
+    scoring.scoreCompletion(completion);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT week_start FROM progress_events WHERE source_id=? AND user_id=?",
+                LocalDate.class,
+                completion,
+                kazi))
+        .isEqualTo(MON.minusWeeks(1));
+
+    WeekSnapshotReader.Snapshot lastWeek =
+        weekSnapshots.readLive(householdId, UTC, MON.minusWeeks(1), NOW.get());
+    assertMember(lastWeek, kazi, 1, 1, 1);
+    assertThat(List.of(lastWeek.houseDue(), lastWeek.houseDone())).containsExactly(1, 1);
+    // Home, Household member stats and Progress show last week until noon, with it counted.
+    assertSurfacesAgree(lastWeek);
+
+    // Once this week opens at noon, it isn't counted again.
+    at(MON.atTime(13, 0));
+    WeekSnapshotReader.Snapshot thisWeek = liveWeek();
+    assertMember(thisWeek, kazi, 0, 0, 0);
+    assertThat(List.of(thisWeek.houseDue(), thisWeek.houseDone())).containsExactly(0, 0);
+    assertSurfacesAgree(thisWeek);
+    // The closed week reads it too; the month still dates it the day it was done.
+    assertMember(
+        weekSnapshots.read(
+            householdId, UTC, MON.minusWeeks(1), MON.atTime(12, 0).toInstant(ZoneOffset.UTC)),
+        kazi,
+        1,
+        1,
+        1);
+    assertThat(month().get(kazi).done()).isEqualTo(1);
+  }
+
+  // ---- The monthly close -----------------------------------------------------------------------
+
+  @Test
+  void theFirstMonthlyCloseStartsAtAMonthWhoseOnlyWorkIsDoneUndatedCopies() {
+    // March: only a done deadline-free When-needed copy. February: an unfinished one, which
+    // doesn't count. The first dated chore is in April.
+    UUID copy = undatedCopy(MON.plusDays(1), 1, farhan);
+    complete(copy, farhan, MON.plusDays(1).atTime(10, 0), farhan);
+    undatedCopy(LocalDate.of(2027, 2, 10), 1, kazi);
+    occurrence("CALENDAR", LocalDateTime.of(2027, 4, 14, 18, 0), 1, kazi);
+    at(LocalDateTime.of(2027, 5, 10, 12, 0));
+
+    weekCloseService.closeDueWeeks(householdId, 20);
+    monthCloseService.closeDueMonths(householdId, 5);
+
+    assertThat(
+            jdbc.queryForList(
+                "SELECT month FROM household_months WHERE household_id=? ORDER BY month",
+                LocalDate.class,
+                householdId))
+        .containsExactly(MARCH, MARCH.plusMonths(1));
+  }
+
+  // ---- Clutch Save ------------------------------------------------------------------------------
+
+  @Test
+  void aClutchSaveTotalsDoubleTheOnTimeAwardEvenOnABaseScoredAtTheOldLateRate() {
+    // Kazi's Saturday chores, done by Farhan on Sunday evening with the house below its goal.
+    UUID legacyTurn = occurrence("CALENDAR", MON.plusDays(5).atTime(18, 0), 2, kazi);
+    UUID freshTurn = occurrence("CALENDAR", MON.plusDays(5).atTime(18, 0), 2, kazi);
+    occurrence("CALENDAR", MON.plusDays(5).atTime(18, 0), 2, kazi);
+    UUID legacy = complete(legacyTurn, farhan, MON.plusDays(6).atTime(19, 0), farhan);
+    UUID fresh = complete(freshTurn, farhan, MON.plusDays(6).atTime(19, 30), farhan);
+    // Scored before the one credit rule: the helper at the late rate (5 per effort), and its Clutch
+    // evaluation rolled back, so the backfill evaluates it again.
+    jdbc.update(
+        """
+            INSERT INTO progress_events
+                (household_id, user_id, event_type, points, source_type, source_id, occurred_at,
+                 week_start)
+            VALUES (?, ?, 'CHORE_COMPLETED', 10, 'CHORE_COMPLETION', ?, ?, ?)
+            """,
+        householdId,
+        farhan,
+        legacy,
+        MON.plusDays(6).atTime(19, 0).atOffset(ZoneOffset.UTC),
+        MON);
+    at(MON.plusDays(6).atTime(20, 0));
+
+    assertThat(scoring.scoreClutchSave(legacy)).isTrue();
+    scoring.scoreCompletion(fresh);
+
+    // The preserved base is untouched; the bonus makes up the rest of effort × 20.
+    assertThat(points(legacy, farhan)).isEqualTo(10);
+    assertThat(clutchPoints(legacy, farhan)).isEqualTo(30);
+    assertThat(points(fresh, farhan)).isEqualTo(20);
+    assertThat(clutchPoints(fresh, farhan)).isEqualTo(20);
   }
 
   // ---- V48 -------------------------------------------------------------------------------------
@@ -580,6 +682,24 @@ class OneCreditRuleIntegrationTest {
           assignee);
     }
     return occurrence;
+  }
+
+  /** A deadline-free When-needed copy dated {@code day}, not done yet. */
+  private UUID undatedCopy(LocalDate day, int effort, UUID... assignees) {
+    UUID occurrence = occurrence("AS_NEEDED", day.atTime(0, 0), effort, assignees);
+    jdbc.update("UPDATE chore_assignments SET due_at=NULL WHERE id=?", occurrence);
+    return occurrence;
+  }
+
+  private Integer clutchPoints(UUID completion, UUID userId) {
+    List<Integer> points =
+        jdbc.queryForList(
+            "SELECT points FROM progress_events WHERE source_id=? AND user_id=?"
+                + " AND event_type='CLUTCH_SAVE'",
+            Integer.class,
+            completion,
+            userId);
+    return points.isEmpty() ? null : points.getFirst();
   }
 
   /** A completion by {@code by}, credited to {@code credited}, not yet scored. */

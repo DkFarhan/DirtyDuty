@@ -8,6 +8,7 @@ import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
 import { useHouseholds } from "@/lib/household/household-context"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { optimisticAssignmentCompletion } from "@/lib/household/assignment-state"
+import { completionCountsInOpenWeek, openProgressWeek } from "@/lib/progress/open-week"
 import {
   cardFeedback,
   CONFIRMATION_MS,
@@ -65,9 +66,43 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     : "household:none:chores-and-assignments"
   const { revision, invalidate, claim, release } = useDataSync(choreResource)
   const [hasChores, setHasChores] = useState<boolean | null>(null)
-  // The Done counter: the viewer's open Progress week, the same number as Home and Progress.
+  // The Done counter: the viewer's open Progress week, the same number as Home and Progress. It
+  // loads on its own (not with the lists), so nothing that discards a list load leaves it stale.
   const [weekDone, setWeekDone] = useState<number | null>(null)
+  // A refresh failed after the count may have moved: show it as unavailable until one succeeds.
+  const [weekDoneUnavailable, setWeekDoneUnavailable] = useState(false)
+  const statusSequence = useRef(0)
+  const statusHouseholdId = useRef<string | null>(null)
+  // Whether a server count has been shown; until then a failed load falls back to the rows.
+  const weekDoneShown = useRef(false)
   const basics = useStartWithBasics("my-chores")
+
+  /** Whether the household has chores, and the viewer's Done this Progress week. */
+  const refreshStatus = useCallback(async () => {
+    if (!household) return
+    const requestId = ++statusSequence.current
+    if (statusHouseholdId.current !== household.id) {
+      statusHouseholdId.current = household.id
+      weekDoneShown.current = false
+      setWeekDone(null)
+      setWeekDoneUnavailable(false)
+    }
+    try {
+      const choreStatus = await choreApi.status(household.id)
+      if (requestId !== statusSequence.current) return
+      setHasChores(choreStatus.hasChores)
+      const count = choreStatus.personalWeek?.completedCount ?? null
+      weekDoneShown.current = count !== null
+      setWeekDone(count)
+      setWeekDoneUnavailable(false)
+    } catch {
+      if (requestId !== statusSequence.current) return
+      // Only decides whether "Start with the basics" shows; never blocks the list.
+      setHasChores(null)
+      // A count already shown may be stale (a completion, a new week): don't leave it standing.
+      if (weekDoneShown.current) setWeekDoneUnavailable(true)
+    }
+  }, [household])
 
   const loadChores = useCallback(async () => {
     if (!household) {
@@ -85,15 +120,11 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     const hasCurrentData = loadedHouseholdId.current === household.id
     if (!hasCurrentData) setStatus("loading")
     try {
-      const [nextUpcoming, nextCompleted, choreStatus] = await Promise.all([
+      const [nextUpcoming, nextCompleted] = await Promise.all([
         choreApi.myChores(household.id, "UPCOMING"),
         choreApi.myChores(household.id, "COMPLETED"),
-        // Only decides whether "Start with the basics" shows; never blocks the list.
-        choreApi.status(household.id).catch(() => null),
       ])
       if (requestId !== requestSequence.current) return
-      setHasChores(choreStatus ? choreStatus.hasChores : null)
-      setWeekDone(choreStatus?.personalWeek?.completedCount ?? null)
       let reconciledUpcoming = nextUpcoming
       let reconciledCompleted = nextCompleted
       for (const pending of pendingCompletions.current.values()) {
@@ -149,6 +180,36 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   }, [loadChores, revision])
 
   useEffect(() => {
+    void refreshStatus()
+    return () => {
+      statusSequence.current += 1
+    }
+  }, [refreshStatus, revision])
+
+  // The open Progress week changes at Monday noon in the household's zone, and the count can move
+  // while the screen is in the background: refresh then too.
+  useEffect(() => {
+    if (!household) return
+    let week = openProgressWeek(household.timezone)
+    const timer = window.setInterval(() => {
+      const next = openProgressWeek(household.timezone)
+      if (next === week) return
+      week = next
+      void refreshStatus()
+    }, 60_000)
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshStatus()
+    }
+    window.addEventListener("focus", onVisible)
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("focus", onVisible)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [household, refreshStatus])
+
+  useEffect(() => {
     setTargetAssignmentId(new URLSearchParams(window.location.search).get("assignmentId"))
   }, [])
 
@@ -200,6 +261,15 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       const confirmed = await choreApi.complete(household.id, assignmentId)
       requestSequence.current += 1
       progressMoments.completionConfirmed(confirmed)
+      if (
+        statusHouseholdId.current === household.id &&
+        completionCountsInOpenWeek(confirmed, household.timezone)
+      ) {
+        // Counted at once; the refresh the invalidation starts brings the server's figure, and a
+        // count fetched before this completion is dropped.
+        statusSequence.current += 1
+        setWeekDone((count) => (count === null ? count : count + 1))
+      }
       if (loadedHouseholdId.current === household.id) {
         const reconciledUpcoming = upcomingRef.current.filter(
           (assignment) => assignment.id !== assignmentId,
@@ -380,6 +450,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   const viewModel = createMyChoresApplicationViewModel({
     hasChores,
     weekDone,
+    weekDoneUnavailable,
     basics: { canManage: basics.canManage, adding: basics.adding, error: basics.error },
     upcoming,
     completed,
