@@ -28,7 +28,8 @@ public class AwayPeriods {
           "CHORE_NEEDS_DOING",
           "CHORE_TURN",
           "CHORE_OCCURRENCE_MOVED",
-          "CHORE_OCCURRENCE_SKIPPED");
+          "CHORE_OCCURRENCE_SKIPPED",
+          "CHORE_DONE_WITH_YOU");
 
   public record Period(
       UUID id, UUID userId, LocalDate startsOn, LocalDate endsOn, boolean levelled) {

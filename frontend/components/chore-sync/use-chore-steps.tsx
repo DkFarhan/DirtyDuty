@@ -4,15 +4,18 @@ import { useCallback, useRef, useState, type ReactNode } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
 import type { CardSurface } from "@/lib/household/card-feedback"
+import { whoDidItOffer } from "@/lib/household/credits"
 import { optimisticTick, revertTick, untickedSteps } from "@/lib/household/steps"
 import { MarkDoneAnywayDialog, StepsSheet } from "./steps-sheet"
+import { WhoDidItSheet } from "./who-did-it-sheet"
 
 type Target = { id: string; surface: CardSurface }
 
 /**
  * Checklists (E12) for a screen of chore cards: the tick sheet, optimistic ticks with an inline
  * error, and "I did it", which asks "N steps not ticked. Mark done anyway?" once when some steps
- * are unticked and completes straight away otherwise. The screen keeps its own list of
+ * are unticked, then "Who did it?" on a turn the viewer shares with others (C-b), and completes
+ * straight away otherwise. The screen keeps its own list of
  * occurrences; {@link find} reads it and {@link apply} replaces one occurrence in it.
  */
 export function useChoreSteps({
@@ -31,11 +34,13 @@ export function useChoreSteps({
   theme: "dark" | "light"
   find: (assignmentId: string) => AssignmentDTO | null
   apply: (next: AssignmentDTO) => void
-  complete: (assignmentId: string, surface: CardSurface) => void
+  /** `creditedUserIds` ("Who did it?") is absent when only the viewer is credited. */
+  complete: (assignmentId: string, surface: CardSurface, creditedUserIds?: string[]) => void
   isCompleting: (assignmentId: string) => boolean
 }) {
   const [sheet, setSheet] = useState<Target | null>(null)
   const [confirm, setConfirm] = useState<(Target & { unticked: number }) | null>(null)
+  const [who, setWho] = useState<Target | null>(null)
   const [error, setError] = useState<{ stepId: string; message: string } | null>(null)
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set())
   /** Ticks in flight on the open sheet's occurrence: step id to the state asked for. */
@@ -46,6 +51,19 @@ export function useChoreSteps({
     setSheet({ id: assignmentId, surface })
   }, [])
 
+  /** After the steps check: "Who did it?" when someone else may be included, else done now. */
+  const completeOrAskWho = useCallback(
+    (assignmentId: string, surface: CardSurface) => {
+      const assignment = find(assignmentId)
+      if (assignment && whoDidItOffer(assignment, viewer.userId)) {
+        setWho({ id: assignmentId, surface })
+        return
+      }
+      complete(assignmentId, surface)
+    },
+    [complete, find, viewer.userId],
+  )
+
   /** Every completion goes through here: it asks first only when steps are left unticked. */
   const requestComplete = useCallback(
     (assignmentId: string, surface: CardSurface = "card") => {
@@ -55,9 +73,9 @@ export function useChoreSteps({
         setConfirm({ id: assignmentId, surface, unticked })
         return
       }
-      complete(assignmentId, surface)
+      completeOrAskWho(assignmentId, surface)
     },
-    [complete, find],
+    [completeOrAskWho, find],
   )
 
   const tick = async (assignmentId: string, stepId: string, ticked: boolean) => {
@@ -121,10 +139,30 @@ export function useChoreSteps({
           onConfirm={() => {
             const target = confirm
             setConfirm(null)
-            complete(target.id, target.surface)
+            completeOrAskWho(target.id, target.surface)
           }}
           theme={theme}
           unticked={confirm.unticked}
+        />
+      </>
+    )
+  }
+  const whoAssignment = who ? find(who.id) : null
+  const whoPeople = whoAssignment ? whoDidItOffer(whoAssignment, viewer.userId) : null
+  if (who && whoAssignment && whoPeople) {
+    elements = (
+      <>
+        {elements}
+        <WhoDidItSheet
+          assignment={whoAssignment}
+          onChoose={(creditedUserIds) => {
+            const target = who
+            setWho(null)
+            complete(target.id, target.surface, creditedUserIds)
+          }}
+          onClose={() => setWho(null)}
+          people={whoPeople}
+          theme={theme}
         />
       </>
     )

@@ -36,6 +36,10 @@ import java.util.UUID;
  *
  * <p>{@code thanks} (Progress phase 7) is set on a COMPLETED occurrence while the household has
  * Progress on, and null otherwise.
+ *
+ * <p>{@code credited} (C-b) is everyone a COMPLETED occurrence is credited to, the person who
+ * marked it first ("Done by you and Ben"); empty otherwise. {@code awayAssigneeIds} are the
+ * assignees of a pending occurrence away on its due date, whom "Who did it?" doesn't offer.
  */
 public record AssignmentResponse(
     UUID id,
@@ -70,7 +74,9 @@ public record AssignmentResponse(
     Week week,
     Steps steps,
     String reminderMode,
-    ThanksSummary thanks) {
+    ThanksSummary thanks,
+    List<Person> credited,
+    List<UUID> awayAssigneeIds) {
 
   /** This occurrence with its thanks summary (null leaves it without one). */
   public AssignmentResponse withThanks(ThanksSummary summary) {
@@ -107,7 +113,9 @@ public record AssignmentResponse(
         week,
         steps,
         reminderMode,
-        summary);
+        summary,
+        credited,
+        awayAssigneeIds);
   }
 
   /**
@@ -200,7 +208,9 @@ public record AssignmentResponse(
         week,
         steps,
         reminderMode,
-        thanks);
+        thanks,
+        credited,
+        awayAssigneeIds);
   }
 
   public record Flag(OffsetDateTime at, UUID byUserId, String byDisplayName) {}

@@ -29,7 +29,8 @@ public class DefaultNotificationGenerator implements NotificationGenerator {
           "HOUSEHOLD_OWNER_CHANGED",
           "CHORE_NEEDS_SOMEONE",
           "CHORE_TURN_MOVED",
-          "CHORE_COVERING");
+          "CHORE_COVERING",
+          "CHORE_DONE_WITH_YOU");
 
   private final NotificationTemplateResolver templateResolver;
   private final JdbcTemplate jdbc;

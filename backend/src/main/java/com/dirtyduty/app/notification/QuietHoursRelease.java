@@ -45,7 +45,12 @@ public class QuietHoursRelease {
           "CHORE_DUE_NOW",
           "CHORE_DUE_SOON",
           "CHORE_NEEDS_DOING",
-          "CHORE_ASSIGNED");
+          "CHORE_ASSIGNED",
+          "CHORE_DONE_WITH_YOU");
+
+  /** "Farhan marked Bins done with you" (C-b): about a completion, not a turn still to do. */
+  private static final String DONE_WITH_YOU = "CHORE_DONE_WITH_YOU";
+
   private static final DateTimeFormatter WEEKDAY =
       DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH);
 
@@ -242,7 +247,10 @@ public class QuietHoursRelease {
       return false;
     }
     return switch (item.referenceType()) {
-      case "CHORE_ASSIGNMENT" -> isChore(item) && !choreStillTheirs(item);
+      case "CHORE_ASSIGNMENT" ->
+          DONE_WITH_YOU.equals(item.type())
+              ? !choreStillDone(item)
+              : isChore(item) && !choreStillTheirs(item);
       case "BOARD_POST" ->
           !Boolean.TRUE.equals(
               jdbc.queryForObject(
@@ -266,6 +274,15 @@ public class QuietHoursRelease {
                       item.referenceId()));
       default -> false;
     };
+  }
+
+  /** A "done with you" push applies while the chore is still done (Undo deletes it anyway). */
+  private boolean choreStillDone(Held item) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM chore_assignments WHERE id=? AND status='COMPLETED')",
+            Boolean.class,
+            item.referenceId()));
   }
 
   private boolean choreStillTheirs(Held item) {
@@ -312,7 +329,8 @@ public class QuietHoursRelease {
    * those are about the chore, so "assigned" and "needs doing" for one job collapse.
    */
   private String subjectOf(Held item) {
-    if (item.referenceId() == null) {
+    if (item.referenceId() == null || DONE_WITH_YOU.equals(item.type())) {
+      // Each "done with you" stands alone: never collapsed into a reminder about the next turn.
       return "n:" + item.id();
     }
     if (isChore(item) && "CHORE_SCHEDULE".equals(item.referenceType())) {
@@ -540,6 +558,7 @@ public class QuietHoursRelease {
       case "CHORE_OVERDUE" -> title + " is overdue";
       case "CHORE_DUE_NOW" -> title + " is due now";
       case "CHORE_NEEDS_DOING" -> title + " needs doing";
+      case DONE_WITH_YOU -> title + " done with you";
       case "CHORE_DUE_SOON" -> {
         String by = dueTime(chore);
         yield by == null ? title + " is due soon" : title + " due by " + by;

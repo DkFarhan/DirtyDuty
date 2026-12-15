@@ -2569,9 +2569,39 @@ public class OccurrenceService {
         : new DashboardResponse.PersonalWeek(member.counted(), member.done());
   }
 
+  /**
+   * "I did it", credited to the person tapping alone. Transactional itself: the call below is on
+   * {@code this}, so it doesn't go through the proxy.
+   */
   @Transactional
   public AssignmentResponse complete(
       UUID householdId, UUID assignmentId, Authentication authentication) {
+    return complete(householdId, assignmentId, null, authentication);
+  }
+
+  static final String CREDIT_NOT_ON_TURN =
+      "Only someone on this turn can say who did it with them.";
+  static final String CREDIT_NOT_SHARED = "Only a turn shared by two or more people can be shared.";
+  static final String CREDIT_WITHOUT_YOU = "Include yourself in who did it.";
+  static final String CREDIT_NOT_ASSIGNEE = "Everyone you include must be on this turn.";
+  static final String CREDIT_AWAY = "Someone you included is away that day.";
+
+  /** The notice a credited co-doer gets ("Farhan marked Bins done with you"). */
+  public static final String DONE_WITH_YOU = "CHORE_DONE_WITH_YOU";
+
+  /**
+   * "I did it". {@code creditedUserIds} (null: the tapper alone) is everyone who did a shared turn
+   * together ("Who did it?"): the tapper must be one of its two or more assignees and included, and
+   * everyone named a current assignee not away then ({@link #awayForCredit}); otherwise nothing is
+   * written. Each person named is credited (completion_credits) in this transaction, and each but
+   * the tapper is told ({@link #DONE_WITH_YOU}).
+   */
+  @Transactional
+  public AssignmentResponse complete(
+      UUID householdId,
+      UUID assignmentId,
+      List<UUID> creditedUserIds,
+      Authentication authentication) {
     lockHousehold(householdId);
     HouseholdMembership actor = requireActiveMember(householdId, authentication);
     // Lock order: household, schedule, occurrence (as in lockForAction).
@@ -2602,6 +2632,9 @@ public class OccurrenceService {
     String kind = rows.getFirst()[1];
     boolean openCopyKind = !"CALENDAR".equals(kind);
     UUID actorId = actor.getUser().getId();
+    // When it's done: read once, with every lock held, so the day the away check uses and the
+    // completed_at written are the same instant, even across household midnight.
+    java.time.Instant doneAt = clock.instant();
     if (openCopyKind && "COMPLETED".equals(status)) {
       // One completion wins; a double tap by the same person is answered with the result.
       List<Map<String, Object>> done =
@@ -2618,6 +2651,12 @@ public class OccurrenceService {
       }
       return assignmentResponse(assignmentId, actorId);
     }
+    // Checked before anything is written, under the same locks (the turn's assignees can't change
+    // meanwhile). A repeat on a done turn is answered below without checking it again.
+    List<UUID> credited =
+        "PENDING".equals(status) || "SUBMITTED".equals(status)
+            ? creditsFor(householdId, assignmentId, actorId, creditedUserIds, doneAt)
+            : List.of(actorId);
     boolean participant =
         "AS_NEEDED".equals(kind) && schedule != null && participantIds(schedule).contains(actorId);
     Boolean assigned =
@@ -2643,7 +2682,7 @@ public class OccurrenceService {
       if (!"PENDING".equals(status) && !"SUBMITTED".equals(status)) {
         throw new InvalidHouseholdException("This assignment cannot be completed.");
       }
-      OffsetDateTime now = OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);
+      OffsetDateTime now = doneAt.atOffset(ZoneOffset.UTC);
       Integer attempt =
           jdbc.queryForObject(
               "SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM chore_completions WHERE assignment_id=?",
@@ -2667,20 +2706,22 @@ public class OccurrenceService {
               actor.getUser().getId(),
               now,
               assignmentId);
-      // Who is credited with it (done, points, effort), in the same transaction: today just the
-      // person who completed it; completed_by_user_id stays who tapped. Progress points are
-      // scored after this transaction commits, in their own transaction.
+      // Who is credited with it (done, points, effort), in the same transaction: whoever tapped,
+      // and anyone they said did it with them; completed_by_user_id stays who tapped. Progress
+      // points are scored after this transaction commits, in their own transaction.
       for (UUID completionId : completionIds) {
-        jdbc.update(
-            """
-                INSERT INTO completion_credits (completion_id, household_id, user_id, created_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT (completion_id, user_id) DO NOTHING
-                """,
-            completionId,
-            householdId,
-            actorId,
-            now);
+        for (UUID userId : credited) {
+          jdbc.update(
+              """
+                  INSERT INTO completion_credits (completion_id, household_id, user_id, created_at)
+                  VALUES (?, ?, ?, ?)
+                  ON CONFLICT (completion_id, user_id) DO NOTHING
+                  """,
+              completionId,
+              householdId,
+              userId,
+              now);
+        }
         events.publishEvent(new ChoreCompletedEvent(completionId));
       }
       jdbc.update(
@@ -2723,15 +2764,21 @@ public class OccurrenceService {
               String.class,
               assignmentId,
               householdId);
+      // Everyone else hears it was done; the people credited with it get "done with you"
+      // instead, so nobody gets both.
       List<UUID> recipients =
-          jdbc.query(
-              """
+          jdbc
+              .query(
+                  """
                     SELECT user_id FROM household_memberships
                     WHERE household_id=? AND status='ACTIVE' AND user_id<>?
                     """,
-              (rs, row) -> rs.getObject("user_id", UUID.class),
-              householdId,
-              actor.getUser().getId());
+                  (rs, row) -> rs.getObject("user_id", UUID.class),
+                  householdId,
+                  actor.getUser().getId())
+              .stream()
+              .filter(userId -> !credited.contains(userId))
+              .toList();
       notificationEventService.publish(
           new NotificationEvent(
               "CHORE_COMPLETED",
@@ -2742,9 +2789,126 @@ public class OccurrenceService {
               "CHORE_COMPLETION",
               java.util.Map.of("chore_name", title),
               recipients));
+      List<UUID> coDoers = credited.stream().filter(userId -> !userId.equals(actorId)).toList();
+      if (!coDoers.isEmpty()) {
+        notificationEventService.publish(
+            new NotificationEvent(
+                DONE_WITH_YOU,
+                actorId,
+                householdId,
+                "CHORE_ASSIGNMENT",
+                assignmentId,
+                "CHORE_COMPLETION",
+                java.util.Map.of(
+                    "chore_name",
+                    title,
+                    "notification_title",
+                    doneWithYouTitle(actor.getUser().getDisplayName(), title),
+                    "notification_message",
+                    doneWithYouMessage(credited.size())),
+                coDoers));
+      }
     }
     choreRequests.closeChanged(householdId, actor.getUser().getId());
     return assignmentResponse(assignmentId, actor.getUser().getId());
+  }
+
+  static String doneWithYouTitle(String tapper, String chore) {
+    return tapper + " marked " + chore + " done with you";
+  }
+
+  static String doneWithYouMessage(int credited) {
+    return credited > 2 ? "You all got the points" : "You both got the points";
+  }
+
+  /**
+   * Who a completion credits: the tapper alone without a list; otherwise the list (duplicates
+   * ignored, the tapper first), refused (400, nothing written) unless the tapper is one of the
+   * turn's two or more assignees and included, and everyone named is a current assignee who is an
+   * active member and isn't away ({@link #awayForCredit}). Called under the household, schedule and
+   * occurrence locks.
+   */
+  private List<UUID> creditsFor(
+      UUID householdId,
+      UUID assignmentId,
+      UUID actorId,
+      List<UUID> requested,
+      java.time.Instant doneAt) {
+    if (requested == null) {
+      return List.of(actorId);
+    }
+    if (requested.stream().anyMatch(java.util.Objects::isNull)) {
+      throw new InvalidHouseholdException(CREDIT_NOT_ASSIGNEE);
+    }
+    List<UUID> assignees = currentAssignees(assignmentId);
+    if (!assignees.contains(actorId)) {
+      throw new InvalidHouseholdException(CREDIT_NOT_ON_TURN);
+    }
+    if (assignees.size() < 2) {
+      throw new InvalidHouseholdException(CREDIT_NOT_SHARED);
+    }
+    if (!requested.contains(actorId)) {
+      throw new InvalidHouseholdException(CREDIT_WITHOUT_YOU);
+    }
+    java.util.LinkedHashSet<UUID> credited = new java.util.LinkedHashSet<>();
+    credited.add(actorId);
+    credited.addAll(requested);
+    Set<UUID> active =
+        Set.copyOf(
+            jdbc.queryForList(
+                "SELECT user_id FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
+                UUID.class,
+                householdId));
+    Set<UUID> away = awayOnCreditDays(householdId, assignmentId, doneAt);
+    for (UUID userId : credited) {
+      if (!assignees.contains(userId) || !active.contains(userId)) {
+        throw new InvalidHouseholdException(CREDIT_NOT_ASSIGNEE);
+      }
+      // The tapper is evidently here; anyone else away that day can't have done it with them.
+      if (!userId.equals(actorId) && away.contains(userId)) {
+        throw new InvalidHouseholdException(CREDIT_AWAY);
+      }
+    }
+    return List.copyOf(credited);
+  }
+
+  /**
+   * Who can't be credited with this occurrence for being away: on its household-local due date (the
+   * credit rule's day), its scheduled day, or the household-local day of {@code doneAt} (when it's
+   * done). The same days hold back their "done with you" notice ({@link AwayPeriods#suppresses}),
+   * so nobody is credited unheard.
+   */
+  private Set<UUID> awayForCredit(
+      UUID householdId,
+      OffsetDateTime dueAt,
+      LocalDate scheduledFor,
+      ZoneId zone,
+      java.time.Instant doneAt) {
+    Set<UUID> away =
+        new java.util.HashSet<>(
+            awayPeriods.awayOn(householdId, ProgressWeeks.dueDate(dueAt, scheduledFor, zone)));
+    away.addAll(awayPeriods.awayOn(householdId, scheduledFor));
+    away.addAll(awayPeriods.awayOn(householdId, LocalDate.ofInstant(doneAt, zone)));
+    return away;
+  }
+
+  private Set<UUID> awayOnCreditDays(
+      UUID householdId, UUID assignmentId, java.time.Instant doneAt) {
+    Map<String, Object> day =
+        jdbc.queryForMap(
+            """
+                SELECT a.due_at, a.scheduled_for, h.timezone FROM chore_assignments a
+                JOIN households h ON h.id=a.household_id WHERE a.id=? AND a.household_id=?
+                """,
+            assignmentId,
+            householdId);
+    Object dueAt = day.get("due_at");
+    return awayForCredit(
+        householdId,
+        dueAt == null ? null : toOffsetDateTime(dueAt),
+        ((java.sql.Date) day.get("scheduled_for")).toLocalDate(),
+        ZoneId.of((String) day.get("timezone")),
+        doneAt);
   }
 
   // ---- Undo a completion -----------------------------------------------------------------------
@@ -2880,6 +3044,13 @@ public class OccurrenceService {
         householdId);
     // "Done" notifications still waiting (quiet hours) never go; reminders are planned again.
     cancelPendingNotifications(assignmentId);
+    // "Done with you" didn't happen either: its in-app line goes too, with any push not yet sent
+    // (deliveries and push targets cascade).
+    jdbc.update(
+        "DELETE FROM notifications WHERE reference_type='CHORE_ASSIGNMENT' AND reference_id=?"
+            + " AND type=?",
+        assignmentId,
+        DONE_WITH_YOU);
     recordAction(assignmentId, "UNCOMPLETE", actorId);
     completionUndo.settle(householdId, affected);
     return withThanks(
@@ -4329,7 +4500,49 @@ public class OccurrenceService {
             (Integer) rs.getObject("steps_total"),
             (Integer) rs.getObject("steps_ticked")),
         rs.getString("reminder_mode"),
-        null);
+        null,
+        "COMPLETED".equals(dbStatus)
+            ? creditedPeople(rs.getObject("completion_id", UUID.class), householdId)
+            : List.of(),
+        // "Who did it?" leaves out the others on a shared turn who are away (awayForCredit).
+        pending && assignees.size() > 1 && viewerOnIt
+            ? awayForCredit(
+                    householdId,
+                    dueAt,
+                    scheduledFor,
+                    ZoneId.of(rs.getString("timezone")),
+                    // Offered as if done now.
+                    clock.instant())
+                .stream()
+                .filter(userId -> assignees.stream().anyMatch(a -> a.userId().equals(userId)))
+                .sorted()
+                .toList()
+            : List.of());
+  }
+
+  /** Everyone a completion is credited to, whoever marked it first, then by name. */
+  private List<AssignmentResponse.Person> creditedPeople(UUID completionId, UUID householdId) {
+    if (completionId == null) {
+      return List.of();
+    }
+    return jdbc.query(
+        """
+            SELECT cr.user_id,
+                   CASE WHEN EXISTS (SELECT 1 FROM household_memberships fm
+                                     WHERE fm.household_id=cr.household_id AND fm.user_id=u.id
+                                       AND fm.status='ACTIVE')
+                        THEN u.display_name ELSE 'Former member' END display_name
+            FROM completion_credits cr
+            JOIN chore_completions c ON c.id=cr.completion_id
+            JOIN users u ON u.id=cr.user_id
+            WHERE cr.completion_id=? AND cr.household_id=?
+            ORDER BY cr.user_id=c.completed_by_user_id DESC, u.display_name, cr.user_id
+            """,
+        (rs, row) ->
+            new AssignmentResponse.Person(
+                rs.getObject("user_id", UUID.class), rs.getString("display_name")),
+        completionId,
+        householdId);
   }
 
   /** Week by week: whose period this occurrence is in, and its last day; null otherwise. */

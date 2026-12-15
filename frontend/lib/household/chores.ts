@@ -210,6 +210,10 @@ export type AssignmentDTO = {
   reminderMode?: ReminderMode
   /** Thanks on a COMPLETED occurrence while Progress is on (phase 7). */
   thanks?: ThanksSummary | null
+  /** Everyone a COMPLETED occurrence is credited to, whoever marked it first (C-b). */
+  credited?: { userId: string; displayName: string }[]
+  /** Assignees of a pending shared turn away on its due date ("Who did it?" leaves them out). */
+  awayAssigneeIds?: string[]
 }
 
 /**
@@ -333,9 +337,14 @@ export const choreApi = {
     ),
   myChores: (householdId: string, status: "UPCOMING" | "COMPLETED") =>
     api.get<AssignmentDTO[]>(`${householdPath(householdId)}/my-chores?status=${status}`),
-  complete: (householdId: string, assignmentId: string) =>
+  /**
+   * "I did it". `creditedUserIds` ("Who did it?") names everyone who did a shared turn, the
+   * viewer included; without it only the viewer is credited.
+   */
+  complete: (householdId: string, assignmentId: string, creditedUserIds?: string[]) =>
     api.post<AssignmentDTO>(
       `${householdPath(householdId)}/assignments/${encodeURIComponent(assignmentId)}/complete`,
+      creditedUserIds ? { creditedUserIds } : undefined,
     ),
   /** Undoes "I did it" (the person who did it, until midnight household time). */
   uncomplete: (householdId: string, assignmentId: string) =>

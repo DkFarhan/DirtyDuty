@@ -1,0 +1,208 @@
+/* "Who did it?" (Figma 594:134 dark, 595:134 light). The shell, tokens and title come from the
+   chore sheet (housemate-chore-sheet.module.css); these are the parts it adds. */
+
+/* The sheet keeps the shell's scrolling (overflow-y: auto inside max-height), so a long Pick who
+   list scrolls on touch. Only the handle strip drags it down to close. */
+.sheet {
+  transition: transform 180ms ease-out;
+}
+
+/* A full-width strip around the handle (27px tall). Its padding is taken back by negative margins,
+   so the handle and the gap below it sit exactly where the shell puts them. */
+.grabber {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  margin: -12px -22px -10px;
+  padding: 12px 22px 10px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.sheet[data-dragging="true"] {
+  transition: none;
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--status-text);
+  font-size: 14px;
+  line-height: 19px;
+}
+
+/* Faces: the header's 38px overlap (second 32px in), the buttons' 22px, a row's 34px. */
+.faces {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.face {
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  border-radius: 50%;
+  color: #05171c;
+  font-weight: 700;
+}
+
+.faces[data-size="header"] .face {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+}
+
+.faces[data-size="header"] .face + .face {
+  margin-left: -6px;
+  border: 2.5px solid var(--face-ring);
+}
+
+.faces[data-size="button"] .face {
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+
+.faces[data-size="button"] .face + .face {
+  margin-left: -4px;
+  border: 1.5px solid var(--primary-bg);
+}
+
+.faces[data-size="row"] .face {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.primary,
+.secondary {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: 14px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.primary {
+  border: 0;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+.secondary {
+  border: 1px solid var(--outline);
+  background: transparent;
+  color: var(--outline-text);
+}
+
+.secondary .face {
+  border: 0;
+}
+
+.link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--outline-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.primary:focus-visible,
+.secondary:focus-visible,
+.link:focus-visible,
+.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: -8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.row {
+  display: flex;
+  width: 100%;
+  min-height: 57px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--main-text);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.row[aria-disabled="true"] {
+  cursor: default;
+}
+
+.rowText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.rowName {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.rowCaption {
+  color: var(--detail-text);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+.check {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 2px solid var(--outline);
+  border-radius: 50%;
+  color: var(--primary-text);
+}
+
+.check[data-checked="true"] {
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+}
