@@ -8,8 +8,15 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
+/**
+ * {@code @DynamicUpdate}: a save writes only the columns it changed. Without it, a save from a read
+ * taken before a password change (e.g. a display-name update) would write the old password hash
+ * back and the old password would work again.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 @Getter
 @Setter

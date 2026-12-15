@@ -3,6 +3,7 @@ package com.dirtyduty.app.service;
 import com.dirtyduty.app.dto.profile.ProfileResponse;
 import com.dirtyduty.app.dto.profile.UpdateProfileRequest;
 import com.dirtyduty.app.entity.User;
+import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.repository.UserRepository;
@@ -63,7 +64,7 @@ public class ProfileService {
     if (displayName.length() < 2 || displayName.length() > 100) {
       throw new InvalidHouseholdException("Display name must be between 2 and 100 characters.");
     }
-    User user = currentUser(authentication);
+    User user = currentUserForUpdate(authentication);
     user.setDisplayName(displayName);
     user.setDisplayNamePersonalizationCompleted(true);
     userRepository.saveAndFlush(user);
@@ -72,9 +73,23 @@ public class ProfileService {
 
   @Transactional
   public void completeDisplayNamePersonalization(Authentication authentication) {
-    User user = currentUser(authentication);
+    User user = currentUserForUpdate(authentication);
     user.setDisplayNamePersonalizationCompleted(true);
     userRepository.saveAndFlush(user);
+  }
+
+  /**
+   * For a write: holds the row lock until commit and only for an active account, so a profile save
+   * can't race an account deletion and put a real name back on the deleted account.
+   */
+  private User currentUserForUpdate(Authentication authentication) {
+    if (authentication == null || authentication.getName() == null) {
+      throw new ResourceNotFoundException("Authenticated user was not found.");
+    }
+    return userRepository
+        .findByEmailIgnoreCaseForUpdate(authentication.getName())
+        .filter(user -> user.getAccountStatus() == AccountStatus.ACTIVE)
+        .orElseThrow(() -> new ResourceNotFoundException("Authenticated user was not found."));
   }
 
   private User currentUser(Authentication authentication) {

@@ -3,7 +3,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { notificationApi } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
-import { ApiError, api, clearCsrfToken, getCsrfToken, setSessionEndedHandler } from "./api"
+import {
+  ApiError,
+  api,
+  clearCsrfToken,
+  currentAuthGeneration,
+  getCsrfToken,
+  setSessionEndedHandler,
+} from "./api"
 
 export type AuthUser = {
   userId: string
@@ -96,6 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   })
 
   const refreshUser = async () => {
+    const generation = currentAuthGeneration()
     try {
       const currentUser = await api.get<AuthUser>("/api/auth/me")
       setUser(currentUser)
@@ -104,6 +112,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return currentUser
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
+        // A late answer from before a newer sign-in or sign-out says nothing about this session.
+        if (generation !== currentAuthGeneration()) return null
         setUser(null)
         setEmailVerificationStatus(null)
         setAuthError(null)

@@ -44,6 +44,39 @@ describe("auth API client", () => {
     }
   })
 
+  it("ignores a late 401 from before a new sign-in, but not a current one", async () => {
+    const sessionEnded = vi.fn()
+    setSessionEndedHandler(sessionEnded)
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    try {
+      // Sent under the old session; its answer is held back until after the new sign-in.
+      let answerLate: (response: Response) => void = () => undefined
+      fetchMock.mockImplementationOnce(
+        () => new Promise<Response>((resolve) => (answerLate = resolve)),
+      )
+      const late = api.get("/api/households")
+
+      fetchMock
+        .mockResolvedValueOnce(json({ token: "csrf-token", headerName: "X-CSRF-TOKEN" }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      await api.post("/api/auth/login", {})
+
+      answerLate(new Response(null, { status: 401 }))
+      await expect(late).rejects.toMatchObject({ status: 401 })
+      expect(sessionEnded).not.toHaveBeenCalled()
+
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }))
+      await expect(api.get("/api/households")).rejects.toMatchObject({ status: 401 })
+      expect(sessionEnded).toHaveBeenCalledTimes(1)
+    } finally {
+      setSessionEndedHandler(null)
+    }
+  })
+
   it("fetches CSRF with credentials and keeps the token in memory", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ token: "csrf-token", headerName: "X-CSRF-TOKEN" }), {

@@ -1,25 +1,26 @@
 package com.dirtyduty.app.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.dirtyduty.app.dto.auth.CsrfResponse;
+import com.dirtyduty.app.dto.profile.UpdateProfileRequest;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.service.AuthService;
 import com.dirtyduty.app.service.EmailVerificationMailer;
+import com.dirtyduty.app.service.PasswordResetEmailRequestedEvent;
 import com.dirtyduty.app.service.PasswordResetMailer;
 import com.dirtyduty.app.service.PasswordResetService;
+import com.dirtyduty.app.service.ProfileService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -35,6 +36,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextImpl;
@@ -45,8 +48,13 @@ import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** A password change signs out every other session, even when deleting the sessions fails. */
 @SpringBootTest(
@@ -65,6 +73,7 @@ import org.springframework.test.web.servlet.MvcResult;
     })
 @ActiveProfiles("ci")
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 class CredentialsVersionSessionIntegrationTest {
   private final List<User> testUsers = new ArrayList<>();
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -74,6 +83,11 @@ class CredentialsVersionSessionIntegrationTest {
   @Autowired private UserRepository userRepository;
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private ProfileService profileService;
+  @Autowired private AuthService authService;
+  @Autowired private AuthenticationManager authenticationManager;
+  @Autowired private PlatformTransactionManager transactionManager;
+  @Autowired private ApplicationEvents applicationEvents;
 
   @MockitoBean private PasswordResetMailer mailer;
   @MockitoBean private EmailVerificationMailer emailVerificationMailer;
@@ -166,6 +180,50 @@ class CredentialsVersionSessionIntegrationTest {
     assertThat(sessionRepository.findById(sessionId(other))).isNull();
   }
 
+  @Test
+  void aProfileSaveFromAReadBeforeAPasswordChangeKeepsTheNewPassword() {
+    String oldSecret = generatedSecret();
+    String newSecret = generatedSecret();
+    User user = createUser(oldSecret);
+    String newName = "Renamed " + UUID.randomUUID().toString().substring(0, 8);
+    var authentication =
+        UsernamePasswordAuthenticationToken.authenticated(user.getEmail(), null, List.of());
+    OffsetDateTime[] afterPasswordChange = new OffsetDateTime[1];
+
+    TransactionTemplate outer = new TransactionTemplate(transactionManager);
+    TransactionTemplate inner = new TransactionTemplate(transactionManager);
+    inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    outer.executeWithoutResult(
+        status -> {
+          // Read as ProfileService does (unlocked), before the password change.
+          User stale = userRepository.findByEmailIgnoreCase(user.getEmail()).orElseThrow();
+          assertThat(passwordEncoder.matches(oldSecret, stale.getPasswordHash())).isTrue();
+          // The password change commits in between.
+          inner.executeWithoutResult(
+              changed -> authService.changePassword(user.getEmail(), oldSecret, newSecret));
+          afterPasswordChange[0] = updatedAt(user);
+          // The profile save reuses the stale entity from this transaction's persistence context.
+          profileService.update(new UpdateProfileRequest(newName), authentication);
+        });
+
+    User stored = userRepository.findById(user.getId()).orElseThrow();
+    assertThat(passwordEncoder.matches(newSecret, stored.getPasswordHash())).isTrue();
+    assertThat(stored.getDisplayName()).isEqualTo(newName);
+    // The profile save itself wrote updated_at (still set by @PreUpdate under @DynamicUpdate).
+    assertThat(updatedAt(user)).isAfter(afterPasswordChange[0]);
+    assertThat(credentialsVersion(user)).isEqualTo(1L);
+    assertThatThrownBy(
+            () ->
+                authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(user.getEmail(), oldSecret)))
+        .isInstanceOf(BadCredentialsException.class);
+  }
+
+  private OffsetDateTime updatedAt(User user) {
+    return jdbc.queryForObject(
+        "SELECT updated_at FROM users WHERE id = ?", OffsetDateTime.class, user.getId());
+  }
+
   private User createUser(String secret) {
     User user = new User();
     user.setEmail("credentials-version-" + UUID.randomUUID() + "@example.com");
@@ -230,12 +288,18 @@ class CredentialsVersionSessionIntegrationTest {
         .getCookie("SESSION");
   }
 
+  /**
+   * The token from the event the request publishes on this thread: no waiting for the (mocked,
+   * asynchronous) mail delivery.
+   */
   private String issueResetToken(User user) {
+    applicationEvents.clear();
     passwordResetService.request(user.getEmail(), uniqueTestIp());
-    var token = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(mailer, Mockito.timeout(2000))
-        .sendReset(eq(user.getEmail()), token.capture(), any(Duration.class));
-    return token.getValue();
+    return applicationEvents.stream(PasswordResetEmailRequestedEvent.class)
+        .filter(event -> event.email().equals(user.getEmail()))
+        .map(PasswordResetEmailRequestedEvent::token)
+        .reduce((first, second) -> second)
+        .orElseThrow(() -> new AssertionError("No reset email was requested"));
   }
 
   /** Generated per run: no credential-like literals in the source. */
