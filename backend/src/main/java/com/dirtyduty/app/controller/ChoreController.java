@@ -10,6 +10,7 @@ import com.dirtyduty.app.dto.chore.ChoreManagementOptionsResponse;
 import com.dirtyduty.app.dto.chore.ChoreRequest;
 import com.dirtyduty.app.dto.chore.ChoreResponse;
 import com.dirtyduty.app.dto.chore.ChoreStatusResponse;
+import com.dirtyduty.app.dto.chore.CompleteAssignmentRequest;
 import com.dirtyduty.app.dto.chore.DashboardResponse;
 import com.dirtyduty.app.dto.chore.HouseholdMemberStatsResponse;
 import com.dirtyduty.app.dto.chore.MoveAssignmentRequest;
@@ -73,12 +74,21 @@ public class ChoreController {
     return occurrenceService.occurrence(householdId, assignmentId, authentication);
   }
 
+  /**
+   * "I did it". An optional body names everyone who did a shared turn together ("Who did it?");
+   * without one, only the person tapping is credited.
+   */
   @PostMapping("/assignments/{assignmentId}/complete")
   public AssignmentResponse completeAssignment(
       @PathVariable UUID householdId,
       @PathVariable UUID assignmentId,
+      @RequestBody(required = false) CompleteAssignmentRequest request,
       Authentication authentication) {
-    return occurrenceService.complete(householdId, assignmentId, authentication);
+    return occurrenceService.complete(
+        householdId,
+        assignmentId,
+        request == null ? null : request.creditedUserIds(),
+        authentication);
   }
 
   /** Undoes "I did it": the person who did it, until midnight household time that day. */

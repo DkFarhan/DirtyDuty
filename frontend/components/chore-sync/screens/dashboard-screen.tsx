@@ -39,6 +39,7 @@ import { useChoreSteps } from "../use-chore-steps"
 import { useChoreRequests } from "../requests/use-chore-requests"
 import { takeRequestFocus } from "@/lib/household/requests"
 import { getLocalDateKey } from "../week-summary"
+import { undoToastMessage } from "@/lib/household/credits"
 import { usePushSubscriptionHealth } from "@/lib/notifications/push-health"
 import {
   HomeScreenView,
@@ -212,7 +213,11 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     queueCreatedHouseholdInvite(null)
   }, [createdHouseholdInvite, queueCreatedHouseholdInvite])
 
-  const completeAssignment = async (assignmentId: string, surface: CardSurface = "card") => {
+  const completeAssignment = async (
+    assignmentId: string,
+    surface: CardSurface = "card",
+    creditedUserIds?: string[],
+  ) => {
     if (!household) return
     const operationKey = `${household.id}:${assignmentId}`
     if (pendingCompletionIds.current.has(operationKey) || !claimCompletion(assignmentId)) return
@@ -245,7 +250,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     setDashboard(optimistic.dashboard)
     setCardFeedback(null)
     try {
-      const confirmed = await choreApi.complete(household.id, assignmentId)
+      const confirmed = await choreApi.complete(household.id, assignmentId, creditedUserIds)
       requestSequence.current += 1
       progressMoments.completionConfirmed(confirmed)
       if (confirmed.actions?.canUndo) setUndoToast({ id: assignmentId, surface })
@@ -550,7 +555,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       dashboardRef.current = updateDashboardAssignment(dashboardRef.current, next)
       setDashboard(dashboardRef.current)
     },
-    complete: (id, surface) => void completeAssignment(id, surface),
+    complete: (id, surface, creditedUserIds) =>
+      void completeAssignment(id, surface, creditedUserIds),
     isCompleting: (id) => (household ? completingIds.has(`${household.id}:${id}`) : false),
   })
 
@@ -660,7 +666,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
           undoToast && undoTarget?.status === "COMPLETED"
             ? {
                 id: undoToast.id,
-                message: "Marked done",
+                message: undoToastMessage(undoTarget, state.currentUser.id),
                 onUndo: () => void uncompleteAssignment(undoToast.id, undoToast.surface),
                 onDismiss: dismissUndoToast,
               }

@@ -526,6 +526,19 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                           Open request
                         </button>
                       )}
+                      {item.type === "CHORE_DONE_WITH_YOU" && (
+                        <button
+                          aria-label={`Open My Chores: ${item.title}`}
+                          className={profileStyles.notificationMarkRead}
+                          onClick={() => {
+                            if (!read) void markRead(item)
+                            navigate("my-chores")
+                          }}
+                          type="button"
+                        >
+                          Open My Chores
+                        </button>
+                      )}
                       {item.referenceType === "BOARD_LIST" && item.referenceId && (
                         <button
                           aria-label={`Open list: ${item.title}`}

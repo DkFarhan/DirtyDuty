@@ -1,4 +1,5 @@
 import { formatClockTime } from "@/lib/datetime"
+import { doneByLine } from "@/lib/household/credits"
 import type { AssignmentDTO } from "@/lib/household/chores"
 import type { CardSurface } from "@/lib/household/card-feedback"
 import {
@@ -202,7 +203,19 @@ function isOverdue(assignment: AssignmentDTO, now: number) {
   return dueMillis(assignment) < now
 }
 
-function doneLabel(assignment: AssignmentDTO, byViewer: boolean, timeZone: string, now: number) {
+function doneLabel(
+  assignment: AssignmentDTO,
+  byViewer: boolean,
+  timeZone: string,
+  now: number,
+  viewerId: string,
+) {
+  // Done together ("Who did it?"): "Done by you and Ben 9:40 PM", "Done by Farhan and you".
+  const together = doneByLine(assignment, viewerId)
+  if (together) {
+    const time = clock(assignment.completedAt, timeZone)
+    return `${together}${time ? ` ${time}` : ""}`
+  }
   const by =
     !byViewer && assignment.completedByDisplayName
       ? ` by ${firstName(assignment.completedByDisplayName)}`
@@ -288,6 +301,7 @@ export function yoursChore(
                   assignment.completedByDisplayName === input.viewerName),
               timeZone,
               now,
+              viewerId,
             )
           : null,
     canUndo: done && Boolean(assignment.actions?.canUndo),

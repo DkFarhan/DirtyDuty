@@ -59,10 +59,8 @@ const pendingAssignment: import("@/lib/household/chores").AssignmentDTO = {
   priority: "HIGH",
   difficulty: 3,
   estimatedMinutes: 20,
-  assignees: [
-    { userId: user.userId, displayName: "Jahid" },
-    { userId: "user-2", displayName: "Ahmed" },
-  ],
+  // Jahid's own (a shared turn would ask "Who did it?" first, covered in who-did-it.test.tsx).
+  assignees: [{ userId: user.userId, displayName: "Jahid" }],
   canComplete: true,
   completedAt: null,
   completedByDisplayName: null,
@@ -651,9 +649,13 @@ describe("server-backed chore data", () => {
       today: [],
       thisWeek: [],
     })
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse([pendingAssignment]))
-      .mockResolvedValueOnce(jsonResponse([]))
+    // Shared with Ahmed, who is away that day: "I did it" completes at once (no "Who did it?").
+    const shared = {
+      ...pendingAssignment,
+      assignees: [...pendingAssignment.assignees, { userId: "user-2", displayName: "Ahmed" }],
+      awayAssigneeIds: ["user-2"],
+    }
+    fetchMock.mockResolvedValueOnce(jsonResponse([shared])).mockResolvedValueOnce(jsonResponse([]))
     fireEvent.click(screen.getByRole("button", { name: "My Chores" }))
     expect(await screen.findByRole("heading", { name: "My chores." })).toBeTruthy()
     expect(await screen.findByText("Clean Kitchen")).toBeTruthy()

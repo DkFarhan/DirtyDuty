@@ -227,7 +227,11 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     }
   }, [completed, targetAssignmentId, upcoming, visibleStatus])
 
-  const completeAssignment = async (assignmentId: string, surface: CardSurface = "card") => {
+  const completeAssignment = async (
+    assignmentId: string,
+    surface: CardSurface = "card",
+    creditedUserIds?: string[],
+  ) => {
     if (!household) return
     const operationKey = `${household.id}:${assignmentId}`
     if (pendingCompletionIds.current.has(operationKey) || !claim(assignmentId)) return
@@ -259,7 +263,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     setCompletingIds((current) => new Set(current).add(operationKey))
     setCardFeedback(null)
     try {
-      const confirmed = await choreApi.complete(household.id, assignmentId)
+      const confirmed = await choreApi.complete(household.id, assignmentId, creditedUserIds)
       requestSequence.current += 1
       progressMoments.completionConfirmed(confirmed)
       if (statusHouseholdId.current === household.id) {
@@ -414,7 +418,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       )
       setUpcoming(upcomingRef.current)
     },
-    complete: (id, surface) => void completeAssignment(id, surface),
+    complete: (id, surface, creditedUserIds) =>
+      void completeAssignment(id, surface, creditedUserIds),
     isCompleting: (id) => (household ? completingIds.has(`${household.id}:${id}`) : false),
   })
 

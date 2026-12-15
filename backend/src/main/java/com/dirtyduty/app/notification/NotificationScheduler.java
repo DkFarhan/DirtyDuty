@@ -380,7 +380,8 @@ public class NotificationScheduler {
                   OR (s.delivery_status IN ('PENDING', 'FAILED') AND (
                       s.status='CANCELLED'
                       OR (s.reference_type='CHORE_ASSIGNMENT'
-                          AND (a.id IS NULL OR a.status NOT IN ('PENDING', 'SUBMITTED')
+                          AND (a.id IS NULL OR (CASE WHEN s.type='CHORE_DONE_WITH_YOU'
+                                  THEN a.status<>'COMPLETED' ELSE a.status NOT IN ('PENDING', 'SUBMITTED') END)
                               OR (s.type IN ('CHORE_DUE_SOON', 'CHORE_DUE_NOW', 'CHORE_OVERDUE')
                                   AND a.assigned_to_user_id IS DISTINCT FROM s.recipient_user_id
                                   AND NOT EXISTS (
@@ -728,7 +729,8 @@ public class NotificationScheduler {
             WHERE d.notification_id=n.id AND d.status IN ('PENDING', 'FAILED')
               AND (n.status='CANCELLED'
                   OR (n.reference_type='CHORE_ASSIGNMENT'
-                      AND (a.id IS NULL OR a.status NOT IN ('PENDING', 'SUBMITTED')
+                      AND (a.id IS NULL OR (CASE WHEN n.type='CHORE_DONE_WITH_YOU'
+                              THEN a.status<>'COMPLETED' ELSE a.status NOT IN ('PENDING', 'SUBMITTED') END)
                           OR (n.type IN ('CHORE_DUE_SOON', 'CHORE_DUE_NOW', 'CHORE_OVERDUE')
                               AND a.assigned_to_user_id IS DISTINCT FROM n.recipient_user_id
                               AND NOT EXISTS (
@@ -756,7 +758,8 @@ public class NotificationScheduler {
                     ON n.reference_type='CHORE_ASSIGNMENT' AND a.id=n.reference_id
                   WHERE %s AND (n.status='CANCELLED'
                       OR (n.reference_type='CHORE_ASSIGNMENT'
-                          AND (a.id IS NULL OR a.status NOT IN ('PENDING', 'SUBMITTED')
+                          AND (a.id IS NULL OR (CASE WHEN n.type='CHORE_DONE_WITH_YOU'
+                                  THEN a.status<>'COMPLETED' ELSE a.status NOT IN ('PENDING', 'SUBMITTED') END)
                               OR (n.type IN ('CHORE_DUE_SOON', 'CHORE_DUE_NOW', 'CHORE_OVERDUE')
                                   AND a.assigned_to_user_id IS DISTINCT FROM n.recipient_user_id
                                   AND NOT EXISTS (
@@ -999,6 +1002,7 @@ public class NotificationScheduler {
                 SELECT CASE
                     WHEN ? IN ('CHORE_ASSIGNED', 'CHORE_OCCURRENCE_MOVED', 'CHORE_OCCURRENCE_SKIPPED',
                                'CHORE_TURN', 'CHORE_TURN_MOVED', 'CHORE_COVERING',
+                               'CHORE_DONE_WITH_YOU',
                                'REQUEST_HANDOFF_ASK', 'REQUEST_SWAP_ASK', 'REQUEST_ACCEPTED',
                                'REQUEST_DECLINED', 'REQUEST_UNCLAIMED', 'REQUEST_EXPIRED')
                         THEN COALESCE(p.chore_assigned_enabled, TRUE)
@@ -1029,6 +1033,14 @@ public class NotificationScheduler {
   private boolean isAssignmentActive(PendingNotification item) {
     if (!"CHORE_ASSIGNMENT".equals(item.referenceType())) {
       return true;
+    }
+    if ("CHORE_DONE_WITH_YOU".equals(item.type())) {
+      // About a completion, not a turn to do: it applies while the chore stays done.
+      return Boolean.TRUE.equals(
+          jdbc.queryForObject(
+              "SELECT EXISTS(SELECT 1 FROM chore_assignments WHERE id=? AND status='COMPLETED')",
+              Boolean.class,
+              item.referenceId()));
     }
     Boolean active =
         jdbc.queryForObject(

@@ -31,6 +31,7 @@ public class InAppNotificationProvider implements NotificationDeliveryProvider {
                 SELECT CASE
                     WHEN ? IN ('CHORE_ASSIGNED', 'CHORE_OCCURRENCE_MOVED', 'CHORE_OCCURRENCE_SKIPPED',
                                'CHORE_TURN', 'CHORE_TURN_MOVED', 'CHORE_COVERING',
+                               'CHORE_DONE_WITH_YOU',
                                'REQUEST_HANDOFF_ASK', 'REQUEST_SWAP_ASK', 'REQUEST_ACCEPTED',
                                'REQUEST_DECLINED', 'REQUEST_UNCLAIMED', 'REQUEST_EXPIRED')
                         THEN COALESCE(p.chore_assigned_enabled, TRUE)

@@ -353,7 +353,7 @@ public class AwayModeService {
         n.recipient_user_id=? AND n.reference_type='CHORE_ASSIGNMENT'
         AND n.type IN ('CHORE_ASSIGNED','CHORE_DUE_SOON','CHORE_DUE_NOW','CHORE_OVERDUE',
                        'CHORE_NEEDS_DOING','CHORE_TURN','CHORE_OCCURRENCE_MOVED',
-                       'CHORE_OCCURRENCE_SKIPPED')
+                       'CHORE_OCCURRENCE_SKIPPED','CHORE_DONE_WITH_YOU')
         AND EXISTS (
             SELECT 1 FROM chore_assignments a
             JOIN households h ON h.id=a.household_id

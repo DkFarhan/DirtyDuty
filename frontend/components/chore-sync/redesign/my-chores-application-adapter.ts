@@ -7,6 +7,7 @@ import {
   unplacedFeedbackError,
   type CardFeedback,
 } from "@/lib/household/card-feedback"
+import { doneByLine } from "@/lib/household/credits"
 import { categoryWithRepeat, isHouseholdJob, isViewersTurn } from "@/lib/household/household-jobs"
 import type { CardSurface } from "@/lib/household/card-feedback"
 import { hasOccurrenceActions, movedFromLabel } from "@/lib/household/occurrence-actions"
@@ -241,8 +242,11 @@ function mapCompleted(
         assignment.completedByDisplayName === input.currentUserName)
   const others = assignment.assignees.filter((assignee) => assignee.userId !== viewerId)
   const theirs = assignment.assignees.length > 0 && others.length === assignment.assignees.length
+  const together = doneByLine(assignment, viewerId)
   let sub: string
   if (completing) sub = "Completing…"
+  // Done together ("Who did it?"): "Done by you and Ben · 9:40 PM", "Done by Farhan and you".
+  else if (together) sub = `${together}${time ? ` · ${time}` : ""}`
   else if (!byViewer)
     // The viewer's own chore, done by a housemate: never "Completed by <your own name>".
     sub = `${firstName(assignment.completedByDisplayName ?? "Someone")} did it for you${

@@ -175,15 +175,19 @@ describe("checklist tick sheet", () => {
     expect(complete).not.toHaveBeenCalled()
     expect(screen.queryByRole("alertdialog")).toBeNull()
 
-    // The card's own button asks too.
+    // The card's own button asks too; a shared turn then asks who did it (C-b).
     fireEvent.click(screen.getByRole("button", { name: "Mark complete" }))
     fireEvent.click(screen.getByRole("button", { name: "Mark done" }))
-    expect(complete).toHaveBeenCalledWith("a-1", "card")
+    expect(complete).not.toHaveBeenCalled()
+    const who = screen.getByRole("dialog", { name: "Who did it?" })
+    fireEvent.click(within(who).getByRole("button", { name: /Just me/ }))
+    expect(complete).toHaveBeenCalledWith("a-1", "card", [farhan.userId])
     expect(complete).toHaveBeenCalledOnce()
   })
 
   it("completes straight away when every step is ticked or there are none", () => {
-    const done = assignment()
+    // Farhan's own chore, so "Who did it?" doesn't come into it.
+    const done = assignment({ assignees: [farhan] })
     render(
       <Harness
         initial={{
@@ -202,7 +206,7 @@ describe("checklist tick sheet", () => {
     expect(complete).toHaveBeenCalledOnce()
     cleanup()
 
-    render(<Harness initial={assignment({ steps: null })} />)
+    render(<Harness initial={assignment({ steps: null, assignees: [farhan] })} />)
     expect(screen.queryByTestId("steps-chip")).toBeNull()
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: "Mark complete" }))
