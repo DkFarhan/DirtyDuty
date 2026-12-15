@@ -249,6 +249,51 @@ class SharedCreditIntegrationTest {
   }
 
   @Test
+  void justBeforeHouseholdMidnightTheAwayCheckAndCompletedAtAreTheSameInstant() {
+    // A Toronto household (UTC-5 that week), so the day is the household's, not UTC's: Monday
+    // 23:59:59.999 there on the clock's first read (Tuesday 04:59 UTC), Tuesday 00:00:01 there on
+    // every later one. Ben is away from Tuesday, so a second read, or the day taken in UTC, would
+    // refuse him or store a Tuesday completion the check never saw.
+    ZoneId toronto = ZoneId.of("America/Toronto");
+    jdbc.update("UPDATE households SET timezone=? WHERE id=?", toronto.getId(), householdId);
+    Instant beforeMidnight = MON.atTime(23, 59, 59, 999_000_000).atZone(toronto).toInstant();
+    Instant afterMidnight = MON.plusDays(1).atTime(0, 0, 1).atZone(toronto).toInstant();
+    NOW.set(beforeMidnight);
+    UUID turn = occurrence(MON.atTime(18, 0), 2, farhan, ben);
+    away(ben, MON.plusDays(1), MON.plusDays(3));
+    java.util.concurrent.atomic.AtomicInteger reads =
+        new java.util.concurrent.atomic.AtomicInteger();
+    occurrenceService.useClock(
+        new Clock() {
+          @Override
+          public ZoneId getZone() {
+            return UTC;
+          }
+
+          @Override
+          public Clock withZone(ZoneId zone) {
+            return Clock.fixed(afterMidnight, zone);
+          }
+
+          @Override
+          public Instant instant() {
+            return reads.getAndIncrement() == 0 ? beforeMidnight : afterMidnight;
+          }
+        });
+
+    occurrenceService.complete(householdId, turn, List.of(farhan, ben), auth(farhan));
+
+    // Checked on Monday (Ben wasn't away), stored on Monday: the one instant read first.
+    assertThat(credited(completionOf(turn))).containsExactlyInAnyOrder(farhan, ben);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT completed_at FROM chore_completions WHERE assignment_id=?",
+                OffsetDateTime.class,
+                turn))
+        .isEqualTo(beforeMidnight.atOffset(ZoneOffset.UTC));
+  }
+
+  @Test
   void undoTakesBackEveryonesCreditPointsAndTheNoticeNotYetSent() {
     at(MON.atTime(12, 0));
     UUID turn = occurrence(MON.atTime(18, 0), 2, farhan, ben);

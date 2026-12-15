@@ -1,9 +1,22 @@
 /* "Who did it?" (Figma 594:134 dark, 595:134 light). The shell, tokens and title come from the
    chore sheet (housemate-chore-sheet.module.css); these are the parts it adds. */
 
+/* The sheet keeps the shell's scrolling (overflow-y: auto inside max-height), so a long Pick who
+   list scrolls on touch. Only the handle strip drags it down to close. */
 .sheet {
-  touch-action: pan-x;
   transition: transform 180ms ease-out;
+}
+
+/* A full-width strip around the handle (27px tall). Its padding is taken back by negative margins,
+   so the handle and the gap below it sit exactly where the shell puts them. */
+.grabber {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  margin: -12px -22px -10px;
+  padding: 12px 22px 10px;
+  cursor: grab;
+  touch-action: none;
 }
 
 .sheet[data-dragging="true"] {

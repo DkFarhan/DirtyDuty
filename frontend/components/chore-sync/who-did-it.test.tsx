@@ -85,6 +85,12 @@ function Harness({ initial }: { initial: AssignmentDTO }) {
   )
 }
 
+const handle = () => screen.getByTestId("who-did-it-handle")
+function drag(target: HTMLElement, from: number, to: number) {
+  fireEvent.pointerDown(target, { clientY: from, pointerId: 1 })
+  fireEvent.pointerMove(target, { clientY: to, pointerId: 1 })
+  fireEvent.pointerUp(target, { clientY: to, pointerId: 1 })
+}
 const tapIDidIt = () => fireEvent.click(screen.getByRole("button", { name: "I did it" }))
 const sheet = () => screen.getByRole("dialog", { name: "Who did it?" })
 
@@ -173,6 +179,22 @@ describe("Who did it? sheet", () => {
     expect(complete).not.toHaveBeenCalled()
   })
 
+  it("moves focus into each step: the first row in Pick who, Pick who again after Back", () => {
+    render(<Harness initial={assignment({ assignees: [ME, BEN, SAM] })} />)
+    tapIDidIt()
+    const pickWho = within(sheet()).getByRole("button", { name: /Pick who/ })
+    pickWho.focus()
+    fireEvent.click(pickWho)
+    expect(document.activeElement).toBe(within(sheet()).getAllByRole("checkbox")[0])
+
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Back" }))
+    expect(document.activeElement).toBe(within(sheet()).getByRole("button", { name: /Pick who/ }))
+
+    // Closing still hands focus back to the card's button.
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "I did it" }))
+  })
+
   it("closing it by tapping outside, Escape or dragging down completes nothing", () => {
     render(<Harness initial={assignment()} />)
     tapIDidIt()
@@ -184,20 +206,27 @@ describe("Who did it? sheet", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
 
     tapIDidIt()
-    fireEvent.pointerDown(sheet(), { clientY: 100, pointerId: 1 })
-    fireEvent.pointerMove(sheet(), { clientY: 220, pointerId: 1 })
-    fireEvent.pointerUp(sheet(), { clientY: 220, pointerId: 1 })
+    drag(handle(), 100, 220)
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(complete).not.toHaveBeenCalled()
+  })
+
+  it("only the handle drags: the sheet's body is left to scroll", () => {
+    render(<Harness initial={assignment({ assignees: [ME, BEN, SAM] })} />)
+    tapIDidIt()
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Pick who/ }))
+    drag(within(sheet()).getByRole("list", { name: "Who helped" }), 100, 400)
+    drag(sheet(), 100, 400)
+    expect(sheet()).toBeTruthy()
+    expect(sheet().style.transform).toBe("")
   })
 
   it("a short drag springs back and keeps it open", () => {
     render(<Harness initial={assignment()} />)
     tapIDidIt()
-    fireEvent.pointerDown(sheet(), { clientY: 100, pointerId: 1 })
-    fireEvent.pointerMove(sheet(), { clientY: 130, pointerId: 1 })
-    fireEvent.pointerUp(sheet(), { clientY: 130, pointerId: 1 })
+    drag(handle(), 100, 130)
     expect(sheet()).toBeTruthy()
+    expect(sheet().style.transform).toBe("")
   })
 })
 

@@ -2632,6 +2632,9 @@ public class OccurrenceService {
     String kind = rows.getFirst()[1];
     boolean openCopyKind = !"CALENDAR".equals(kind);
     UUID actorId = actor.getUser().getId();
+    // When it's done: read once, with every lock held, so the day the away check uses and the
+    // completed_at written are the same instant, even across household midnight.
+    java.time.Instant doneAt = clock.instant();
     if (openCopyKind && "COMPLETED".equals(status)) {
       // One completion wins; a double tap by the same person is answered with the result.
       List<Map<String, Object>> done =
@@ -2652,7 +2655,7 @@ public class OccurrenceService {
     // meanwhile). A repeat on a done turn is answered below without checking it again.
     List<UUID> credited =
         "PENDING".equals(status) || "SUBMITTED".equals(status)
-            ? creditsFor(householdId, assignmentId, actorId, creditedUserIds)
+            ? creditsFor(householdId, assignmentId, actorId, creditedUserIds, doneAt)
             : List.of(actorId);
     boolean participant =
         "AS_NEEDED".equals(kind) && schedule != null && participantIds(schedule).contains(actorId);
@@ -2679,7 +2682,7 @@ public class OccurrenceService {
       if (!"PENDING".equals(status) && !"SUBMITTED".equals(status)) {
         throw new InvalidHouseholdException("This assignment cannot be completed.");
       }
-      OffsetDateTime now = OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);
+      OffsetDateTime now = doneAt.atOffset(ZoneOffset.UTC);
       Integer attempt =
           jdbc.queryForObject(
               "SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM chore_completions WHERE assignment_id=?",
@@ -2826,7 +2829,11 @@ public class OccurrenceService {
    * occurrence locks.
    */
   private List<UUID> creditsFor(
-      UUID householdId, UUID assignmentId, UUID actorId, List<UUID> requested) {
+      UUID householdId,
+      UUID assignmentId,
+      UUID actorId,
+      List<UUID> requested,
+      java.time.Instant doneAt) {
     if (requested == null) {
       return List.of(actorId);
     }
@@ -2852,7 +2859,7 @@ public class OccurrenceService {
                 "SELECT user_id FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
                 UUID.class,
                 householdId));
-    Set<UUID> away = awayOnCreditDays(householdId, assignmentId);
+    Set<UUID> away = awayOnCreditDays(householdId, assignmentId, doneAt);
     for (UUID userId : credited) {
       if (!assignees.contains(userId) || !active.contains(userId)) {
         throw new InvalidHouseholdException(CREDIT_NOT_ASSIGNEE);
@@ -2867,20 +2874,26 @@ public class OccurrenceService {
 
   /**
    * Who can't be credited with this occurrence for being away: on its household-local due date (the
-   * credit rule's day), its scheduled day, or today (when it's being done). The same days hold back
-   * their "done with you" notice ({@link AwayPeriods#suppresses}), so nobody is credited unheard.
+   * credit rule's day), its scheduled day, or the household-local day of {@code doneAt} (when it's
+   * done). The same days hold back their "done with you" notice ({@link AwayPeriods#suppresses}),
+   * so nobody is credited unheard.
    */
   private Set<UUID> awayForCredit(
-      UUID householdId, OffsetDateTime dueAt, LocalDate scheduledFor, ZoneId zone) {
+      UUID householdId,
+      OffsetDateTime dueAt,
+      LocalDate scheduledFor,
+      ZoneId zone,
+      java.time.Instant doneAt) {
     Set<UUID> away =
         new java.util.HashSet<>(
             awayPeriods.awayOn(householdId, ProgressWeeks.dueDate(dueAt, scheduledFor, zone)));
     away.addAll(awayPeriods.awayOn(householdId, scheduledFor));
-    away.addAll(awayPeriods.awayOn(householdId, LocalDate.now(clock.withZone(zone))));
+    away.addAll(awayPeriods.awayOn(householdId, LocalDate.ofInstant(doneAt, zone)));
     return away;
   }
 
-  private Set<UUID> awayOnCreditDays(UUID householdId, UUID assignmentId) {
+  private Set<UUID> awayOnCreditDays(
+      UUID householdId, UUID assignmentId, java.time.Instant doneAt) {
     Map<String, Object> day =
         jdbc.queryForMap(
             """
@@ -2894,7 +2907,8 @@ public class OccurrenceService {
         householdId,
         dueAt == null ? null : toOffsetDateTime(dueAt),
         ((java.sql.Date) day.get("scheduled_for")).toLocalDate(),
-        ZoneId.of((String) day.get("timezone")));
+        ZoneId.of((String) day.get("timezone")),
+        doneAt);
   }
 
   // ---- Undo a completion -----------------------------------------------------------------------
@@ -4492,7 +4506,13 @@ public class OccurrenceService {
             : List.of(),
         // "Who did it?" leaves out the others on a shared turn who are away (awayForCredit).
         pending && assignees.size() > 1 && viewerOnIt
-            ? awayForCredit(householdId, dueAt, scheduledFor, ZoneId.of(rs.getString("timezone")))
+            ? awayForCredit(
+                    householdId,
+                    dueAt,
+                    scheduledFor,
+                    ZoneId.of(rs.getString("timezone")),
+                    // Offered as if done now.
+                    clock.instant())
                 .stream()
                 .filter(userId -> assignees.stream().anyMatch(a -> a.userId().equals(userId)))
                 .sorted()

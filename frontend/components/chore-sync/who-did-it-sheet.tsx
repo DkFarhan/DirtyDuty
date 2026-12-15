@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState, type PointerEvent } from "react"
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react"
 import { createPortal } from "react-dom"
 import { Check, ChevronRight } from "lucide-react"
 import { useProgress } from "@/lib/progress/progress-context"
@@ -72,10 +72,26 @@ export function WhoDidItSheet({
   const dragStart = useRef<number | null>(null)
   const dragged = useRef(0)
   const dialogRef = useRef<HTMLElement | null>(null)
+  const firstRowRef = useRef<HTMLButtonElement | null>(null)
+  const pickWhoRef = useRef<HTMLButtonElement | null>(null)
+  /** Set by "Pick who" and "Back": the step's new content takes focus once it's drawn. */
+  const stepChanged = useRef(false)
   const titleId = `${useId()}-title`
+  // Focus on open, Tab kept inside, Escape closes, and focus goes back to the card on close.
   useDialogFocus(dialogRef, !inline, onClose, () =>
     document.querySelector<HTMLElement>(`[data-occurrence-card="${assignment.id}"] button`),
   )
+  // The control that changed the step is gone: the list's first row takes focus in Pick who, and
+  // "Pick who" again after Back, so keyboard and screen reader users carry on where they were.
+  useEffect(() => {
+    if (!stepChanged.current) return
+    stepChanged.current = false
+    ;(step === "pick" ? firstRowRef : pickWhoRef).current?.focus()
+  }, [step])
+  const changeStep = (next: "choose" | "pick") => {
+    stepChanged.current = true
+    setStep(next)
+  }
 
   const two = people.length === 2
   const whose = two
@@ -83,9 +99,9 @@ export function WhoDidItSheet({
     : `Shared by ${people.length}`
   const everyone = people.map((person) => person.userId)
 
-  // Drag down from anywhere but a control: past the threshold it closes, else it springs back.
+  // Drag the handle down: past the threshold it closes, else it springs back. Only the handle, so
+  // the rest of the sheet scrolls normally on touch when it is taller than the screen allows.
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest("button")) return
     dragStart.current = event.clientY
     event.currentTarget.setPointerCapture?.(event.pointerId)
   }
@@ -119,16 +135,22 @@ export function WhoDidItSheet({
       className={`${shell.sheet} ${styles.sheet} ${theme === "dark" ? shell.darkTheme : shell.lightTheme}`}
       data-dragging={drag > 0 ? "true" : undefined}
       data-who-did-it-step={step}
-      onPointerCancel={onPointerEnd}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
       ref={dialogRef}
       role="dialog"
       style={drag > 0 ? { transform: `translateY(${drag}px)` } : undefined}
       tabIndex={-1}
     >
-      <span aria-hidden="true" className={shell.handle} />
+      <div
+        aria-hidden="true"
+        className={styles.grabber}
+        data-testid="who-did-it-handle"
+        onPointerCancel={onPointerEnd}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+      >
+        <span className={shell.handle} />
+      </div>
       <div className={shell.who}>
         <Faces people={people} size="header" />
         <div className={shell.whoText}>
@@ -163,7 +185,12 @@ export function WhoDidItSheet({
               Just me
             </button>
             {!two && (
-              <button className={styles.link} onClick={() => setStep("pick")} type="button">
+              <button
+                className={styles.link}
+                onClick={() => changeStep("pick")}
+                ref={pickWhoRef}
+                type="button"
+              >
                 Pick who
                 <ChevronRight aria-hidden="true" size={16} strokeWidth={2.4} />
               </button>
@@ -178,7 +205,7 @@ export function WhoDidItSheet({
       ) : (
         <>
           <ul aria-label="Who helped" className={styles.rows}>
-            {people.map((person) => {
+            {people.map((person, index) => {
               const you = person.userId === viewer.userId
               const checked = picked.has(person.userId)
               return (
@@ -190,6 +217,7 @@ export function WhoDidItSheet({
                     onClick={() => {
                       if (!you) toggle(person.userId)
                     }}
+                    ref={index === 0 ? firstRowRef : undefined}
                     role="checkbox"
                     type="button"
                   >
@@ -212,7 +240,7 @@ export function WhoDidItSheet({
             <button className={styles.primary} onClick={() => onChoose(pickedIds)} type="button">
               Done · {pickedIds.length} {pickedIds.length === 1 ? "person" : "people"}
             </button>
-            <button className={styles.secondary} onClick={() => setStep("choose")} type="button">
+            <button className={styles.secondary} onClick={() => changeStep("choose")} type="button">
               Back
             </button>
           </div>
