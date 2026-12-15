@@ -416,6 +416,7 @@ class RecurringChoreAssignmentAnnouncementIntegrationTest {
         householdId,
         assignmentId,
         memberId);
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
 
     synchronizeSchedule(scheduleId);
     choreService.updateChore(

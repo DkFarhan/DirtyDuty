@@ -69,7 +69,7 @@ public class ProgressCompletionListener {
     // loses the points. Missed awards are made by the next moments request or the reconciler.
     try {
       newTransaction.executeWithoutResult(
-          status -> badgeService.syncCompleter(event.completionId()));
+          status -> badgeService.syncCredited(event.completionId()));
     } catch (Exception exception) {
       log.warn(
           "Medal awarding failed for completion {}: {}",

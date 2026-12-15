@@ -532,6 +532,7 @@ class BalancedAssignmentIntegrationTest {
         user,
         now.minusDays(daysAgo),
         points);
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
   }
 
   /** A pending occurrence of another chore, already given to {@code user}. */

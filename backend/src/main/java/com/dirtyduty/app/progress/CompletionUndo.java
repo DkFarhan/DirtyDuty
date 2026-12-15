@@ -19,14 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>What a completion caused, and how each goes:
  *
  * <ul>
- *   <li>Points: its CHORE_COMPLETED and CLUTCH_SAVE ledger rows are deleted (the completion row
- *       itself is deleted by the caller, which drops its Clutch Save evaluation by cascade and its
- *       thanks by the V36 trigger).
+ *   <li>Points: its CHORE_COMPLETED and CLUTCH_SAVE ledger rows, everyone's, are deleted (the
+ *       completion row itself is deleted by the caller, which drops its credits and Clutch Save
+ *       evaluation by cascade and its thanks by the V36 trigger).
  *   <li>Weekly progress and the streak: derived from the ledger and the chores until the week
  *       closes, and the undo is refused once it has ({@link #scoringWeekClosed}), so nothing is
  *       stored to change. The month always closes later than the undo's midnight cutoff.
- *   <li>Quests: {@link QuestService#revertUnearned} for the completer, the chore's assignees (a
- *       takeover counts toward theirs too) and anyone who thanked it (Thanks quests).
+ *   <li>Quests: {@link QuestService#revertUnearned} for the completer, everyone credited, the
+ *       chore's assignees (a takeover counts toward theirs too) and anyone who thanked it (Thanks
+ *       quests).
  *   <li>Medals: {@link BadgeService#reconcile} for the same people after commit (in this household
  *       only), outside the household lock.
  * </ul>
@@ -87,12 +88,24 @@ public class CompletionUndo {
     return false;
   }
 
+  /**
+   * Everyone credited with this completion; read before the completion (and its credits, by
+   * cascade) goes.
+   */
+  @Transactional
+  public List<UUID> credited(UUID completionId) {
+    return jdbc.queryForList(
+        "SELECT user_id FROM completion_credits WHERE completion_id=? ORDER BY user_id",
+        UUID.class,
+        completionId);
+  }
+
   /** Who thanked this completion; read before the completion (and so its thanks) goes. */
   @Transactional
   public List<UUID> thankers(UUID completionId) {
     return jdbc.queryForList(
         """
-            SELECT sender_user_id FROM thanks
+            SELECT DISTINCT sender_user_id FROM thanks
             WHERE source_type='COMPLETION' AND source_id=? ORDER BY sender_user_id
             """,
         UUID.class,

@@ -7,7 +7,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,24 +16,24 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Reads one household month as the monthly walls see it, with the weekly close's credit rules (see
- * {@link WeekSnapshotReader}).
+ * Reads one household month as the monthly walls see it, with the same {@link CreditRules} and
+ * occurrences ({@link OccurrenceCredits}) as the week reader, so week and month always agree.
  *
- * <p>Counted for a member: occurrences due in the month (not skipped or cancelled, not a
- * deadline-free When-needed copy) with the member among its current assignees and not away on its
- * due date. A takeover (first completed, before the close, by someone who isn't a current assignee)
- * counts for whoever did it instead, so the assignees neither gain nor lose by it. Done means that
- * first completion is before the close; on time means it is at or before the deadline (always,
- * without one).
+ * <p>Counted for a member: occurrences due in the month where {@link CreditRules#outcomes} counts
+ * them, completions before the month's close. Credited people did it (on time unless an assignee
+ * after the deadline); an uncredited assignee is missed when it was done late and neutral when it
+ * was done in time; unfinished counts against every assignee not away on its due date.
  *
  * <p>Only members still in the house at the close are read: someone who left can't win.
  */
 @Component
 public class MonthSnapshotReader {
   private final JdbcTemplate jdbc;
+  private final OccurrenceCredits occurrenceCredits;
 
-  public MonthSnapshotReader(JdbcTemplate jdbc) {
+  public MonthSnapshotReader(JdbcTemplate jdbc, OccurrenceCredits occurrenceCredits) {
     this.jdbc = jdbc;
+    this.occurrenceCredits = occurrenceCredits;
   }
 
   public List<MonthRules.MemberMonth> read(UUID householdId, ZoneId zone, LocalDate month) {
@@ -46,79 +45,25 @@ public class MonthSnapshotReader {
     Set<UUID> present = presentMembers(householdId, opens, closes);
     Map<UUID, List<LocalDate[]>> away = awayPeriods(householdId, month, lastDay);
 
-    // One row per occurrence and current assignee (an occurrence with no assignee still comes
-    // through once, for a takeover), with its first completion before the close and who did it.
-    Map<UUID, Occurrence> occurrences = new LinkedHashMap<>();
-    jdbc.query(
-        """
-            SELECT a.id, a.due_at, a.scheduled_for, aa.user_id AS assignee,
-                   first.completed_at AS first_done, first.completed_by_user_id AS first_by
-            FROM chore_assignments a
-            LEFT JOIN chore_assignment_assignees aa ON aa.assignment_id=a.id
-            LEFT JOIN LATERAL (
-                SELECT c.completed_at, c.completed_by_user_id FROM chore_completions c
-                WHERE c.assignment_id=a.id AND c.completed_at < ?
-                ORDER BY c.completed_at, c.id LIMIT 1) first ON TRUE
-            WHERE a.household_id=?
-              AND a.status NOT IN ('SKIPPED', 'CANCELLED')
-              AND NOT (a.kind_snapshot='AS_NEEDED' AND a.due_at IS NULL)
-              AND ((a.due_at IS NOT NULL AND a.due_at >= ? AND a.due_at < ?)
-                   OR (a.due_at IS NULL AND a.scheduled_for BETWEEN ? AND ?))
-            """,
-        rs -> {
-          UUID id = rs.getObject("id", UUID.class);
-          Occurrence occurrence = occurrences.get(id);
-          if (occurrence == null) {
-            occurrence =
-                new Occurrence(
-                    rs.getObject("due_at", OffsetDateTime.class),
-                    rs.getObject("scheduled_for", LocalDate.class),
-                    rs.getObject("first_done", OffsetDateTime.class),
-                    rs.getObject("first_by", UUID.class),
-                    new LinkedHashSet<>());
-            occurrences.put(id, occurrence);
-          }
-          UUID assignee = rs.getObject("assignee", UUID.class);
-          if (assignee != null) {
-            occurrence.assignees().add(assignee);
-          }
-        },
-        utc(closes),
-        householdId,
-        utc(opens),
-        utc(nextOpens),
-        month,
-        lastDay);
-
     Map<UUID, Tally> tallies = new HashMap<>();
-    for (Occurrence occurrence : occurrences.values()) {
+    for (OccurrenceCredits.Occurrence occurrence :
+        occurrenceCredits.load(householdId, opens, nextOpens, month, lastDay, closes)) {
       LocalDate dueDate =
           ProgressWeeks.dueDate(occurrence.dueAt(), occurrence.scheduledFor(), zone);
-      boolean done = occurrence.firstDone() != null;
-      boolean onTime =
-          done
-              && (occurrence.dueAt() == null
-                  || !occurrence.firstDone().isAfter(occurrence.dueAt()));
-      boolean takeover =
-          done
-              && occurrence.firstBy() != null
-              && !occurrence.assignees().contains(occurrence.firstBy());
-      if (takeover) {
-        if (present.contains(occurrence.firstBy())) {
-          tallies
-              .computeIfAbsent(occurrence.firstBy(), id -> new Tally())
-              .add(true, onTime, occurrence.firstDone());
-        }
-        continue;
-      }
-      for (UUID assignee : occurrence.assignees()) {
-        if (!present.contains(assignee) || isAway(away.get(assignee), dueDate)) {
-          continue;
-        }
-        tallies
-            .computeIfAbsent(assignee, id -> new Tally())
-            .add(done, onTime, occurrence.firstDone());
-      }
+      CreditRules.outcomes(
+              occurrence.assignees(),
+              occurrence.dueAt(),
+              occurrence.doneAt(),
+              occurrence.credited(),
+              user -> isAway(away.get(user), dueDate))
+          .forEach(
+              (user, outcome) -> {
+                if (outcome.counted() && present.contains(user)) {
+                  tallies
+                      .computeIfAbsent(user, id -> new Tally())
+                      .add(outcome.done(), outcome.onTime(), occurrence.doneAt());
+                }
+              });
     }
 
     Map<UUID, Long> points = points(householdId, opens, nextOpens);
@@ -250,13 +195,6 @@ public class MonthSnapshotReader {
   private static OffsetDateTime utc(Instant instant) {
     return instant.atOffset(ZoneOffset.UTC);
   }
-
-  private record Occurrence(
-      OffsetDateTime dueAt,
-      LocalDate scheduledFor,
-      OffsetDateTime firstDone,
-      UUID firstBy,
-      Set<UUID> assignees) {}
 
   private static final class Tally {
     int counted;

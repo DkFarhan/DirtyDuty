@@ -59,6 +59,11 @@ export interface MyChoresViewModel {
   completedGroups?: MyChoresCompletedGroup[]
   completedHeading: string
   completingIds: string[]
+  /**
+   * The header's Done counter: the viewer's done chores in the open Progress week (Home and
+   * Progress show the same). Absent or null: the number of completed rows.
+   */
+  weekDoneCount?: number | null
   /** "When needed" jobs on the viewer's turn. */
   householdJobs?: MyChoreCardViewModel[]
   flaggingIds?: string[]
@@ -270,7 +275,9 @@ export function MyChoresScreenView({
               </div>
               <span aria-hidden="true" className={styles.counterDivider} />
               <div className={styles.completedCounter}>
-                <span className={styles.completedNumber}>{hasLoaded ? completedCount : "—"}</span>
+                <span className={styles.completedNumber}>
+                  {hasLoaded ? (viewModel.weekDoneCount ?? completedCount) : "—"}
+                </span>
                 <span className={styles.completedCounterLabel}>DONE</span>
               </div>
             </div>

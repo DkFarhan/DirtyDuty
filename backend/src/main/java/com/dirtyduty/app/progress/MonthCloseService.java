@@ -208,9 +208,9 @@ public class MonthCloseService {
             """
                 SELECT c.id FROM chore_completions c
                 WHERE c.household_id=? AND c.completed_at >= ? AND c.completed_at < ?
-                  AND NOT EXISTS (SELECT 1 FROM progress_events e
-                                  WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
-                                    AND e.event_type='CHORE_COMPLETED')
+                  AND """
+                + ProgressScoringService.UNSCORED
+                + """
                 ORDER BY c.completed_at, c.id
                 """,
             UUID.class,
@@ -249,9 +249,9 @@ public class MonthCloseService {
             """
                 SELECT COUNT(*) FROM chore_completions c
                 WHERE c.household_id=? AND c.completed_at >= ? AND c.completed_at < ?
-                  AND NOT EXISTS (SELECT 1 FROM progress_events e
-                                  WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
-                                    AND e.event_type='CHORE_COMPLETED')
+                  AND """
+                + ProgressScoringService.UNSCORED
+                + """
                 """,
             Integer.class,
             householdId,

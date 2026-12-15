@@ -37,6 +37,7 @@ import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.service.AuthService;
 import com.dirtyduty.app.service.HouseholdService;
 import com.dirtyduty.app.service.MembershipExitCleanupService;
+import com.dirtyduty.app.service.TestCompletionCredits;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
@@ -89,6 +90,7 @@ class HouseholdControllerIntegrationTest {
   @Autowired private UserRepository userRepository;
 
   @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private com.dirtyduty.app.progress.WeekSnapshotReader weekSnapshots;
 
   @Autowired private MembershipExitCleanupService membershipExitCleanupService;
 
@@ -1931,6 +1933,7 @@ class HouseholdControllerIntegrationTest {
         householdId,
         assignmentId,
         userId);
+    TestCompletionCredits.creditCompleters(jdbcTemplate, householdId);
     String oldReadKey = "retention-old-read-" + UUID.randomUUID();
     String recentReadKey = "retention-recent-read-" + UUID.randomUUID();
     String oldUnreadKey = "retention-old-unread-" + UUID.randomUUID();
@@ -2883,6 +2886,7 @@ class HouseholdControllerIntegrationTest {
         householdId,
         priorWeekAssignmentId,
         UUID.fromString(owner.userId()));
+    TestCompletionCredits.creditCompleters(jdbcTemplate, householdId);
     mockMvc
         .perform(
             put(base + "/chores/" + choreId)
@@ -3163,55 +3167,21 @@ class HouseholdControllerIntegrationTest {
             .andExpect(jsonPath("$[0].completedThisWeek").isNumber())
             .andReturn();
     var stats = objectMapper.readTree(memberStats.getResponse().getContentAsString());
-    LocalDate weekStart = today.with(java.time.DayOfWeek.MONDAY);
-    LocalDate nextWeekStart = weekStart.plusWeeks(1);
+    // Each member's line of the open Progress week, by the one credit rule (CreditRules).
+    java.time.Instant now = java.time.Instant.now();
+    com.dirtyduty.app.progress.WeekSnapshotReader.Snapshot week =
+        weekSnapshots.readLive(
+            householdId,
+            ZoneOffset.UTC,
+            com.dirtyduty.app.progress.ProgressWeeks.openWeek(now, ZoneOffset.UTC),
+            now);
     for (var memberStatsEntry : stats) {
       UUID memberId = UUID.fromString(memberStatsEntry.get("userId").asText());
-      // Week credit: planned this week (not cancelled or skipped) for the member, plus what the
-      // member completed this week; completion credit goes to whoever completed it.
-      OffsetDateTime weekStartAt = weekStart.atStartOfDay().atOffset(ZoneOffset.UTC);
-      OffsetDateTime weekEndAt = nextWeekStart.atStartOfDay().atOffset(ZoneOffset.UTC);
-      long expectedAssignedThisWeek =
-          jdbcTemplate.queryForObject(
-              """
-              SELECT COUNT(*) FROM (
-                SELECT a.id FROM chore_assignment_assignees aa
-                JOIN chore_assignments a ON a.id=aa.assignment_id
-                WHERE aa.household_id=? AND aa.user_id=? AND a.scheduled_for>=? AND a.scheduled_for<?
-                  AND a.status NOT IN ('CANCELLED','SKIPPED')
-                  AND NOT (a.kind_snapshot<>'CALENDAR' AND a.status IN ('PENDING','SUBMITTED')
-                           AND (a.due_at IS NULL OR a.due_at>=?))
-                UNION
-                SELECT cc.assignment_id FROM chore_completions cc
-                WHERE cc.household_id=? AND cc.completed_by_user_id=?
-                  AND cc.completed_at>=? AND cc.completed_at<?) w
-              """,
-              Long.class,
-              householdId,
-              memberId,
-              weekStart,
-              nextWeekStart,
-              weekEndAt,
-              householdId,
-              memberId,
-              weekStartAt,
-              weekEndAt);
-      long expectedCompletedThisWeek =
-          jdbcTemplate.queryForObject(
-              """
-              SELECT COUNT(DISTINCT cc.assignment_id) FROM chore_completions cc
-              WHERE cc.household_id=? AND cc.completed_by_user_id=?
-                AND cc.completed_at>=? AND cc.completed_at<?
-              """,
-              Long.class,
-              householdId,
-              memberId,
-              weekStartAt,
-              weekEndAt);
+      com.dirtyduty.app.progress.WeekSnapshotReader.MemberWeek expected = week.member(memberId);
       assertThat(memberStatsEntry.get("assignedThisWeek").asLong())
-          .isEqualTo(expectedAssignedThisWeek);
+          .isEqualTo(expected == null ? 0 : expected.counted());
       assertThat(memberStatsEntry.get("completedThisWeek").asLong())
-          .isEqualTo(expectedCompletedThisWeek);
+          .isEqualTo(expected == null ? 0 : expected.done());
     }
   }
 
@@ -3663,6 +3633,7 @@ class HouseholdControllerIntegrationTest {
         householdId,
         historicalAssignmentId,
         UUID.fromString(removedUser.userId()));
+    TestCompletionCredits.creditCompleters(jdbcTemplate, householdId);
     String futureNotificationKey = "removed-member-future-" + UUID.randomUUID();
     String otherHouseholdNotificationKey = "other-household-" + UUID.randomUUID();
     String unattributableNotificationKey = "unattributable-" + UUID.randomUUID();

@@ -613,6 +613,7 @@ class QuestsIntegrationTest {
         occurrence,
         by,
         when);
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
     return completion;
   }
 

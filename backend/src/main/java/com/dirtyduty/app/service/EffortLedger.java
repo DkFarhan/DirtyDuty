@@ -37,21 +37,23 @@ public class EffortLedger {
 
   /**
    * Completed fairness effort per member from {@code from} up to and including {@code to}: the
-   * points of each completed occurrence's latest completion, credited to whoever completed it.
+   * points of each completed occurrence's latest completion, in full to each person credited with
+   * it (never split).
    */
   public Map<UUID, Integer> completedEffort(
       UUID householdId, OffsetDateTime from, OffsetDateTime to) {
     Map<UUID, Integer> effort = new HashMap<>();
     jdbc.query(
         """
-            SELECT last.completed_by_user_id, SUM(last.effort_points)
+            SELECT cr.user_id, SUM(last.effort_points)
             FROM chore_assignments a
-            JOIN LATERAL (SELECT completed_by_user_id, completed_at, effort_points
+            JOIN LATERAL (SELECT id, completed_at, effort_points
                           FROM chore_completions c WHERE c.assignment_id=a.id
                           ORDER BY c.completed_at DESC, c.attempt_number DESC LIMIT 1) last ON TRUE
+            JOIN completion_credits cr ON cr.completion_id=last.id
             WHERE a.household_id=? AND a.status='COMPLETED'
               AND last.completed_at>=? AND last.completed_at<=?
-            GROUP BY last.completed_by_user_id
+            GROUP BY cr.user_id
             """,
         rs -> {
           effort.put(rs.getObject(1, UUID.class), rs.getInt(2));

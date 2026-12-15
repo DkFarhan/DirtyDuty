@@ -17,7 +17,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +34,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Week credit on the Household bars, Home's week numbers and My Chores' Done list: completion
- * credit goes to whoever completed the chore, in the week they did it, and nobody's completed count
- * exceeds their assigned count.
+ * Week numbers on the Household bars, Home's "Your week" and house card, and My Chores' Done list
+ * all follow the one credit rule (CreditRules) for the open Progress week: whoever is credited did
+ * it; an assignee someone else did it for in time is neutral (counted nowhere); a chore counts in
+ * the week it is due; and nobody's completed count exceeds their assigned count.
  */
 @SpringBootTest(
     properties = {
@@ -64,9 +64,17 @@ class WeeklyStatsIntegrationTest {
 
   @BeforeEach
   void setUp() {
-    // One pinned instant per test; stats, completions and the week window all read it. ("Needs
-    // doing" and generation use the system clock, so the pin is taken from it.)
-    now = OffsetDateTime.ofInstant(Instant.now().truncatedTo(ChronoUnit.SECONDS), ZoneOffset.UTC);
+    // One pinned instant per test, Wednesday 12:00 UTC of the current week: stats, completions,
+    // generation and the open Progress week all read it, so a run on a Monday morning (last
+    // week still open) or just before midnight (a deadline passing) reads the same week.
+    now =
+        Instant.now()
+            .atOffset(ZoneOffset.UTC)
+            .toLocalDate()
+            .with(DayOfWeek.MONDAY)
+            .plusDays(2)
+            .atTime(LocalTime.NOON)
+            .atOffset(ZoneOffset.UTC);
     occurrenceService.useClock(Clock.fixed(now.toInstant(), ZoneOffset.UTC));
     today = now.toLocalDate();
     monday = today.with(DayOfWeek.MONDAY);
@@ -135,15 +143,16 @@ class WeeklyStatsIntegrationTest {
     // someone else (assignees changed afterwards, older data). The stats must follow the row.
     markCompletedBy(dishes, ben, now);
 
+    // Done before its deadline, so Ana, whose chore it was, is neutral.
     Map<UUID, HouseholdMemberStatsResponse> stats = stats();
     assertThat(stats.get(ben).completedThisWeek()).isEqualTo(1);
     assertThat(stats.get(ben).assignedThisWeek()).isEqualTo(1);
     assertThat(stats.get(ana).completedThisWeek()).isZero();
-    assertThat(stats.get(ana).assignedThisWeek()).isEqualTo(1);
+    assertThat(stats.get(ana).assignedThisWeek()).isZero();
     assertNeverMoreCompletedThanAssigned(stats);
 
     assertThat(dashboard(ben).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(1, 1));
-    assertThat(dashboard(ana).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(1, 0));
+    assertThat(dashboard(ana).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(0, 0));
     assertThat(dashboard(ana).weekSummary().completedCount()).isEqualTo(1);
     assertThat(dashboard(ana).weekSummary().totalCount()).isEqualTo(1);
     // My Chores' Done lists it for Ben, who did it, and for Ana, whose chore it was ("Ben did it
@@ -160,7 +169,7 @@ class WeeklyStatsIntegrationTest {
   }
 
   @Test
-  void aWhenNeededCopyPlannedForNextWeekCountsThisWeekForWhoeverDoesItToday() {
+  void aWhenNeededCopyDueNextWeekCountsInTheWeekItIsDueEvenWhenDoneToday() {
     UUID chore = whenNeeded("Recycling", 2, List.of(ana, ben));
     UUID open = openOf(chore);
     LocalDate nextTuesday = monday.plusDays(8);
@@ -179,7 +188,7 @@ class WeeklyStatsIntegrationTest {
     assertThat(householdBefore.totalCount()).isZero();
 
     occurrenceService.complete(householdId, open, auth(other));
-    // The copy keeps its planned day next week; the credit still lands this week.
+    // The copy keeps its planned day next week, so it counts in that week, like Progress.
     assertThat(column(open, "scheduled_for", LocalDate.class)).isEqualTo(nextTuesday);
     // Keep the next copy out of this week whatever weekday the test runs on.
     jdbc.update(
@@ -190,17 +199,15 @@ class WeeklyStatsIntegrationTest {
         openOf(chore));
 
     Map<UUID, HouseholdMemberStatsResponse> after = stats();
-    assertThat(after.get(other).completedThisWeek()).isEqualTo(1);
-    assertThat(after.get(other).assignedThisWeek()).isEqualTo(1);
+    assertThat(after.get(other).completedThisWeek()).isZero();
+    assertThat(after.get(other).assignedThisWeek()).isZero();
     assertThat(after.get(turn).completedThisWeek()).isZero();
     assertThat(after.get(turn).assignedThisWeek()).isZero();
     assertNeverMoreCompletedThanAssigned(after);
-    // Home's house card is the Progress house figure, by due date: the copy is due next week, so
-    // it isn't in this week's house numbers (the completer's own credit above still is).
     DashboardResponse.WeekSummary household = dashboard(owner).weekSummary();
     assertThat(household.completedCount()).isZero();
     assertThat(household.totalCount()).isZero();
-    assertThat(dashboard(other).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(1, 1));
+    assertThat(dashboard(other).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(0, 0));
   }
 
   @Test
@@ -216,9 +223,9 @@ class WeeklyStatsIntegrationTest {
     Map<UUID, HouseholdMemberStatsResponse> stats = stats();
     assertThat(stats.get(other).completedThisWeek()).isEqualTo(1);
     assertThat(stats.get(other).assignedThisWeek()).isEqualTo(1);
-    // It was the turn-holder's for this week: assigned, not completed.
+    // The turn-holder is neutral: someone else did it with no deadline missed.
     assertThat(stats.get(turn).completedThisWeek()).isZero();
-    assertThat(stats.get(turn).assignedThisWeek()).isEqualTo(1);
+    assertThat(stats.get(turn).assignedThisWeek()).isZero();
     assertNeverMoreCompletedThanAssigned(stats);
   }
 
@@ -237,7 +244,7 @@ class WeeklyStatsIntegrationTest {
   }
 
   @Test
-  void aTwoPersonOccurrenceCompletedByOneCreditsOnlyThatOne() {
+  void aTwoPersonOccurrenceCompletedByOneInTimeCreditsThatOneAndLeavesTheOtherNeutral() {
     UUID laundry = calendarOccurrence("Laundry", today, "PENDING", ana, ben);
     occurrenceService.complete(householdId, laundry, auth(ana));
 
@@ -245,31 +252,32 @@ class WeeklyStatsIntegrationTest {
     assertThat(stats.get(ana).completedThisWeek()).isEqualTo(1);
     assertThat(stats.get(ana).assignedThisWeek()).isEqualTo(1);
     assertThat(stats.get(ben).completedThisWeek()).isZero();
-    assertThat(stats.get(ben).assignedThisWeek()).isEqualTo(1);
+    assertThat(stats.get(ben).assignedThisWeek()).isZero();
     assertNeverMoreCompletedThanAssigned(stats);
     assertThat(dashboard(ana).weekSummary().completedCount()).isEqualTo(1);
     assertThat(dashboard(ana).weekSummary().totalCount()).isEqualTo(1);
   }
 
   @Test
-  void creditFollowsTheWeekOfTheCompletionAndCompletedNeverExceedsAssigned() {
-    // Done late: planned last week, completed this week, counts this week.
+  void creditFollowsTheWeekTheChoreIsDueAndEverySurfaceAgrees() {
+    // Due last week, done this week: last week's chore, not in this week's numbers.
     UUID late = calendarOccurrence("Bins", monday.minusDays(2), "PENDING", ana);
     markCompletedBy(late, ana, now);
-    // Done early: planned this week, completed last week, counts in neither number this week.
+    // Due this week, done early last week: this week's chore, done.
     UUID early = calendarOccurrence("Fridge", today, "PENDING", ben);
     markCompletedBy(
         early, ben, monday.minusDays(1).atTime(LocalTime.NOON).atOffset(ZoneOffset.UTC));
-    // A mix for everyone.
+    // Shared, done in time by the owner: Ana is neutral.
     UUID shared = calendarOccurrence("Garden", today, "PENDING", owner, ana);
     occurrenceService.complete(householdId, shared, auth(owner));
     calendarOccurrence("Bathroom", today, "PENDING", ben);
-    UUID chore = whenNeeded("Soap", 3, List.of(owner, ana, ben));
-    occurrenceService.complete(householdId, openOf(chore), auth(ben));
 
     Map<UUID, HouseholdMemberStatsResponse> stats = stats();
-    assertThat(stats.get(ana).completedThisWeek()).isEqualTo(1);
+    assertThat(stats.get(ana).assignedThisWeek()).isZero();
+    assertThat(stats.get(ana).completedThisWeek()).isZero();
+    assertThat(stats.get(ben).assignedThisWeek()).isEqualTo(2);
     assertThat(stats.get(ben).completedThisWeek()).isEqualTo(1);
+    assertThat(stats.get(owner).assignedThisWeek()).isEqualTo(1);
     assertThat(stats.get(owner).completedThisWeek()).isEqualTo(1);
     assertNeverMoreCompletedThanAssigned(stats);
     for (UUID member : List.of(owner, ana, ben)) {
@@ -278,10 +286,11 @@ class WeeklyStatsIntegrationTest {
           .isEqualTo(stats.get(member).assignedThisWeek());
       assertThat(dashboard.personalWeek().completedCount())
           .isEqualTo(stats.get(member).completedThisWeek());
-      assertThat(dashboard.weekSummary().completedCount())
-          .isLessThanOrEqualTo(dashboard.weekSummary().totalCount());
+      assertThat(occurrenceService.choreStatus(householdId, auth(member)).personalWeek())
+          .isEqualTo(dashboard.personalWeek());
     }
-    assertThat(dashboard(owner).weekSummary().completedCount()).isEqualTo(3);
+    assertThat(dashboard(owner).weekSummary().completedCount()).isEqualTo(2);
+    assertThat(dashboard(owner).weekSummary().totalCount()).isEqualTo(3);
   }
 
   // ---- Helpers ---------------------------------------------------------------------------------
@@ -349,6 +358,7 @@ class WeeklyStatsIntegrationTest {
         occurrence,
         user,
         at);
+    TestCompletionCredits.creditCompleters(jdbc, householdId);
     jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", occurrence);
   }
 

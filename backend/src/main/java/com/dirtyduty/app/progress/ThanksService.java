@@ -37,14 +37,16 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Rules, all checked here so the client never repeats them ({@code canThank}): the source is a
  * current completion (its occurrence still COMPLETED, the latest attempt) or a fixed PROBLEM post,
  * finished today or yesterday in the household's time zone (so open until the end of the day after
- * it was done, {@link #windowStart}); the sender is an active member and isn't who finished it;
- * that person is still an active member; one thanks per sender per source; the sticker is in the
- * source's set.
+ * it was done, {@link #windowStart}); the sender is an active member; one thanks per sender per
+ * source; the sticker is in the source's set. A completion's thanks go to everyone credited with it
+ * ({@code completion_credits}) who is still an active member, except the sender: one row each, so
+ * each of them receives it; a fix's to whoever fixed it.
  */
 @Service
 public class ThanksService {
   public static final String COMPLETION = "COMPLETION";
   public static final String BOARD_FIX = "BOARD_FIX";
+  static final String ALREADY_THANKED = "You've already thanked them for this.";
   static final String OUTSIDE_WINDOW =
       "Thanks can be sent until the end of the day after it's done.";
 
@@ -73,7 +75,13 @@ public class ThanksService {
       String recipientAvatar,
       OffsetDateTime finishedAt,
       StickerCatalog.StickerSet set,
-      String title) {}
+      String title,
+      List<UUID> credited) {
+    /** Who a thanks from {@code sender} goes to: everyone credited who is a member, but them. */
+    List<UUID> recipientsFor(UUID sender, Set<UUID> members) {
+      return credited.stream().filter(id -> !id.equals(sender) && members.contains(id)).toList();
+    }
+  }
 
   /** Published after a thanks row is inserted; handled after the commit. */
   public record ThanksSentEvent(UUID thanksId, UUID householdId, UUID senderId, UUID recipientId) {}
@@ -112,44 +120,65 @@ public class ThanksService {
               ? "That chore isn't done, or it's gone."
               : "That problem isn't fixed, or it's gone.");
     }
-    if (source.recipientId() == null) {
+    if (source.credited().isEmpty()) {
       throw new InvalidHouseholdException("They're no longer in this household.");
     }
-    if (source.recipientId().equals(senderId)) {
+    if (source.credited().equals(List.of(senderId))) {
       throw new InvalidHouseholdException("You can't thank yourself.");
     }
     if (!withinWindow(source.finishedAt(), householdZone(householdId))) {
       throw new InvalidHouseholdException(OUTSIDE_WINDOW);
     }
-    if (!members.contains(source.recipientId())) {
+    List<UUID> recipients = source.recipientsFor(senderId, members);
+    if (recipients.isEmpty()) {
       throw new InvalidHouseholdException("They're no longer in this household.");
     }
     if (!source.set().stickers().contains(request.stickerKey())) {
       throw new InvalidHouseholdException("That sticker isn't in this chore's set.");
     }
-    List<UUID> inserted =
-        jdbc.queryForList(
+    if (Boolean.TRUE.equals(
+        jdbc.queryForObject(
             """
-                INSERT INTO thanks
-                    (household_id, sender_user_id, recipient_user_id, source_type, source_id,
-                     sticker_key, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (source_type, source_id, sender_user_id) DO NOTHING
-                RETURNING id
+                SELECT EXISTS (SELECT 1 FROM thanks
+                               WHERE source_type=? AND source_id=? AND sender_user_id=?)
                 """,
-            UUID.class,
-            householdId,
-            senderId,
-            source.recipientId(),
+            Boolean.class,
             source.type(),
             source.id(),
-            request.stickerKey(),
-            now());
-    if (inserted.isEmpty()) {
-      throw new DuplicateResourceException("You've already thanked them for this.");
+            senderId))) {
+      throw new DuplicateResourceException(ALREADY_THANKED);
     }
-    events.publishEvent(
-        new ThanksSentEvent(inserted.getFirst(), householdId, senderId, source.recipientId()));
+    // One row per recipient. A concurrent send by the same sender inserts the same rows: this one
+    // then waits on them and inserts nothing, and is answered as a repeat.
+    OffsetDateTime sentAt = now();
+    Map<UUID, UUID> inserted = new LinkedHashMap<>();
+    for (UUID recipient : recipients) {
+      jdbc.queryForList(
+              """
+                  INSERT INTO thanks
+                      (household_id, sender_user_id, recipient_user_id, source_type, source_id,
+                       sticker_key, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)
+                  ON CONFLICT (source_type, source_id, sender_user_id, recipient_user_id)
+                      DO NOTHING
+                  RETURNING id
+                  """,
+              UUID.class,
+              householdId,
+              senderId,
+              recipient,
+              source.type(),
+              source.id(),
+              request.stickerKey(),
+              sentAt)
+          .forEach(id -> inserted.put(id, recipient));
+    }
+    if (inserted.isEmpty()) {
+      throw new DuplicateResourceException(ALREADY_THANKED);
+    }
+    inserted.forEach(
+        (thanksId, recipient) ->
+            events.publishEvent(new ThanksSentEvent(thanksId, householdId, senderId, recipient)));
     return summarise(householdId, senderId, Map.of(source.id(), source)).get(source.id());
   }
 
@@ -172,7 +201,9 @@ public class ThanksService {
             SELECT DISTINCT ON (a.id) a.id AS assignment_id, c.id, c.completed_by_user_id,
                    CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
                    u.avatar_url, c.completed_at, a.title_snapshot,
-                   cat.name AS category_name
+                   cat.name AS category_name,
+                   ARRAY(SELECT cr.user_id FROM completion_credits cr
+                         WHERE cr.completion_id=c.id ORDER BY cr.user_id) AS credited
             FROM chore_assignments a
             JOIN chore_completions c ON c.assignment_id=a.id
             JOIN chores ch ON ch.id=a.chore_id
@@ -288,7 +319,9 @@ public class ThanksService {
           """
               SELECT c.id, c.completed_by_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=c.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
                      u.avatar_url, c.completed_at,
-                     a.title_snapshot, cat.name AS category_name
+                     a.title_snapshot, cat.name AS category_name,
+                     ARRAY(SELECT cr.user_id FROM completion_credits cr
+                           WHERE cr.completion_id=c.id ORDER BY cr.user_id) AS credited
               FROM chore_completions c
               JOIN chore_assignments a ON a.id=c.assignment_id AND a.status='COMPLETED'
               JOIN chores ch ON ch.id=a.chore_id
@@ -329,7 +362,10 @@ public class ThanksService {
                     rs.getString("avatar_url"),
                     rs.getObject("fixed_at", OffsetDateTime.class),
                     StickerCatalog.forBoardFix(),
-                    rs.getString("title")));
+                    rs.getString("title"),
+                    rs.getObject("fixed_by_user_id") == null
+                        ? List.of()
+                        : List.of(rs.getObject("fixed_by_user_id", UUID.class))));
           },
           householdId,
           uuidArray(ids));
@@ -347,7 +383,10 @@ public class ThanksService {
         rs.getString("avatar_url"),
         rs.getObject("completed_at", OffsetDateTime.class),
         StickerCatalog.forChore(title, rs.getString("category_name")),
-        title);
+        title,
+        java.util.Arrays.stream((Object[]) rs.getArray("credited").getArray())
+            .map(UUID.class::cast)
+            .toList());
   }
 
   /** One query for the thanks on every source, one for the household's active members. */
@@ -388,7 +427,12 @@ public class ThanksService {
 
     Map<UUID, ThanksSummary> summaries = new HashMap<>();
     for (Source source : sources.values()) {
-      List<Row> thanks = rows.getOrDefault(source.id(), List.of());
+      // One row per recipient: a sender counts once.
+      Set<UUID> seen = new HashSet<>();
+      List<Row> thanks =
+          rows.getOrDefault(source.id(), List.of()).stream()
+              .filter(row -> seen.add(row.sender().userId()))
+              .toList();
       Map<String, Integer> stickerCounts = new LinkedHashMap<>();
       String viewerSticker = null;
       for (Row row : thanks) {
@@ -406,9 +450,7 @@ public class ThanksService {
       boolean canThank =
           viewerSticker == null
               && viewerMember
-              && source.recipientId() != null
-              && !source.recipientId().equals(viewerId)
-              && members.contains(source.recipientId())
+              && !source.recipientsFor(viewerId, members).isEmpty()
               && withinWindow(source.finishedAt(), zone);
       summaries.put(
           source.id(),

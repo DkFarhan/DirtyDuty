@@ -65,6 +65,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     : "household:none:chores-and-assignments"
   const { revision, invalidate, claim, release } = useDataSync(choreResource)
   const [hasChores, setHasChores] = useState<boolean | null>(null)
+  // The Done counter: the viewer's open Progress week, the same number as Home and Progress.
+  const [weekDone, setWeekDone] = useState<number | null>(null)
   const basics = useStartWithBasics("my-chores")
 
   const loadChores = useCallback(async () => {
@@ -91,6 +93,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       ])
       if (requestId !== requestSequence.current) return
       setHasChores(choreStatus ? choreStatus.hasChores : null)
+      setWeekDone(choreStatus?.personalWeek?.completedCount ?? null)
       let reconciledUpcoming = nextUpcoming
       let reconciledCompleted = nextCompleted
       for (const pending of pendingCompletions.current.values()) {
@@ -376,6 +379,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
 
   const viewModel = createMyChoresApplicationViewModel({
     hasChores,
+    weekDone,
     basics: { canManage: basics.canManage, adding: basics.adding, error: basics.error },
     upcoming,
     completed,

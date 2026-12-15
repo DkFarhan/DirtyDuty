@@ -1,5 +1,7 @@
 package com.dirtyduty.app.progress;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.Savepoint;
 import java.time.Clock;
@@ -31,8 +33,42 @@ public class ProgressScoringService {
   static final String CHORE_COMPLETION = "CHORE_COMPLETION";
   static final int ON_TIME_POINTS_PER_EFFORT = 10;
   static final int LATE_POINTS_PER_EFFORT = 5;
-  static final int CLUTCH_SAVE_POINTS_PER_EFFORT = 15;
+
+  /**
+   * On top of the helper's on-time effort × 10 (a help is never late for the helper), so a Clutch
+   * Save is still worth effort × 20 in all.
+   */
+  static final int CLUTCH_SAVE_POINTS_PER_EFFORT = 10;
+
   static final int HANDOFF_LOOKBACK_HOURS = 48;
+
+  /**
+   * SQL condition, on a completion aliased {@code c}: some credited person has no CHORE_COMPLETED
+   * row for it yet. Everything that looks for unscored completions (the reconciler, the weekly and
+   * monthly closes) uses this.
+   */
+  public static final String UNSCORED =
+      " "
+          + """
+      EXISTS (SELECT 1 FROM completion_credits cr
+              WHERE cr.completion_id=c.id
+                AND NOT EXISTS (SELECT 1 FROM progress_events e
+                                WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
+                                  AND e.event_type='CHORE_COMPLETED' AND e.user_id=cr.user_id))
+      """;
+
+  /**
+   * SQL condition, on a completion aliased {@code c} of an occurrence aliased {@code a}: someone
+   * credited with it wasn't one of its assignees (a help, so a possible Clutch Save).
+   */
+  public static final String CREDITS_A_HELPER =
+      " "
+          + """
+      EXISTS (SELECT 1 FROM completion_credits cr
+              WHERE cr.completion_id=c.id
+                AND NOT EXISTS (SELECT 1 FROM chore_assignment_assignees aa
+                                WHERE aa.assignment_id=a.id AND aa.user_id=cr.user_id))
+      """;
 
   private final JdbcTemplate jdbc;
   private final WeekSnapshotReader weekSnapshots;
@@ -45,9 +81,12 @@ public class ProgressScoringService {
   }
 
   /**
-   * Scores one completion: one CHORE_COMPLETED row for whoever completed it, plus a CLUTCH_SAVE row
-   * when it qualifies. Returns whether the CHORE_COMPLETED row was inserted (false when it was
-   * already scored or the completion no longer exists). Joins the caller's transaction.
+   * Scores one completion: one CHORE_COMPLETED row for each person credited with it (full points
+   * each, never split; on time unless they were an assignee and it was after the deadline), plus a
+   * CLUTCH_SAVE row when it qualifies. Returns whether any CHORE_COMPLETED row was inserted (false
+   * when it was already scored or the completion no longer exists). When a retried scoring lands in
+   * a week that has already closed, that week's stored points and ranking are brought up to date.
+   * Joins the caller's transaction.
    */
   @Transactional
   public boolean scoreCompletion(UUID completionId) {
@@ -57,51 +96,61 @@ public class ProgressScoringService {
     }
     ZoneId zone = zone(completion.timezone());
     Instant completedAt = completion.completedAt().toInstant();
-    boolean onTime =
-        completion.dueAt() == null || !completedAt.isAfter(completion.dueAt().toInstant());
-    int points =
-        completion.effort() * (onTime ? ON_TIME_POINTS_PER_EFFORT : LATE_POINTS_PER_EFFORT);
     LocalDate weekStart = weekStartFor(completedAt, zone);
     String dueAt =
         completion.dueAt() == null
             ? null
             : completion.dueAt().withOffsetSameInstant(ZoneOffset.UTC).toString();
-    int inserted =
-        jdbc.update(
-            """
-                INSERT INTO progress_events
-                    (household_id, user_id, event_type, points, source_type, source_id,
-                     occurred_at, week_start, details)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, jsonb_build_object(
-                    'assignmentId', ?::text,
-                    'choreId', ?::text,
-                    'effort', ?::int,
-                    'onTime', ?::boolean,
-                    'dueAt', ?::text,
-                    'kind', ?::text,
-                    'wasAssigned', ?::boolean,
-                    'assigneeIds', (SELECT COALESCE(jsonb_agg(aa.user_id ORDER BY aa.user_id),
-                                                    '[]'::jsonb)
-                                    FROM chore_assignment_assignees aa
-                                    WHERE aa.assignment_id=?)))
-                ON CONFLICT (source_type, source_id, event_type, user_id) DO NOTHING
-                """,
-            completion.householdId(),
-            completion.userId(),
-            CHORE_COMPLETED,
-            points,
-            CHORE_COMPLETION,
-            completionId,
-            completion.completedAt(),
-            weekStart,
-            completion.assignmentId().toString(),
-            completion.choreId().toString(),
-            completion.effort(),
-            onTime,
-            dueAt,
-            completion.kind(),
-            completion.wasAssigned(),
-            completion.assignmentId());
+    // A closed week's row is locked before any event goes in: every scorer takes household (FOR
+    // KEY SHARE), then this row, then the ledger, so a batch scoring several completions into
+    // one closed week can't deadlock with a single scoring of another.
+    boolean closedWeek = lockClosedWeek(completion.householdId(), weekStart);
+    int inserted = 0;
+    for (Credit credit : completion.credits()) {
+      boolean onTime =
+          CreditRules.onTime(credit.wasAssigned(), completion.completedAt(), completion.dueAt());
+      int points =
+          completion.effort() * (onTime ? ON_TIME_POINTS_PER_EFFORT : LATE_POINTS_PER_EFFORT);
+      inserted +=
+          jdbc.update(
+              """
+                  INSERT INTO progress_events
+                      (household_id, user_id, event_type, points, source_type, source_id,
+                       occurred_at, week_start, details)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, jsonb_build_object(
+                      'assignmentId', ?::text,
+                      'choreId', ?::text,
+                      'effort', ?::int,
+                      'onTime', ?::boolean,
+                      'dueAt', ?::text,
+                      'kind', ?::text,
+                      'wasAssigned', ?::boolean,
+                      'assigneeIds', (SELECT COALESCE(jsonb_agg(aa.user_id ORDER BY aa.user_id),
+                                                      '[]'::jsonb)
+                                      FROM chore_assignment_assignees aa
+                                      WHERE aa.assignment_id=?)))
+                  ON CONFLICT (source_type, source_id, event_type, user_id) DO NOTHING
+                  """,
+              completion.householdId(),
+              credit.userId(),
+              CHORE_COMPLETED,
+              points,
+              CHORE_COMPLETION,
+              completionId,
+              completion.completedAt(),
+              weekStart,
+              completion.assignmentId().toString(),
+              completion.choreId().toString(),
+              completion.effort(),
+              onTime,
+              dueAt,
+              completion.kind(),
+              credit.wasAssigned(),
+              completion.assignmentId());
+    }
+    if (inserted > 0 && closedWeek) {
+      refreshClosedWeek(completion.householdId(), weekStart);
+    }
     // Clutch Save in a savepoint: if evaluating it fails, only the savepoint rolls back and the
     // base points stay. The reconciler's Clutch backfill tries again while the week is open.
     // Postgres frees the savepoint at commit, so there is no explicit release (one that failed
@@ -133,6 +182,76 @@ public class ProgressScoringService {
   }
 
   /**
+   * A retried scoring can land in a week the weekly close has already stored (its first attempt
+   * failed and the close went ahead without those points). Brings that week's stored points, points
+   * per chore and ranking in line with the ledger; its done counts and streaks read the completions
+   * themselves, so they were already right. The caller holds the household_weeks row ({@link
+   * #lockClosedWeek}), so two such refreshes of one week run one after the other and the last sees
+   * every point.
+   */
+  private void refreshClosedWeek(UUID householdId, LocalDate weekStart) {
+    record Stored(UUID id, UUID userId, int counted, long points, BigDecimal onTimeRate) {}
+    List<Stored> rows =
+        jdbc.query(
+            """
+                SELECT r.id, r.user_id, r.counted, r.on_time_rate,
+                       COALESCE((SELECT SUM(e.points) FROM progress_events e
+                                 WHERE e.household_id=r.household_id AND e.user_id=r.user_id
+                                   AND e.week_start=r.week_start
+                                   AND e.event_type IN ('CHORE_COMPLETED', 'CLUTCH_SAVE')), 0)
+                           AS points
+                FROM weekly_results r
+                WHERE r.household_id=? AND r.week_start=?
+                ORDER BY r.user_id
+                """,
+            (rs, row) ->
+                new Stored(
+                    rs.getObject("id", UUID.class),
+                    rs.getObject("user_id", UUID.class),
+                    rs.getInt("counted"),
+                    rs.getLong("points"),
+                    rs.getBigDecimal("on_time_rate")),
+            householdId,
+            weekStart);
+    List<WeekRules.RankEntry> ranking =
+        WeekRules.rank(
+            rows.stream()
+                .map(row -> new WeekRules.RankEntry(row.userId(), row.points(), row.onTimeRate()))
+                .toList());
+    for (Stored row : rows) {
+      int rank = 1;
+      while (!ranking.get(rank - 1).userId().equals(row.userId())) {
+        rank++;
+      }
+      jdbc.update(
+          """
+              UPDATE weekly_results SET points=?, rank=?, points_per_due=?
+              WHERE id=? AND (points<>? OR rank<>?)
+              """,
+          Math.toIntExact(row.points()),
+          rank,
+          row.counted() == 0
+              ? null
+              : BigDecimal.valueOf(row.points())
+                  .divide(BigDecimal.valueOf(row.counted()), 2, RoundingMode.HALF_UP),
+          row.id(),
+          Math.toIntExact(row.points()),
+          rank);
+    }
+  }
+
+  /** Locks the week's household_weeks row (FOR UPDATE); false when the week isn't closed. */
+  private boolean lockClosedWeek(UUID householdId, LocalDate weekStart) {
+    return !jdbc.queryForList(
+            "SELECT week_start FROM household_weeks WHERE household_id=? AND week_start=? "
+                + "FOR UPDATE",
+            LocalDate.class,
+            householdId,
+            weekStart)
+        .isEmpty();
+  }
+
+  /**
    * Evaluates Clutch Save for an already-scored completion (the reconciler's backfill). Returns
    * whether a CLUTCH_SAVE row was inserted. Deterministic and idempotent, so safe to repeat.
    */
@@ -148,11 +267,12 @@ public class ProgressScoringService {
   /**
    * Clutch Save: someone who wasn't on the chore finishes it late, in the last stretch of its week
    * (Sunday 18:00 to the Monday-noon close), while the house is below its 90% goal, and it wasn't
-   * handed over in an accepted request in the 48 hours before. Worth effort × 15 on top of the late
-   * effort × 5, so the chore earns double the on-time points.
+   * handed over in an accepted request in the 48 hours before. Each credited helper (credited, not
+   * an assignee) gets effort × 10 on top of their on-time effort × 10, so the chore earns double
+   * the on-time points.
    */
   private boolean scoreClutchSave(UUID completionId, Completion completion, ZoneId zone) {
-    if (completion.wasAssigned() || completion.dueAt() == null) {
+    if (completion.helpers().isEmpty() || completion.dueAt() == null) {
       return false;
     }
     Instant completedAt = completion.completedAt().toInstant();
@@ -219,8 +339,21 @@ public class ProgressScoringService {
     if (Boolean.TRUE.equals(handedOver)) {
       return false;
     }
+    int inserted = 0;
+    for (UUID helper : completion.helpers()) {
+      inserted += insertClutchSave(completionId, completion, helper, dueWeek, house);
+    }
+    return inserted > 0;
+  }
+
+  private int insertClutchSave(
+      UUID completionId,
+      Completion completion,
+      UUID helper,
+      LocalDate dueWeek,
+      WeekSnapshotReader.Snapshot house) {
     return jdbc.update(
-            """
+        """
                 INSERT INTO progress_events
                     (household_id, user_id, event_type, points, source_type, source_id,
                      occurred_at, week_start, details)
@@ -231,19 +364,18 @@ public class ProgressScoringService {
                     'houseDoneBefore', ?::int))
                 ON CONFLICT (source_type, source_id, event_type, user_id) DO NOTHING
                 """,
-            completion.householdId(),
-            completion.userId(),
-            CLUTCH_SAVE,
-            completion.effort() * CLUTCH_SAVE_POINTS_PER_EFFORT,
-            CHORE_COMPLETION,
-            completionId,
-            completion.completedAt(),
-            dueWeek,
-            completion.assignmentId().toString(),
-            completion.effort(),
-            house.houseDue(),
-            house.houseDone())
-        > 0;
+        completion.householdId(),
+        helper,
+        CLUTCH_SAVE,
+        completion.effort() * CLUTCH_SAVE_POINTS_PER_EFFORT,
+        CHORE_COMPLETION,
+        completionId,
+        completion.completedAt(),
+        dueWeek,
+        completion.assignmentId().toString(),
+        completion.effort(),
+        house.houseDue(),
+        house.houseDone());
   }
 
   /**
@@ -267,12 +399,9 @@ public class ProgressScoringService {
     List<Completion> found =
         jdbc.query(
             """
-                SELECT c.household_id, c.completed_by_user_id, c.completed_at, c.effort_points,
+                SELECT c.household_id, c.completed_at, c.effort_points,
                        a.id AS assignment_id, a.chore_id, a.due_at, a.scheduled_for,
-                       a.kind_snapshot, h.timezone,
-                       EXISTS (SELECT 1 FROM chore_assignment_assignees aa
-                               WHERE aa.assignment_id=a.id
-                                 AND aa.user_id=c.completed_by_user_id) AS was_assigned
+                       a.kind_snapshot, h.timezone
                 FROM chore_completions c
                 JOIN chore_assignments a ON a.id=c.assignment_id AND a.household_id=c.household_id
                 JOIN households h ON h.id=c.household_id
@@ -281,7 +410,6 @@ public class ProgressScoringService {
             (rs, row) ->
                 new Completion(
                     rs.getObject("household_id", UUID.class),
-                    rs.getObject("completed_by_user_id", UUID.class),
                     rs.getObject("completed_at", OffsetDateTime.class),
                     rs.getInt("effort_points"),
                     rs.getObject("assignment_id", UUID.class),
@@ -290,9 +418,27 @@ public class ProgressScoringService {
                     rs.getObject("scheduled_for", LocalDate.class),
                     rs.getString("kind_snapshot"),
                     rs.getString("timezone"),
-                    rs.getBoolean("was_assigned")),
+                    List.of()),
             completionId);
-    return found.isEmpty() ? null : found.getFirst();
+    if (found.isEmpty()) {
+      return null;
+    }
+    List<Credit> credits =
+        jdbc.query(
+            """
+                SELECT cr.user_id,
+                       EXISTS (SELECT 1 FROM chore_assignment_assignees aa
+                               WHERE aa.assignment_id=c.assignment_id
+                                 AND aa.user_id=cr.user_id) AS was_assigned
+                FROM completion_credits cr
+                JOIN chore_completions c ON c.id=cr.completion_id
+                WHERE cr.completion_id=?
+                ORDER BY cr.user_id
+                """,
+            (rs, row) ->
+                new Credit(rs.getObject("user_id", UUID.class), rs.getBoolean("was_assigned")),
+            completionId);
+    return found.getFirst().withCredits(credits);
   }
 
   /**
@@ -332,9 +478,11 @@ public class ProgressScoringService {
     }
   }
 
+  /** One person credited with the completion, and whether they were one of its assignees. */
+  private record Credit(UUID userId, boolean wasAssigned) {}
+
   private record Completion(
       UUID householdId,
-      UUID userId,
       OffsetDateTime completedAt,
       int effort,
       UUID assignmentId,
@@ -343,5 +491,24 @@ public class ProgressScoringService {
       LocalDate scheduledFor,
       String kind,
       String timezone,
-      boolean wasAssigned) {}
+      List<Credit> credits) {
+    Completion withCredits(List<Credit> all) {
+      return new Completion(
+          householdId,
+          completedAt,
+          effort,
+          assignmentId,
+          choreId,
+          dueAt,
+          scheduledFor,
+          kind,
+          timezone,
+          List.copyOf(all));
+    }
+
+    /** Credited people who weren't assignees: the ones a Clutch Save can go to. */
+    List<UUID> helpers() {
+      return credits.stream().filter(credit -> !credit.wasAssigned()).map(Credit::userId).toList();
+    }
+  }
 }

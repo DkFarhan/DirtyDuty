@@ -50,7 +50,8 @@ public class BadgeService {
    */
   private static final Map<String, String> SOURCES =
       Map.ofEntries(
-          // A chore finished by someone who wasn't on it, when somebody else was.
+          // A chore credited to someone who wasn't on it, when somebody else was (a help; being
+          // credited on your own shared chore isn't one). Each credited person has their own row.
           Map.entry(
               "takeovers",
               """
@@ -105,7 +106,8 @@ public class BadgeService {
                         WHERE b.household_id=r.household_id AND b.week_start < r.week_start
                           AND b.outcome='MISSED' AND b.previous_streak > 0)
           """),
-          // Thanks (phase 7): every sticker received, and every sticker sent.
+          // Thanks (phase 7): every sticker received, and every sticker sent (one per chore or fix
+          // thanked, however many people it went to).
           Map.entry(
               "thanks_received",
               """
@@ -118,7 +120,9 @@ public class BadgeService {
               """
           SELECT t.created_at AS occurred_at, 'THANKS' AS source_type, t.id AS source_id,
                  t.household_id
-          FROM thanks t WHERE t.sender_user_id=?
+          FROM (SELECT DISTINCT ON (t.source_type, t.source_id) t.*
+                FROM thanks t WHERE t.sender_user_id=?
+                ORDER BY t.source_type, t.source_id, t.created_at, t.id) t
           """),
           // Monthly wall wins (MonthCloseService): one row per month won.
           Map.entry(MonthRules.MVP, monthlyWins(MonthRules.MVP)),
@@ -324,17 +328,21 @@ public class BadgeService {
   }
 
   /**
-   * {@link #sync} for whoever completed {@code completionId}; 0 when it is gone. Joins the caller's
-   * transaction.
+   * {@link #sync} for everyone credited with {@code completionId}, in user id order (the order
+   * every sync takes its locks in); 0 when it is gone. Joins the caller's transaction.
    */
   @Transactional
-  public int syncCompleter(UUID completionId) {
+  public int syncCredited(UUID completionId) {
     List<UUID> users =
         jdbc.queryForList(
-            "SELECT completed_by_user_id FROM chore_completions WHERE id=?",
+            "SELECT user_id FROM completion_credits WHERE completion_id=? ORDER BY user_id",
             UUID.class,
             completionId);
-    return users.isEmpty() ? 0 : sync(users.getFirst());
+    int awarded = 0;
+    for (UUID user : users) {
+      awarded += sync(user);
+    }
+    return awarded;
   }
 
   /** Every family's count and highest awarded tier for the user, in catalog order. */
