@@ -5,9 +5,12 @@ import { act, cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LaunchExperience } from "./launch-experience"
 import styles from "./launch-experience.module.css"
+import { launchTiming } from "./launch-timing"
 
 describe("launch experience", () => {
   beforeEach(() => {
+    // The real timing; the shared test setup turns the splash minimum off.
+    Object.assign(launchTiming, { minimumSplashMs: 900, splashExitMs: 180 })
     vi.useFakeTimers()
   })
 

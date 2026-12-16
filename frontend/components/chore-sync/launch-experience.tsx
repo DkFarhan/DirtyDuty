@@ -4,9 +4,7 @@ import { useEffect, useState } from "react"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useHouseholds } from "@/lib/household/household-context"
 import styles from "./launch-experience.module.css"
-
-const MINIMUM_SPLASH_DURATION = 900
-const SPLASH_EXIT_DURATION = 180
+import { launchTiming } from "./launch-timing"
 
 /**
  * An ink-coloured splash layer: the dark ink on the light canvas, the dark logo's pale ink on the
@@ -71,7 +69,7 @@ export function LaunchExperience({
   useEffect(() => {
     const timeout = window.setTimeout(
       () => setMinimumDurationElapsed(true),
-      MINIMUM_SPLASH_DURATION,
+      launchTiming.minimumSplashMs,
     )
     return () => window.clearTimeout(timeout)
   }, [])
@@ -83,7 +81,7 @@ export function LaunchExperience({
 
   useEffect(() => {
     if (!isExiting || isComplete) return
-    const timeout = window.setTimeout(() => setIsComplete(true), SPLASH_EXIT_DURATION)
+    const timeout = window.setTimeout(() => setIsComplete(true), launchTiming.splashExitMs)
     return () => window.clearTimeout(timeout)
   }, [isComplete, isExiting])
 

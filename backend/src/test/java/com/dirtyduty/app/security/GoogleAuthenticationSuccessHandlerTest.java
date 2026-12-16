@@ -14,17 +14,29 @@ import com.dirtyduty.app.service.GoogleIdentityService.ResultType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.context.SecurityContextRepository;
 
 class GoogleAuthenticationSuccessHandlerTest {
+  /**
+   * The handler signs in through SessionCredentials, which sets this thread's security context; in
+   * a real request SecurityContextHolderFilter clears it. Left set, it leaks into later tests:
+   * spring-security-test's MockMvc copies it into every request of the next Spring test.
+   */
+  @AfterEach
+  void clearSecurityContext() {
+    SecurityContextHolder.clearContext();
+  }
+
   @Test
   void normalGoogleLoginDoesNotCountAsRecentReauthentication() throws Exception {
     MockHttpSession session = new MockHttpSession();

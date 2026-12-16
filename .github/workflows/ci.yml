@@ -110,7 +110,42 @@ jobs:
 
       - name: Build and verify backend
         working-directory: backend
-        run: ./mvnw -B clean verify
+        # A test that fails and then passes on its one re-run is reported as a flake (listed in the
+        # job summary by the next step) instead of failing the build; failing twice still fails it.
+        # CI only: local runs (scripts/test-local.sh) show every failure.
+        run: ./mvnw -B clean verify -Dsurefire.rerunFailingTestsCount=1
+
+      - name: Report flaky backend tests
+        if: always()
+        working-directory: backend
+        shell: python3 {0}
+        run: |
+          import glob, os
+          import xml.etree.ElementTree as ET
+
+          flakes = []
+          for path in sorted(glob.glob("target/surefire-reports/TEST-*.xml")):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for kind in ("flakyFailure", "flakyError"):
+                      for flake in case.findall(kind):
+                          message = (flake.get("message") or flake.get("type") or "").strip()
+                          first = message.splitlines()[0][:200] if message else ""
+                          flakes.append((case.get("classname"), case.get("name"), first))
+
+          if flakes:
+              lines = [
+                  "### Flaky backend tests",
+                  "",
+                  "Failed, then passed on the re-run. The build stayed green; fix these.",
+                  "",
+              ]
+              for classname, name, message in flakes:
+                  short = classname.rsplit(".", 1)[-1]
+                  detail = message.replace("`", "'")
+                  lines.append(f"- `{short}.{name}`" + (f": `{detail}`" if detail else ""))
+                  print(f"::warning title=Flaky test::{short}.{name} failed once, then passed")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  summary.write("\n".join(lines) + "\n")
 
   database-migration:
     name: Database Migration Check

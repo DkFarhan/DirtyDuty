@@ -45,53 +45,58 @@ describe("help and support screen", () => {
     window.history.replaceState({}, "", "/")
   })
 
-  it("renders collapsed categories and exposes only the selected category and FAQ answer", () => {
-    renderScreen()
+  // Long: renders and opens every help category; past 5 s on a loaded CI runner.
+  it(
+    "renders collapsed categories and exposes only the selected category and FAQ answer",
+    { timeout: 15_000 },
+    () => {
+      renderScreen()
 
-    expect(screen.getByRole("searchbox", { name: "Search help articles" })).toBeTruthy()
-    expect(faqCategories).toHaveLength(6)
-    expect(faqCategories.reduce((total, category) => total + category.items.length, 0)).toBe(30)
-    const gettingStarted = screen.getByRole("button", { name: /^Getting Started/ })
-    const membersRoles = screen.getByRole("button", { name: /^Members & Roles/ })
-    const chores = screen.getByRole("button", { name: /^Chores & Assignments/ })
-    const notifications = screen.getByRole("button", { name: /^Notifications/ })
-    const accountSecurity = screen.getByRole("button", { name: /^Account & Security/ })
-    const householdData = screen.getByRole("button", { name: /^Household Data/ })
-    const categoryButtons = [
-      gettingStarted,
-      membersRoles,
-      chores,
-      notifications,
-      accountSecurity,
-      householdData,
-    ]
-    for (const categoryButton of categoryButtons) {
-      expect(categoryButton.getAttribute("aria-expanded")).toBe("false")
-      expect(categoryButton.getAttribute("aria-controls")).toBeTruthy()
-    }
-    expect(
-      screen.queryByRole("button", { name: "How do I join an existing household?" }),
-    ).toBeNull()
+      expect(screen.getByRole("searchbox", { name: "Search help articles" })).toBeTruthy()
+      expect(faqCategories).toHaveLength(6)
+      expect(faqCategories.reduce((total, category) => total + category.items.length, 0)).toBe(30)
+      const gettingStarted = screen.getByRole("button", { name: /^Getting Started/ })
+      const membersRoles = screen.getByRole("button", { name: /^Members & Roles/ })
+      const chores = screen.getByRole("button", { name: /^Chores & Assignments/ })
+      const notifications = screen.getByRole("button", { name: /^Notifications/ })
+      const accountSecurity = screen.getByRole("button", { name: /^Account & Security/ })
+      const householdData = screen.getByRole("button", { name: /^Household Data/ })
+      const categoryButtons = [
+        gettingStarted,
+        membersRoles,
+        chores,
+        notifications,
+        accountSecurity,
+        householdData,
+      ]
+      for (const categoryButton of categoryButtons) {
+        expect(categoryButton.getAttribute("aria-expanded")).toBe("false")
+        expect(categoryButton.getAttribute("aria-controls")).toBeTruthy()
+      }
+      expect(
+        screen.queryByRole("button", { name: "How do I join an existing household?" }),
+      ).toBeNull()
 
-    fireEvent.click(gettingStarted)
-    expect(gettingStarted.getAttribute("aria-expanded")).toBe("true")
-    const gettingStartedQuestions = screen.getByRole("button", {
-      name: "How do I join an existing household?",
-    })
-    fireEvent.click(gettingStartedQuestions)
-    expect(gettingStartedQuestions.getAttribute("aria-expanded")).toBe("true")
-    expect(screen.getByText(/invite link and open it/)).toBeTruthy()
+      fireEvent.click(gettingStarted)
+      expect(gettingStarted.getAttribute("aria-expanded")).toBe("true")
+      const gettingStartedQuestions = screen.getByRole("button", {
+        name: "How do I join an existing household?",
+      })
+      fireEvent.click(gettingStartedQuestions)
+      expect(gettingStartedQuestions.getAttribute("aria-expanded")).toBe("true")
+      expect(screen.getByText(/invite link and open it/)).toBeTruthy()
 
-    fireEvent.click(membersRoles)
-    expect(membersRoles.getAttribute("aria-expanded")).toBe("true")
-    expect(gettingStarted.getAttribute("aria-expanded")).toBe("false")
-    expect(
-      screen.queryByRole("button", { name: "How do I join an existing household?" }),
-    ).toBeNull()
-    expect(
-      screen.getByRole("button", { name: "How do I invite someone to my household?" }),
-    ).toBeTruthy()
-  })
+      fireEvent.click(membersRoles)
+      expect(membersRoles.getAttribute("aria-expanded")).toBe("true")
+      expect(gettingStarted.getAttribute("aria-expanded")).toBe("false")
+      expect(
+        screen.queryByRole("button", { name: "How do I join an existing household?" }),
+      ).toBeNull()
+      expect(
+        screen.getByRole("button", { name: "How do I invite someone to my household?" }),
+      ).toBeTruthy()
+    },
+  )
 
   it("automatically opens matching categories during search, hides others, and resets when cleared", () => {
     renderScreen()

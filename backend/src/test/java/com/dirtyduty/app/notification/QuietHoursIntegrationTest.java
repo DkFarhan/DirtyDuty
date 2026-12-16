@@ -723,6 +723,11 @@ class QuietHoursIntegrationTest {
             List.of(recipient)));
   }
 
+  /**
+   * The push of the latest notification about this subject. Rows written in one transaction share
+   * created_at (NOW() is the transaction's start): an event post's creation push and its reminders
+   * for later, so the one due first (the push sent at once) breaks the tie, then the id.
+   */
   private Map<String, Object> delivery(UUID referenceId, UUID recipient) {
     return jdbc.queryForMap(
         """
@@ -730,7 +735,7 @@ class QuietHoursIntegrationTest {
             FROM notifications n
             JOIN notification_deliveries d ON d.notification_id=n.id AND d.channel='WEB_PUSH'
             WHERE n.reference_id=? AND n.recipient_user_id=?
-            ORDER BY n.created_at DESC LIMIT 1
+            ORDER BY n.created_at DESC, n.scheduled_at, n.id LIMIT 1
             """,
         referenceId,
         recipient);
