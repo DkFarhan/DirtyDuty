@@ -138,6 +138,7 @@ const JOB_MESSAGES = [
   /^Only a When needed chore can be flagged\.$/,
   /^This chore is already done\.$/,
   /^Assignment was not found in this household\.$/,
+  /^This chore was cancelled, so it can't be done\.$/,
 ]
 
 /** Ticking a chore's checklist steps (E12), as the server words them. */

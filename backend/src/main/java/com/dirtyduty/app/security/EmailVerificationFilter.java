@@ -65,11 +65,11 @@ public class EmailVerificationFilter extends OncePerRequestFilter {
   }
 
   private boolean isApiRequest(HttpServletRequest request) {
-    return request.getRequestURI().startsWith(request.getContextPath() + "/api/");
+    return RequestPaths.of(request).startsWith("/api/");
   }
 
   private boolean isVerificationEndpoint(HttpServletRequest request) {
-    String uri = request.getRequestURI().substring(request.getContextPath().length());
+    String uri = RequestPaths.of(request);
     if (uri.equals("/api/auth/me")
         || uri.equals("/api/auth/logout")
         || uri.equals("/api/auth/csrf")

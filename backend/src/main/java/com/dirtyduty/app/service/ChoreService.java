@@ -45,6 +45,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -202,7 +203,9 @@ public class ChoreService {
         categoriesFor(householdId), activeMembers, householdDefaultReminderMode(householdId));
   }
 
-  @Transactional(readOnly = true)
+  // One snapshot (repeatable read) for each chore, its schedule and its steps, so a response never
+  // pairs older fields with a newer version (an edit form would resubmit them unchallenged).
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<ChoreResponse> listChores(
       UUID householdId, boolean includeArchived, Authentication authentication) {
     authorize(householdId, authentication);
@@ -253,7 +256,8 @@ public class ChoreService {
     return created;
   }
 
-  @Transactional(readOnly = true)
+  // One snapshot: see listChores.
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ChoreResponse getChore(UUID householdId, UUID choreId, Authentication authentication) {
     authorize(householdId, authentication);
     return toResponse(findChore(householdId, choreId));
@@ -284,10 +288,8 @@ public class ChoreService {
     }
     // Optimistic locking (under the household lock, so two saves are checked one after the
     // other): an edit based on an older version is refused rather than overwriting the other one.
-    java.util.Optional<ChoreSchedule> current =
-        choreScheduleRepository.findByChore_IdAndHousehold_IdForUpdate(choreId, householdId);
-    long currentVersion = current.map(ChoreSchedule::getVersion).orElse(0L);
-    if (request.version() != null && request.version().longValue() != currentVersion) {
+    // The version lives on the chore, so a chore without a schedule is checked too.
+    if (request.version() != null && request.version().longValue() != chore.getVersion()) {
       throw new ChoreEditConflictException();
     }
     choreSteps.validate(request.steps());
@@ -302,19 +304,14 @@ public class ChoreService {
       choreRepository.save(chore);
       cancelPlannedReminders(chore.getId());
     }
-    bumpVersion(householdId, choreId);
+    bumpVersion(chore);
     return toResponse(chore);
   }
 
   /** Every saved change to a chore makes edit forms opened before it stale. */
-  private void bumpVersion(UUID householdId, UUID choreId) {
-    choreScheduleRepository
-        .findByChore_IdAndHousehold_IdForUpdate(choreId, householdId)
-        .ifPresent(
-            schedule -> {
-              schedule.setVersion(schedule.getVersion() + 1);
-              choreScheduleRepository.saveAndFlush(schedule);
-            });
+  private void bumpVersion(Chore chore) {
+    chore.setVersion(chore.getVersion() + 1);
+    choreRepository.saveAndFlush(chore);
   }
 
   @Transactional
@@ -328,9 +325,9 @@ public class ChoreService {
         .ifPresent(
             schedule -> {
               schedule.setActive(false);
-              schedule.setVersion(schedule.getVersion() + 1);
               occurrenceService.synchronizeSchedule(schedule);
             });
+    bumpVersion(chore);
     return toResponse(chore);
   }
 
@@ -355,10 +352,10 @@ public class ChoreService {
               schedule.setActive(true);
               // Its people were just checked, so it no longer needs someone.
               schedule.setNeedsSomeone(false);
-              schedule.setVersion(schedule.getVersion() + 1);
               occurrenceService.synchronizeSchedule(schedule, true, true);
             });
     chore.setActive(true);
+    bumpVersion(chore);
     return toResponse(chore);
   }
 
@@ -457,7 +454,9 @@ public class ChoreService {
         backstopDays =
             backstop ? (request.backstopDays() == null ? 2 : request.backstopDays()) : null;
         if (startsOn == null) {
-          startsOn = java.time.LocalDate.now(ZoneId.of(household.getTimezone()));
+          startsOn =
+              java.time.LocalDate.now(
+                  occurrenceService.clock().withZone(ZoneId.of(household.getTimezone())));
         }
       }
     }
@@ -894,7 +893,6 @@ public class ChoreService {
     java.util.Optional<ChoreSchedule> stored =
         choreScheduleRepository.findByChore_IdAndHousehold_Id(
             chore.getId(), chore.getHousehold().getId());
-    long scheduleVersion = stored.map(ChoreSchedule::getVersion).orElse(0L);
     ChoreScheduleResponse scheduleResponse =
         stored
             .map(
@@ -937,7 +935,7 @@ public class ChoreService {
         scheduleResponse,
         choreSteps.stepsOf(chore.getId()),
         chore.getReminderMode(),
-        scheduleVersion);
+        chore.getVersion());
   }
 
   private List<ChoreCategoryResponse> categoriesFor(UUID householdId) {

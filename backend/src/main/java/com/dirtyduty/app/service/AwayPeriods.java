@@ -29,7 +29,12 @@ public class AwayPeriods {
           "CHORE_TURN",
           "CHORE_OCCURRENCE_MOVED",
           "CHORE_OCCURRENCE_SKIPPED",
-          "CHORE_DONE_WITH_YOU");
+          "CHORE_DONE_WITH_YOU",
+          // Membership notices about turns (a summary over several chores, so they carry the
+          // household reference): not sent on an away delivery day, like the other chore types
+          // (dropped, not deferred until they are back).
+          "CHORE_TURN_MOVED",
+          "CHORE_COVERING");
 
   public record Period(
       UUID id, UUID userId, LocalDate startsOn, LocalDate endsOn, boolean levelled) {
@@ -91,7 +96,8 @@ public class AwayPeriods {
   /**
    * Whether a chore notification to {@code recipient} is held back because they are away: on the
    * occurrence's day, or on the day it would be delivered (so chore reminders stay off until they
-   * are back). Only chore types about an occurrence or a schedule are affected.
+   * are back). Only chore types about an occurrence, a schedule or (for membership notices about
+   * turns) the household are affected.
    */
   public boolean suppresses(
       String type, String referenceType, UUID referenceId, UUID recipient, OffsetDateTime at) {
@@ -104,6 +110,8 @@ public class AwayPeriods {
     } else if ("CHORE_SCHEDULE".equals(referenceType)) {
       householdSql =
           "SELECT household_id, NULL::date scheduled_for FROM chore_schedules WHERE id=?";
+    } else if ("HOUSEHOLD".equals(referenceType)) {
+      householdSql = "SELECT id household_id, NULL::date scheduled_for FROM households WHERE id=?";
     } else {
       return false;
     }

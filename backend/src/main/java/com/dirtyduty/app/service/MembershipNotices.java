@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.entity.ChoreSchedule;
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
 import java.time.LocalDate;
@@ -57,7 +58,8 @@ public class MembershipNotices {
   }
 
   /** One chore turn: the chore's name and its day. */
-  public record Turn(UUID scheduleId, String title, LocalDate day) {}
+  /** A turn of a chore: its schedule, title and day, and the occurrence it is. */
+  public record Turn(UUID scheduleId, String title, LocalDate day, UUID occurrenceId) {}
 
   // ---- Membership
   // --------------------------------------------------------------------------------
@@ -75,14 +77,17 @@ public class MembershipNotices {
   /** The new owner hears they own it; everyone else but the actor gets the household update. */
   public void ownerChanged(UUID householdId, UUID newOwnerId, String newOwnerName, UUID actorId) {
     if (!newOwnerId.equals(actorId)) {
-      publish(NEW_OWNER, householdId, "HOUSEHOLD_UPDATE", Map.of(), List.of(newOwnerId));
+      publish(
+          NEW_OWNER, householdId, "HOUSEHOLD_UPDATE", Map.of(), List.of(newOwnerId), newOwnerId);
     }
+    // About the new owner (not an actor): stored so the name goes if they later leave.
     publish(
         OWNER_CHANGED,
         householdId,
         "HOUSEHOLD_UPDATE",
         Map.of("member_name", newOwnerName),
-        activeMembersExcept(householdId, actorId, newOwnerId));
+        activeMembersExcept(householdId, actorId, newOwnerId),
+        newOwnerId);
   }
 
   /**
@@ -90,10 +95,12 @@ public class MembershipNotices {
    * the bins needs someone now that Ben has left."
    */
   public void needsSomeone(
-      UUID householdId, List<String> choreTitles, String memberName, UUID actorId) {
-    if (choreTitles.isEmpty()) {
+      UUID householdId, List<ChoreSchedule> schedules, String memberName, UUID actorId) {
+    if (schedules.isEmpty()) {
       return;
     }
+    List<String> choreTitles =
+        schedules.stream().map(schedule -> schedule.getChore().getTitle()).toList();
     List<UUID> managers =
         jdbc.queryForList(
             """
@@ -113,7 +120,9 @@ public class MembershipNotices {
             "Needs someone",
             "notification_message",
             needsSomeoneMessage(choreTitles, memberName)),
-        managers);
+        managers,
+        null,
+        choreRefs(schedules.stream().map(ChoreSchedule::getId).toList()));
   }
 
   static String needsSomeoneMessage(List<String> titles, String memberName) {
@@ -177,7 +186,9 @@ public class MembershipNotices {
                   moved.size() == 1 ? "Your turn moved" : "Your turns moved",
                   "notification_message",
                   turnsMovedMessage(moved, today)),
-              List.of(userId));
+              List.of(userId),
+              null,
+              turnRefs(moved, Turn::day, null));
         });
   }
 
@@ -198,7 +209,7 @@ public class MembershipNotices {
     jdbc.query(
         """
         SELECT DISTINCT ON (aa.user_id, a.schedule_id)
-               aa.user_id, a.schedule_id, a.title_snapshot, a.scheduled_for
+               aa.user_id, a.schedule_id, a.title_snapshot, a.scheduled_for, a.id
         FROM chore_assignments a
         JOIN chore_assignment_assignees aa ON aa.assignment_id=a.id
         JOIN household_memberships m
@@ -216,7 +227,8 @@ public class MembershipNotices {
                   new Turn(
                       scheduleId,
                       rs.getString("title_snapshot"),
-                      rs.getObject("scheduled_for", LocalDate.class)));
+                      rs.getObject("scheduled_for", LocalDate.class),
+                      rs.getObject("id", UUID.class)));
         },
         householdId,
         today(householdId));
@@ -229,21 +241,52 @@ public class MembershipNotices {
   /** An occurrence covered for an away member, and who covers it. */
   public record Cover(UUID occurrenceId, UUID userId) {}
 
-  /** Who covers which upcoming turn for {@code awayUserId} right now. */
-  public List<Cover> covers(UUID householdId, UUID awayUserId) {
-    return jdbc.query(
+  /**
+   * Who covers which upcoming turn, for every member a turn is covered for right now, keyed by the
+   * away member. A re-plan for one member's away time can also change (or bring back) turns covered
+   * for someone else who is still away.
+   */
+  public Map<UUID, List<Cover>> allCovers(UUID householdId) {
+    Map<UUID, List<Cover>> covers = new LinkedHashMap<>();
+    jdbc.query(
         """
-        SELECT a.id, aa.user_id FROM chore_assignments a
+        SELECT a.away_from_user_id, a.id, aa.user_id FROM chore_assignments a
         JOIN chore_assignment_assignees aa ON aa.assignment_id=a.id
-        WHERE a.household_id=? AND a.away_from_user_id=? AND a.status='PENDING'
-          AND a.scheduled_for>=? AND aa.user_id<>?
-        ORDER BY a.scheduled_for, a.id, aa.user_id
+        WHERE a.household_id=? AND a.away_from_user_id IS NOT NULL AND a.status='PENDING'
+          AND (a.scheduled_for>=? OR a.kind_snapshot<>'CALENDAR')
+          AND aa.user_id<>a.away_from_user_id
+        ORDER BY a.away_from_user_id, a.scheduled_for, a.id, aa.user_id
         """,
-        (rs, row) -> new Cover(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class)),
+        rs -> {
+          covers
+              .computeIfAbsent(
+                  rs.getObject("away_from_user_id", UUID.class), id -> new ArrayList<>())
+              .add(new Cover(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class)));
+        },
         householdId,
-        awayUserId,
-        today(householdId),
-        awayUserId);
+        today(householdId));
+    return covers;
+  }
+
+  /**
+   * {@link #covering} for every away member whose covers changed between {@code before} and {@code
+   * after} (both from {@link #allCovers}).
+   */
+  public void coveringAll(
+      UUID householdId, Map<UUID, List<Cover>> before, Map<UUID, List<Cover>> after, UUID actorId) {
+    after.forEach(
+        (awayUserId, covers) -> {
+          List<Cover> previous = before.getOrDefault(awayUserId, List.of());
+          if (previous.containsAll(covers)) {
+            return;
+          }
+          String awayName =
+              jdbc.query(
+                  "SELECT display_name FROM users WHERE id=?",
+                  rs -> rs.next() ? rs.getString(1) : MemberNames.FORMER_MEMBER,
+                  awayUserId);
+          covering(householdId, awayUserId, awayName, previous, covers, actorId);
+        });
   }
 
   /**
@@ -268,20 +311,34 @@ public class MembershipNotices {
     }
     added.forEach(
         (userId, occurrenceIds) -> {
+          // Each calendar turn's real day, for the held push's check (an open copy's "today" in
+          // the message is only how it reads, not a day to hold it to).
+          Map<UUID, LocalDate> calendarDays = new java.util.HashMap<>();
           List<Turn> turns =
               occurrenceIds.stream()
                   .map(
                       id ->
                           jdbc.queryForObject(
                               """
-                              SELECT schedule_id, title_snapshot, scheduled_for
+                              SELECT schedule_id, title_snapshot, kind_snapshot, scheduled_for,
+                                     -- An open copy whose day passed is due now: today.
+                                     CASE WHEN kind_snapshot<>'CALENDAR' AND scheduled_for<?
+                                          THEN CAST(? AS date) ELSE scheduled_for END turn_day
                               FROM chore_assignments WHERE id=?
                               """,
-                              (rs, row) ->
-                                  new Turn(
-                                      rs.getObject("schedule_id", UUID.class),
-                                      rs.getString("title_snapshot"),
-                                      rs.getObject("scheduled_for", LocalDate.class)),
+                              (rs, row) -> {
+                                if ("CALENDAR".equals(rs.getString("kind_snapshot"))) {
+                                  calendarDays.put(
+                                      id, rs.getObject("scheduled_for", LocalDate.class));
+                                }
+                                return new Turn(
+                                    rs.getObject("schedule_id", UUID.class),
+                                    rs.getString("title_snapshot"),
+                                    rs.getObject("turn_day", LocalDate.class),
+                                    id);
+                              },
+                              today,
+                              today,
                               id))
                   .sorted(Comparator.comparing(Turn::day).thenComparing(Turn::title))
                   .toList();
@@ -294,14 +351,16 @@ public class MembershipNotices {
                   "You're covering",
                   "notification_message",
                   coveringMessage(turns, awayName, today)),
-              List.of(userId));
+              List.of(userId),
+              null,
+              turnRefs(turns, turn -> calendarDays.get(turn.occurrenceId()), awayUserId));
         });
   }
 
   static String coveringMessage(List<Turn> turns, String awayName, LocalDate today) {
     String what =
         turns.size() == 1
-            ? turns.getFirst().title() + " on " + longDay(turns.getFirst().day(), today)
+            ? turns.getFirst().title() + " " + onDay(turns.getFirst().day(), today)
             : list(turns, today);
     return "You're covering " + what + " while " + awayName + " is away.";
   }
@@ -320,6 +379,12 @@ public class MembershipNotices {
     return turns.size() > NAMES_SHOWN
         ? text + " and " + (turns.size() - NAMES_SHOWN) + " more"
         : text;
+  }
+
+  /** "today", "tomorrow", else "on Thursday" (or "on Thursday, Dec 24"). */
+  static String onDay(LocalDate day, LocalDate today) {
+    String when = longDay(day, today);
+    return "today".equals(when) || "tomorrow".equals(when) ? when : "on " + when;
   }
 
   /** "today", "tomorrow", "Thursday" within the week ahead, else "Thursday, Dec 24". */
@@ -372,11 +437,114 @@ public class MembershipNotices {
       String category,
       Map<String, String> variables,
       List<UUID> recipients) {
+    publish(type, householdId, category, variables, recipients, null, null);
+  }
+
+  private void publish(
+      String type,
+      UUID householdId,
+      String category,
+      Map<String, String> variables,
+      List<UUID> recipients,
+      UUID subjectUserId) {
+    publish(type, householdId, category, variables, recipients, subjectUserId, null);
+  }
+
+  /**
+   * The household stays the reference (the scheduler finds the household from it); {@code
+   * subjectUserId} is who the notice is about and {@code choreRefs} the chores it names.
+   */
+  private void publish(
+      String type,
+      UUID householdId,
+      String category,
+      Map<String, String> variables,
+      List<UUID> recipients,
+      UUID subjectUserId,
+      String choreRefs) {
     if (recipients.isEmpty()) {
       return;
     }
     events.publish(
         new NotificationEvent(
-            type, null, householdId, "HOUSEHOLD", householdId, category, variables, recipients));
+            type, null, householdId, "HOUSEHOLD", householdId, category, variables, recipients),
+        subjectUserId,
+        choreRefs);
+  }
+
+  /**
+   * As {@link #choreRefs}, one entry per turn with its occurrence, the day it must still be on
+   * ({@code dayOf}, null for none) and, for coverage, who is away ({@code awayFrom}): a held push
+   * is also dropped once that turn isn't the recipient's any more (given back, reassigned, moved,
+   * done or cancelled) or is covered for someone else.
+   */
+  private String turnRefs(
+      List<Turn> turns, java.util.function.Function<Turn, LocalDate> dayOf, UUID awayFrom) {
+    if (turns.isEmpty()) {
+      return null;
+    }
+    Map<UUID, Object[]> chores = new java.util.HashMap<>();
+    jdbc.query(
+        """
+        SELECT s.id schedule_id, c.id chore_id, c.version FROM chore_schedules s
+        JOIN chores c ON c.id=s.chore_id
+        WHERE s.id IN (SELECT unnest(CAST(? AS uuid[])))
+        """,
+        rs -> {
+          chores.put(
+              rs.getObject("schedule_id", UUID.class),
+              new Object[] {rs.getObject("chore_id", UUID.class), rs.getLong("version")});
+        },
+        turns.stream()
+            .map(Turn::scheduleId)
+            .filter(java.util.Objects::nonNull)
+            .map(UUID::toString)
+            .distinct()
+            .collect(java.util.stream.Collectors.joining(",", "{", "}")));
+    List<String> refs = new ArrayList<>();
+    for (Turn turn : turns) {
+      Object[] chore = chores.get(turn.scheduleId());
+      if (chore == null || turn.occurrenceId() == null) {
+        continue;
+      }
+      LocalDate day = dayOf.apply(turn);
+      refs.add(
+          "{\"choreId\": \""
+              + chore[0]
+              + "\", \"version\": "
+              + chore[1]
+              + ", \"occurrenceId\": \""
+              + turn.occurrenceId()
+              + "\""
+              + (day == null ? "" : ", \"day\": \"" + day + "\"")
+              + (awayFrom == null ? "" : ", \"awayFrom\": \"" + awayFrom + "\"")
+              + "}");
+    }
+    return refs.isEmpty() ? null : "[" + String.join(", ", refs) + "]";
+  }
+
+  /**
+   * The chores of these schedules at their current edit version, as stored on the event: {@code
+   * [{"choreId": "...", "version": n}]}. A push held for quiet hours is dropped if any of them was
+   * paused, archived or edited before it goes (QuietHoursRelease).
+   */
+  private String choreRefs(Collection<UUID> scheduleIds) {
+    List<UUID> ids = scheduleIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+    if (ids.isEmpty()) {
+      return null;
+    }
+    return jdbc.queryForObject(
+        """
+        SELECT jsonb_agg(jsonb_build_object('choreId', c.id, 'version', c.version) ORDER BY c.id)
+               ::text
+        FROM chores c
+        WHERE c.id IN (
+            SELECT s.chore_id FROM chore_schedules s
+            WHERE s.id IN (SELECT unnest(CAST(? AS uuid[]))))
+        """,
+        String.class,
+        ids.stream()
+            .map(UUID::toString)
+            .collect(java.util.stream.Collectors.joining(",", "{", "}")));
   }
 }

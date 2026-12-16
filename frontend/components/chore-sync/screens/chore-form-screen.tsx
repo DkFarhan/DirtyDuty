@@ -148,6 +148,15 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [conflict, setConflict] = useState(false)
   /** Bumped by Reload to load the chore again. */
   const [reloads, setReloads] = useState(0)
+  /** Reload after a conflict failed: the edit stays, with Retry. */
+  const [reloadFailed, setReloadFailed] = useState(false)
+  /**
+   * The household and chore a conflict Reload (or Retry) was asked for, until that load ends. Only
+   * that load keeps the form open on failure; any other load (another chore or household) shows
+   * the usual error.
+   */
+  const conflictReloadTarget = useRef<string | null>(null)
+  const loadTarget = `${householdId ?? ""}:${isEditing ? (editingChoreId ?? "") : ""}`
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -204,6 +213,10 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
       return
     }
     let cancelled = false
+    // Reload after a conflict: a failure keeps the form (and its edit) open with Retry.
+    // Cleared when this load settles, not here, so a run that is cancelled and run again (Strict
+    // Mode) still counts as the Reload.
+    const reloading = conflictReloadTarget.current === loadTarget
     setLoading(true)
     setLoadError(null)
     const draft = isEditing ? null : choreDraft
@@ -262,12 +275,20 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         setOptions(nextOptions)
         setValues(nextValues)
         setSavedValues(JSON.stringify(nextValues))
+        conflictReloadTarget.current = null
         setConflict(false)
+        setReloadFailed(false)
         setSaveError(null)
         // "Choose who" on a chore that needs someone opens straight on Who.
         if (loaded && editChoreStep === "who") setSheet("who")
       } catch (cause) {
-        if (!cancelled) {
+        if (cancelled) return
+        conflictReloadTarget.current = null
+        if (reloading) {
+          setReloadFailed(true)
+        } else {
+          setConflict(false)
+          setReloadFailed(false)
           setLoadError(
             cause instanceof ApiError
               ? cause.message
@@ -284,7 +305,16 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     }
     // The draft and the opening step are read once, when the form opens, so they aren't
     // dependencies; Reload (reloads) loads the chore again.
-  }, [editingChoreId, householdId, isEditing, missingChore, reloads, timezone, viewerId])
+  }, [
+    editingChoreId,
+    householdId,
+    isEditing,
+    loadTarget,
+    missingChore,
+    reloads,
+    timezone,
+    viewerId,
+  ])
 
   // "What needs doing?" gets focus when a new chore's form appears.
   const ready = values !== null
@@ -857,15 +887,20 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
           {conflict && (
             <div className={styles.footerConflict} role="alert">
               <p className={styles.footerError}>
-                Someone else changed this chore. Reload to see their changes.
+                {reloadFailed
+                  ? "Their changes couldn't be loaded. Check your connection and try again."
+                  : "Someone else changed this chore. Reload to see their changes."}
               </p>
               <button
                 className={styles.footerConflictAction}
-                onClick={() => setReloads((count) => count + 1)}
+                onClick={() => {
+                  conflictReloadTarget.current = loadTarget
+                  setReloads((count) => count + 1)
+                }}
                 type="button"
               >
                 <RefreshCw aria-hidden="true" size={14} />
-                Reload
+                {reloadFailed ? "Retry" : "Reload"}
               </button>
             </div>
           )}

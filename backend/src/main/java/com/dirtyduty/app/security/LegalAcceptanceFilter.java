@@ -57,7 +57,7 @@ public class LegalAcceptanceFilter extends OncePerRequestFilter {
   }
 
   private boolean isBusinessApi(HttpServletRequest request) {
-    return request.getRequestURI().startsWith(request.getContextPath() + "/api/")
-        && !request.getRequestURI().startsWith(request.getContextPath() + "/api/auth/");
+    String path = RequestPaths.of(request);
+    return path.startsWith("/api/") && !path.startsWith("/api/auth/");
   }
 }

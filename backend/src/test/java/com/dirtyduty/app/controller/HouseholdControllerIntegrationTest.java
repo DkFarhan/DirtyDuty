@@ -2573,7 +2573,7 @@ class HouseholdControllerIntegrationTest {
     UUID choreId =
         UUID.fromString(
             objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
-    jdbcTemplate.update("UPDATE chore_schedules SET version=200 WHERE chore_id=?", choreId);
+    jdbcTemplate.update("UPDATE chores SET version=200 WHERE id=?", choreId);
 
     mockMvc
         .perform(
@@ -4519,8 +4519,6 @@ class HouseholdControllerIntegrationTest {
   /** The version an edit form would have loaded for the chore (0 before it has a schedule). */
   private long choreVersion(UUID choreId) {
     return jdbcTemplate.queryForObject(
-        "SELECT COALESCE((SELECT version FROM chore_schedules WHERE chore_id=?), 0)",
-        Long.class,
-        choreId);
+        "SELECT version FROM chores WHERE id=?", Long.class, choreId);
   }
 }
