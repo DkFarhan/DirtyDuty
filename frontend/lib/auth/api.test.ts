@@ -321,6 +321,30 @@ describe("auth API client", () => {
     })
   })
 
+  it("shows why a cancelled turn can't be completed and hides other completion details", async () => {
+    const failure = (message: string) =>
+      new Response(JSON.stringify({ message }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      })
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ token: "csrf-token", headerName: "X-CSRF-TOKEN" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(failure("This chore was cancelled, so it can't be done."))
+      .mockResolvedValueOnce(failure("Internal validation detail"))
+
+    await expect(api.post("/api/households/h/assignments/a/complete")).rejects.toMatchObject({
+      message: "This chore was cancelled, so it can't be done.",
+    })
+    await expect(api.post("/api/households/h/assignments/a/complete")).rejects.toMatchObject({
+      message: "Please check your information and try again.",
+    })
+  })
+
   it("shows the known chore-category messages and hides anything else", async () => {
     const csrf = () =>
       new Response(JSON.stringify({ token: "csrf-token", headerName: "X-CSRF-TOKEN" }), {

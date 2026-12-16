@@ -333,7 +333,12 @@ public class QuietHoursRelease {
                                  AND (ref->>'day' IS NULL
                                       OR a.scheduled_for=CAST(ref->>'day' AS date))
                                  AND (e.event_type<>'CHORE_COVERING'
-                                      OR a.away_from_user_id IS NOT NULL)))))
+                                      OR a.away_from_user_id IS NOT NULL)
+                                 -- Still covered for the same person (a re-plan can move the
+                                 -- cover to someone else who is away).
+                                 AND (ref->>'awayFrom' IS NULL
+                                      OR a.away_from_user_id
+                                         =CAST(ref->>'awayFrom' AS uuid))))))
                 """,
             Boolean.class,
             item.eventId(),

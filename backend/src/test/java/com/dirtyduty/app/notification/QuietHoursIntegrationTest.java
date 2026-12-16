@@ -560,8 +560,57 @@ class QuietHoursIntegrationTest {
     assertThat(coveringPushes(ana)).containsExactlyInAnyOrder("CANCELLED", "SENT");
   }
 
+  /**
+   * CodeRabbit 1 and 2: a held "you're covering" push is dropped once a re-plan covers the turn for
+   * someone else, or the turn moved to another day; unchanged coverage still goes.
+   */
+  @Test
+  void aHeldCoveringPushIsDroppedIfTheCoverOrTheDayChangedOvernight() {
+    UUID carl = createUser("Carl");
+    addMember(householdId, carl);
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID coverMoved = assignment("Dishes", ana, null);
+    UUID dayMoved = assignment("Bins", ana, null);
+    UUID unchanged = assignment("Laundry", ana, null);
+    for (UUID turn : List.of(coverMoved, dayMoved, unchanged)) {
+      jdbc.update("UPDATE chore_assignments SET away_from_user_id=? WHERE id=?", ben, turn);
+      coveringTurn(ana, turn, ", \"day\": \"2030-03-14\", \"awayFrom\": \"" + ben + "\"");
+    }
+    // Overnight: Ben is back but Carl is away, and Ana covers Dishes for Carl now; Bins moved.
+    jdbc.update("UPDATE chore_assignments SET away_from_user_id=? WHERE id=?", carl, coverMoved);
+    jdbc.update(
+        "UPDATE chore_assignments SET scheduled_for=DATE '2030-03-15' WHERE id=?", dayMoved);
+
+    morning();
+
+    assertThat(coveringStatus(ana, coverMoved)).isEqualTo("CANCELLED");
+    assertThat(coveringStatus(ana, dayMoved)).isEqualTo("CANCELLED");
+    assertThat(coveringStatus(ana, unchanged)).isEqualTo("SENT");
+  }
+
+  /** The push status of the covering notice whose reference names {@code occurrence}. */
+  private String coveringStatus(UUID recipient, UUID occurrence) {
+    return jdbc.queryForObject(
+        """
+            SELECT d.status FROM notifications n
+            JOIN notification_events e ON e.id=n.event_id
+            JOIN notification_deliveries d ON d.notification_id=n.id AND d.channel='WEB_PUSH'
+            WHERE n.recipient_user_id=? AND n.type='CHORE_COVERING'
+              AND e.chore_refs->0->>'occurrenceId'=?
+            """,
+        String.class,
+        recipient,
+        occurrence.toString());
+  }
+
   /** A "you're covering" notice naming one turn, as MembershipNotices stores it. */
   private void coveringTurn(UUID recipient, UUID occurrence) {
+    coveringTurn(recipient, occurrence, "");
+  }
+
+  /** As above, with the extra reference fields MembershipNotices adds (away member, day). */
+  private void coveringTurn(UUID recipient, UUID occurrence, String extra) {
     UUID chore =
         jdbc.queryForObject(
             "SELECT chore_id FROM chore_assignments WHERE id=?", UUID.class, occurrence);
@@ -584,7 +633,9 @@ class QuietHoursIntegrationTest {
             + chore
             + "\", \"version\": 0, \"occurrenceId\": \""
             + occurrence
-            + "\"}]");
+            + "\""
+            + extra
+            + "}]");
   }
 
   /**

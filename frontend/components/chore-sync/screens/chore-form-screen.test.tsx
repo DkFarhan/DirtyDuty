@@ -1010,6 +1010,35 @@ describe("ChoreFormScreen · quick create", () => {
       expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
     })
 
+    it("shows the load error, not stale values, when another chore fails to load after a Reload", async () => {
+      mocks.get.mockResolvedValue({ ...savedChore, version: 3 })
+      mocks.update.mockRejectedValueOnce(
+        new ApiError(
+          "Someone else changed this chore. Reload to see their changes.",
+          409,
+          "conflict",
+          { status: 409, error: "CHORE_EDIT_CONFLICT" },
+        ),
+      )
+      const view = render(<ChoreFormScreen theme="dark" />)
+      await screen.findByLabelText("What needs doing?", undefined, { timeout: 5_000 })
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+      mocks.get.mockResolvedValue({ ...savedChore, title: "Bins (their change)", version: 4 })
+      fireEvent.click(await screen.findByRole("button", { name: "Reload" }))
+      await waitFor(() => expect(nameInput().value).toBe("Bins (their change)"))
+
+      // Another chore opens and fails to load: the usual error, not the old chore's values.
+      mocks.editingChoreId = "chore-2"
+      mocks.get.mockRejectedValue(
+        new ApiError("Chore was not found in this household.", 404, "validation"),
+      )
+      view.rerender(<ChoreFormScreen theme="dark" />)
+
+      expect(await screen.findByText("Chore was not found in this household.")).toBeTruthy()
+      expect(screen.queryByLabelText("What needs doing?")).toBeNull()
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
+    })
+
     it("opens on Who for Choose who on a chore that needs someone", async () => {
       mocks.editChoreStep = "who"
       mocks.get.mockResolvedValue({

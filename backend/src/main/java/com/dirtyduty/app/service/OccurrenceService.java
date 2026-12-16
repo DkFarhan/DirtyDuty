@@ -281,6 +281,19 @@ public class OccurrenceService {
       }
     }
 
+    // Moved turns from a day now past come back first, so the picks below count them (a rotation
+    // would otherwise give the next turn to whoever gets the moved one).
+    boolean reviveExitCancelled =
+        userInitiatedEdit
+            || everyone
+            || (replanningExit.get()
+                && schedule.getAssignmentStrategy() != AssignmentStrategy.MANUAL);
+    if (enabled && reviveExitCancelled) {
+      reviveMovedExitCancelled(schedule, household, today);
+    }
+    if (enabled) {
+      resumeMovedAwayPaused(schedule, household, today);
+    }
     for (LocalDate date : dates) {
       OffsetDateTime dueAt =
           schedule.getDueTime() == null ? null : dueAt(date, schedule.getDueTime(), zone);
@@ -489,16 +502,43 @@ public class OccurrenceService {
         ensureLegacyAssigneeRelation(occurrenceId, household.getId());
       }
     }
-    boolean reviveExitCancelled =
-        userInitiatedEdit
-            || everyone
-            || (replanningExit.get()
-                && schedule.getAssignmentStrategy() != AssignmentStrategy.MANUAL);
-    if (enabled && reviveExitCancelled) {
-      reviveMovedExitCancelled(schedule, household, today);
-    }
     if (!"FREQ=ONCE".equals(schedule.getRecurrenceRule())) {
       publishNewRecurringAssigneeAnnouncements(schedule, today);
+    }
+  }
+
+  /**
+   * Turns moved from a day now past to today or later and paused for away mode (everyone who would
+   * do it was away on the day they moved to). The loop above goes by planned date, so it never sees
+   * them: each is checked again on the day it is on and comes back with its people once someone can
+   * do it; otherwise it stays paused.
+   */
+  private void resumeMovedAwayPaused(ChoreSchedule schedule, Household household, LocalDate today) {
+    List<Map<String, Object>> paused =
+        jdbc.queryForList(
+            """
+                SELECT id, scheduled_for FROM chore_assignments
+                WHERE schedule_id=? AND household_id=? AND kind_snapshot='CALENDAR'
+                  AND status='SKIPPED' AND away_paused
+                  AND planned_for<? AND scheduled_for>=?
+                ORDER BY scheduled_for, id
+                FOR UPDATE
+                """,
+            schedule.getId(),
+            household.getId(),
+            today,
+            today);
+    for (Map<String, Object> row : paused) {
+      UUID occurrenceId = (UUID) row.get("id");
+      LocalDate day = toLocalDate(row.get("scheduled_for"));
+      Selection selection = selection(schedule, day, occurrenceId);
+      List<UUID> assignees = activeMembersOnly(household.getId(), selection.assignees());
+      if (selection.paused() || assignees.isEmpty()) {
+        continue;
+      }
+      resumeAwayPaused(
+          household.getId(), occurrenceId, new Selection(assignees, selection.awayFrom(), false));
+      noteAssigned(schedule, occurrenceId, day, assignees);
     }
   }
 

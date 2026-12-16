@@ -380,6 +380,10 @@ class MembershipExitReplanIntegrationTest {
                 + MembershipNotices.onDay(bensDay, WED)
                 + " while Ben is away.");
     assertThat(notices(MembershipNotices.COVERING, ben)).isEmpty();
+    // The held push is checked against the turn's real day and who it is covered for.
+    assertThat(coveringRefs(coverer))
+        .contains("\"day\": \"" + bensDay + "\"")
+        .contains("\"awayFrom\": \"" + ben + "\"");
   }
 
   // ---- Edit conflicts
@@ -713,6 +717,75 @@ class MembershipExitReplanIntegrationTest {
     List<String> sent = notices(MembershipNotices.COVERING, other);
     assertThat(sent).hasSize(1);
     assertThat(sent.getFirst()).startsWith("You're covering Buy groceries today while ");
+    // An open copy's "today" is only how the message reads: no day to hold the push to.
+    assertThat(coveringRefs(other))
+        .doesNotContain("\"day\"")
+        .contains("\"awayFrom\": \"" + holder + "\"");
+  }
+
+  private String coveringRefs(UUID recipient) {
+    return jdbc.queryForObject(
+        """
+        SELECT e.chore_refs::text FROM notifications n
+        JOIN notification_events e ON e.id=n.event_id
+        WHERE e.household_id=? AND n.type='CHORE_COVERING' AND n.recipient_user_id=?
+        """,
+        String.class,
+        householdId,
+        recipient);
+  }
+
+  /**
+   * CodeRabbit 3: a moved turn brought back while its new person is away on the day it moved to
+   * waits for them, and is theirs again when their away time ends.
+   */
+  @Test
+  void aRevivedMovedTurnPausedForAwayResumesWhenTheAwayTimeEnds() {
+    UUID bins =
+        choreService
+            .createChore(
+                householdId,
+                request(
+                    "Take out the bins",
+                    schedule("FREQ=WEEKLY;BYDAY=WE", AssignmentStrategy.FIXED, List.of(ben), 1)),
+                auth(owner))
+            .id();
+    UUID moved =
+        jdbc.queryForObject(
+            "SELECT id FROM chore_assignments WHERE chore_id=? AND planned_for=?",
+            UUID.class,
+            bins,
+            WED);
+    LocalDate friday = WED.plusDays(2);
+    occurrenceService.move(householdId, moved, friday, null, auth(owner));
+    pin(THU.atTime(14, 0).atOffset(ZoneOffset.UTC));
+    exit(Exit.LEAVE);
+    awayModeService.set(
+        householdId, ana, new AwayPeriodRequest(friday, friday, false, false), auth(ana));
+
+    choreService.updateChore(
+        householdId,
+        bins,
+        request(
+            "Take out the bins",
+            schedule("FREQ=WEEKLY;BYDAY=WE", AssignmentStrategy.FIXED, List.of(ana), 1)),
+        auth(owner));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status || ' ' || away_paused FROM chore_assignments WHERE id=?",
+                String.class,
+                moved))
+        .isEqualTo("SKIPPED true");
+
+    awayModeService.endNow(householdId, ana, auth(ana));
+
+    assertThat(statusOf(moved)).isEqualTo("PENDING false");
+    assertThat(
+            jdbc.queryForList(
+                "SELECT user_id FROM chore_assignment_assignees WHERE assignment_id=?",
+                UUID.class,
+                moved))
+        .containsExactly(ana);
   }
 
   private String statusOf(UUID assignment) {

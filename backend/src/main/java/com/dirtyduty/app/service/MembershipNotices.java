@@ -188,7 +188,7 @@ public class MembershipNotices {
                   turnsMovedMessage(moved, today)),
               List.of(userId),
               null,
-              turnRefs(moved, true));
+              turnRefs(moved, Turn::day, null));
         });
   }
 
@@ -282,24 +282,32 @@ public class MembershipNotices {
     }
     added.forEach(
         (userId, occurrenceIds) -> {
+          // Each calendar turn's real day, for the held push's check (an open copy's "today" in
+          // the message is only how it reads, not a day to hold it to).
+          Map<UUID, LocalDate> calendarDays = new java.util.HashMap<>();
           List<Turn> turns =
               occurrenceIds.stream()
                   .map(
                       id ->
                           jdbc.queryForObject(
                               """
-                              SELECT schedule_id, title_snapshot,
+                              SELECT schedule_id, title_snapshot, kind_snapshot, scheduled_for,
                                      -- An open copy whose day passed is due now: today.
                                      CASE WHEN kind_snapshot<>'CALENDAR' AND scheduled_for<?
                                           THEN CAST(? AS date) ELSE scheduled_for END turn_day
                               FROM chore_assignments WHERE id=?
                               """,
-                              (rs, row) ->
-                                  new Turn(
-                                      rs.getObject("schedule_id", UUID.class),
-                                      rs.getString("title_snapshot"),
-                                      rs.getObject("turn_day", LocalDate.class),
-                                      id),
+                              (rs, row) -> {
+                                if ("CALENDAR".equals(rs.getString("kind_snapshot"))) {
+                                  calendarDays.put(
+                                      id, rs.getObject("scheduled_for", LocalDate.class));
+                                }
+                                return new Turn(
+                                    rs.getObject("schedule_id", UUID.class),
+                                    rs.getString("title_snapshot"),
+                                    rs.getObject("turn_day", LocalDate.class),
+                                    id);
+                              },
                               today,
                               today,
                               id))
@@ -316,7 +324,7 @@ public class MembershipNotices {
                   coveringMessage(turns, awayName, today)),
               List.of(userId),
               null,
-              turnRefs(turns, false));
+              turnRefs(turns, turn -> calendarDays.get(turn.occurrenceId()), awayUserId));
         });
   }
 
@@ -436,11 +444,13 @@ public class MembershipNotices {
   }
 
   /**
-   * As {@link #choreRefs}, one entry per turn with its occurrence (and, for a moved turn, the day
-   * it moved to): a held push is also dropped once that turn isn't the recipient's any more (given
-   * back, reassigned, moved again, done or cancelled).
+   * As {@link #choreRefs}, one entry per turn with its occurrence, the day it must still be on
+   * ({@code dayOf}, null for none) and, for coverage, who is away ({@code awayFrom}): a held push
+   * is also dropped once that turn isn't the recipient's any more (given back, reassigned, moved,
+   * done or cancelled) or is covered for someone else.
    */
-  private String turnRefs(List<Turn> turns, boolean withDay) {
+  private String turnRefs(
+      List<Turn> turns, java.util.function.Function<Turn, LocalDate> dayOf, UUID awayFrom) {
     if (turns.isEmpty()) {
       return null;
     }
@@ -468,6 +478,7 @@ public class MembershipNotices {
       if (chore == null || turn.occurrenceId() == null) {
         continue;
       }
+      LocalDate day = dayOf.apply(turn);
       refs.add(
           "{\"choreId\": \""
               + chore[0]
@@ -476,7 +487,8 @@ public class MembershipNotices {
               + ", \"occurrenceId\": \""
               + turn.occurrenceId()
               + "\""
-              + (withDay ? ", \"day\": \"" + turn.day() + "\"" : "")
+              + (day == null ? "" : ", \"day\": \"" + day + "\"")
+              + (awayFrom == null ? "" : ", \"awayFrom\": \"" + awayFrom + "\"")
               + "}");
     }
     return refs.isEmpty() ? null : "[" + String.join(", ", refs) + "]";
