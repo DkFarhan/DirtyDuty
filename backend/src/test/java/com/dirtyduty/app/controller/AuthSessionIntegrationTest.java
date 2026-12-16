@@ -25,6 +25,7 @@ import com.dirtyduty.app.service.LegalAcceptanceService;
 import com.dirtyduty.app.service.LegalDocumentVersions;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -163,6 +164,15 @@ class AuthSessionIntegrationTest {
           .andExpect(status().isForbidden())
           .andExpect(jsonPath("$.code").value("EMAIL_VERIFICATION_REQUIRED"));
     }
+    // An encoded path reaches the same controller, so it gets the same answer.
+    mockMvc
+        .perform(get(URI.create("/%61pi/households")).cookie(session))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("EMAIL_VERIFICATION_REQUIRED"));
+    mockMvc
+        .perform(get(URI.create("/%61pi/auth/me")).cookie(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.emailVerified").value(false));
     mockMvc
         .perform(get("/api/auth/me").cookie(session))
         .andExpect(status().isOk())
@@ -471,6 +481,10 @@ class AuthSessionIntegrationTest {
     mockMvc.perform(get("/api/auth/csrf").cookie(session)).andExpect(status().isOk());
     mockMvc
         .perform(get("/api/households").cookie(session))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("LEGAL_ACCEPTANCE_REQUIRED"));
+    mockMvc
+        .perform(get(URI.create("/%61pi/households")).cookie(session))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("LEGAL_ACCEPTANCE_REQUIRED"));
     mockMvc

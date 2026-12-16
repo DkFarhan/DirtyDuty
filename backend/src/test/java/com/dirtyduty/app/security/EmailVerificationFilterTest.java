@@ -46,6 +46,30 @@ class EmailVerificationFilterTest {
   }
 
   @Test
+  void matchesTheDecodedPathSoAnEncodedApiPathIsBlockedToo() throws Exception {
+    when(verification.isVerified("pending@example.com")).thenReturn(false);
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(
+                "pending@example.com", null, java.util.List.of()));
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/%61pi/households");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    FilterChain chain = org.mockito.Mockito.mock(FilterChain.class);
+
+    filter.doFilter(request, response, chain);
+
+    assertThat(response.getStatus()).isEqualTo(403);
+    assertThat(response.getContentAsString()).contains("EMAIL_VERIFICATION_REQUIRED");
+    verifyNoInteractions(chain);
+
+    // The exemptions match the decoded path as well.
+    MockHttpServletRequest exempt = new MockHttpServletRequest("GET", "/%61pi/auth/me");
+    MockHttpServletResponse exemptResponse = new MockHttpServletResponse();
+    filter.doFilter(exempt, exemptResponse, chain);
+    verify(chain).doFilter(exempt, exemptResponse);
+  }
+
+  @Test
   void keepsSessionAndVerificationRoutesAvailableBeforeVerification() throws Exception {
     SecurityContextHolder.getContext()
         .setAuthentication(

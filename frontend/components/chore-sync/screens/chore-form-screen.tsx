@@ -148,6 +148,8 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [conflict, setConflict] = useState(false)
   /** Bumped by Reload to load the chore again. */
   const [reloads, setReloads] = useState(0)
+  /** Reload after a conflict failed: the edit stays, with Retry. */
+  const [reloadFailed, setReloadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -204,6 +206,8 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
       return
     }
     let cancelled = false
+    // Reload after a conflict: a failure keeps the form (and its edit) open with Retry.
+    const reloading = reloads > 0
     setLoading(true)
     setLoadError(null)
     const draft = isEditing ? null : choreDraft
@@ -263,11 +267,15 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         setValues(nextValues)
         setSavedValues(JSON.stringify(nextValues))
         setConflict(false)
+        setReloadFailed(false)
         setSaveError(null)
         // "Choose who" on a chore that needs someone opens straight on Who.
         if (loaded && editChoreStep === "who") setSheet("who")
       } catch (cause) {
-        if (!cancelled) {
+        if (cancelled) return
+        if (reloading) {
+          setReloadFailed(true)
+        } else {
           setLoadError(
             cause instanceof ApiError
               ? cause.message
@@ -857,7 +865,9 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
           {conflict && (
             <div className={styles.footerConflict} role="alert">
               <p className={styles.footerError}>
-                Someone else changed this chore. Reload to see their changes.
+                {reloadFailed
+                  ? "Their changes couldn't be loaded. Check your connection and try again."
+                  : "Someone else changed this chore. Reload to see their changes."}
               </p>
               <button
                 className={styles.footerConflictAction}
@@ -865,7 +875,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
                 type="button"
               >
                 <RefreshCw aria-hidden="true" size={14} />
-                Reload
+                {reloadFailed ? "Retry" : "Reload"}
               </button>
             </div>
           )}

@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.service.AwayPeriods;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -25,7 +26,10 @@ import org.springframework.stereotype.Service;
  *
  * <ol>
  *   <li>Held pushes that no longer apply are dropped (the chore was done, skipped or given away;
- *       the post was deleted, fixed or is past; the list item was bought or isn't needed today).
+ *       the post was deleted, fixed or is past; the list item was bought or isn't needed today),
+ *       and so are pushes the person no longer wants: the type was switched off, or (for chore
+ *       pushes) they are away on the delivery day, or a chore a membership notice names was paused,
+ *       archived or edited since.
  *   <li>Pushes about one subject collapse: one chore keeps its most advanced reminder (overdue, due
  *       now, due soon, assigned), one post or one list keeps its latest push.
  *   <li>One or two left go as themselves, most important first, the second 5 minutes later.
@@ -57,12 +61,17 @@ public class QuietHoursRelease {
   private final JdbcTemplate jdbc;
   private final QuietHoursService quietHours;
   private final WebPushNotificationProvider webPush;
+  private final AwayPeriods awayPeriods;
 
   public QuietHoursRelease(
-      JdbcTemplate jdbc, QuietHoursService quietHours, WebPushNotificationProvider webPush) {
+      JdbcTemplate jdbc,
+      QuietHoursService quietHours,
+      WebPushNotificationProvider webPush,
+      AwayPeriods awayPeriods) {
     this.jdbc = jdbc;
     this.quietHours = quietHours;
     this.webPush = webPush;
+    this.awayPeriods = awayPeriods;
   }
 
   /** Releases the pushes held for these people whose window has ended (or who turned it off). */
@@ -77,8 +86,9 @@ public class QuietHoursRelease {
     List<Held> held =
         jdbc.query(
             """
-                SELECT n.id, n.recipient_user_id, n.type, n.title, n.reference_type,
-                       n.reference_id, n.status, n.expires_at, n.created_at, d.quiet_held_until
+                SELECT n.id, n.recipient_user_id, n.type, n.category, n.title, n.reference_type,
+                       n.reference_id, n.status, n.expires_at, n.created_at, d.quiet_held_until,
+                       n.event_id
                 FROM notifications n
                 JOIN notification_deliveries d ON d.notification_id=n.id AND d.channel='WEB_PUSH'
                 WHERE d.quiet_held_until IS NOT NULL AND d.status IN ('PENDING', 'FAILED')
@@ -92,13 +102,15 @@ public class QuietHoursRelease {
                     rs.getObject("id", UUID.class),
                     rs.getObject("recipient_user_id", UUID.class),
                     rs.getString("type"),
+                    rs.getString("category"),
                     rs.getString("title"),
                     rs.getString("reference_type"),
                     rs.getObject("reference_id", UUID.class),
                     rs.getString("status"),
                     rs.getObject("expires_at", OffsetDateTime.class),
                     rs.getObject("created_at", OffsetDateTime.class),
-                    rs.getObject("quiet_held_until", OffsetDateTime.class)),
+                    rs.getObject("quiet_held_until", OffsetDateTime.class),
+                    rs.getObject("event_id", UUID.class)),
             args.toArray());
     Map<UUID, List<Held>> byRecipient =
         held.stream()
@@ -243,6 +255,18 @@ public class QuietHoursRelease {
     if (item.expiresAt() != null && !item.expiresAt().isAfter(now)) {
       return true;
     }
+    // Checked again at release, as the delivery path checks them: the type may have been switched
+    // off, or an away period added, while it was held.
+    if (!NotificationPreferences.enabled(jdbc, item.type(), item.category(), item.recipientId())) {
+      return true;
+    }
+    if (awayPeriods.suppresses(
+        item.type(), item.referenceType(), item.referenceId(), item.recipientId(), now)) {
+      return true;
+    }
+    if (namedChoreChanged(item)) {
+      return true;
+    }
     if (item.referenceId() == null) {
       return false;
     }
@@ -274,6 +298,46 @@ public class QuietHoursRelease {
                       item.referenceId()));
       default -> false;
     };
+  }
+
+  /**
+   * A membership notice (coverage, moved turns, needs someone) stores the chores it names at their
+   * edit version, and coverage and moved-turn notices the turns too. If any chore was paused,
+   * archived, deleted or edited since, or a turn is no longer the recipient's (given back,
+   * reassigned, moved again, done or cancelled), the push would be wrong, so it doesn't go.
+   */
+  private boolean namedChoreChanged(Held item) {
+    if (item.eventId() == null) {
+      return false;
+    }
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM notification_events e
+                    CROSS JOIN LATERAL jsonb_array_elements(e.chore_refs) ref
+                    LEFT JOIN chores c ON c.id=CAST(ref->>'choreId' AS uuid)
+                    WHERE e.id=? AND e.chore_refs IS NOT NULL
+                      AND (c.id IS NULL OR c.archived_at IS NOT NULL
+                           OR c.version<>CAST(ref->>'version' AS bigint)
+                           -- A "needs someone" chore is paused by design; the others must run.
+                           OR (NOT c.is_active AND e.event_type<>'CHORE_NEEDS_SOMEONE')
+                           -- The turn it names is no longer theirs to do (on that day).
+                           OR (ref->>'occurrenceId' IS NOT NULL AND NOT EXISTS (
+                               SELECT 1 FROM chore_assignments a
+                               JOIN chore_assignment_assignees aa
+                                 ON aa.assignment_id=a.id AND aa.user_id=?
+                               WHERE a.id=CAST(ref->>'occurrenceId' AS uuid)
+                                 AND a.status='PENDING'
+                                 AND (ref->>'day' IS NULL
+                                      OR a.scheduled_for=CAST(ref->>'day' AS date))
+                                 AND (e.event_type<>'CHORE_COVERING'
+                                      OR a.away_from_user_id IS NOT NULL)))))
+                """,
+            Boolean.class,
+            item.eventId(),
+            item.recipientId()));
   }
 
   /** A "done with you" push applies while the chore is still done (Undo deletes it anyway). */
@@ -645,13 +709,15 @@ public class QuietHoursRelease {
       UUID id,
       UUID recipientId,
       String type,
+      String category,
       String title,
       String referenceType,
       UUID referenceId,
       String status,
       OffsetDateTime expiresAt,
       OffsetDateTime createdAt,
-      OffsetDateTime heldUntil) {}
+      OffsetDateTime heldUntil,
+      UUID eventId) {}
 
   private record Ranked(Held item, int importance) {}
 

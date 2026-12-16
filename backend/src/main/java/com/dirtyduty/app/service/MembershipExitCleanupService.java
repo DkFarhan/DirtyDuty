@@ -209,11 +209,7 @@ public class MembershipExitCleanupService {
     // whoever's next turn moved. Older notifications stop naming them.
     renameInPastNotifications(householdId, userId, realName);
     notices.memberLeft(householdId, memberName, actorId);
-    notices.needsSomeone(
-        householdId,
-        outcome.needSomeone().stream().map(schedule -> schedule.getChore().getTitle()).toList(),
-        memberName,
-        actorId);
+    notices.needsSomeone(householdId, outcome.needSomeone(), memberName, actorId);
     notices.turnsMoved(
         householdId,
         turnsBefore,
@@ -226,7 +222,8 @@ public class MembershipExitCleanupService {
   /**
    * Notifications other people already have stop naming someone who left: a message or title that
    * starts with their name ("Ben completed ...") reads "Former member completed ..." instead, the
-   * one label used for ex-members everywhere.
+   * one label used for ex-members everywhere. That covers notices they acted in and notices about
+   * them that have no actor ("Ben is now the owner", stored with Ben as the subject).
    */
   private void renameInPastNotifications(UUID householdId, UUID userId, String name) {
     if (name == null || name.isBlank()) {
@@ -245,7 +242,8 @@ public class MembershipExitCleanupService {
             + renamed.formatted("n.message")
             + """
              FROM notification_events e
-            WHERE e.id=n.event_id AND e.household_id=? AND e.actor_user_id=?
+            WHERE e.id=n.event_id AND e.household_id=?
+              AND (e.actor_user_id=? OR e.subject_user_id=?)
               AND n.recipient_user_id<>?
             """,
         name,
@@ -261,6 +259,7 @@ public class MembershipExitCleanupService {
         MemberNames.FORMER_MEMBER,
         name,
         householdId,
+        userId,
         userId,
         userId);
   }
@@ -499,7 +498,7 @@ public class MembershipExitCleanupService {
         carryOn.add(schedule);
       }
       // The chore's people changed: an edit form opened before this is stale.
-      schedule.setVersion(schedule.getVersion() + 1);
+      schedule.getChore().setVersion(schedule.getChore().getVersion() + 1);
       scheduleRepository.save(schedule);
     }
     return new ScheduleOutcome(carryOn, nobodyLeft, needSomeone);
@@ -514,41 +513,57 @@ public class MembershipExitCleanupService {
    */
   private void cancelTurnsWithNobodyLeft(
       UUID householdId, List<ChoreSchedule> schedules, LocalDate today) {
-    for (ChoreSchedule schedule : schedules) {
-      List<UUID> turnIds =
-          jdbc.query(
-              """
-              SELECT a.id FROM chore_assignments a
-              WHERE a.household_id=? AND a.schedule_id=? AND a.status='PENDING'
-                AND (a.scheduled_for >= ? OR a.kind_snapshot <> 'CALENDAR')
-              ORDER BY a.id
-              FOR UPDATE
-              """,
-              (rs, row) -> rs.getObject("id", UUID.class),
-              householdId,
-              schedule.getId(),
-              today);
-      for (UUID turnId : turnIds) {
-        jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", turnId);
-        jdbc.update(
-            """
-            UPDATE chore_assignments
-            SET status='CANCELLED', assigned_to_user_id=NULL, updated_at=NOW(),
-                cancelled_by_membership_exit=TRUE
-            WHERE id=? AND status='PENDING'
-            """,
-            turnId);
-        cancelTimedReminders(turnId);
-      }
+    if (schedules.isEmpty()) {
+      return;
     }
+    // One locking read and a few set-based statements for every turn, not a round of them per
+    // turn: this runs under the household lock.
+    List<UUID> turnIds =
+        jdbc.queryForList(
+            """
+            SELECT a.id FROM chore_assignments a
+            WHERE a.household_id=? AND a.schedule_id IN (SELECT unnest(CAST(? AS uuid[])))
+              AND a.status='PENDING'
+              AND (a.scheduled_for >= ? OR a.kind_snapshot <> 'CALENDAR')
+            ORDER BY a.id
+            FOR UPDATE
+            """,
+            UUID.class,
+            householdId,
+            uuidArray(schedules.stream().map(ChoreSchedule::getId).toList()),
+            today);
+    if (turnIds.isEmpty()) {
+      return;
+    }
+    String turns = uuidArray(turnIds);
+    jdbc.update(
+        """
+        DELETE FROM chore_assignment_assignees
+        WHERE assignment_id IN (SELECT unnest(CAST(? AS uuid[])))
+        """,
+        turns);
+    jdbc.update(
+        """
+        UPDATE chore_assignments
+        SET status='CANCELLED', assigned_to_user_id=NULL, updated_at=NOW(),
+            cancelled_by_membership_exit=TRUE
+        WHERE id IN (SELECT unnest(CAST(? AS uuid[]))) AND status='PENDING'
+        """,
+        turns);
+    cancelTimedReminders(turns);
   }
 
-  /** The due-soon, due-now and overdue reminders still planned for a cancelled turn. */
-  private void cancelTimedReminders(UUID assignmentId) {
+  /**
+   * The due-soon, due-now and overdue reminders of cancelled turns: those still planned are
+   * cancelled, and so is any delivery still waiting or due a retry, including a push retry for a
+   * reminder already shown in the app (as OccurrenceService cancels them for one turn).
+   */
+  private void cancelTimedReminders(String turnIds) {
     String reminders =
         """
         SELECT n.id FROM notifications n
-        WHERE n.reference_type='CHORE_ASSIGNMENT' AND n.reference_id=? AND n.status='PENDING'
+        WHERE n.reference_type='CHORE_ASSIGNMENT'
+          AND n.reference_id IN (SELECT unnest(CAST(? AS uuid[])))
           AND n.type IN ('CHORE_DUE_SOON','CHORE_DUE_NOW','CHORE_OVERDUE')
         """;
     jdbc.update(
@@ -556,16 +571,25 @@ public class MembershipExitCleanupService {
             + " updated_at=NOW() WHERE status IN ('PENDING','FAILED') AND notification_id IN ("
             + reminders
             + ")",
-        assignmentId);
+        turnIds);
     jdbc.update(
         "UPDATE notification_deliveries SET status='CANCELLED'"
             + " WHERE status IN ('PENDING','FAILED') AND notification_id IN ("
             + reminders
             + ")",
-        assignmentId);
+        turnIds);
     jdbc.update(
-        "UPDATE notifications SET status='CANCELLED' WHERE id IN (" + reminders + ")",
-        assignmentId);
+        "UPDATE notifications SET status='CANCELLED' WHERE status='PENDING' AND id IN ("
+            + reminders
+            + ")",
+        turnIds);
+  }
+
+  private static String uuidArray(java.util.Collection<UUID> ids) {
+    return ids.stream()
+        .map(UUID::toString)
+        .distinct()
+        .collect(java.util.stream.Collectors.joining(",", "{", "}"));
   }
 
   private void reconcileAssignments(UUID householdId, UUID departingUserId, LocalDate today) {

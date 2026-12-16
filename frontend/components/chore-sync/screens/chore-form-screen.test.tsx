@@ -980,6 +980,36 @@ describe("ChoreFormScreen · quick create", () => {
       expect(mocks.update.mock.calls[1][2].version).toBe(4)
     })
 
+    it("keeps Retry and the edit when reloading after a conflict fails", async () => {
+      mocks.get.mockResolvedValue({ ...savedChore, version: 3 })
+      mocks.update.mockRejectedValueOnce(
+        new ApiError(
+          "Someone else changed this chore. Reload to see their changes.",
+          409,
+          "conflict",
+          { status: 409, error: "CHORE_EDIT_CONFLICT" },
+        ),
+      )
+      await renderForm()
+      fireEvent.change(nameInput(), { target: { value: "Take out recycling" } })
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+      await screen.findByRole("button", { name: "Reload" })
+
+      mocks.get.mockRejectedValueOnce(new Error("offline"))
+      fireEvent.click(screen.getByRole("button", { name: "Reload" }))
+
+      const retry = await screen.findByRole("button", { name: "Retry" })
+      expect(
+        screen.getByText("Their changes couldn't be loaded. Check your connection and try again."),
+      ).toBeTruthy()
+      // The edit is still there, and Retry loads their version.
+      expect(nameInput().value).toBe("Take out recycling")
+      mocks.get.mockResolvedValue({ ...savedChore, title: "Bins (their change)", version: 4 })
+      fireEvent.click(retry)
+      await waitFor(() => expect(nameInput().value).toBe("Bins (their change)"))
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
+    })
+
     it("opens on Who for Choose who on a chore that needs someone", async () => {
       mocks.editChoreStep = "who"
       mocks.get.mockResolvedValue({

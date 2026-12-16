@@ -383,7 +383,7 @@ public class OccurrenceService {
             jdbc.queryForObject(
                 """
                     SELECT cancelled_by_membership_exit, due_at, date_overridden,
-                           assignees_overridden
+                           assignees_overridden, scheduled_for
                     FROM chore_assignments WHERE id=?
                     """,
                 (rs, row) ->
@@ -391,8 +391,16 @@ public class OccurrenceService {
                         rs.getBoolean("cancelled_by_membership_exit"),
                         rs.getObject("due_at", OffsetDateTime.class),
                         rs.getBoolean("date_overridden"),
-                        rs.getBoolean("assignees_overridden")),
+                        rs.getBoolean("assignees_overridden"),
+                        rs.getObject("scheduled_for", LocalDate.class)),
                 occurrenceId);
+        if (replanningExit.get()
+            && "PENDING".equals(occurrenceStatus)
+            && state.scheduledFor().isBefore(today)) {
+          // The exit re-plan uses the exit's own cutoff: a turn moved to a day already past is
+          // overdue work, kept with its people and history (as the exit cleanup keeps it).
+          continue;
+        }
         boolean exitCancelled = state.exitCancelled();
         // A turn cancelled because its people left comes back with whoever is in the chore now,
         // but only in the re-plan at the exit itself (a chore with nobody left is paused, "needs
@@ -481,8 +489,80 @@ public class OccurrenceService {
         ensureLegacyAssigneeRelation(occurrenceId, household.getId());
       }
     }
+    boolean reviveExitCancelled =
+        userInitiatedEdit
+            || everyone
+            || (replanningExit.get()
+                && schedule.getAssignmentStrategy() != AssignmentStrategy.MANUAL);
+    if (enabled && reviveExitCancelled) {
+      reviveMovedExitCancelled(schedule, household, today);
+    }
     if (!"FREQ=ONCE".equals(schedule.getRecurrenceRule())) {
       publishNewRecurringAssigneeAnnouncements(schedule, today);
+    }
+  }
+
+  /**
+   * Exit-cancelled turns that had been moved from a day now past to today or later. The loop above
+   * goes by planned date (today on), so it never sees them; they come back on the day they were
+   * moved to (same deadline), with whoever the chore picks for that day, under the same rule that
+   * brings back the others.
+   */
+  private void reviveMovedExitCancelled(
+      ChoreSchedule schedule, Household household, LocalDate today) {
+    List<Map<String, Object>> moved =
+        jdbc.queryForList(
+            """
+                SELECT id, scheduled_for FROM chore_assignments
+                WHERE schedule_id=? AND household_id=? AND kind_snapshot='CALENDAR'
+                  AND status='CANCELLED' AND cancelled_by_membership_exit
+                  AND planned_for<? AND scheduled_for>=?
+                ORDER BY scheduled_for, id
+                FOR UPDATE
+                """,
+            schedule.getId(),
+            household.getId(),
+            today,
+            today);
+    Chore chore = schedule.getChore();
+    for (Map<String, Object> row : moved) {
+      UUID occurrenceId = (UUID) row.get("id");
+      LocalDate day = toLocalDate(row.get("scheduled_for"));
+      Selection selection = selection(schedule, day, occurrenceId);
+      List<UUID> assignees = activeMembersOnly(household.getId(), selection.assignees());
+      if (assignees.isEmpty() && !selection.paused()) {
+        continue;
+      }
+      int revived =
+          jdbc.update(
+              """
+                  UPDATE chore_assignments
+                  SET status='PENDING', cancelled_by_membership_exit=FALSE,
+                      assignees_overridden=FALSE, title_snapshot=?, priority_snapshot=?,
+                      difficulty_snapshot=?, estimated_minutes_snapshot=?, updated_at=NOW()
+                  WHERE id=? AND status='CANCELLED' AND cancelled_by_membership_exit
+                  """,
+              chore.getTitle(),
+              chore.getDefaultPriority().name(),
+              chore.getDifficulty(),
+              chore.getEstimatedMinutes(),
+              occurrenceId);
+      if (revived == 0) {
+        continue;
+      }
+      jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", occurrenceId);
+      jdbc.update(
+          "UPDATE chore_assignments SET assigned_to_user_id=?, away_from_user_id=? WHERE id=?",
+          assignees.isEmpty() ? null : assignees.getFirst(),
+          selection.awayFrom(),
+          occurrenceId);
+      if (selection.paused()) {
+        pauseForAway(occurrenceId);
+        noteAssigned(schedule, occurrenceId, day, List.of());
+        continue;
+      }
+      insertAssignees(occurrenceId, household.getId(), assignees);
+      noteAssigned(schedule, occurrenceId, day, assignees);
     }
   }
 
@@ -1258,7 +1338,7 @@ public class OccurrenceService {
   private void synchronizeOpenCopySchedule(
       ChoreSchedule schedule, boolean updatePendingAssignees, boolean userInitiatedEdit) {
     ZoneId zone = ZoneId.of(schedule.getTimezone());
-    LocalDate today = LocalDate.now(zone);
+    LocalDate today = LocalDate.now(clock.withZone(zone));
     cancelOtherKindOpenOccurrences(schedule, today);
     OpenCopy open = lockOpenCopy(schedule);
     if (!scheduleEnabled(schedule)) {
@@ -2651,6 +2731,10 @@ public class OccurrenceService {
       }
       return assignmentResponse(assignmentId, actorId);
     }
+    if ("CANCELLED".equals(status)) {
+      // Said plainly, before the assignee check: a cancelled turn has nobody on it any more.
+      throw new InvalidHouseholdException(CANCELLED_TURN_MESSAGE);
+    }
     // Checked before anything is written, under the same locks (the turn's assignees can't change
     // meanwhile). A repeat on a done turn is answered below without checking it again.
     List<UUID> credited =
@@ -3127,6 +3211,8 @@ public class OccurrenceService {
   // ---- Checklist ticks (E12) -------------------------------------------------------------------
 
   static final String STEP_NOT_FOUND = "This step is no longer on the chore.";
+
+  static final String CANCELLED_TURN_MESSAGE = "This chore was cancelled, so it can't be done.";
   static final String STEP_NOT_OPEN = "Steps can only be ticked while the chore is still to do.";
   static final String STEP_NOT_YOURS = "Only the people doing this chore can tick its steps.";
 
@@ -3969,12 +4055,54 @@ public class OccurrenceService {
             schedule.getId(),
             household.getId(),
             schedule.getStartsOn());
+    // Who is still in it, away or not: a chore whose people are only away for now comes back
+    // paused for away mode, and away mode gives it back to them when they return.
     if (cancelled.isEmpty()
-        || activeMembersOnly(household.getId(), selectedAssignees(schedule, schedule.getStartsOn()))
+        || activeMembersOnly(
+                household.getId(), selectedAssignees(schedule, schedule.getStartsOn(), Set.of()))
             .isEmpty()) {
       return;
     }
+    Selection selection = selection(schedule, schedule.getStartsOn());
+    if (selection.paused()) {
+      revivePausedForAway(schedule, cancelled.getFirst());
+      return;
+    }
+    if (activeMembersOnly(household.getId(), selection.assignees()).isEmpty()) {
+      return;
+    }
     reviveOneTimeOccurrence(schedule, household, cancelled.getFirst(), true);
+  }
+
+  /**
+   * A one-time chore's exit-cancelled occurrence whose people are all away on its day: back in
+   * place, waiting for them (skipped for away mode, nobody told yet). {@link #applyAwayToOneTime}
+   * resumes and announces it when someone can do it.
+   */
+  private void revivePausedForAway(ChoreSchedule schedule, UUID occurrenceId) {
+    Chore chore = schedule.getChore();
+    OffsetDateTime dueAt =
+        schedule.getDueTime() == null
+            ? null
+            : dueAt(
+                schedule.getStartsOn(), schedule.getDueTime(), ZoneId.of(schedule.getTimezone()));
+    jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", occurrenceId);
+    jdbc.update(
+        """
+            UPDATE chore_assignments
+            SET status='SKIPPED', away_paused=TRUE, cancelled_by_membership_exit=FALSE,
+                assigned_to_user_id=NULL, away_from_user_id=NULL, due_at=?, title_snapshot=?,
+                priority_snapshot=?, difficulty_snapshot=?, estimated_minutes_snapshot=?,
+                date_overridden=FALSE, assignees_overridden=FALSE,
+                metadata=metadata - 'movedFrom', updated_at=NOW()
+            WHERE id=? AND status='CANCELLED'
+            """,
+        dueAt,
+        chore.getTitle(),
+        chore.getDefaultPriority().name(),
+        chore.getDifficulty(),
+        chore.getEstimatedMinutes(),
+        occurrenceId);
   }
 
   // ---- Away mode (E10)
@@ -5297,7 +5425,8 @@ public class OccurrenceService {
       boolean exitCancelled,
       OffsetDateTime dueAt,
       boolean dateOverridden,
-      boolean assigneesOverridden) {}
+      boolean assigneesOverridden,
+      LocalDate scheduledFor) {}
 
   private record OneTimeOccurrence(
       UUID id, LocalDate scheduledFor, OffsetDateTime dueAt, String status) {}

@@ -79,6 +79,15 @@ public class Chore {
   @JoinColumn(name = "created_by_user_id", nullable = false)
   private User createdByUser;
 
+  /**
+   * Edit version for optimistic locking, checked explicitly by chore edits (not JPA {@code
+   * Version}, so background generation never makes an open edit form stale). Every chore has one,
+   * with or without a schedule. Bumped by every chore edit, pause or activation, and when a member
+   * leaving changes the chore's people.
+   */
+  @Column(name = "version", nullable = false)
+  private long version;
+
   @Column(name = "created_at", nullable = false, updatable = false)
   private OffsetDateTime createdAt;
 

@@ -86,6 +86,7 @@ class QuietHoursIntegrationTest {
           id);
       jdbc.update("DELETE FROM notification_events WHERE household_id=?", id);
       jdbc.update("DELETE FROM activity_events WHERE household_id=?", id);
+      jdbc.update("DELETE FROM member_away_periods WHERE household_id=?", id);
       jdbc.update("DELETE FROM board_posts WHERE household_id=?", id);
       jdbc.update("DELETE FROM board_lists WHERE household_id=?", id);
       jdbc.update("DELETE FROM chore_assignment_assignees WHERE household_id=?", id);
@@ -436,6 +437,190 @@ class QuietHoursIntegrationTest {
     assertThat(push.get("next_attempt_at")).isNull();
     assertThat(push.get("last_error")).isNull();
     assertThat(digests(ana)).isEmpty();
+  }
+
+  // ---- Checked again at release (A1.1) ---------------------------------------------------------
+
+  /** Item 8: a "done with you" push held overnight isn't sent once its type is switched off. */
+  @Test
+  void aHeldPushWhoseTypeWasSwitchedOffOvernightIsDropped() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID chore = assignment("Dishes", ben, null);
+    jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", chore);
+    publish("CHORE_DONE_WITH_YOU", "CHORE_ASSIGNMENT", chore, ana);
+    assertThat(delivery(chore, ana)).containsEntry("status", "PENDING");
+    jdbc.update(
+        "UPDATE notification_preferences SET chore_assigned_enabled=FALSE WHERE user_id=?", ana);
+
+    morning();
+
+    assertThat(delivery(chore, ana))
+        .containsEntry("status", "CANCELLED")
+        .containsEntry("last_error", "No longer applies after quiet hours.");
+    assertThat(pushesSent()).isZero();
+  }
+
+  /**
+   * Item 8: someone away on the delivery day gets none of their held chore pushes, alone or in the
+   * grouped push; other pushes still go.
+   */
+  @Test
+  void heldChorePushesAreDroppedForSomeoneAwayOnTheDeliveryDay() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID post = board.create(householdId, headsUp("Guests Saturday"), auth(ben)).id();
+    List<UUID> chores =
+        List.of(
+            assignment("Dishes", ana, null),
+            assignment("Bins", ana, null),
+            assignment("Laundry", ana, null));
+    for (UUID chore : chores) {
+      publish("CHORE_ASSIGNED", "CHORE_ASSIGNMENT", chore, ana);
+    }
+    // Away from the morning the pushes would go (added after they were held).
+    jdbc.update(
+        "INSERT INTO member_away_periods (household_id, user_id, starts_on, ends_on)"
+            + " VALUES (?, ?, ?, ?)",
+        householdId,
+        ana,
+        LocalDate.of(2030, 3, 14),
+        LocalDate.of(2030, 3, 20));
+
+    morning();
+
+    for (UUID chore : chores) {
+      assertThat(delivery(chore, ana))
+          .containsEntry("status", "CANCELLED")
+          .containsEntry("last_error", "No longer applies after quiet hours.");
+    }
+    assertThat(digests(ana)).isEmpty();
+    assertThat(delivery(post, ana)).containsEntry("status", "SENT");
+  }
+
+  /**
+   * Item 11: a held "you're covering" push is dropped if the chore it names was paused or edited
+   * overnight, and goes as usual if it wasn't.
+   */
+  @Test
+  void aHeldCoveringPushIsDroppedIfItsChoreChangedOvernight() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID paused = assignment("Dishes", ana, null);
+    UUID edited = assignment("Bins", ana, null);
+    UUID unchanged = assignment("Laundry", ben, null);
+    quiet(ben, "22:00", "08:00");
+    covering(ana, paused);
+    covering(ana, edited);
+    covering(ben, unchanged);
+    jdbc.update(
+        "UPDATE chores SET is_active=FALSE WHERE id=(SELECT chore_id FROM chore_assignments"
+            + " WHERE id=?)",
+        paused);
+    jdbc.update(
+        "UPDATE chores SET version=version+1 WHERE id=(SELECT chore_id FROM chore_assignments"
+            + " WHERE id=?)",
+        edited);
+
+    morning();
+
+    assertThat(coveringPushes(ana))
+        .allSatisfy(status -> assertThat(status).isEqualTo("CANCELLED"))
+        .hasSize(2);
+    assertThat(coveringPushes(ben)).containsExactly("SENT");
+  }
+
+  /**
+   * Item 11: a held "you're covering" push naming a turn is dropped once that turn isn't the
+   * recipient's to cover any more (given back overnight), and goes if it still is.
+   */
+  @Test
+  void aHeldCoveringPushIsDroppedIfTheTurnWasGivenBackOvernight() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID givenBack = assignment("Dishes", ana, null);
+    UUID stillCovered = assignment("Bins", ana, null);
+    jdbc.update(
+        "UPDATE chore_assignments SET away_from_user_id=? WHERE id IN (?, ?)",
+        ben,
+        givenBack,
+        stillCovered);
+    coveringTurn(ana, givenBack);
+    coveringTurn(ana, stillCovered);
+    // Ben is back: Dishes is his again.
+    jdbc.update(
+        "UPDATE chore_assignment_assignees SET user_id=? WHERE assignment_id=?", ben, givenBack);
+    jdbc.update(
+        "UPDATE chore_assignments SET assigned_to_user_id=?, away_from_user_id=NULL WHERE id=?",
+        ben,
+        givenBack);
+
+    morning();
+
+    assertThat(coveringPushes(ana)).containsExactlyInAnyOrder("CANCELLED", "SENT");
+  }
+
+  /** A "you're covering" notice naming one turn, as MembershipNotices stores it. */
+  private void coveringTurn(UUID recipient, UUID occurrence) {
+    UUID chore =
+        jdbc.queryForObject(
+            "SELECT chore_id FROM chore_assignments WHERE id=?", UUID.class, occurrence);
+    events.publish(
+        new NotificationEvent(
+            "CHORE_COVERING",
+            null,
+            householdId,
+            "HOUSEHOLD",
+            householdId,
+            "CHORE_REMINDER",
+            Map.of(
+                "notification_title",
+                "You're covering",
+                "notification_message",
+                "You're covering a chore while someone is away."),
+            List.of(recipient)),
+        null,
+        "[{\"choreId\": \""
+            + chore
+            + "\", \"version\": 0, \"occurrenceId\": \""
+            + occurrence
+            + "\"}]");
+  }
+
+  /**
+   * A "you're covering" notice naming the chore of {@code occurrence}, as MembershipNotices does.
+   */
+  private void covering(UUID recipient, UUID occurrence) {
+    UUID chore =
+        jdbc.queryForObject(
+            "SELECT chore_id FROM chore_assignments WHERE id=?", UUID.class, occurrence);
+    events.publish(
+        new NotificationEvent(
+            "CHORE_COVERING",
+            null,
+            householdId,
+            "HOUSEHOLD",
+            householdId,
+            "CHORE_REMINDER",
+            Map.of(
+                "notification_title",
+                "You're covering",
+                "notification_message",
+                "You're covering a chore while someone is away."),
+            List.of(recipient)),
+        null,
+        "[{\"choreId\": \"" + chore + "\", \"version\": 0}]");
+  }
+
+  private List<String> coveringPushes(UUID recipient) {
+    return jdbc.queryForList(
+        """
+            SELECT d.status FROM notifications n
+            JOIN notification_deliveries d ON d.notification_id=n.id AND d.channel='WEB_PUSH'
+            WHERE n.recipient_user_id=? AND n.type='CHORE_COVERING'
+            """,
+        String.class,
+        recipient);
   }
 
   // ---- Helpers ---------------------------------------------------------------------------------
