@@ -487,41 +487,46 @@ describe("chore recurrence form", () => {
     return screen.getByRole("dialog", { name: "Custom schedule" })
   }
 
-  it("creates a seasonal weekly chore that ends after a number of times", async () => {
-    await openCreateForm()
-    const custom = openCustom()
-    for (const day of [
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-      "Sunday",
-    ]) {
-      const button = within(custom).getByRole("button", { name: day })
-      if (button.getAttribute("aria-pressed") === "true") fireEvent.click(button)
-    }
-    fireEvent.click(within(custom).getByRole("button", { name: "Monday" }))
-    fireEvent.click(within(custom).getByRole("button", { name: "Thursday" }))
-    fireEvent.click(within(custom).getByRole("button", { name: "More (Repeat every)" }))
-    fireEvent.click(within(custom).getByRole("switch", { name: /Active months/ }))
-    for (const month of ["November", "December", "January", "February", "March"]) {
-      fireEvent.click(within(custom).getByRole("button", { name: month }))
-    }
-    fireEvent.click(within(custom).getByRole("button", { name: "After N times" }))
-    expect(within(custom).getByTestId("custom-summary").textContent).toBe(
-      "Every 2 weeks on Mon and Thu, Nov to Mar, 10 times at 6 PM",
-    )
-    fireEvent.click(within(custom).getByRole("button", { name: "Use this schedule" }))
-    fireEvent.click(screen.getByRole("button", { name: "Done" }))
-    fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
+  // Long: drives the whole flow in the rendered app; past 5 s on a loaded CI runner.
+  it(
+    "creates a seasonal weekly chore that ends after a number of times",
+    { timeout: 15_000 },
+    async () => {
+      await openCreateForm()
+      const custom = openCustom()
+      for (const day of [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+      ]) {
+        const button = within(custom).getByRole("button", { name: day })
+        if (button.getAttribute("aria-pressed") === "true") fireEvent.click(button)
+      }
+      fireEvent.click(within(custom).getByRole("button", { name: "Monday" }))
+      fireEvent.click(within(custom).getByRole("button", { name: "Thursday" }))
+      fireEvent.click(within(custom).getByRole("button", { name: "More (Repeat every)" }))
+      fireEvent.click(within(custom).getByRole("switch", { name: /Active months/ }))
+      for (const month of ["November", "December", "January", "February", "March"]) {
+        fireEvent.click(within(custom).getByRole("button", { name: month }))
+      }
+      fireEvent.click(within(custom).getByRole("button", { name: "After N times" }))
+      expect(within(custom).getByTestId("custom-summary").textContent).toBe(
+        "Every 2 weeks on Mon and Thu, Nov to Mar, 10 times at 6 PM",
+      )
+      fireEvent.click(within(custom).getByRole("button", { name: "Use this schedule" }))
+      fireEvent.click(screen.getByRole("button", { name: "Done" }))
+      fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
 
-    expect(await submittedSchedule("POST")).toMatchObject({
-      recurrenceRule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;BYMONTH=1,2,3,11,12;COUNT=10",
-      endsOn: null,
-    })
-  })
+      expect(await submittedSchedule("POST")).toMatchObject({
+        recurrenceRule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;BYMONTH=1,2,3,11,12;COUNT=10",
+        endsOn: null,
+      })
+    },
+  )
 
   it("won't use a custom schedule without a weekday", async () => {
     await openCreateForm()

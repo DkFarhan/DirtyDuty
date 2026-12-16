@@ -563,7 +563,8 @@ describe("server-backed chore data", () => {
     expect(within(upNext).getByText("Tomorrow")).toBeTruthy()
   })
 
-  it("signs out from Profile using the existing account flow", async () => {
+  // Long: drives the whole flow in the rendered app; past 5 s on a loaded CI runner.
+  it("signs out from Profile using the existing account flow", { timeout: 15_000 }, async () => {
     fetchMock.mockImplementation(async (input) => {
       const url = String(input)
       if (url.endsWith("/api/auth/me")) return jsonResponse(user)
