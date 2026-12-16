@@ -241,23 +241,52 @@ public class MembershipNotices {
   /** An occurrence covered for an away member, and who covers it. */
   public record Cover(UUID occurrenceId, UUID userId) {}
 
-  /** Who covers which upcoming turn for {@code awayUserId} right now. */
-  public List<Cover> covers(UUID householdId, UUID awayUserId) {
-    return jdbc.query(
+  /**
+   * Who covers which upcoming turn, for every member a turn is covered for right now, keyed by the
+   * away member. A re-plan for one member's away time can also change (or bring back) turns covered
+   * for someone else who is still away.
+   */
+  public Map<UUID, List<Cover>> allCovers(UUID householdId) {
+    Map<UUID, List<Cover>> covers = new LinkedHashMap<>();
+    jdbc.query(
         """
-        SELECT a.id, aa.user_id FROM chore_assignments a
+        SELECT a.away_from_user_id, a.id, aa.user_id FROM chore_assignments a
         JOIN chore_assignment_assignees aa ON aa.assignment_id=a.id
-        WHERE a.household_id=? AND a.away_from_user_id=? AND a.status='PENDING'
-          -- An "After it's done" or "When needed" open copy is the live turn even when its day
-          -- has passed (it was created earlier); calendar turns count from today.
-          AND (a.scheduled_for>=? OR a.kind_snapshot<>'CALENDAR') AND aa.user_id<>?
-        ORDER BY a.scheduled_for, a.id, aa.user_id
+        WHERE a.household_id=? AND a.away_from_user_id IS NOT NULL AND a.status='PENDING'
+          AND (a.scheduled_for>=? OR a.kind_snapshot<>'CALENDAR')
+          AND aa.user_id<>a.away_from_user_id
+        ORDER BY a.away_from_user_id, a.scheduled_for, a.id, aa.user_id
         """,
-        (rs, row) -> new Cover(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class)),
+        rs -> {
+          covers
+              .computeIfAbsent(
+                  rs.getObject("away_from_user_id", UUID.class), id -> new ArrayList<>())
+              .add(new Cover(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class)));
+        },
         householdId,
-        awayUserId,
-        today(householdId),
-        awayUserId);
+        today(householdId));
+    return covers;
+  }
+
+  /**
+   * {@link #covering} for every away member whose covers changed between {@code before} and {@code
+   * after} (both from {@link #allCovers}).
+   */
+  public void coveringAll(
+      UUID householdId, Map<UUID, List<Cover>> before, Map<UUID, List<Cover>> after, UUID actorId) {
+    after.forEach(
+        (awayUserId, covers) -> {
+          List<Cover> previous = before.getOrDefault(awayUserId, List.of());
+          if (previous.containsAll(covers)) {
+            return;
+          }
+          String awayName =
+              jdbc.query(
+                  "SELECT display_name FROM users WHERE id=?",
+                  rs -> rs.next() ? rs.getString(1) : MemberNames.FORMER_MEMBER,
+                  awayUserId);
+          covering(householdId, awayUserId, awayName, previous, covers, actorId);
+        });
   }
 
   /**

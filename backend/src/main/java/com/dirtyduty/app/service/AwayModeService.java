@@ -329,17 +329,16 @@ public class AwayModeService {
   // ---- Helpers ---------------------------------------------------------------------------------
 
   private void replan(Access access) {
-    List<MembershipNotices.Cover> coversBefore =
-        notices.covers(access.householdId(), access.targetId());
+    // Every away member's covers, not only this member's: the re-plan can also bring back a turn
+    // covered for someone else who is still away.
+    Map<UUID, List<MembershipNotices.Cover>> coversBefore = notices.allCovers(access.householdId());
     occurrenceService.replanForAway(access.householdId());
     cancelAwayReminders(access.householdId(), access.targetId());
-    // Whoever now covers one of their turns hears it (not whoever set the away dates).
-    notices.covering(
+    // Whoever now covers a turn hears it (not whoever set the away dates).
+    notices.coveringAll(
         access.householdId(),
-        access.targetId(),
-        access.targetName(),
         coversBefore,
-        notices.covers(access.householdId(), access.targetId()),
+        notices.allCovers(access.householdId()),
         access.actorId());
   }
 

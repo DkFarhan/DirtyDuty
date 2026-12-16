@@ -292,7 +292,7 @@ public class OccurrenceService {
       reviveMovedExitCancelled(schedule, household, today);
     }
     if (enabled) {
-      resumeMovedAwayPaused(schedule, household, today);
+      resumeMovedAwayPaused(schedule, household, today, reviveExitCancelled);
     }
     for (LocalDate date : dates) {
       OffsetDateTime dueAt =
@@ -513,11 +513,12 @@ public class OccurrenceService {
    * them: each is checked again on the day it is on and comes back with its people once someone can
    * do it; otherwise it stays paused.
    */
-  private void resumeMovedAwayPaused(ChoreSchedule schedule, Household household, LocalDate today) {
+  private void resumeMovedAwayPaused(
+      ChoreSchedule schedule, Household household, LocalDate today, boolean exitCancelledReturn) {
     List<Map<String, Object>> paused =
         jdbc.queryForList(
             """
-                SELECT id, scheduled_for FROM chore_assignments
+                SELECT id, planned_for, scheduled_for FROM chore_assignments
                 WHERE schedule_id=? AND household_id=? AND kind_snapshot='CALENDAR'
                   AND status='SKIPPED' AND away_paused
                   AND planned_for<? AND scheduled_for>=?
@@ -531,6 +532,10 @@ public class OccurrenceService {
     for (Map<String, Object> row : paused) {
       UUID occurrenceId = (UUID) row.get("id");
       LocalDate day = toLocalDate(row.get("scheduled_for"));
+      if (movedDayTaken(
+          schedule, occurrenceId, toLocalDate(row.get("planned_for")), day, exitCancelledReturn)) {
+        continue;
+      }
       Selection selection = selection(schedule, day, occurrenceId);
       List<UUID> assignees = activeMembersOnly(household.getId(), selection.assignees());
       if (selection.paused() || assignees.isEmpty()) {
@@ -553,7 +558,7 @@ public class OccurrenceService {
     List<Map<String, Object>> moved =
         jdbc.queryForList(
             """
-                SELECT id, scheduled_for FROM chore_assignments
+                SELECT id, planned_for, scheduled_for FROM chore_assignments
                 WHERE schedule_id=? AND household_id=? AND kind_snapshot='CALENDAR'
                   AND status='CANCELLED' AND cancelled_by_membership_exit
                   AND planned_for<? AND scheduled_for>=?
@@ -568,6 +573,9 @@ public class OccurrenceService {
     for (Map<String, Object> row : moved) {
       UUID occurrenceId = (UUID) row.get("id");
       LocalDate day = toLocalDate(row.get("scheduled_for"));
+      if (movedDayTaken(schedule, occurrenceId, toLocalDate(row.get("planned_for")), day, true)) {
+        continue;
+      }
       Selection selection = selection(schedule, day, occurrenceId);
       List<UUID> assignees = activeMembersOnly(household.getId(), selection.assignees());
       if (assignees.isEmpty() && !selection.paused()) {
@@ -604,6 +612,42 @@ public class OccurrenceService {
       insertAssignees(occurrenceId, household.getId(), assignees);
       noteAssigned(schedule, occurrenceId, day, assignees);
     }
+  }
+
+  /**
+   * Whether a moved turn coming back onto {@code day} would share it with another turn of the
+   * chore: the occupied-day rule a move uses, plus the day's own turn when this same pass can bring
+   * it back (paused for away mode, cancelled for a rule or pause change, or cancelled at an exit
+   * when this pass revives those). The moved turn then stays as it is.
+   */
+  private boolean movedDayTaken(
+      ChoreSchedule schedule,
+      UUID occurrenceId,
+      LocalDate plannedFor,
+      LocalDate day,
+      boolean exitCancelledReturn) {
+    if (dayTaken(schedule, occurrenceId, plannedFor, false, day)) {
+      return true;
+    }
+    if (!producesOn(schedule, day)) {
+      return false;
+    }
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            """
+                SELECT EXISTS(SELECT 1 FROM chore_assignments
+                              WHERE schedule_id=? AND id<>? AND planned_for=?
+                                AND kind_snapshot='CALENDAR'
+                                AND ((status='SKIPPED' AND away_paused AND scheduled_for=?)
+                                     OR (status='CANCELLED'
+                                         AND (NOT cancelled_by_membership_exit OR ?))))
+                """,
+            Boolean.class,
+            schedule.getId(),
+            occurrenceId,
+            day,
+            day,
+            exitCancelledReturn));
   }
 
   @Transactional
@@ -3727,6 +3771,15 @@ public class OccurrenceService {
       return false;
     }
     LockedOccurrence occurrence = context.occurrence();
+    return dayTaken(schedule, occurrence.id(), occurrence.plannedFor(), context.oneTime(), date);
+  }
+
+  private boolean dayTaken(
+      ChoreSchedule schedule,
+      UUID occurrenceId,
+      LocalDate plannedFor,
+      boolean oneTime,
+      LocalDate date) {
     Boolean live =
         jdbc.queryForObject(
             """
@@ -3736,12 +3789,12 @@ public class OccurrenceService {
                 """,
             Boolean.class,
             schedule.getId(),
-            occurrence.id(),
+            occurrenceId,
             date);
     if (Boolean.TRUE.equals(live)) {
       return true;
     }
-    if (context.oneTime() || date.equals(occurrence.plannedFor())) {
+    if (oneTime || date.equals(plannedFor)) {
       return false;
     }
     Boolean planned =
