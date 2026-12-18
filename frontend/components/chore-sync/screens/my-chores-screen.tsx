@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useProgressMoments } from "@/lib/progress/moments-context"
+import { useProgress } from "@/lib/progress/progress-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { ApiError } from "@/lib/auth/api"
 import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
@@ -16,6 +17,7 @@ import {
   type CardSurface,
 } from "@/lib/household/card-feedback"
 import { isHouseholdJob } from "@/lib/household/household-jobs"
+import { undoToastMessage } from "@/lib/household/credits"
 import {
   optimisticOccurrence,
   runOccurrenceAction,
@@ -34,6 +36,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   const { state, navigate } = useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const progressMoments = useProgressMoments()
+  const { refresh: refreshProgress } = useProgress()
   const [tab, setTab] = useState<MyChoresTab>("upcoming")
   const [upcoming, setUpcoming] = useState<AssignmentDTO[]>([])
   const [completed, setCompleted] = useState<AssignmentDTO[]>([])
@@ -45,6 +48,9 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   const [targetAssignmentId, setTargetAssignmentId] = useState<string | null>(null)
   const [actionTargetId, setActionTargetId] = useState<string | null>(null)
   const [actionSurface, setActionSurface] = useState<CardSurface>("card")
+  // "Marked done · Undo" for six seconds after "I did it" (Home's toast), and Undo in flight.
+  const [undoToast, setUndoToast] = useState<{ id: string; surface: CardSurface } | null>(null)
+  const dismissUndoToast = useCallback(() => setUndoToast(null), [])
   const requestSequence = useRef(0)
   const loadedHouseholdId = useRef<string | null>(null)
   const upcomingRef = useRef<AssignmentDTO[]>([])
@@ -266,6 +272,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       const confirmed = await choreApi.complete(household.id, assignmentId, creditedUserIds)
       requestSequence.current += 1
       progressMoments.completionConfirmed(confirmed)
+      // Only the person who tapped may undo (the server says so in canUndo), as on Home.
+      if (confirmed.actions?.canUndo) setUndoToast({ id: assignmentId, surface })
       if (statusHouseholdId.current === household.id) {
         // Whether and where it counts is the server's call: show DONE as updating and ask again.
         // The new request supersedes any in flight, so an older snapshot can't land after it.
@@ -327,6 +335,45 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
         next.delete(operationKey)
         return next
       })
+    }
+  }
+
+  /**
+   * Undo "I did it", as on Home: the server puts the chore back as it was (everyone's credits,
+   * points, quests and medals, and the turn), then the lists reload, since an "After it's done" or
+   * "When needed" chore's next copy goes.
+   */
+  const uncompleteAssignment = async (assignmentId: string, surface: CardSurface = "card") => {
+    if (!household || loadedHouseholdId.current !== household.id) return
+    const operation = `undo:${assignmentId}`
+    const previous = completedRef.current.find((assignment) => assignment.id === assignmentId)
+    if (!previous || !claim(operation)) return
+    setUndoToast(null)
+    setCardFeedback(null)
+    try {
+      await choreApi.uncomplete(household.id, assignmentId)
+      requestSequence.current += 1
+      if (statusHouseholdId.current === household.id && weekDoneShown.current) {
+        setWeekDoneUnavailable(true)
+      }
+      refreshProgress()
+      invalidate()
+      void loadChores()
+      void refreshStatus()
+    } catch (cause) {
+      if (loadedHouseholdId.current === household.id) {
+        setCardFeedback(
+          cardFeedback(
+            previous,
+            cause instanceof ApiError ? cause.message : "Unable to undo this. Please try again.",
+            "error",
+            surface,
+          ),
+        )
+      }
+      invalidate()
+    } finally {
+      release(operation)
     }
   }
 
@@ -399,6 +446,9 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   }, [cardFeedbackState])
 
   const actionTarget = upcoming.find((assignment) => assignment.id === actionTargetId) ?? null
+  const undoToastTarget = undoToast
+    ? (completed.find((assignment) => assignment.id === undoToast.id) ?? null)
+    : null
 
   // Checklists (E12): the tick sheet, and "Mark done anyway?" before completing with steps left.
   const choreSteps = useChoreSteps({
@@ -502,6 +552,16 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
         onSelectTab={setTab}
         tab={tab}
         theme={theme}
+        undoToast={
+          undoToastTarget?.status === "COMPLETED"
+            ? {
+                id: undoToastTarget.id,
+                message: undoToastMessage(undoToastTarget, state.currentUser.id),
+                onUndo: () => void uncompleteAssignment(undoToastTarget.id, undoToast!.surface),
+                onDismiss: dismissUndoToast,
+              }
+            : null
+        }
         viewModel={viewModel}
       />
       {household && actionTarget && (

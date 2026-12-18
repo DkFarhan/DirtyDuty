@@ -148,3 +148,13 @@ describe("launch experience", () => {
     expect(screen.getByRole("button", { name: "Profile screen" })).toBeTruthy()
   })
 })
+
+describe("production launch timing", () => {
+  it("defaults to a 900 ms minimum and a 180 ms exit, without the fast-launch override", async () => {
+    // test/fast-launch.ts zeroes the shared instance; a fresh copy is the module as shipped.
+    vi.resetModules()
+    const { launchTiming: shipped } = await import("./launch-timing")
+    expect(shipped).not.toBe(launchTiming)
+    expect(shipped).toEqual({ minimumSplashMs: 900, splashExitMs: 180 })
+  })
+})

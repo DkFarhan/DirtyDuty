@@ -10,6 +10,7 @@ import { Sticker } from "../sticker"
 import { useMomentDialog } from "../moments/use-moment-dialog"
 import styles from "./sticker-sheet.module.css"
 import { OVERLAY_TINTS } from "@/lib/progress/status-bar-tint"
+import { useBackCloses } from "@/components/chore-sync/use-back-closes"
 
 export type StickerSheetProps = {
   theme: "light" | "dark"
@@ -59,6 +60,7 @@ export function StickerSheet({
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const pickId = useId()
+  useBackCloses(true, onClose)
   useMomentDialog(ref, onClose, { inertSelector, tint: OVERLAY_TINTS.sheet })
   const name = firstName(recipientName)
 

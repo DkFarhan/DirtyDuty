@@ -11,6 +11,7 @@ import {
   type StepsChipView,
 } from "@/lib/household/steps"
 import { useDialogFocus } from "./use-dialog-focus"
+import { useBackCloses } from "./use-back-closes"
 import sheetStyles from "./occurrence-action-sheet.module.css"
 import styles from "./steps-sheet.module.css"
 
@@ -106,6 +107,7 @@ export function StepsSheet({
 }) {
   const dialogRef = useRef<HTMLElement | null>(null)
   const titleId = `${useId()}-title`
+  useBackCloses(true, onClose)
   useDialogFocus(dialogRef, true, onClose, returnFocusFor(assignment.id))
   const steps = assignment.steps
   const items = steps?.items ?? []
@@ -211,6 +213,7 @@ export function MarkDoneAnywayDialog({
 }) {
   const dialogRef = useRef<HTMLElement | null>(null)
   const titleId = `${useId()}-title`
+  useBackCloses(true, onCancel)
   useDialogFocus(dialogRef, true, onCancel, returnFocusFor(assignmentId))
   const dialog = (
     <div

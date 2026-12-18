@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { clearCsrfToken } from "@/lib/auth/api"
+import { deviceTimeZone } from "@/lib/datetime"
 import { ChoreSyncProvider } from "@/lib/chore-sync/store"
 import type { Notification, NotificationPreferences } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
@@ -17,6 +18,20 @@ const pushHealthMocks = vi.hoisted(() => ({
   state: vi.fn(),
   device: vi.fn(),
 }))
+
+const householdMock = vi.hoisted(() => ({ timezone: null as string | null }))
+vi.mock("@/lib/household/household-context", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/household/household-context")>()
+  return {
+    ...actual,
+    useOptionalHouseholds: () =>
+      householdMock.timezone
+        ? ({ activeHousehold: { timezone: householdMock.timezone } } as ReturnType<
+            typeof actual.useOptionalHouseholds
+          >)
+        : null,
+  }
+})
 
 vi.mock("@/lib/notifications/push", () => ({
   removeBrowserPushSubscription: vi.fn(),
@@ -163,6 +178,17 @@ describe("notifications screen", () => {
     cleanup()
     vi.unstubAllGlobals()
     clearCsrfToken()
+    householdMock.timezone = null
+  })
+
+  it("says quiet hours are in the household's time zone, the one they're judged in", async () => {
+    householdMock.timezone = "America/Halifax"
+    render(
+      <ChoreSyncProvider>
+        <NotificationsScreen />
+      </ChoreSyncProvider>,
+    )
+    expect(await screen.findByText("Times are in your time zone (America/Halifax).")).toBeTruthy()
   })
 
   it("turns quiet hours on with 10 PM to 8 AM, explains them, and saves them", async () => {
@@ -190,6 +216,8 @@ describe("notifications screen", () => {
         "Notifications wait until the end of quiet hours. They still appear in the app right away.",
       ),
     ).toBeTruthy()
+    // A2 item 6: which zone the times are in (no household here: this device's).
+    expect(screen.getByText(`Times are in your time zone (${deviceTimeZone()}).`)).toBeTruthy()
 
     // A window needs different start and end times.
     fireEvent.change(screen.getByLabelText("Quiet hours to"), { target: { value: "22:00" } })

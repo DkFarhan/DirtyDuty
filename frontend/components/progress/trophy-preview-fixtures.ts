@@ -35,7 +35,8 @@ export const TROPHY_EARNED: ProgressTrophyCase = {
       key: "clutch_saves",
       family: "Clutch Saves",
       name: "Clutch Player",
-      howToEarn: "Finish someone's overdue chore on Sunday night when the house is behind.",
+      howToEarn:
+        "Rescue a housemate's overdue When-needed job on Sunday night when the house is behind.",
       target: 1,
     },
     {

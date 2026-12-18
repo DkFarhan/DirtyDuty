@@ -11,7 +11,7 @@ import { UnlockScreen } from "./unlock-screen"
  */
 export type MedalUnlockProps = {
   name: string
-  /** "You took over 10 chores for your housemates." */
+  /** "You did 10 When-needed jobs for your housemates." */
   reason: string
   icon: LucideIcon
   tier: number

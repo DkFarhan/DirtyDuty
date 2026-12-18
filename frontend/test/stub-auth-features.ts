@@ -1,8 +1,14 @@
 import { vi } from "vitest"
 
+/**
+ * Answers the endpoints every signed-in screen asks for on its own, so tests that queue responses
+ * in order aren't thrown off by them: the auth providers, and the removed-member check (F67; 204,
+ * "not removed", unless {@link options}.removal says whose household it was).
+ */
 export function stubAuthFeatures(
   fetchMock: typeof fetch,
   features = { google: false, passwordReset: false, emailVerification: false },
+  options: { removal?: { householdName: string | null } } = {},
 ) {
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input).endsWith("/api/auth/providers")) {
@@ -11,6 +17,16 @@ export function stubAuthFeatures(
           status: 200,
           headers: { "content-type": "application/json" },
         }),
+      )
+    }
+    if (String(input).endsWith("/api/households/removal")) {
+      return Promise.resolve(
+        options.removal
+          ? new Response(JSON.stringify(options.removal), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            })
+          : new Response(null, { status: 204 }),
       )
     }
     return fetchMock(input, init)

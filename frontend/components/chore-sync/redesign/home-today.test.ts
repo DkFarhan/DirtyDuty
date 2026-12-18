@@ -366,3 +366,48 @@ describe("the housemate sheet", () => {
     })
   })
 })
+
+describe("a When-needed job flagged Needs doing (F53)", () => {
+  // Flagged at 18:00; the flag pulled its deadline to that moment, now an hour ago.
+  const flagged = (overrides: Partial<AssignmentDTO> = {}) =>
+    a("loo", {
+      kind: "AS_NEEDED",
+      title: "Replace the loo roll",
+      assignees: [KAZI],
+      turn: KAZI,
+      dueAt: "2026-12-04T18:00:00Z",
+      flag: { at: "2026-12-04T18:00:00Z", byUserId: "sam", byDisplayName: "Sam" },
+      actions: { canFlag: true } as AssignmentDTO["actions"],
+      ...overrides,
+    })
+  const sheet = (assignment: AssignmentDTO) =>
+    housemateSheetView(assignment, ME.userId, "UTC", NOW, (item) => item.title)
+
+  it("is an amber request on the job sheet, not coral Overdue", () => {
+    expect(sheet(flagged())).toMatchObject({
+      tone: "asked",
+      statusText: "Needs doing · asked 6:00 PM",
+    })
+  })
+
+  it("is overdue once the server says its real deadline has passed", () => {
+    expect(sheet(flagged({ overdue: true }))).toMatchObject({ tone: "overdue" })
+    // Flagged after its deadline had already passed: the deadline stayed, so it is late.
+    expect(sheet(flagged({ dueAt: "2026-12-04T17:00:00Z", overdue: true }))).toMatchObject({
+      tone: "overdue",
+    })
+  })
+
+  it("on Home it reads as asked, not overdue, on your turn", () => {
+    const mine = flagged({ assignees: [ME], turn: ME })
+    const [card] = yoursToday(input({ today: [], jobs: [mine] })).items
+    expect(card).toMatchObject({ tone: "asked", statusText: "Sam asked 1 hour ago" })
+    const ownFlag = flagged({
+      assignees: [ME],
+      turn: ME,
+      flag: { at: "2026-12-04T18:00:00Z", byUserId: "me", byDisplayName: "Alex" },
+    })
+    const [own] = yoursToday(input({ jobs: [ownFlag] })).items
+    expect(own).toMatchObject({ tone: "asked", statusText: "Needs doing · asked 6:00 PM" })
+  })
+})

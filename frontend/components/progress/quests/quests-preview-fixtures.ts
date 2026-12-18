@@ -58,7 +58,7 @@ const SWEEP: Quest = {
   id: "quest-sweep",
   type: "CLEAN_SWEEP",
   title: "Clean sweep",
-  rule: "Finish every chore you have this week",
+  rule: "Finish every chore you have this week. Ones you hand off or swap away still count.",
   reason: "A light week, so just one quest.",
   target: 2,
   progress: 1,

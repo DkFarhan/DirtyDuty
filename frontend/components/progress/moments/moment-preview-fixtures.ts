@@ -54,7 +54,7 @@ export const ORB_ETERNAL_PREVIEW: OrbUnlockedMoment = {
 
 export const MEDAL_PREVIEW: Omit<MedalUnlockProps, "onClose" | "inertSelector"> = {
   name: "Backup Hero",
-  reason: "You took over 10 chores for your housemates.",
+  reason: "You did 10 When-needed jobs for your housemates.",
   icon: Users,
   tier: 2,
   maxTier: 3,
