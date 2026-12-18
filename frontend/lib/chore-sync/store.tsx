@@ -312,7 +312,7 @@ export function ChoreSyncProvider({
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
       // Back with a sheet open closes the sheet only (F56).
-      if (handleSheetPop()) return
+      if (handleSheetPop(event.state)) return
       const target = historyScreen(event.state)
       if (!target) return
       const saved = historyView(event.state)

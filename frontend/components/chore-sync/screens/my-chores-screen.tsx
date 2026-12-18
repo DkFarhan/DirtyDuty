@@ -48,11 +48,22 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   const [targetAssignmentId, setTargetAssignmentId] = useState<string | null>(null)
   const [actionTargetId, setActionTargetId] = useState<string | null>(null)
   const [actionSurface, setActionSurface] = useState<CardSurface>("card")
-  // "Marked done · Undo" for six seconds after "I did it" (Home's toast), and Undo in flight.
-  const [undoToast, setUndoToast] = useState<{ id: string; surface: CardSurface } | null>(null)
+  // "Marked done · Undo" for six seconds after "I did it" (Home's toast). It stays while Undo is in
+  // flight and comes back (for six more seconds) if Undo fails, so there is always a retry.
+  const [undoToast, setUndoToast] = useState<{
+    id: string
+    surface: CardSurface
+    attempt: number
+  } | null>(null)
   const dismissUndoToast = useCallback(() => setUndoToast(null), [])
   const requestSequence = useRef(0)
   const loadedHouseholdId = useRef<string | null>(null)
+  // The household on screen now, for work that resumes after an await (a household switch while
+  // Undo is in flight must not start the old household's loaders).
+  const activeHouseholdId = useRef<string | null>(household?.id ?? null)
+  useEffect(() => {
+    activeHouseholdId.current = household?.id ?? null
+  }, [household])
   const upcomingRef = useRef<AssignmentDTO[]>([])
   const completedRef = useRef<AssignmentDTO[]>([])
   const pendingCompletionIds = useRef(new Set<string>())
@@ -273,7 +284,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       requestSequence.current += 1
       progressMoments.completionConfirmed(confirmed)
       // Only the person who tapped may undo (the server says so in canUndo), as on Home.
-      if (confirmed.actions?.canUndo) setUndoToast({ id: assignmentId, surface })
+      if (confirmed.actions?.canUndo) setUndoToast({ id: assignmentId, surface, attempt: 0 })
       if (statusHouseholdId.current === household.id) {
         // Whether and where it counts is the server's call: show DONE as updating and ask again.
         // The new request supersedes any in flight, so an older snapshot can't land after it.
@@ -348,10 +359,14 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     const operation = `undo:${assignmentId}`
     const previous = completedRef.current.find((assignment) => assignment.id === assignmentId)
     if (!previous || !claim(operation)) return
-    setUndoToast(null)
+    const householdId = household.id
     setCardFeedback(null)
     try {
-      await choreApi.uncomplete(household.id, assignmentId)
+      await choreApi.uncomplete(householdId, assignmentId)
+      // Undone: the retry goes, whichever household is on screen now.
+      setUndoToast((toast) => (toast?.id === assignmentId ? null : toast))
+      // Another household is on screen now: its own loads stand; this one's are stale.
+      if (activeHouseholdId.current !== householdId) return
       requestSequence.current += 1
       if (statusHouseholdId.current === household.id && weekDoneShown.current) {
         setWeekDoneUnavailable(true)
@@ -361,7 +376,14 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       void loadChores()
       void refreshStatus()
     } catch (cause) {
-      if (loadedHouseholdId.current === household.id) {
+      if (activeHouseholdId.current !== householdId) return
+      // Keep a way to try again: the toast comes back with a fresh six seconds.
+      setUndoToast((toast) => ({
+        id: assignmentId,
+        surface,
+        attempt: (toast?.id === assignmentId ? toast.attempt : 0) + 1,
+      }))
+      if (loadedHouseholdId.current === householdId) {
         setCardFeedback(
           cardFeedback(
             previous,
@@ -555,7 +577,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
         undoToast={
           undoToastTarget?.status === "COMPLETED"
             ? {
-                id: undoToastTarget.id,
+                id: `${undoToastTarget.id}:${undoToast!.attempt}`,
                 message: undoToastMessage(undoToastTarget, state.currentUser.id),
                 onUndo: () => void uncompleteAssignment(undoToastTarget.id, undoToast!.surface),
                 onDismiss: dismissUndoToast,

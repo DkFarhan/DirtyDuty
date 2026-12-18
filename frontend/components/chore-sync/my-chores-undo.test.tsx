@@ -1,12 +1,43 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { useSyncExternalStore } from "react"
 import { AppShell } from "./app-shell"
 import { clearCsrfToken } from "@/lib/auth/api"
 import type { AssignmentDTO } from "@/lib/household/chores"
 import { stubAuthFeatures } from "../../test/stub-auth-features"
 
 const fetchMock = vi.fn<typeof fetch>()
+
+// Lets a test switch the active household under the screen (as a membership refresh would).
+type ActiveOverride = null | { id: string; name: string; timezone: string; currentUserRole: string }
+const activeOverride = {
+  value: null as ActiveOverride,
+  listeners: new Set<() => void>(),
+  set(next: ActiveOverride) {
+    this.value = next
+    this.listeners.forEach((listener) => listener())
+  },
+}
+vi.mock("@/lib/household/household-context", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/household/household-context")>()
+  return {
+    ...real,
+    useHouseholds: () => {
+      const value = real.useHouseholds()
+      const override = useSyncExternalStore(
+        (listener) => {
+          activeOverride.listeners.add(listener)
+          return () => activeOverride.listeners.delete(listener)
+        },
+        () => activeOverride.value,
+      )
+      return override
+        ? { ...value, activeHousehold: { ...value.activeHousehold!, ...override } }
+        : value
+    },
+  }
+})
 
 vi.mock("@/lib/notifications/push", () => ({
   browserPushEndpointFingerprint: vi.fn().mockResolvedValue("a".repeat(64)),
@@ -141,6 +172,7 @@ describe("My Chores Undo (F1)", () => {
 
   afterEach(() => {
     cleanup()
+    activeOverride.set(null)
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -202,5 +234,89 @@ describe("My Chores Undo (F1)", () => {
       ).toBe(true),
     )
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
+  })
+
+  it("keeps Undo after a failed Undo, and clears it once Undo works", async () => {
+    let undoFails = true
+    const server: Server = {
+      upcoming: [pending],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async () => json(undoable),
+      uncomplete: async () =>
+        undoFails ? json({ message: "Try again shortly" }, 503) : json(pending),
+    }
+    serve(server)
+    await openMyChores()
+
+    server.upcoming = []
+    server.completed = [undoable]
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
+    fireEvent.click(within(await screen.findByRole("status")).getByRole("button", { name: "Undo" }))
+
+    // The failure is shown on the row, and the toast still offers Undo.
+    await screen.findByRole("alert")
+    const retry = await screen.findByRole("status")
+    expect(retry.textContent).toContain("Marked done")
+
+    undoFails = false
+    server.upcoming = [pending]
+    server.completed = []
+    fireEvent.click(within(retry).getByRole("button", { name: "Undo" }))
+
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull())
+    expect(await screen.findByRole("button", { name: /^I did it/ })).toBeTruthy()
+    const undos = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith("/assignments/kitchen/uncomplete"),
+    )
+    expect(undos).toHaveLength(2)
+  })
+
+  it("starts no reload for the old household when Undo lands after a household switch", async () => {
+    let finishUndo: (response: Response) => void = () => undefined
+    const server: Server = {
+      upcoming: [pending],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async () => json(undoable),
+      uncomplete: () => new Promise<Response>((resolve) => (finishUndo = resolve)),
+    }
+    serve(server)
+    await openMyChores()
+
+    server.upcoming = []
+    server.completed = [undoable]
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
+    fireEvent.click(within(await screen.findByRole("status")).getByRole("button", { name: "Undo" }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).endsWith("/assignments/kitchen/uncomplete"),
+        ),
+      ).toBe(true),
+    )
+
+    // Household B takes over and loads; then A's lists would fail if asked again.
+    const other = { ...pending, id: "bathroom", householdId: "home-2", title: "Bathroom scrub" }
+    server.upcoming = [other]
+    server.completed = []
+    act(() => activeOverride.set({ ...household, id: "home-2", name: "Other home" }))
+    expect(await screen.findByText("Bathroom scrub")).toBeTruthy()
+    const homeOneLoads = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).includes("/households/home-1/my-chores"))
+        .length
+    const before = homeOneLoads()
+    server.listsFail = true
+
+    await act(async () => {
+      finishUndo(json(pending))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+
+    expect(homeOneLoads()).toBe(before)
+    expect(screen.getByText("Bathroom scrub")).toBeTruthy()
+    expect(screen.queryByText("Offline")).toBeNull()
   })
 })

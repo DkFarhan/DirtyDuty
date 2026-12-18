@@ -207,4 +207,38 @@ describe("Back with a sheet open (F56)", () => {
     })
     await screen.findByRole("heading", { name: "Yours today" })
   })
+
+  it("after Back closed the sheet, Forward doesn't strand you on its entry", async () => {
+    serve(server())
+    await openMyChores()
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Kitchen clean-up" }))
+    await screen.findByRole("dialog")
+    await waitFor(() => expect(window.history.state?.ddSheet).toBeDefined())
+    await act(async () => {
+      window.history.back()
+    })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    // Forward reaches the closed sheet's entry: it steps back off it, to My Chores' own entry.
+    const landed: unknown[] = []
+    const record = (event: PopStateEvent) => landed.push(event.state)
+    window.addEventListener("popstate", record)
+    await act(async () => {
+      window.history.forward()
+    })
+    await waitFor(() => expect(landed).toHaveLength(2))
+    window.removeEventListener("popstate", record)
+    expect((landed[0] as { ddSheet?: string }).ddSheet).toBeDefined()
+    expect(window.history.state?.ddSheet).toBeUndefined()
+    expect(window.history.state?.ddScreen).toBe("my-chores")
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(screen.getByRole("heading", { name: "My chores." })).toBeTruthy()
+
+    // So the next Back returns Home.
+    await act(async () => {
+      window.history.back()
+    })
+    await screen.findByRole("heading", { name: "Yours today" })
+  })
 })

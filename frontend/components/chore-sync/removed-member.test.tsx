@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppShell } from "./app-shell"
+import { REMOVAL_LOOKUP_TIMEOUT_MS } from "./screens/welcome-screen"
 import { clearCsrfToken } from "@/lib/auth/api"
 import { stubAuthFeatures } from "../../test/stub-auth-features"
 
@@ -22,7 +23,7 @@ function json(payload: unknown, status = 200) {
   })
 }
 
-function start(removal?: { householdName: string | null }) {
+function start(removal?: { householdName: string | null } | "never") {
   stubAuthFeatures(fetchMock, undefined, { removal })
   fetchMock.mockImplementation(async (input) => {
     const url = String(input)
@@ -81,4 +82,16 @@ describe("a member removed from their household (F67)", () => {
     start()
     expect(await screen.findByRole("heading", { name: "Welcome!" })).toBeTruthy()
   })
+
+  it("still offers Join and Create when the removal lookup never answers", async () => {
+    start("never")
+    // Signed in with no household: the welcome is waiting on the lookup.
+    await screen.findByRole("banner")
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, REMOVAL_LOOKUP_TIMEOUT_MS + 50))
+    })
+    expect(await screen.findByRole("heading", { name: "Welcome!" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Create a household/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Join with a link/ })).toBeTruthy()
+  }, 10_000)
 })

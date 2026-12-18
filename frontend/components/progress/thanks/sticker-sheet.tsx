@@ -60,7 +60,8 @@ export function StickerSheet({
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const pickId = useId()
-  useBackCloses(true, onClose)
+  // An inline preview (ThanksPreview) is not a dialog over a screen: it takes no history entry.
+  useBackCloses(!inline, onClose)
   useMomentDialog(ref, onClose, { inertSelector, tint: OVERLAY_TINTS.sheet })
   const name = firstName(recipientName)
 

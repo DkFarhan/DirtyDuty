@@ -14,27 +14,38 @@ export function removedTitle(removal: HouseholdRemoval) {
   return name ? `You were removed from ${name}` : "You were removed from the household"
 }
 
+/**
+ * How long the removed-member check may take before the ordinary welcome shows instead, so a slow
+ * or stalled lookup never hides Join and Create.
+ */
+export const REMOVAL_LOOKUP_TIMEOUT_MS = 3000
+
 export function WelcomeScreen() {
   const { navigate, redirect, clearAccountDeletion } = useChoreSync()
   const { logout } = useAuth()
   const [loggingOut, setLoggingOut] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Someone removed from their household is told so (F67) instead of the first-run welcome.
-  // "pending" until the server answers; a failure falls back to the welcome.
+  // "pending" until the server answers; a failure, or no answer in time, falls back to the
+  // welcome, and an answer after that (or after unmount) is ignored.
   const [removal, setRemoval] = useState<HouseholdRemoval | null | "pending">("pending")
 
   useEffect(() => {
-    let current = true
+    let settled = false
+    const settle = (next: HouseholdRemoval | null) => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      setRemoval(next)
+    }
+    const timer = window.setTimeout(() => settle(null), REMOVAL_LOOKUP_TIMEOUT_MS)
     householdApi
       .removal()
-      .then((result) => {
-        if (current) setRemoval(result?.householdName !== undefined ? result : null)
-      })
-      .catch(() => {
-        if (current) setRemoval(null)
-      })
+      .then((result) => settle(result?.householdName !== undefined ? result : null))
+      .catch(() => settle(null))
     return () => {
-      current = false
+      settled = true
+      window.clearTimeout(timer)
     }
   }, [])
 
