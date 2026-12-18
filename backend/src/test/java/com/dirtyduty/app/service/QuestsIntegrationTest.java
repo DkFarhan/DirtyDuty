@@ -549,6 +549,28 @@ class QuestsIntegrationTest {
     assertThat(questPoints(quest)).isEmpty();
   }
 
+  /**
+   * A2 item 9: handed off, then handed back to them and done on time by someone else, a chore is
+   * neutral for its owner by the credit rules, yet they still gave it away, so it blocks the sweep.
+   */
+  @Test
+  void aCleanSweepChoreHandedOffAndBackStillCountsAgainstTheOwner() {
+    UUID first = occurrence("Wash the dishes", at(-1, 18), alex);
+    UUID second = occurrence("Fold laundry", at(-1, 18), alex);
+    UUID quest = sweep(alex, 20, first, second);
+    handedOver("HANDOFF", alex, second, null, bea);
+    handedOver("HANDOFF", bea, second, null, alex);
+
+    done(first, alex, at(-1, 12));
+    done(second, bea, at(-1, 14)); // on time, but Alex is on it and not credited: NEUTRAL
+
+    ProgressQuestsResponse.Quest card = only(questService.quests(householdId, auth(alex)));
+    assertThat(card.target()).isEqualTo(2);
+    assertThat(card.progress()).isEqualTo(1);
+    assertThat(status(quest)).isEqualTo("ACTIVE");
+    assertThat(questPoints(quest)).isEmpty();
+  }
+
   /** A2 item 9: both sides of a swap gave a chore away themselves. */
   @Test
   void aCleanSweepChoreSwappedAwayCountsAgainstWhoeverGaveIt() {

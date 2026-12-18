@@ -996,7 +996,9 @@ public class QuestService {
                           occurrence.credited(),
                           user -> user.equals(userId) && isAway(away, dueDate))
                       .get(userId);
-              if (outcome == null
+              // Not credited with a chore they passed on themselves: off it now (null), or handed
+              // back to them and done by someone else (NEUTRAL), it still counts as unfinished.
+              if ((outcome == null || outcome == CreditRules.Outcome.NEUTRAL)
                   && givenAway.contains(occurrence.id())
                   && !isAway(away, dueDate)) {
                 outcome = CreditRules.Outcome.UNFINISHED; // they passed it on themselves
