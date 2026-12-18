@@ -70,8 +70,13 @@ export type HouseholdMemberRemovalResponse = {
   pausedScheduleCount: number
 }
 
+/** Why someone has no household (F67): who removed them, by household; null name if unknown. */
+export type HouseholdRemoval = { householdName: string | null }
+
 export const householdApi = {
   list: () => api.get<Household[]>("/api/households"),
+  /** The household the viewer was removed from, if that is why they have none; null otherwise. */
+  removal: () => api.get<HouseholdRemoval | null>("/api/households/removal"),
   create: (input: CreateHouseholdInput) => api.post<Household>("/api/households", input),
   inviteLink: (householdId: string) =>
     api.get<HouseholdInviteLink>(`/api/households/${encodeURIComponent(householdId)}/invite-link`),

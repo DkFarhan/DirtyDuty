@@ -1099,7 +1099,7 @@ public class OccurrenceService {
     if (!"FREQ=ONCE".equals(schedule.getRecurrenceRule())) {
       return;
     }
-    LocalDate today = LocalDate.now(ZoneId.of(schedule.getTimezone()));
+    LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
     if (!schedule.getStartsOn().isBefore(today)) {
       return;
     }
@@ -2265,7 +2265,7 @@ public class OccurrenceService {
     if (schedule == null || !scheduleEnabled(schedule)) {
       return null;
     }
-    LocalDate today = LocalDate.now(ZoneId.of(schedule.getTimezone()));
+    LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
     return createOpenCopy(schedule, planFrom(schedule, day, doneAt, today), previousTurn, actorId);
   }
 
@@ -2973,7 +2973,7 @@ public class OccurrenceService {
                     "notification_title",
                     doneWithYouTitle(actor.getUser().getDisplayName(), title),
                     "notification_message",
-                    doneWithYouMessage(credited.size())),
+                    doneWithYouMessage(credited.size(), progressEnabled(householdId))),
                 coDoers));
       }
     }
@@ -2985,8 +2985,21 @@ public class OccurrenceService {
     return tapper + " marked " + chore + " done with you";
   }
 
-  static String doneWithYouMessage(int credited) {
+  /**
+   * The body of a "done with you" notice: points are mentioned only when the household shows
+   * Progress, since without it nobody sees them.
+   */
+  static String doneWithYouMessage(int credited, boolean progressEnabled) {
+    if (!progressEnabled) {
+      return "Thanks for pitching in";
+    }
     return credited > 2 ? "You all got the points" : "You both got the points";
+  }
+
+  private boolean progressEnabled(UUID householdId) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            "SELECT progress_enabled FROM households WHERE id=?", Boolean.class, householdId));
   }
 
   /**
@@ -3686,7 +3699,7 @@ public class OccurrenceService {
       schedule.setCountProducedBefore(null);
       return;
     }
-    LocalDate today = LocalDate.now(ZoneId.of(schedule.getTimezone()));
+    LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
     Integer before =
         jdbc.queryForObject(
             """
@@ -3861,7 +3874,7 @@ public class OccurrenceService {
         schedule != null && "FREQ=ONCE".equals(schedule.getRecurrenceRule()),
         occurrence,
         zone,
-        LocalDate.now(zone),
+        LocalDate.now(clock.withZone(zone)),
         householdId);
   }
 
@@ -4483,7 +4496,8 @@ public class OccurrenceService {
                        (CAST(? AS timestamptz) AT TIME ZONE h.timezone)::date clock_today,
                        a.planned_for, a.date_overridden, a.assignees_overridden,
                        a.metadata->>'movedFrom' moved_from,
-                       s.recurrence_rule='FREQ=ONCE' one_time, s.strategy_config->'peopleNeeded'
+                       s.recurrence_rule='FREQ=ONCE' one_time,
+                       s.recurrence_rule schedule_recurrence_rule, s.strategy_config->'peopleNeeded'
                            people_needed,
                        (NOW() AT TIME ZONE h.timezone)::date household_today,
                        vm.role viewer_role,
@@ -4738,7 +4752,9 @@ public class OccurrenceService {
                 .filter(userId -> assignees.stream().anyMatch(a -> a.userId().equals(userId)))
                 .sorted()
                 .toList()
-            : List.of());
+            : List.of(),
+        // A calendar chore's repeat, for "Kitchen · every day" (Who did it? header).
+        "CALENDAR".equals(kind) ? rs.getString("schedule_recurrence_rule") : null);
   }
 
   /** Everyone a completion is credited to, whoever marked it first, then by name. */
@@ -4959,7 +4975,7 @@ public class OccurrenceService {
     ZoneId zone = ZoneId.of(schedule.getTimezone());
     OffsetDateTime now = OffsetDateTime.now(clock);
     EffortLedger.Workloads loaded =
-        effortLedger.workloads(householdId, zone, LocalDate.now(zone), now);
+        effortLedger.workloads(householdId, zone, LocalDate.now(clock.withZone(zone)), now);
     if (run != null) {
       run.put(householdId, loaded);
     }

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "@/lib/auth/api"
 import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
 import { creditedNames, undoToastMessage, whoDidItOffer } from "@/lib/household/credits"
+import { shortRepeatLabel } from "@/lib/household/recurrence"
 import { createMyChoresApplicationViewModel } from "./redesign/my-chores-application-adapter"
 import { yoursChore } from "./redesign/home-today"
 import { useChoreSteps } from "./use-chore-steps"
@@ -124,6 +125,22 @@ describe("Who did it? sheet", () => {
     fireEvent.click(within(sheet()).getByRole("button", { name: /We did it together/ }))
     expect(complete).toHaveBeenCalledWith("a-1", "card", [ME.userId, BEN.userId])
     expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("heads the sheet with the category and the repeat (A2 item 8)", () => {
+    render(
+      <Harness
+        initial={assignment({ kind: "CALENDAR", recurrenceRule: "FREQ=DAILY;INTERVAL=1" })}
+      />,
+    )
+    tapIDidIt()
+    expect(within(sheet()).getByText("Kitchen · every day")).toBeTruthy()
+  })
+
+  it("keeps the category alone when the chore has no repeat rule", () => {
+    render(<Harness initial={assignment({ kind: "CALENDAR", recurrenceRule: "FREQ=ONCE" })} />)
+    tapIDidIt()
+    expect(within(sheet()).getByText("Kitchen")).toBeTruthy()
   })
 
   it("'Just me' credits only the viewer", () => {
@@ -301,5 +318,18 @@ describe("done-together labels", () => {
     })
     const rows = (myChores.completedGroups ?? []).flatMap((group) => group.chores)
     expect(rows.map((row) => row.sub)).toEqual(["Done by Farhan and you · 9:40 PM"])
+  })
+})
+
+describe("the short repeat label", () => {
+  it("says how a calendar chore repeats in a few words", () => {
+    expect(shortRepeatLabel("FREQ=DAILY;INTERVAL=1")).toBe("every day")
+    expect(shortRepeatLabel("FREQ=DAILY;INTERVAL=3")).toBe("every 3 days")
+    expect(shortRepeatLabel("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO")).toBe("every 2 weeks")
+    expect(shortRepeatLabel("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO")).toBe("Mondays")
+    expect(shortRepeatLabel("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TH")).toBe("Mon and Thu")
+    expect(shortRepeatLabel("FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1")).toBe("every month")
+    expect(shortRepeatLabel("FREQ=ONCE")).toBeNull()
+    expect(shortRepeatLabel(null)).toBeNull()
   })
 })

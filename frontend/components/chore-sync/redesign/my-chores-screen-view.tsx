@@ -12,7 +12,7 @@ import { thankedYouLine, thanksState } from "@/lib/progress/thanks"
 import { useThanks } from "@/lib/progress/thanks-context"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
-import { ChoreCard, type YoursTodayHandlers } from "./home-today-sections"
+import { ChoreCard, UndoToast, type YoursTodayHandlers } from "./home-today-sections"
 import type { HomeYoursEntryViewModel } from "./home-screen-view"
 import cardTokens from "./chore-card-tokens.module.css"
 import homeStyles from "./home-today-sections.module.css"
@@ -96,6 +96,8 @@ export interface MyChoresScreenViewProps {
   onMakeOwnChore?: () => void
   /** The household calendar (the button at the top right of the header). */
   onOpenCalendar?: () => void
+  /** "Marked done · Undo" after "I did it": Home's toast, for the person who tapped. */
+  undoToast?: { id: string; message: string; onUndo: () => void; onDismiss: () => void } | null
 }
 
 /** A Completed row (Figma 550:1033): the category tile, what and when, and its thanks. */
@@ -209,6 +211,7 @@ export function MyChoresScreenView({
   onAddBasics,
   onMakeOwnChore,
   onOpenCalendar,
+  undoToast,
 }: MyChoresScreenViewProps) {
   const basics = viewModel.basics ? (
     <StartWithBasics
@@ -455,6 +458,14 @@ export function MyChoresScreenView({
           </div>
         </div>
       </main>
+      {undoToast && (
+        <UndoToast
+          key={undoToast.id}
+          message={undoToast.message}
+          onDismiss={undoToast.onDismiss}
+          onUndo={undoToast.onUndo}
+        />
+      )}
       <BottomNav
         active={activeDestination === "home" ? "dashboard" : activeDestination}
         ariaLabel="Preview navigation"

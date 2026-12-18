@@ -1094,6 +1094,8 @@ class OpenCopyChoreKindsIntegrationTest {
     UUID next = openOf(chore);
     assertThat(dueAt(next)).isEqualTo(at(today.plusDays(4), EIGHT_PM));
 
+    // Skipped today: every date read is on the pinned clock now (A2 item 13), so pin it.
+    pinCompletion(today, LocalTime.NOON);
     occurrenceService.skip(home.householdId(), next, auth(home.owner()));
     assertThat(dueAt(openOf(chore))).isEqualTo(at(today.plusDays(3), EIGHT_PM));
   }

@@ -1,6 +1,7 @@
 "use client"
 
-import { formatDateTime } from "@/lib/datetime"
+import { deviceTimeZone, formatDateTime, resolveTimeZone } from "@/lib/datetime"
+import { useOptionalHouseholds } from "@/lib/household/household-context"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { focusRequestOnHome } from "@/lib/household/requests"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -70,6 +71,10 @@ const DEFAULT_QUIET_END = "08:00"
 
 export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
   const { returnFromNotifications, openBoardPost, openBoardLists, navigate } = useChoreSync()
+  // The zone quiet hours are judged in: the household's (the server falls back to it, as nobody
+  // has a zone of their own yet), else this device's.
+  const activeHousehold = useOptionalHouseholds()?.activeHousehold ?? null
+  const quietHoursZone = resolveTimeZone(activeHousehold?.timezone) ?? deviceTimeZone()
   const progressEnabled = useProgressEnabled()
   const {
     state: pushHealth,
@@ -759,6 +764,9 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                     </label>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                    Times are in your time zone ({quietHoursZone}).
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500">
                     Notifications wait until the end of quiet hours. They still appear in the app
                     right away.
                   </p>

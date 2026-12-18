@@ -2341,6 +2341,41 @@ class HouseholdControllerIntegrationTest {
         .isZero();
   }
 
+  /** A2 item 5 (F67): a removed member is told which household; leaving or rejoining isn't. */
+  @Test
+  void aRemovedMemberWithNoHouseholdIsToldWhichHouseholdRemovedThem() throws Exception {
+    WebSession owner = login("removalowner");
+    WebSession removed = login("removalmember");
+    UUID householdId = createHousehold(owner, "Maple Street", "UTC");
+    join(removed, inviteLinkToken(owner, householdId)).andExpect(status().isOk());
+    mockMvc
+        .perform(get("/api/households/removal").cookie(removed.cookie()))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(
+            post("/api/households/" + householdId + "/members/" + removed.userId() + "/remove")
+                .cookie(owner.cookie())
+                .header(owner.csrfHeader(), owner.csrfToken()))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/households/removal").cookie(removed.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.householdName").value("Maple Street"));
+    // Nobody removed the owner.
+    mockMvc
+        .perform(get("/api/households/removal").cookie(owner.cookie()))
+        .andExpect(status().isNoContent());
+
+    // In a household again: nothing to explain.
+    UUID other = createHousehold(removed, "Elm Road", "UTC");
+    mockMvc
+        .perform(get("/api/households/removal").cookie(removed.cookie()))
+        .andExpect(status().isNoContent());
+    assertThat(other).isNotNull();
+  }
+
   @Test
   void memberRemovalWaitingForDeletedHouseholdReturnsForbidden() throws Exception {
     WebSession owner = login("removedelete");

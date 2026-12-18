@@ -162,7 +162,7 @@ export type MedalUnlockedMoment = {
   family?: string
   /** The tier's name ("Backup Hero"). */
   name: string
-  /** "You took over 10 chores for your housemates." */
+  /** "You did 10 When-needed jobs for your housemates." */
   reason: string
   tier: number
   maxTier: number

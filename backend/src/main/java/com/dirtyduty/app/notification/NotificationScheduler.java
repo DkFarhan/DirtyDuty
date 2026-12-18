@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -35,7 +34,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class NotificationScheduler {
   private static final Logger log = LoggerFactory.getLogger(NotificationScheduler.class);
-  private static final DateTimeFormatter DUE_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
   private static final String NOTIFICATION_SCOPE_CTE =
       """
       WITH notification_scope AS (
@@ -521,17 +519,17 @@ public class NotificationScheduler {
         keys.toArray());
   }
 
+  /** The due time reminders show: "6:00 PM" in the household's zone (the shared 12-hour clock). */
+  static String dueTime(OffsetDateTime dueAt, String timezone) {
+    return ClockTime.format(dueAt.atZoneSameInstant(ZoneId.of(timezone)).toLocalTime());
+  }
+
   private void publishReminder(Assignment assignment, ReminderCandidate candidate, int revision) {
     ReminderSchedulePlanner.PlannedReminder planned = candidate.planned();
     OffsetDateTime scheduledAt = planned.scheduledAt();
     Map<String, String> variables = new HashMap<>();
     variables.put("chore_name", assignment.title());
-    variables.put(
-        "due_time",
-        assignment
-            .dueAt()
-            .atZoneSameInstant(ZoneId.of(assignment.timezone()))
-            .format(DUE_TIME_FORMAT));
+    variables.put("due_time", dueTime(assignment.dueAt(), assignment.timezone()));
     variables.put(
         "hours_late",
         Long.toString(Math.max(0, Duration.between(assignment.dueAt(), scheduledAt).toHours())));

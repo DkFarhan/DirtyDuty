@@ -200,6 +200,11 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   return <HouseholdContext.Provider value={value}>{children}</HouseholdContext.Provider>
 }
 
+/** The households context, or null outside a provider (for screens that only read from it). */
+export function useOptionalHouseholds() {
+  return useContext(HouseholdContext)
+}
+
 export function useHouseholds() {
   const context = useContext(HouseholdContext)
   if (!context) throw new Error("useHouseholds must be used within a HouseholdProvider")

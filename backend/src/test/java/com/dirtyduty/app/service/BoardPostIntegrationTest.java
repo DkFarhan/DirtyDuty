@@ -311,7 +311,7 @@ class BoardPostIntegrationTest {
                 String.class,
                 post,
                 ana))
-        .isEqualTo("Pest control visit is tomorrow at 10 AM.");
+        .isEqualTo("Pest control visit is tomorrow at 10:00 AM.");
 
     board.gotIt(householdId, post, auth(ana));
     board.seen(householdId, List.of(post), auth(ben));

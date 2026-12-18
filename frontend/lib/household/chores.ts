@@ -197,6 +197,8 @@ export type AssignmentDTO = {
    * today: who pressed it and when (one every two hours per chore).
    */
   flag?: { at: string; byUserId: string; byDisplayName: string } | null
+  /** A calendar chore's repeat rule (RRULE), for its short label; null for other kinds. */
+  recurrenceRule?: string | null
   repeat?: {
     intervalCount: number | null
     intervalUnit: IntervalUnit | null

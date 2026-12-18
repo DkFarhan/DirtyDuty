@@ -340,6 +340,30 @@ export function describeChoreSchedule(schedule: ChoreKindSummary): string {
   )
 }
 
+/**
+ * A calendar repeat in a few lowercase words, for a header line ("Kitchen · every day"):
+ * "every day", "every 2 days", "Mondays", "Mon and Thu", "every 2 weeks",
+ * "every month", "every year". Null for a one-time chore, no rule, or one it can't read.
+ */
+export function shortRepeatLabel(rule: string | null | undefined): string | null {
+  if (!rule) return null
+  const parsed = parseRecurrenceRule(rule, "2000-01-03")
+  if (!parsed || parsed.frequency === "ONCE") return null
+  const { frequency, interval } = parsed
+  const every = (one: string, many: string) =>
+    interval > 1 ? `every ${interval} ${many}` : `every ${one}`
+  if (frequency === "DAILY") return every("day", "days")
+  if (frequency === "WEEKLY") {
+    const days = WEEKDAYS.filter((day) => parsed.weekdays.includes(day.key))
+    if (interval > 1 || days.length === 0) return every("week", "weeks")
+    if (days.length === 7) return "every day"
+    if (days.length === 1) return `${days[0].label}s`
+    return joinList(days.map((day) => day.short))
+  }
+  if (frequency === "MONTHLY") return every("month", "months")
+  return every("year", "years")
+}
+
 /** Describes a stored rule, or "Custom schedule" when it cannot be represented. */
 export function describeRecurrenceRule(
   rule: string | null | undefined,
