@@ -2,6 +2,7 @@ package com.dirtyduty.app.service;
 
 import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
+import com.dirtyduty.app.dto.household.HouseholdRemovalResponse;
 import com.dirtyduty.app.dto.household.HouseholdResponse;
 import com.dirtyduty.app.dto.household.RemoveMemberResponse;
 import com.dirtyduty.app.entity.Household;
@@ -67,6 +68,34 @@ public class HouseholdService {
     User user = resolveUser(authentication);
     return householdMembershipRepository.findHouseholdsByUserAndStatus(
         user.getId(), MembershipStatus.ACTIVE);
+  }
+
+  /**
+   * The household the user was removed from, when that is why they have none now (F67): they are in
+   * no household and their latest membership ended with an owner or admin removing them (not
+   * leaving). Empty otherwise. Read-only; no lock.
+   */
+  @Transactional(readOnly = true)
+  public java.util.Optional<HouseholdRemovalResponse> lastRemoval(Authentication authentication) {
+    User user = resolveUser(authentication);
+    return jdbc
+        .query(
+            """
+                SELECT m.status, h.name FROM household_memberships m
+                LEFT JOIN households h ON h.id=m.household_id
+                WHERE m.user_id=?
+                ORDER BY (m.status='ACTIVE') DESC,
+                         COALESCE(m.left_at, m.joined_at, m.created_at) DESC, m.id
+                LIMIT 1
+                """,
+            (rs, row) ->
+                MembershipStatus.REMOVED.name().equals(rs.getString("status"))
+                    ? new HouseholdRemovalResponse(rs.getString("name"))
+                    : null,
+            user.getId())
+        .stream()
+        .filter(java.util.Objects::nonNull)
+        .findFirst();
   }
 
   @Transactional

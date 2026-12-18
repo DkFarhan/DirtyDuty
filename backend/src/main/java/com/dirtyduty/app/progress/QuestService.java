@@ -10,9 +10,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -967,12 +969,19 @@ public class QuestService {
      * those done or still counted against them (unfinished, or done late by someone else while they
      * were a current assignee not away), leaving out skipped, cancelled and deleted ones and every
      * one that is neutral for them.
+     *
+     * <p>A chore the member gave away themselves before the close (an accepted hand-off they asked
+     * for, or either side of an accepted swap) stays theirs for the sweep: unless they are credited
+     * with it, it counts as unfinished, so the sweep can't be won by passing chores on. A chore
+     * taken off them otherwise (an owner or admin reassigning it, or cover while they were away)
+     * stays neutral, as does a given-away one due on a day they were away.
      */
     private Sweep sweep(Quest quest) {
       return sweeps.computeIfAbsent(
           quest.id(),
           id -> {
             List<LocalDate[]> away = awayPeriods(householdId, userId);
+            Set<UUID> givenAway = givenAway(householdId, userId, quest.occurrences(), cutoff);
             int done = 0;
             int left = 0;
             for (OccurrenceCredits.Occurrence occurrence :
@@ -987,6 +996,11 @@ public class QuestService {
                           occurrence.credited(),
                           user -> user.equals(userId) && isAway(away, dueDate))
                       .get(userId);
+              if (outcome == null
+                  && givenAway.contains(occurrence.id())
+                  && !isAway(away, dueDate)) {
+                outcome = CreditRules.Outcome.UNFINISHED; // they passed it on themselves
+              }
               if (outcome == null || !outcome.counted()) {
                 continue; // neither on it nor credited, or neutral for them
               }
@@ -1021,6 +1035,39 @@ public class QuestService {
   }
 
   private static final Set<String> SKIPPED_OR_CANCELLED = Set.of("SKIPPED", "CANCELLED");
+
+  /**
+   * Which of these occurrences the member gave away themselves before the cutoff: the chore of an
+   * accepted hand-off they asked for, their side of an accepted swap they asked for, or the side
+   * they gave when they accepted someone's swap. Admin reassigning and away cover leave no request,
+   * so they are never in here.
+   */
+  private Set<UUID> givenAway(
+      UUID householdId, UUID userId, Collection<UUID> occurrences, Instant cutoff) {
+    if (occurrences.isEmpty()) {
+      return Set.of();
+    }
+    return new HashSet<>(
+        jdbc.queryForList(
+            """
+                SELECT CASE WHEN r.requester_user_id=? THEN r.occurrence_id
+                            ELSE r.swap_occurrence_id END
+                FROM chore_requests r
+                WHERE r.household_id=? AND r.status='ACCEPTED' AND r.resolved_at < ?
+                  AND (r.requester_user_id=?
+                       OR (r.type='SWAP' AND r.resolved_by_user_id=?))
+                  AND (CASE WHEN r.requester_user_id=? THEN r.occurrence_id
+                            ELSE r.swap_occurrence_id END) = ANY(CAST(? AS uuid[]))
+                """,
+            UUID.class,
+            userId,
+            householdId,
+            utc(cutoff),
+            userId,
+            userId,
+            userId,
+            ThanksService.uuidArray(occurrences)));
+  }
 
   /** The member's away periods in the household, as {starts_on, ends_on}. */
   private List<LocalDate[]> awayPeriods(UUID householdId, UUID userId) {

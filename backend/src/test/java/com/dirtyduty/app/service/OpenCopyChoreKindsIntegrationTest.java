@@ -486,6 +486,52 @@ class OpenCopyChoreKindsIntegrationTest {
     assertThat(view(open, home.ana()).flag()).isNull();
   }
 
+  /**
+   * A2 item 1 (F53): "Needs doing" pulls the deadline to the moment it was asked, which is a
+   * request, not lateness. It stays in its person's attention list but isn't overdue until the
+   * deadline the flag replaced has passed.
+   */
+  @Test
+  void aNeedsDoingRequestIsNotOverdueUntilItsRealDeadlinePasses() {
+    java.time.Instant asked = java.time.Instant.now();
+    occurrenceService.useClock(java.time.Clock.fixed(asked, ZoneOffset.UTC));
+    UUID chore = whenNeeded("Garbage", 2, EIGHT_PM, List.of(home.owner(), home.ana()));
+    UUID open = openOf(chore);
+    OffsetDateTime realDeadline = dueAt(open);
+
+    occurrenceService.flag(home.householdId(), open, auth(home.ben()));
+    occurrenceService.useClock(
+        java.time.Clock.fixed(asked.plus(java.time.Duration.ofHours(3)), ZoneOffset.UTC));
+
+    assertThat(view(open, home.owner()).overdue()).isFalse();
+    assertThat(occurrenceService.dashboard(home.householdId(), auth(home.owner())).overdue())
+        .extracting(AssignmentResponse::id, AssignmentResponse::overdue)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(open, false));
+
+    // Asked again once the two-hour window has passed: still a request, not overdue.
+    occurrenceService.flag(home.householdId(), open, auth(home.owner()));
+    assertThat(view(open, home.owner()).overdue()).isFalse();
+
+    occurrenceService.useClock(
+        java.time.Clock.fixed(realDeadline.toInstant().plusSeconds(60), ZoneOffset.UTC));
+    assertThat(view(open, home.owner()).overdue()).isTrue();
+  }
+
+  /** A job already past its deadline when flagged keeps that deadline, so it is overdue. */
+  @Test
+  void aJobFlaggedAfterItsDeadlineIsStillOverdue() {
+    java.time.Instant start = java.time.Instant.now();
+    occurrenceService.useClock(java.time.Clock.fixed(start, ZoneOffset.UTC));
+    UUID chore = whenNeeded("Garbage", 2, EIGHT_PM, List.of(home.owner(), home.ana()));
+    UUID open = openOf(chore);
+    occurrenceService.useClock(
+        java.time.Clock.fixed(dueAt(open).toInstant().plusSeconds(3600), ZoneOffset.UTC));
+
+    occurrenceService.flag(home.householdId(), open, auth(home.ben()));
+
+    assertThat(view(open, home.owner()).overdue()).isTrue();
+  }
+
   @Test
   void needsDoingNeverResendsDeliveredRemindersAndRespectsPreferences() {
     jdbc.update(
@@ -1094,6 +1140,8 @@ class OpenCopyChoreKindsIntegrationTest {
     UUID next = openOf(chore);
     assertThat(dueAt(next)).isEqualTo(at(today.plusDays(4), EIGHT_PM));
 
+    // Skipped today: every date read is on the pinned clock now (A2 item 13), so pin it.
+    pinCompletion(today, LocalTime.NOON);
     occurrenceService.skip(home.householdId(), next, auth(home.owner()));
     assertThat(dueAt(openOf(chore))).isEqualTo(at(today.plusDays(3), EIGHT_PM));
   }

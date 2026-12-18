@@ -353,7 +353,8 @@ class QuestsIntegrationTest {
                 alex,
                 THIS_WEEK))
         .containsExactly(
-            "CLEAN_SWEEP 3 Finish every chore you have this week", "THANKS 1 Thank a housemate");
+            "CLEAN_SWEEP 3 Finish every chore you have this week. Ones you hand off or swap away still count.",
+            "THANKS 1 Thank a housemate");
   }
 
   @Test
@@ -530,6 +531,64 @@ class QuestsIntegrationTest {
     assertThat(questPoints(quest)).containsExactly(20);
   }
 
+  /** A2 item 9: a chore handed off by its owner still counts against their sweep. */
+  @Test
+  void aCleanSweepChoreTheOwnerHandedOffStillCountsAgainstThem() {
+    UUID first = occurrence("Wash the dishes", at(-1, 18), alex);
+    UUID second = occurrence("Fold laundry", at(-1, 18), alex);
+    UUID quest = sweep(alex, 20, first, second);
+    handedOver("HANDOFF", alex, second, null, bea);
+
+    done(first, alex, at(-1, 12));
+    done(second, bea, at(-1, 14)); // on time, by the person who took it
+
+    ProgressQuestsResponse.Quest card = only(questService.quests(householdId, auth(alex)));
+    assertThat(status(quest)).isEqualTo("ACTIVE");
+    assertThat(card.target()).isEqualTo(2);
+    assertThat(card.progress()).isEqualTo(1);
+    assertThat(questPoints(quest)).isEmpty();
+  }
+
+  /** A2 item 9: both sides of a swap gave a chore away themselves. */
+  @Test
+  void aCleanSweepChoreSwappedAwayCountsAgainstWhoeverGaveIt() {
+    UUID alexs = occurrence("Wash the dishes", at(-1, 18), alex);
+    UUID beas = occurrence("Fold laundry", at(-1, 18), bea);
+    UUID alexSweep = sweep(alex, 20, alexs);
+    UUID beaSweep = sweep(bea, 20, beas);
+    // Bea asked; Alex accepted: Alex now has Fold laundry, Bea has Wash the dishes.
+    handedOver("SWAP", bea, beas, alexs, alex);
+
+    done(alexs, bea, at(-1, 12));
+    done(beas, alex, at(-1, 12));
+
+    questService.quests(householdId, auth(alex));
+    questService.quests(householdId, auth(bea));
+    assertThat(status(alexSweep)).isEqualTo("ACTIVE");
+    assertThat(status(beaSweep)).isEqualTo("ACTIVE");
+  }
+
+  /** A2 item 9: reassigned by an admin, or covered while away, stays neutral (no request). */
+  @Test
+  void aCleanSweepChoreReassignedOrCoveredWhileAwayFinishesTheSweepOnTime() {
+    UUID first = occurrence("Wash the dishes", at(-1, 18), alex);
+    UUID reassigned = occurrence("Fold laundry", at(-1, 18), alex);
+    UUID covered = occurrence("Water plants", at(-1, 18), alex);
+    UUID quest = sweep(alex, 20, first, reassigned, covered);
+    for (UUID gone : List.of(reassigned, covered)) {
+      jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", gone);
+      addAssignee(gone, bea);
+    }
+    away(alex, THIS_WEEK.plusDays(1));
+
+    done(first, alex, at(-1, 12));
+
+    ProgressQuestsResponse.Quest card = only(questService.quests(householdId, auth(alex)));
+    assertThat(card.target()).isEqualTo(1);
+    assertThat(status(quest)).isEqualTo("DONE");
+    assertThat(questPoints(quest)).containsExactly(20);
+  }
+
   @Test
   void aCleanSweepChoreSomeoneElseFinishedLateIsStillMissedForAPresentAssignee() {
     UUID first = occurrence("Wash the dishes", at(-1, 18), alex);
@@ -656,6 +715,50 @@ class QuestsIntegrationTest {
         householdId,
         occurrence,
         user);
+  }
+
+  /**
+   * An accepted hand-off or swap, as ChoreRequestService records it: {@code requester} gives {@code
+   * occurrence} to {@code accepter}; a swap also gives {@code swapOccurrence} the other way.
+   */
+  private void handedOver(
+      String type, UUID requester, UUID occurrence, UUID swapOccurrence, UUID accepter) {
+    jdbc.update(
+        """
+            INSERT INTO chore_requests
+                (household_id, type, status, requester_user_id, target_user_id, occurrence_id,
+                 swap_occurrence_id, occurrence_day, occurrence_people, swap_day, swap_people,
+                 expires_at, created_at, resolved_at, resolved_by_user_id)
+            VALUES (?, ?, 'ACCEPTED', ?, ?, ?, ?, ?, CAST(? AS uuid[]), ?, CAST(? AS uuid[]),
+                    ?, ?, ?, ?)
+            """,
+        householdId,
+        type,
+        requester,
+        accepter,
+        occurrence,
+        swapOccurrence,
+        THIS_WEEK.plusDays(1),
+        "{" + requester + "}",
+        swapOccurrence == null ? null : THIS_WEEK.plusDays(1),
+        swapOccurrence == null ? null : "{" + accepter + "}",
+        at(-1, 18),
+        at(-2, 9),
+        at(-2, 10),
+        accepter);
+    move(occurrence, requester, accepter);
+    if (swapOccurrence != null) {
+      move(swapOccurrence, accepter, requester);
+    }
+  }
+
+  private void move(UUID occurrence, UUID from, UUID to) {
+    jdbc.update(
+        "DELETE FROM chore_assignment_assignees WHERE assignment_id=? AND user_id=?",
+        occurrence,
+        from);
+    addAssignee(occurrence, to);
+    jdbc.update("UPDATE chore_assignments SET assigned_to_user_id=? WHERE id=?", to, occurrence);
   }
 
   private void away(UUID user, LocalDate day) {

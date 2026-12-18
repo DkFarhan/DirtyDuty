@@ -691,7 +691,10 @@ public class BoardPostService {
       day.minusDays(1).atTime(EVENING_REMINDER).atZone(actor.zone()).toOffsetDateTime(),
       day.atTime(MORNING_REMINDER).atZone(actor.zone()).toOffsetDateTime()
     };
-    String at = post.startTime() == null ? "" : " at " + clockTime(post.startTime());
+    String at =
+        post.startTime() == null
+            ? ""
+            : " at " + com.dirtyduty.app.notification.ClockTime.format(post.startTime());
     for (int index = 0; index < slots.length; index++) {
       if (!slots[index].isAfter(now)) {
         continue;

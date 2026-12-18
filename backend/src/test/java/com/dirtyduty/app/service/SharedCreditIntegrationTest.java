@@ -190,6 +190,19 @@ class SharedCreditIntegrationTest {
   }
 
   @Test
+  void withProgressOffTheNoticeDoesNotMentionPoints() {
+    jdbc.update("UPDATE households SET progress_enabled=FALSE WHERE id=?", householdId);
+    at(MON.atTime(12, 0));
+    UUID turn = occurrence(MON.atTime(18, 0), 2, farhan, ben);
+
+    occurrenceService.complete(householdId, turn, List.of(farhan, ben), auth(farhan));
+
+    assertThat(notice(turn, ben))
+        .containsEntry("title", "Farhan marked Bins done with you")
+        .containsEntry("message", "Thanks for pitching in");
+  }
+
+  @Test
   void withoutABodyOnlyTheTapperIsCredited() {
     at(MON.atTime(12, 0));
     UUID turn = occurrence(MON.atTime(18, 0), 2, farhan, ben);
