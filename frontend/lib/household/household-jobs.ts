@@ -204,19 +204,6 @@ export function householdJobView(
   }
 }
 
-/**
- * A "When needed" job someone flagged "Needs doing" (F53): the flag pulls its deadline to the
- * moment it was asked, so it is a request, not lateness. Only the server's {@code overdue} (past
- * the deadline the flag replaced) makes it overdue.
- */
-export function isNeedsDoingRequest(assignment: AssignmentDTO) {
-  if (assignment.kind !== "AS_NEEDED" || assignment.status !== "PENDING") return false
-  const flag = assignment.flag
-  if (!flag || assignment.overdue) return false
-  if (!assignment.dueAt) return true
-  return new Date(assignment.dueAt).getTime() >= new Date(flag.at).getTime()
-}
-
 /** The job as it will look once the viewer's "Needs doing" lands, for an optimistic update. */
 export function optimisticFlag(
   assignment: AssignmentDTO,

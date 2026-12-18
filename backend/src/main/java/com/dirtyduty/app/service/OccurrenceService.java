@@ -1688,10 +1688,7 @@ public class OccurrenceService {
             : planFrom(schedule, open.basedOn(), today);
     OffsetDateTime dueAt = plan.dueAt();
     LocalDate day = plan.day();
-    // F53: while the flag is the deadline, keep the deadline it replaced in step with the settings.
-    boolean flagWins = flagIsDeadline && (dueAt == null || open.flaggedAt().isBefore(dueAt));
-    OffsetDateTime replacedDue = dueAt;
-    if (flagWins) {
+    if (flagIsDeadline && (dueAt == null || open.flaggedAt().isBefore(dueAt))) {
       dueAt = open.flaggedAt();
       day = open.flaggedAt().atZoneSameInstant(ZoneId.of(schedule.getTimezone())).toLocalDate();
     }
@@ -1703,10 +1700,7 @@ public class OccurrenceService {
             UPDATE chore_assignments
             SET planned_for=?, scheduled_for=?, due_at=?, title_snapshot=?, priority_snapshot=?,
                 difficulty_snapshot=?, estimated_minutes_snapshot=?, updated_at=NOW(),
-                metadata=CASE WHEN ?
-                              THEN (metadata - 'awayShiftedDue')
-                                   || jsonb_build_object('dueBeforeFlag', ?::timestamptz)
-                              ELSE metadata - 'awayShiftedDue' - 'dueBeforeFlag' END
+                metadata=metadata - 'awayShiftedDue'
             WHERE id=? AND status='PENDING'
             """,
         plan.day(),
@@ -1716,8 +1710,6 @@ public class OccurrenceService {
         chore.getDefaultPriority().name(),
         chore.getDifficulty(),
         chore.getEstimatedMinutes(),
-        flagWins,
-        replacedDue,
         open.id());
     if (plan.basedOnAt() != null) {
       // The settings this copy is now planned with, so the next edit compares against them.
@@ -2323,9 +2315,6 @@ public class OccurrenceService {
         """
             UPDATE chore_assignments
             SET flagged_at=?, flagged_by_user_id=?,
-                metadata=CASE WHEN ? THEN metadata || jsonb_build_object('dueBeforeFlag', due_at)
-                              WHEN flagged_at IS NULL THEN metadata - 'dueBeforeFlag'
-                              ELSE metadata END,
                 due_at=CASE WHEN ? THEN ? ELSE due_at END,
                 scheduled_for=CASE WHEN ? THEN ? ELSE scheduled_for END,
                 updated_at=NOW()
@@ -2333,7 +2322,6 @@ public class OccurrenceService {
             """,
         now,
         context.actorId(),
-        pullForward,
         pullForward,
         now,
         pullForward,
@@ -4450,18 +4438,6 @@ public class OccurrenceService {
     return ids.stream().map(id -> assignmentResponse(id, userId)).toList();
   }
 
-  /**
-   * An occurrence's real deadline, on {@code a}: its {@code due_at}, except for a "When needed" job
-   * whose "Needs doing" pulled the deadline to the moment it was asked (F53). That is a request,
-   * not lateness: its deadline is the one the flag replaced (kept in metadata), or none.
-   */
-  static final String REAL_DUE_AT =
-      """
-      (CASE WHEN a.kind_snapshot='AS_NEEDED' AND a.flagged_at IS NOT NULL
-                 AND (a.metadata -> 'dueBeforeFlag') IS NOT NULL
-            THEN (a.metadata->>'dueBeforeFlag')::timestamptz
-            ELSE a.due_at END)""";
-
   private List<AssignmentResponse> overdueAssignmentList(UUID householdId, UUID userId) {
     List<UUID> ids =
         jdbc.query(
@@ -4526,7 +4502,6 @@ public class OccurrenceService {
                        (NOW() AT TIME ZONE h.timezone)::date household_today,
                        vm.role viewer_role,
                        a.kind_snapshot, a.flagged_at, a.flagged_by_user_id,
-                       %s real_due_at,
                        CASE WHEN fu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=fu.id AND fm.status='ACTIVE') THEN fu.display_name ELSE 'Former member' END flagged_by,
                        s.interval_count, s.interval_unit,
                        s.backstop_days, s.due_time schedule_due_time,
@@ -4572,8 +4547,7 @@ public class OccurrenceService {
                     ORDER BY c2.completed_at DESC LIMIT 1) ld
                     ON a.kind_snapshot<>'CALENDAR' AND a.schedule_id IS NOT NULL
                 WHERE a.id=?
-                """
-            .formatted(REAL_DUE_AT),
+                """,
         (rs, row) -> mapAssignment(rs, viewerId),
         OffsetDateTime.now(clock),
         viewerId.toString(),
@@ -4645,9 +4619,7 @@ public class OccurrenceService {
             && rs.getObject("completed_on", LocalDate.class)
                 .equals(rs.getObject("clock_today", LocalDate.class))
             && undoStillPossible(rs, householdId, id, kind);
-    // Past its real deadline: a "Needs doing" request (F53) is asked for now, not late.
-    OffsetDateTime realDueAt = rs.getObject("real_due_at", OffsetDateTime.class);
-    boolean overdue = pending && realDueAt != null && realDueAt.isBefore(OffsetDateTime.now(clock));
+    boolean overdue = pending && dueAt != null && dueAt.isBefore(OffsetDateTime.now(clock));
     LocalDate scheduledFor = rs.getObject("scheduled_for", LocalDate.class);
     LocalDate original = originalDate(rs, scheduledFor);
     boolean viewerAssigned = assignees.stream().anyMatch(a -> a.userId().equals(viewerId));

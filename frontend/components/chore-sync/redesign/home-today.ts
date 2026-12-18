@@ -10,7 +10,6 @@ import {
   jobTurn,
   timeAgo,
   type JobReminderView,
-  isNeedsDoingRequest,
 } from "@/lib/household/household-jobs"
 import type { RequestItemView } from "@/lib/household/requests"
 import type { ThanksSummary } from "@/lib/progress/thanks"
@@ -201,8 +200,6 @@ function askedBySomeoneElse(assignment: AssignmentDTO, viewerId: string) {
 function isOverdue(assignment: AssignmentDTO, now: number) {
   if (assignment.status !== "PENDING") return false
   if (assignment.overdue) return true
-  // "Needs doing" asks for it now; that deadline passing isn't lateness (F53).
-  if (isNeedsDoingRequest(assignment)) return false
   return dueMillis(assignment) < now
 }
 
@@ -254,9 +251,6 @@ export function yoursChore(
     statusText = job
       ? `${firstName(asked.byDisplayName)} asked ${timeAgo(asked.at, now)}`
       : `${firstName(asked.byDisplayName)} reminded you ${timeAgo(asked.at, now)}`
-  } else if (isNeedsDoingRequest(assignment)) {
-    tone = "asked"
-    statusText = `Needs doing · asked ${formatClockTime(assignment.flag!.at, timeZone)}`
   } else if (overdue) {
     tone = "overdue"
     statusText = `Overdue · was due ${
@@ -551,7 +545,7 @@ export interface HousemateSheetView {
   whose: string
   /** "When needed · turns rotate" / "Kitchen · Every week". */
   sub: string
-  tone: "due" | "overdue" | "asked"
+  tone: "due" | "overdue"
   /** "Overdue · was due Wed, Dec 2 by 11:00 PM" / "Due by 7:00 PM today". */
   statusText: string
   /** "2 of 6 steps", for a chore with a checklist (View steps opens it). */
@@ -599,7 +593,6 @@ export function housemateSheetView(
     : assignment.assignees.filter((assignee) => assignee.userId !== viewerId)
   const yours = job ? turn?.userId === viewerId : people.length === 0
   const overdue = isOverdue(assignment, now)
-  const needsDoing = isNeedsDoingRequest(assignment)
   const due = assignment.dueAt ? deadlineWords(assignment.dueAt, timeZone, now) : null
   const canRemind = Boolean(assignment.actions?.canFlag) && !yours && people.length > 0
   const reminder = canRemind ? jobReminder(assignment.flag?.at ?? null, timeZone, now) : null
@@ -627,16 +620,14 @@ export function housemateSheetView(
         ? "Your chore"
         : choreOwners(people),
     sub: job ? "When needed · turns rotate" : categoryWithRepeat(assignment),
-    tone: needsDoing ? "asked" : overdue ? "overdue" : "due",
-    statusText: needsDoing
-      ? `Needs doing · asked ${formatClockTime(assignment.flag!.at, timeZone)}`
-      : overdue
-        ? `Overdue · was due ${due ? due.replace(/^by /, "") : assignmentDate(assignment, timeZone)}`
-        : due
-          ? `Due ${due}`
-          : job
-            ? "Whenever it's needed"
-            : "Due today",
+    tone: overdue ? "overdue" : "due",
+    statusText: overdue
+      ? `Overdue · was due ${due ? due.replace(/^by /, "") : assignmentDate(assignment, timeZone)}`
+      : due
+        ? `Due ${due}`
+        : job
+          ? "Whenever it's needed"
+          : "Due today",
     stepsLabel: steps ? `${steps.ticked} of ${steps.total} steps` : null,
     lastDone: lastDone
       ? {
