@@ -4,7 +4,7 @@ import type { CardFeedbackView } from "./card-feedback"
 import { stepsChip, type StepsChipView } from "./steps"
 import { cardRequestView, type CardRequestView } from "./requests"
 import type { AssignmentDTO } from "./chores"
-import { describeChoreSchedule } from "./recurrence"
+import { describeChoreSchedule, shortRepeatLabel } from "./recurrence"
 import { awayNote } from "./away"
 
 /**
@@ -225,6 +225,18 @@ export function optimisticFlag(
 /** Replaces one job in a list (optimistic value, server answer, or rollback). */
 export function replaceJob(jobs: AssignmentDTO[], next: AssignmentDTO) {
   return jobs.map((job) => (job.id === next.id ? next : job))
+}
+
+/**
+ * The "Who did it?" header's second line: "Kitchen · every day" for a calendar chore that repeats
+ * (as in Figma 594:134), the category with its interval for an "After it's done" chore, else the
+ * category alone.
+ */
+export function categoryWithShortRepeat(assignment: AssignmentDTO) {
+  const repeat = assignment.kind === "CALENDAR" ? shortRepeatLabel(assignment.recurrenceRule) : null
+  return repeat
+    ? `${assignment.categoryName ?? "Chore"} · ${repeat}`
+    : categoryWithRepeat(assignment)
 }
 
 /** "Kitchen · Every 3 days after it's done" for an "After it's done" chore, else the category. */

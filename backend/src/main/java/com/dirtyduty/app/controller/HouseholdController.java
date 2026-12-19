@@ -3,6 +3,7 @@ package com.dirtyduty.app.controller;
 import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
 import com.dirtyduty.app.dto.household.HouseholdInviteLinkResponse;
+import com.dirtyduty.app.dto.household.HouseholdRemovalResponse;
 import com.dirtyduty.app.dto.household.HouseholdResponse;
 import com.dirtyduty.app.dto.household.RemoveMemberResponse;
 import com.dirtyduty.app.dto.household.UpdateMemberRoleRequest;
@@ -46,6 +47,15 @@ public class HouseholdController {
   @GetMapping
   public List<HouseholdResponse> listHouseholds(Authentication authentication) {
     return householdService.listCurrentUserHouseholds(authentication);
+  }
+
+  /** 200 with the household's name when the user was removed and is in none now; else 204. */
+  @GetMapping("/removal")
+  public ResponseEntity<HouseholdRemovalResponse> lastRemoval(Authentication authentication) {
+    return householdService
+        .lastRemoval(authentication)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.noContent().build());
   }
 
   @PostMapping

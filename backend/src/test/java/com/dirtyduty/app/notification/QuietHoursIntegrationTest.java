@@ -299,12 +299,12 @@ class QuietHoursIntegrationTest {
     assertThat(digests).hasSize(2);
     assertThat(digests.getFirst())
         .containsEntry("kind", "CHORES")
-        .containsEntry("message", "Take out organic is overdue · Dishes due by 6 PM")
+        .containsEntry("message", "Take out organic is overdue · Dishes due by 6:00 PM")
         .containsEntry("target_path", "/?screen=my-chores");
     assertThat(sendAt(digests.getFirst())).isEqualTo(local(2030, 3, 14, 8, 0, TORONTO));
     assertThat(digests.get(1))
         .containsEntry("kind", "OTHER")
-        .containsEntry("message", "Package for you · Pest control Thu 10 AM")
+        .containsEntry("message", "Package for you · Pest control Thu 10:00 AM")
         .containsEntry("target_path", "/?screen=board");
     assertThat(sendAt(digests.get(1))).isEqualTo(local(2030, 3, 14, 8, 5, TORONTO));
     // The held pushes themselves never go; the in-app rows stay.
@@ -321,6 +321,43 @@ class QuietHoursIntegrationTest {
     at(LocalDateTime.of(2030, 3, 14, 8, 5), TORONTO);
     release.sendDue(List.of(ana));
     assertThat(digests(ana)).extracting(row -> row.get("status")).containsExactly("SENT", "SENT");
+  }
+
+  /** A2 item 12: "done with you" names who tapped and goes after the chores that need doing. */
+  @Test
+  void aDoneWithYouNoticeNamesTheTapperAndComesAfterChoresToDo() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID bins = assignment("Bins", ana, null);
+    jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", bins);
+    events.publish(
+        new NotificationEvent(
+            "CHORE_DONE_WITH_YOU",
+            ben,
+            householdId,
+            "CHORE_ASSIGNMENT",
+            bins,
+            "CHORE_COMPLETION",
+            Map.of(
+                "chore_name",
+                "Bins",
+                "notification_title",
+                "Ben marked Bins done with you",
+                "notification_message",
+                "Thanks for pitching in"),
+            List.of(ana)));
+    publish("CHORE_DUE_NOW", "CHORE_ASSIGNMENT", assignment("Dishes", ana, null), ana);
+    board.create(
+        householdId,
+        new BoardPostRequest(
+            "HEADS_UP", "Package for you", null, null, null, null, null, "PICKED", List.of(ana)),
+        auth(ben));
+
+    morning();
+
+    assertThat(digests(ana).getFirst())
+        .containsEntry("kind", "CHORES")
+        .containsEntry("message", "Dishes is due now · Ben marked Bins done with you");
   }
 
   @Test

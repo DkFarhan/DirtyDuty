@@ -31,6 +31,7 @@ import {
 } from "@/lib/household/requests"
 import { HandoffPanel, SwapPanel } from "./requests/request-panels"
 import { useDialogFocus } from "./use-dialog-focus"
+import { useBackCloses } from "./use-back-closes"
 import styles from "./occurrence-action-sheet.module.css"
 
 type Theme = "dark" | "light"
@@ -112,6 +113,7 @@ export function OccurrenceActionSheet({
 
   // Focus returns to this chore's "More" button, wherever the chore now shows. If it left the
   // list (skipped, or given to someone else), focus goes to the screen's main region instead.
+  useBackCloses(true, onClose)
   useDialogFocus(dialogRef, true, onClose, () => {
     const more = document.querySelector<HTMLElement>(
       `[data-occurrence-card="${assignment.id}"] [data-occurrence-more]`,

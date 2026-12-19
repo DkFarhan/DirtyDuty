@@ -16,7 +16,7 @@ const MEDALS: RevealMedal[] = [
     key: "takeovers",
     tier: 1,
     name: "Sidekick",
-    reason: "You took over a chore for a housemate.",
+    reason: "You did a When-needed job for a housemate.",
     earnedAt: "2026-07-14T18:00:00Z",
     rarest: false,
   },

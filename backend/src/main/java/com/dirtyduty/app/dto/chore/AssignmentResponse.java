@@ -23,6 +23,9 @@ import java.util.UUID;
  * <p>{@code awayFrom} is the member whose slot this pending occurrence covers because they are away
  * (Away mode); the card says "{awayFrom} is away, so it skipped to {first assignee}".
  *
+ * <p>{@code recurrenceRule} is a calendar chore's repeat rule (RRULE), for its short label ("every
+ * day", "Mondays"); null for other kinds.
+ *
  * <p>{@code requests} covers hand-off and swap requests (E11).
  *
  * <p>{@code week} is set on a pending occurrence of a Week by week chore: whose week (or weeks) it
@@ -76,7 +79,8 @@ public record AssignmentResponse(
     String reminderMode,
     ThanksSummary thanks,
     List<Person> credited,
-    List<UUID> awayAssigneeIds) {
+    List<UUID> awayAssigneeIds,
+    String recurrenceRule) {
 
   /** This occurrence with its thanks summary (null leaves it without one). */
   public AssignmentResponse withThanks(ThanksSummary summary) {
@@ -115,7 +119,8 @@ public record AssignmentResponse(
         reminderMode,
         summary,
         credited,
-        awayAssigneeIds);
+        awayAssigneeIds,
+        recurrenceRule);
   }
 
   /**
@@ -210,7 +215,8 @@ public record AssignmentResponse(
         reminderMode,
         thanks,
         credited,
-        awayAssigneeIds);
+        awayAssigneeIds,
+        recurrenceRule);
   }
 
   public record Flag(OffsetDateTime at, UUID byUserId, String byDisplayName) {}

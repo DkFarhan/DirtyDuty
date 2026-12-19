@@ -454,9 +454,13 @@ public class QuietHoursRelease {
 
   /**
    * Lower goes first: overdue, due now, due today, newly assigned; then posts picked for this
-   * person, event reminders, everything else.
+   * person, event reminders, everything else; last, "done with you" news, which asks nothing of the
+   * person.
    */
   private int importance(Held item) {
+    if (DONE_WITH_YOU.equals(item.type())) {
+      return 20;
+    }
     if (isChore(item)) {
       return switch (item.type()) {
         case "CHORE_OVERDUE" -> 0;
@@ -627,7 +631,9 @@ public class QuietHoursRelease {
       case "CHORE_OVERDUE" -> title + " is overdue";
       case "CHORE_DUE_NOW" -> title + " is due now";
       case "CHORE_NEEDS_DOING" -> title + " needs doing";
-      case DONE_WITH_YOU -> title + " done with you";
+      // The notice's own title names who tapped: "Farhan marked Bins done with you".
+      case DONE_WITH_YOU ->
+          item.title() != null && !item.title().isBlank() ? item.title() : title + " done with you";
       case "CHORE_DUE_SOON" -> {
         String by = dueTime(chore);
         yield by == null ? title + " is due soon" : title + " due by " + by;
@@ -649,11 +655,9 @@ public class QuietHoursRelease {
     return clock(at.atZoneSameInstant(ZoneId.of(zone == null ? "UTC" : zone)).toLocalTime());
   }
 
-  /** "6 PM", "6:30 PM". */
+  /** "6:00 PM", "6:30 PM": the shared reminder clock. */
   static String clock(LocalTime time) {
-    String hour = (time.getHour() % 12 == 0 ? 12 : time.getHour() % 12) + "";
-    String minutes = time.getMinute() == 0 ? "" : String.format(":%02d", time.getMinute());
-    return hour + minutes + (time.getHour() < 12 ? " AM" : " PM");
+    return ClockTime.format(time);
   }
 
   /**

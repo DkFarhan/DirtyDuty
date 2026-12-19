@@ -242,7 +242,8 @@ class ProgressMedalsTitlesIntegrationTest {
         .andExpect(jsonPath("$.moments[0].maxTier").value(3))
         .andExpect(jsonPath("$.moments[0].count").value(10))
         .andExpect(
-            jsonPath("$.moments[0].reason").value("You took over 10 chores for your housemates."))
+            jsonPath("$.moments[0].reason")
+                .value("You did 10 When-needed jobs for your housemates."))
         .andExpect(jsonPath("$.moments[0].next.name").value("Savior"))
         .andExpect(jsonPath("$.moments[0].next.remaining").value("15 more takeovers"))
         .andExpect(jsonPath("$.moments[0].next.current").value(10))

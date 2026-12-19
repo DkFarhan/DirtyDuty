@@ -6,6 +6,7 @@ import { Bell, BellRing, Check, CircleAlert, Clock, ListChecks } from "lucide-re
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import { useDialogFocus } from "../use-dialog-focus"
+import { useBackCloses } from "../use-back-closes"
 import { AvatarCluster } from "./avatar-cluster"
 import type { HousemateSheetView } from "./home-today"
 import type { HomeVisualTheme } from "./home-screen-view"
@@ -44,6 +45,7 @@ export function HousemateChoreSheet({
   const progressEnabled = useProgressEnabled()
   const dialogRef = useRef<HTMLElement | null>(null)
   const titleId = `${useId()}-title`
+  useBackCloses(!inline, onClose)
   useDialogFocus(dialogRef, !inline, onClose, () =>
     document.querySelector<HTMLElement>(`[data-occurrence-card="${view.id}"] button`),
   )

@@ -412,7 +412,7 @@ public final class QuestRules {
         in.chores().size(),
         CLEAN_SWEEP_REWARD,
         "Clean sweep",
-        "Finish every chore you have this week",
+        "Finish every chore you have this week. Ones you hand off or swap away still count.",
         reason);
   }
 

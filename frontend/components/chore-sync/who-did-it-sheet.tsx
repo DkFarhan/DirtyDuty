@@ -7,8 +7,9 @@ import { useProgress } from "@/lib/progress/progress-context"
 import { faceFor, initialOf } from "@/lib/progress/view-model"
 import type { AssignmentDTO } from "@/lib/household/chores"
 import type { CreditPerson } from "@/lib/household/credits"
-import { categoryWithRepeat } from "@/lib/household/household-jobs"
+import { categoryWithShortRepeat } from "@/lib/household/household-jobs"
 import { useDialogFocus } from "./use-dialog-focus"
+import { useBackCloses } from "./use-back-closes"
 import shell from "./redesign/housemate-chore-sheet.module.css"
 import styles from "./who-did-it-sheet.module.css"
 
@@ -78,6 +79,7 @@ export function WhoDidItSheet({
   const stepChanged = useRef(false)
   const titleId = `${useId()}-title`
   // Focus on open, Tab kept inside, Escape closes, and focus goes back to the card on close.
+  useBackCloses(!inline, onClose)
   useDialogFocus(dialogRef, !inline, onClose, () =>
     document.querySelector<HTMLElement>(`[data-occurrence-card="${assignment.id}"] button`),
   )
@@ -155,7 +157,7 @@ export function WhoDidItSheet({
         <Faces people={people} size="header" />
         <div className={shell.whoText}>
           <p className={shell.whose}>{whose}</p>
-          <p className={shell.sub}>{categoryWithRepeat(assignment)}</p>
+          <p className={shell.sub}>{categoryWithShortRepeat(assignment)}</p>
         </div>
       </div>
       <div className={styles.heading}>
