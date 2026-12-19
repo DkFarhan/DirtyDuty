@@ -11,7 +11,7 @@ import {
   useState,
 } from "react"
 import { DEFAULT_TITLE } from "@/lib/app-title"
-import { afterSheetHistory, handleSheetPop } from "@/lib/sheet-history"
+import { afterSheetHistory, handleSheetPop, withoutSheetMarker } from "@/lib/sheet-history"
 import type { AppState, Chore, Member, Screen } from "./types"
 import { initialState } from "./mock-data"
 
@@ -93,7 +93,13 @@ function writeHistory(
   const url = urlFor(next)
   // After any sheet's own history entry is gone, so the screen's entry lands in order (F56).
   afterSheetHistory(() => {
-    const current = { ...window.history.state, ddScreen: next, ddView: view, ddViewUid: uid }
+    // A screen entry never keeps a sheet's marker (one inherited from a reload with a sheet open).
+    const current = {
+      ...withoutSheetMarker(window.history.state),
+      ddScreen: next,
+      ddView: view,
+      ddViewUid: uid,
+    }
     if (mode === "push") window.history.pushState(current, "", url)
     else window.history.replaceState(current, "", url)
   })
@@ -291,9 +297,10 @@ export function ChoreSyncProvider({
   useLayoutEffect(() => {
     const restored = historyScreen(window.history.state)
     const start = restored && restorableScreens.has(restored) ? restored : initialScreen
+    // A reload with a sheet open leaves that sheet's marker here; the sheet is gone, so drop it.
     window.history.replaceState(
       {
-        ...window.history.state,
+        ...withoutSheetMarker(window.history.state),
         ddScreen: start,
         ddView: viewRef.current,
         ddViewUid: userIdRef.current,

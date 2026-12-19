@@ -49,9 +49,12 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   const [actionTargetId, setActionTargetId] = useState<string | null>(null)
   const [actionSurface, setActionSurface] = useState<CardSurface>("card")
   // "Marked done · Undo" for six seconds after "I did it" (Home's toast). It stays while Undo is in
-  // flight and comes back (for six more seconds) if Undo fails, so there is always a retry.
+  // flight and comes back (for six more seconds) if Undo fails, so there is always a retry, unless
+  // a newer chore's toast has taken its place: that one keeps its Undo (completed rows have none).
   const [undoToast, setUndoToast] = useState<{
+    /** The assignment the toast undoes, and its household. */
     id: string
+    householdId: string
     surface: CardSurface
     attempt: number
   } | null>(null)
@@ -284,7 +287,10 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       requestSequence.current += 1
       progressMoments.completionConfirmed(confirmed)
       // Only the person who tapped may undo (the server says so in canUndo), as on Home.
-      if (confirmed.actions?.canUndo) setUndoToast({ id: assignmentId, surface, attempt: 0 })
+      // Not if another household is on screen now: its own toast stands.
+      if (confirmed.actions?.canUndo && activeHouseholdId.current === household.id) {
+        setUndoToast({ id: assignmentId, householdId: household.id, surface, attempt: 0 })
+      }
       if (statusHouseholdId.current === household.id) {
         // Whether and where it counts is the server's call: show DONE as updating and ask again.
         // The new request supersedes any in flight, so an older snapshot can't land after it.
@@ -364,7 +370,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     try {
       await choreApi.uncomplete(householdId, assignmentId)
       // Undone: the retry goes, whichever household is on screen now.
-      setUndoToast((toast) => (toast?.id === assignmentId ? null : toast))
+      setUndoToast((toast) => (isToastFor(toast, householdId, assignmentId) ? null : toast))
       // Another household is on screen now: its own loads stand; this one's are stale.
       if (activeHouseholdId.current !== householdId) return
       requestSequence.current += 1
@@ -377,12 +383,17 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       void refreshStatus()
     } catch (cause) {
       if (activeHouseholdId.current !== householdId) return
-      // Keep a way to try again: the toast comes back with a fresh six seconds.
-      setUndoToast((toast) => ({
-        id: assignmentId,
-        surface,
-        attempt: (toast?.id === assignmentId ? toast.attempt : 0) + 1,
-      }))
+      // Keep a way to try again: the toast comes back with a fresh six seconds. A newer chore's
+      // toast stays instead (its Undo is the only one it has); the error below still shows.
+      setUndoToast((toast) => {
+        if (toast && !isToastFor(toast, householdId, assignmentId)) return toast
+        return {
+          id: assignmentId,
+          householdId,
+          surface,
+          attempt: (toast?.attempt ?? 0) + 1,
+        }
+      })
       if (loadedHouseholdId.current === householdId) {
         setCardFeedback(
           cardFeedback(
@@ -619,4 +630,13 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       {choreSteps.elements}
     </>
   )
+}
+
+/** Whether {@link toast} is the Undo toast for {@link assignmentId} in {@link householdId}. */
+function isToastFor(
+  toast: { id: string; householdId: string } | null,
+  householdId: string,
+  assignmentId: string,
+) {
+  return toast?.id === assignmentId && toast.householdId === householdId
 }

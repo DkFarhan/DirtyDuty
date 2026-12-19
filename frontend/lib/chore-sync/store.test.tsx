@@ -102,6 +102,21 @@ describe("browser history", () => {
     })
   }
 
+  it("drops a sheet marker left by a reload with a Home sheet open from every screen entry", () => {
+    // The reloaded entry still carries the closed sheet's marker from the earlier page load.
+    window.history.replaceState({ ddScreen: "dashboard", ddSheet: "oldload:1" }, "", "/")
+    const { result } = renderHook(() => useChoreSync(), { wrapper: wrapperFor("dashboard") })
+    expect(window.history.state).toMatchObject({ ddScreen: "dashboard" })
+    expect(window.history.state.ddSheet).toBeUndefined()
+
+    act(() => result.current.navigate("my-chores"))
+    expect(window.history.state).toMatchObject({ ddScreen: "my-chores" })
+    expect(window.history.state.ddSheet).toBeUndefined()
+    act(() => result.current.redirect("household"))
+    expect(window.history.state).toMatchObject({ ddScreen: "household" })
+    expect(window.history.state.ddSheet).toBeUndefined()
+  })
+
   it("keeps Next.js's own keys on every entry it writes", () => {
     const nextKeys = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: "kept" } }
     window.history.replaceState(nextKeys, "", "/")

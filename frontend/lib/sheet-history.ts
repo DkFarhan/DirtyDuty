@@ -12,7 +12,12 @@
  * A sheet entry whose sheet is no longer open is retired. The app keeps taking retired entries off
  * the top of history once its pending pops land (two sheets closed at once leave two), and Forward
  * onto one (after Back closed its sheet) steps straight back off it, so no retired entry ever
- * stands between the user and the previous screen.
+ * stands between the user and the previous screen. When the user's own Back or Forward lands on
+ * a retired entry, the screen of the entry the app steps on to is then shown, since the user did
+ * move through history; the app's own cleanup pops only close sheets and never change the screen.
+ *
+ * A screen entry never carries a sheet marker ({@link withoutSheetMarker}): a reload with a sheet
+ * open would otherwise copy the old marker onto later screen entries and get them taken off.
  */
 
 type SheetEntry = { id: string; close: () => void }
@@ -25,6 +30,8 @@ let nextId = 1
 let pendingPops = 0
 /** History writes waiting for those popstates (a sheet opened or a screen pushed meanwhile). */
 let waiting: (() => void)[] = []
+/** The pending pops step off a retired entry the user's Back or Forward reached (not cleanup). */
+let restoreWhenSettled = false
 
 function settled() {
   return pendingPops === 0
@@ -34,6 +41,14 @@ function settled() {
 export function afterSheetHistory(write: () => void) {
   if (settled()) write()
   else waiting.push(write)
+}
+
+/** {@link state} without a sheet marker, for an entry that belongs to a screen. */
+export function withoutSheetMarker(state: unknown): Record<string, unknown> {
+  if (!state || typeof state !== "object") return {}
+  const rest = { ...(state as Record<string, unknown>) }
+  delete rest.ddSheet
+  return rest
 }
 
 function sheetIdOf(state: unknown): string | undefined {
@@ -92,18 +107,29 @@ export function openSheetEntry(close: () => void): () => void {
 /**
  * For the app's popstate handler, with the destination entry's state: true when this popstate was
  * about a sheet (the app's own history.back(), Back closing the top sheet, or Forward onto a
- * retired sheet entry), so the screen must not change.
+ * retired sheet entry), so the screen must not change. False when the app should show the screen
+ * of {@link state}: an ordinary Back or Forward, or the last step off a retired entry the user's
+ * Back or Forward reached.
  */
 export function handleSheetPop(state: unknown): boolean {
   if (pendingPops > 0) {
     pendingPops -= 1
+    if (!settled()) return true
     // Landed on another retired entry (a lower sheet closed meanwhile): take that off too.
-    if (settled() && !dropRetired(state)) flushWaiting()
-    return true
+    if (dropRetired(state)) return true
+    const restore = restoreWhenSettled && waiting.length === 0
+    restoreWhenSettled = false
+    flushWaiting()
+    // Stepped off a retired entry the user reached: show where history now is. A screen change
+    // the user made meanwhile (a waiting write) wins instead.
+    return !restore
   }
   // Forward (or Back) onto a sheet entry whose sheet is gone: step back off it, to the screen's
-  // own entry, so the next Back leaves the screen as it should.
-  if (dropRetired(state)) return true
+  // own entry, so the next Back leaves the screen as it should, and then show that screen.
+  if (dropRetired(state)) {
+    restoreWhenSettled = true
+    return true
+  }
   const top = stack.pop()
   if (!top) return false
   top.close()
@@ -115,4 +141,5 @@ export function resetSheetHistory() {
   stack.length = 0
   pendingPops = 0
   waiting = []
+  restoreWhenSettled = false
 }

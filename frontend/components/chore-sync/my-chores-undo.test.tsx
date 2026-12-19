@@ -114,8 +114,8 @@ type Server = {
   completed: AssignmentDTO[]
   listsFail: boolean
   status: () => Promise<Response>
-  complete: () => Promise<Response>
-  uncomplete?: () => Promise<Response>
+  complete: (assignmentId: string) => Promise<Response>
+  uncomplete?: (assignmentId: string) => Promise<Response>
 }
 
 function statusOf(completedCount: number) {
@@ -141,10 +141,9 @@ function serve(server: Server) {
       return json(url.includes("UPCOMING") ? server.upcoming : server.completed)
     }
     if (url.endsWith("/chore-status")) return server.status()
-    if (url.endsWith("/assignments/kitchen/complete")) return server.complete()
-    if (url.endsWith("/assignments/kitchen/uncomplete") && server.uncomplete) {
-      return server.uncomplete()
-    }
+    const action = url.match(/\/assignments\/([^/]+)\/(complete|uncomplete)$/)
+    if (action?.[2] === "complete") return server.complete(action[1])
+    if (action?.[2] === "uncomplete" && server.uncomplete) return server.uncomplete(action[1])
     if (url.endsWith("/api/notifications/preferences")) return json({ pushEnabled: false })
     if (url.endsWith("/api/notifications/unread-count")) return json({ count: 0 })
     return json({}, 404)
@@ -318,5 +317,113 @@ describe("My Chores Undo (F1)", () => {
     expect(homeOneLoads()).toBe(before)
     expect(screen.getByText("Bathroom scrub")).toBeTruthy()
     expect(screen.queryByText("Offline")).toBeNull()
+  })
+  const bathroom: AssignmentDTO = {
+    ...pending,
+    id: "bathroom",
+    choreId: "chore-2",
+    title: "Bathroom scrub",
+  }
+  const bathroomUndoable: AssignmentDTO = { ...undoable, ...bathroom, status: "COMPLETED" }
+  const called = (path: string) => fetchMock.mock.calls.some(([url]) => String(url).endsWith(path))
+  const doIt = (title: string) => {
+    const buttons = screen.getAllByRole("button", { name: /^I did it/ })
+    const button = buttons.find((candidate) =>
+      candidate.closest("article, li, [data-assignment-id]")?.textContent?.includes(title),
+    )
+    if (!button) throw new Error(`No I did it button for ${title}`)
+    fireEvent.click(button)
+  }
+
+  it("keeps the new household's toast when the old household's completion answers late", async () => {
+    let finishComplete: (response: Response) => void = () => undefined
+    const server: Server = {
+      upcoming: [pending],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: (id) =>
+        id === "kitchen"
+          ? new Promise<Response>((resolve) => (finishComplete = resolve))
+          : Promise.resolve(json({ ...bathroomUndoable, householdId: "home-2" })),
+      uncomplete: async () => json(pending),
+    }
+    serve(server)
+    await openMyChores()
+
+    // Household A: I did it, but the answer is slow.
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
+    await waitFor(() => expect(called("/assignments/kitchen/complete")).toBe(true))
+
+    // Household B takes over, and its chore is done with its own Undo toast.
+    const other = { ...bathroom, householdId: "home-2" }
+    server.upcoming = [other]
+    server.completed = []
+    act(() => activeOverride.set({ ...household, id: "home-2", name: "Other home" }))
+    expect(await screen.findByText("Bathroom scrub")).toBeTruthy()
+    server.upcoming = []
+    server.completed = [{ ...bathroomUndoable, householdId: "home-2" }]
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
+    await screen.findByRole("status")
+
+    // A's answer lands now: it publishes no toast, so B's Undo stays. (Not inside act(): the
+    // switched-away household's settling work never lets an async act() finish in jsdom.)
+    finishComplete(json(undoable))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const toast = screen.getByRole("status")
+    fireEvent.click(within(toast).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(called("/assignments/bathroom/uncomplete")).toBe(true))
+    expect(called("/assignments/kitchen/uncomplete")).toBe(false)
+  })
+
+  it("keeps a newer chore's Undo toast when an older chore's Undo fails", async () => {
+    let failKitchenUndo: (response: Response) => void = () => undefined
+    const server: Server = {
+      upcoming: [pending, bathroom],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async (id) => json(id === "kitchen" ? undoable : bathroomUndoable),
+      uncomplete: (id) =>
+        id === "kitchen"
+          ? new Promise<Response>((resolve) => (failKitchenUndo = resolve))
+          : Promise.resolve(json(bathroom)),
+    }
+    serve(server)
+    await openMyChores()
+    await screen.findByText("Bathroom scrub")
+
+    // Complete A, and start Undo A (its answer is slow).
+    server.upcoming = [bathroom]
+    server.completed = [undoable]
+    doIt("Kitchen clean-up")
+    fireEvent.click(within(await screen.findByRole("status")).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(called("/assignments/kitchen/uncomplete")).toBe(true))
+
+    // Complete B: its toast takes over.
+    server.upcoming = []
+    server.completed = [undoable, bathroomUndoable]
+    doIt("Bathroom scrub")
+    await waitFor(() => expect(called("/assignments/bathroom/complete")).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    // Undo A fails: B's toast stays, so Undo undoes B, and then the toast goes.
+    await act(async () => {
+      failKitchenUndo(json({ message: "Try again shortly" }, 503))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    const toast = screen.getByRole("status")
+    server.upcoming = [bathroom]
+    server.completed = [undoable]
+    fireEvent.click(within(toast).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(called("/assignments/bathroom/uncomplete")).toBe(true))
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull())
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith("/assignments/kitchen/uncomplete"),
+      ),
+    ).toHaveLength(1)
   })
 })
