@@ -426,4 +426,130 @@ describe("My Chores Undo (F1)", () => {
       ),
     ).toHaveLength(1)
   })
+  const undoCalls = (id: string) =>
+    fetchMock.mock.calls.filter(([url]) => String(url).endsWith(`/assignments/${id}/uncomplete`))
+      .length
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+  it("drops the Undo toast when the household changes, and doesn't bring it back", async () => {
+    const server: Server = {
+      upcoming: [pending],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async () => json(undoable),
+      uncomplete: async () => json(pending),
+    }
+    serve(server)
+    await openMyChores()
+
+    server.upcoming = []
+    server.completed = [undoable]
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }))
+    await screen.findByRole("status")
+
+    // Away to household B: no toast there.
+    server.upcoming = [{ ...bathroom, householdId: "home-2" }]
+    server.completed = []
+    act(() => activeOverride.set({ ...household, id: "home-2", name: "Other home" }))
+    expect(await screen.findByText("Bathroom scrub")).toBeTruthy()
+    expect(screen.queryByRole("status")).toBeNull()
+
+    // Back to household A: its chore is still done, but the old Undo offer is gone.
+    server.upcoming = []
+    server.completed = [undoable]
+    act(() => activeOverride.set(null))
+    await waitFor(() => expect(screen.queryByText("Bathroom scrub")).toBeNull())
+    await settle()
+    expect(screen.queryByRole("status")).toBeNull()
+  })
+
+  it("keeps the newest tap's toast when an older tap's answer lands last", async () => {
+    const finish: Record<string, (response: Response) => void> = {}
+    const server: Server = {
+      upcoming: [pending, bathroom],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: (id) => new Promise<Response>((resolve) => (finish[id] = resolve)),
+      uncomplete: async (id) => json(id === "kitchen" ? pending : bathroom),
+    }
+    serve(server)
+    await openMyChores()
+    await screen.findByText("Bathroom scrub")
+
+    // Tap A, then B; both answers are slow.
+    server.upcoming = []
+    server.completed = [undoable, bathroomUndoable]
+    doIt("Kitchen clean-up")
+    doIt("Bathroom scrub")
+    await waitFor(() => expect(finish.kitchen && finish.bathroom).toBeTruthy())
+
+    // B answers first: its toast.
+    finish.bathroom(json(bathroomUndoable))
+    await screen.findByRole("status")
+
+    // A answers last: it publishes nothing, so B keeps its Undo.
+    finish.kitchen(json(undoable))
+    await settle()
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(undoCalls("bathroom")).toBe(1))
+    expect(undoCalls("kitchen")).toBe(0)
+  })
+
+  it("doesn't let an older Undo clear the toast of the chore's later completion", async () => {
+    let finishFirstUndo: (response: Response) => void = () => undefined
+    const server: Server = {
+      upcoming: [pending, bathroom],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async (id) => json(id === "kitchen" ? undoable : bathroomUndoable),
+      uncomplete: (id) =>
+        id === "kitchen" && undoCalls("kitchen") === 1
+          ? new Promise<Response>((resolve) => (finishFirstUndo = resolve))
+          : Promise.resolve(json(pending)),
+    }
+    serve(server)
+    await openMyChores()
+    await screen.findByText("Bathroom scrub")
+
+    // Complete A, and start Undo A (the server restores A, but its answer is slow).
+    server.upcoming = [bathroom]
+    server.completed = [undoable]
+    doIt("Kitchen clean-up")
+    fireEvent.click(within(await screen.findByRole("status")).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(undoCalls("kitchen")).toBe(1))
+
+    // Completing B reloads the lists, which now show A pending again; complete A again.
+    server.upcoming = [pending]
+    server.completed = [bathroomUndoable]
+    doIt("Bathroom scrub")
+    await waitFor(() =>
+      expect(
+        screen
+          .queryAllByRole("button", { name: /^I did it/ })
+          .some((button) =>
+            button.closest("article, li, [data-assignment-id]")?.textContent?.includes("Kitchen"),
+          ),
+      ).toBe(true),
+    )
+    server.upcoming = []
+    server.completed = [undoable, bathroomUndoable]
+    doIt("Kitchen clean-up")
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([url]) =>
+          String(url).endsWith("/assignments/kitchen/complete"),
+        ).length,
+      ).toBe(2),
+    )
+    await screen.findByRole("status")
+
+    // The first Undo answers now: the re-completion's toast stays, and its Undo still works.
+    finishFirstUndo(json(pending))
+    await settle()
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(undoCalls("kitchen")).toBe(2))
+  })
 })
