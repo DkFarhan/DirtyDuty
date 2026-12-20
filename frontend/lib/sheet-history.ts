@@ -3,44 +3,235 @@
  *
  * Opening a sheet adds a history entry on the same URL, so Back lands on the screen's own entry.
  * The store's popstate handler asks {@link handleSheetPop} first: it closes the top sheet and the
- * screen stays. A sheet closed any other way (its own buttons, Escape, the backdrop) takes its
- * entry back off with history.back(); that popstate is swallowed here, and a screen change pushed
- * meanwhile waits for it ({@link afterSheetHistory}), so history never ends up out of order.
+ * screen stays. A sheet closed any other way (its own buttons, Escape, the backdrop) leaves a
+ * retired entry, which the app takes back off with a history traversal of its own.
  *
- * Sheets stack: a sheet opened from another (Who did it? from the chore sheet) is closed first.
+ * The module keeps an explicit model of the entries this page wrote instead of guessing from
+ * history.state at close time. Every entry it writes carries its position (ddPos) and identity
+ * (ddEntry), so each popstate says exactly where history now is. From that model:
  *
- * A sheet entry whose sheet is no longer open is retired. The app keeps taking retired entries off
- * the top of history once its pending pops land (two sheets closed at once leave two), and Forward
- * onto one (after Back closed its sheet) steps straight back off it, so no retired entry ever
- * stands between the user and the previous screen. When the user's own Back or Forward lands on
- * a retired entry, the screen of the entry the app steps on to is then shown, since the user did
- * move through history; the app's own cleanup pops only close sheets and never change the screen.
+ * - `anchor` is where the person logically is; the app keeps history on {@link topLive}(anchor),
+ *   the highest entry at or below it that is a screen or a still-open sheet. Retired sheet entries
+ *   are stepped over with one `history.go(delta)`, so none ever stands between the person and the
+ *   previous screen.
+ * - App traversals are counted in `flights`, one at a time (see {@link steer}). History writes (a sheet's entry, a screen's entry)
+ *   wait while any is in flight ({@link afterSheetHistory}), because a traversal runs relative to
+ *   wherever history is when it executes.
+ * - A popstate is the person's when the Navigation API says it was user initiated; without that
+ *   API the oldest app traversal is assumed to land first. The person's moves are read against the
+ *   model: Back that exits an open sheet's entry closes that sheet (and any opened from it), Back
+ *   that exits only retired entries changes nothing on screen (it raced the app's own cleanup), and
+ *   Back or Forward across a screen entry is a screen change, shown once history settles.
+ * - A screen write first drops the open sheets' entries (the screen is changing under them), and
+ *   a screen change by the person's Back or Forward drops screen writes still queued from before it.
  *
  * A screen entry never carries a sheet marker ({@link withoutSheetMarker}): a reload with a sheet
- * open would otherwise copy the old marker onto later screen entries and get them taken off.
+ * open would otherwise copy the old marker onto later screen entries.
+ *
+ * Known limit: traversals are relative, so when the person's Back races the app's own step on the
+ * very first entry of the tab, that step runs off the start of history (a browser ignores it, or
+ * leaves the page if one came before). Browsers without the Navigation API can't tell the person's
+ * Back from the app's step at all, so there such races resolve as if the app's step landed first.
+ * lib/sheet-history.test.tsx drives all of this through a fake History (test/fake-history.ts).
  */
 
-type SheetEntry = { id: string; close: () => void }
+type Sheet = {
+  id: string
+  close: () => void
+  /** Position of its history entry; null until pushed, or once its entry was given up. */
+  pos: number | null
+  /** The screen changed under it: it no longer has (or gets) an entry. */
+  detached: boolean
+}
 
-const stack: SheetEntry[] = []
+/** A history entry this page wrote, by its key: a screen's, or a sheet's (by id). */
+type Entry = { key: string; sheet?: string }
+
+type Op = {
+  kind: "screen" | "sheet" | "other"
+  status: "queued" | "done" | "dropped"
+  run: () => void
+}
+
+/** The state keys holding an entry's position in this page's history, and its identity. */
+const POS = "ddPos"
+const KEY = "ddEntry"
+
+const stack: Sheet[] = []
 // Ids unique to this page load, so an entry left by an earlier load is never taken for a live one.
 const loadId = Math.random().toString(36).slice(2, 10)
 let nextId = 1
-/** history.back() calls made for sheets closed by the app, whose popstate hasn't arrived yet. */
-let pendingPops = 0
-/** History writes waiting for those popstates (a sheet opened or a screen pushed meanwhile). */
-let waiting: (() => void)[] = []
-/** The pending pops step off a retired entry the user's Back or Forward reached (not cleanup). */
-let restoreWhenSettled = false
+let nextKey = 1
 
-function settled() {
-  return pendingPops === 0
+function newKey() {
+  return `${loadId}:e${nextKey++}`
 }
 
-/** Runs {@link write} now, or once the app's own history.back() calls have landed. */
+let initialized = false
+const entries = new Map<number, Entry>()
+/** The lowest position of this document: traversals below it would leave the page. */
+let docMin = 0
+/** Where history is (the last popstate's or write's entry); null when unknown. */
+let actual: number | null = null
+/** Where the person logically is; history is kept on topLive(anchor). */
+let anchor = 0
+/** The screen entry the shown screen belongs to; null while its write is queued. */
+let screenPos: number | null = null
+/** Deltas of app traversals whose popstate hasn't arrived, oldest first. */
+let flights: number[] = []
+let queue: Op[] = []
+/** A person's Back or Forward moved history since it last settled. */
+let moved = false
+/** From the Navigation API's navigate event: was the coming popstate user initiated. */
+let navigateUser: boolean | null = null
+let navigationTarget: EventTarget | null = null
+
+function posOf(state: unknown): number | null {
+  const value = (state as Record<string, unknown> | null)?.[POS]
+  return typeof value === "number" && Number.isInteger(value) ? value : null
+}
+
+function keyOf(state: unknown): string | undefined {
+  const value = (state as Record<string, unknown> | null)?.[KEY]
+  return typeof value === "string" ? value : undefined
+}
+
+function sheetIdOf(state: unknown): string | undefined {
+  const id = (state as { ddSheet?: unknown } | null)?.ddSheet
+  return typeof id === "string" || typeof id === "number" ? String(id) : undefined
+}
+
+function onNavigate(event: Event) {
+  const e = event as Event & { navigationType?: string; userInitiated?: boolean }
+  if (e.navigationType === "traverse") navigateUser = Boolean(e.userInitiated)
+}
+
+function listenToNavigation() {
+  const navigation = (window as unknown as { navigation?: EventTarget }).navigation
+  if (navigation === navigationTarget) return
+  navigationTarget?.removeEventListener("navigate", onNavigate)
+  navigationTarget =
+    navigation && typeof navigation.addEventListener === "function" ? navigation : null
+  navigationTarget?.addEventListener("navigate", onNavigate)
+}
+
+/** Takes the current entry as the base of the model, stamping it with a position if it has none. */
+function adoptCurrent(fallbackPos: number) {
+  const state = window.history.state
+  let pos = posOf(state)
+  let key = keyOf(state)
+  if (pos === null || key === undefined) {
+    pos ??= fallbackPos
+    key ??= newKey()
+    window.history.replaceState({ ...(state ?? {}), [POS]: pos, [KEY]: key }, "")
+  }
+  entries.clear()
+  // Only a sheet that is open now owns an entry; a marker from an earlier load is just stale.
+  const sheet = sheetIdOf(state)
+  entries.set(
+    pos,
+    sheet !== undefined && stack.some((s) => s.id === sheet) ? { key, sheet } : { key },
+  )
+  docMin = pos
+  actual = pos
+  anchor = pos
+  return pos
+}
+
+function ensureInit() {
+  if (initialized || typeof window === "undefined") return
+  initialized = true
+  listenToNavigation()
+  screenPos = adoptCurrent(0)
+}
+
+/**
+ * Starts the model from the current entry (the store calls it once its own entry is written, on
+ * mount). Idempotent apart from re-reading the current entry. Traversals already in flight (a
+ * sheet closed as an earlier provider unmounted) are kept: they still land, and are the app's.
+ */
+export function initSheetHistory() {
+  if (typeof window === "undefined") return
+  initialized = true
+  listenToNavigation()
+  screenPos = adoptCurrent(posOf(window.history.state) ?? 0)
+}
+
+function maxPos() {
+  let max = docMin
+  for (const pos of entries.keys()) if (pos > max) max = pos
+  return max
+}
+
+function isLive(pos: number) {
+  const entry = entries.get(pos)
+  if (!entry?.sheet) return true // a screen's entry, or one this page didn't write
+  return stack.some((s) => s.id === entry.sheet && s.pos === pos && !s.detached)
+}
+
+/** The highest entry at or below {@link pos} that a person should stand on. */
+function topLive(pos: number) {
+  let p = pos
+  while (p > docMin && !isLive(p)) p -= 1
+  return p
+}
+
+/** The screen entry {@link pos} belongs to. */
+function baseOf(pos: number) {
+  let p = pos
+  while (p > docMin && entries.get(p)?.sheet !== undefined) p -= 1
+  return p
+}
+
+function settled() {
+  return flights.length === 0
+}
+
+/**
+ * Moves history onto topLive(anchor), once no app traversal is in flight: Chromium resolves a
+ * traversal against the entry it is already heading to, and drops one issued while another of the
+ * page's own is pending (history.go(-1) then go(+1) ends one entry back). So one step at a time.
+ */
+function steer() {
+  if (!settled() || actual === null) return
+  const target = topLive(anchor)
+  if (target === actual) return
+  flights.push(target - actual)
+  window.history.go(target - actual)
+}
+
+function flush() {
+  while (settled() && queue.length > 0) {
+    const op = queue.shift()!
+    if (op.status !== "queued") continue
+    op.status = "done"
+    op.run()
+  }
+}
+
+function schedule(op: Op) {
+  if (settled()) {
+    op.status = "done"
+    op.run()
+  } else {
+    queue.push(op)
+  }
+  return op
+}
+
+/** A fresh position for a history write on top of the current entry. */
+function pushPos() {
+  if (actual === null) adoptCurrent(maxPos() + 1000)
+  const pos = actual! + 1
+  for (const p of [...entries.keys()]) if (p >= pos) entries.delete(p)
+  return pos
+}
+
+/** Runs {@link write} now, or once the app's own history traversals have landed. */
 export function afterSheetHistory(write: () => void) {
-  if (settled()) write()
-  else waiting.push(write)
+  if (typeof window === "undefined") return
+  ensureInit()
+  schedule({ kind: "other", status: "queued", run: write })
 }
 
 /** {@link state} without a sheet marker, for an entry that belongs to a screen. */
@@ -51,29 +242,56 @@ export function withoutSheetMarker(state: unknown): Record<string, unknown> {
   return rest
 }
 
-function sheetIdOf(state: unknown): string | undefined {
-  const id = (state as { ddSheet?: unknown } | null)?.ddSheet
-  return typeof id === "string" || typeof id === "number" ? String(id) : undefined
+/** A queued or written screen entry: {@link pending} while it still waits to be written. */
+export type ScreenWrite = { pending: () => boolean }
+
+/**
+ * Writes a screen's history entry (push or replace), with the state {@link build} returns when the
+ * write happens: a screen change queued behind the app's own traversals still lands in order, and
+ * with what its screen shows by then. The open sheets' entries are dropped first: the screen is
+ * changing under them. For a push, {@link leave} may first rewrite the entry being left (with
+ * the view it was left with: one changed while a sheet was open is only on the sheet's entry).
+ */
+export function writeScreenEntry(
+  mode: "push" | "replace",
+  build: () => Record<string, unknown>,
+  url?: string,
+  leave?: (state: unknown) => Record<string, unknown> | null,
+): ScreenWrite {
+  if (typeof window === "undefined") return { pending: () => false }
+  ensureInit()
+  for (const sheet of stack) {
+    sheet.detached = true
+    sheet.pos = null
+  }
+  screenPos = null
+  steer()
+  const op = schedule({
+    kind: "screen",
+    status: "queued",
+    run: () => {
+      const left = mode === "push" ? leave?.(window.history.state) : null
+      if (left) window.history.replaceState(left, "")
+      const pos = mode === "push" ? pushPos() : (actual ?? adoptCurrent(maxPos() + 1000))
+      const key = (mode === "replace" && entries.get(pos)?.key) || newKey()
+      const state = {
+        ...withoutSheetMarker(window.history.state),
+        ...build(),
+        [POS]: pos,
+        [KEY]: key,
+      }
+      entries.set(pos, { key })
+      if (mode === "push") window.history.pushState(state, "", url)
+      else window.history.replaceState(state, "", url)
+      actual = anchor = screenPos = pos
+    },
+  })
+  return { pending: () => op.status === "queued" }
 }
 
-/** A sheet entry whose sheet is closed (by the app, by Back, or in an earlier page load). */
-function isRetired(state: unknown) {
-  const id = sheetIdOf(state)
-  return id !== undefined && !stack.some((entry) => entry.id === id)
-}
-
-/** Takes the current entry off when it is retired and no pop is pending; true when it did. */
-function dropRetired(state: unknown) {
-  if (!settled() || !isRetired(state)) return false
-  pendingPops += 1
-  window.history.back()
-  return true
-}
-
-function flushWaiting() {
-  const queued = waiting
-  waiting = []
-  for (const write of queued) write()
+/** True when no app traversal is in flight and no history write waits. */
+export function sheetHistorySettled() {
+  return settled() && queue.length === 0
 }
 
 /**
@@ -82,64 +300,172 @@ function flushWaiting() {
  */
 export function openSheetEntry(close: () => void): () => void {
   if (typeof window === "undefined") return () => {}
-  const entry: SheetEntry = { id: `${loadId}:${nextId++}`, close }
-  stack.push(entry)
-  afterSheetHistory(() => {
-    // Still open (it may have closed before a pending pop landed): give it its entry.
-    if (!stack.includes(entry)) return
-    window.history.pushState(
-      { ...window.history.state, ddSheet: entry.id },
-      "",
-      window.location.href,
-    )
+  ensureInit()
+  const sheet: Sheet = { id: `${loadId}:${nextId++}`, close, pos: null, detached: false }
+  stack.push(sheet)
+  schedule({
+    kind: "sheet",
+    status: "queued",
+    run: () => {
+      // Still open and on its screen (it may have closed before a pending traversal landed).
+      if (!stack.includes(sheet) || sheet.detached) return
+      const pos = pushPos()
+      const key = newKey()
+      entries.set(pos, { key, sheet: sheet.id })
+      window.history.pushState(
+        { ...window.history.state, ddSheet: sheet.id, [POS]: pos, [KEY]: key },
+        "",
+        window.location.href,
+      )
+      sheet.pos = pos
+      actual = anchor = pos
+    },
   })
   return () => {
-    const index = stack.indexOf(entry)
-    if (index === -1) return // closed by Back: its entry is already gone
+    const index = stack.indexOf(sheet)
+    if (index === -1) return // closed by Back: nothing more to do
     stack.splice(index, 1)
-    // Its entry is now retired. Its push may still be waiting (it then never happens), a sheet
-    // above it may still hold the top entry, or a pop may be pending: then it goes later, when
-    // the entries above it have (see handleSheetPop).
-    dropRetired(window.history.state)
+    // Its entry is retired now; history steps off it once nothing above it is open.
+    steer()
   }
+}
+
+/** Closes stack[from..] top first. */
+function closeFrom(from: number) {
+  const closing = stack.splice(from)
+  for (let i = closing.length - 1; i >= 0; i -= 1) closing[i].close()
+}
+
+/** A screen change by the person's own Back or Forward: what was queued for the old one goes. */
+function leaveScreen() {
+  for (const op of queue) if (op.kind !== "other") op.status = "dropped"
+  queue = queue.filter((op) => op.status === "queued")
+  for (const sheet of stack) {
+    sheet.detached = true
+    sheet.pos = null
+  }
+  screenPos = null
+}
+
+/** The person moved history from {@link before} to {@link landed}. */
+function personMoved(landed: number, before: number) {
+  moved = true
+  // Measured from where they logically were: history may be off it (overshot below by a race).
+  const target = topLive(anchor)
+  const shift = before < target ? target - before : 0
+  const to = landed + shift
+  const from = before + shift
+  if (to === from) return
+  const lo = Math.min(to, from)
+  const hi = Math.max(to, from)
+  let crossesScreen = false
+  for (let p = lo + 1; p <= hi; p += 1) {
+    if (entries.get(p)?.sheet === undefined) crossesScreen = true
+  }
+  if (to < from) {
+    // Back: sheets whose entries it exited close, with any opened from them.
+    const lowest = stack.findIndex((s) => s.pos !== null && s.pos > to)
+    if (lowest !== -1) {
+      closeFrom(lowest)
+      anchor = to
+      if (crossesScreen) leaveScreen()
+      return
+    }
+    if (crossesScreen) {
+      if (stack.length > 0) {
+        // A sheet without an entry yet is on top: Back closes it, and the screen stays.
+        closeFrom(stack.length - 1)
+        return
+      }
+      anchor = to
+      leaveScreen()
+      return
+    }
+    // It only exited retired entries (it raced the app's own cleanup): nothing changes on screen.
+    anchor = to
+    return
+  }
+  // Forward never reopens a sheet: onto a retired entry it steps back off it.
+  anchor = to
+  if (crossesScreen) leaveScreen()
+}
+
+/** Projects the app traversals still in flight from {@link from}; drops any that would be no-ops. */
+function dropImpossibleFlights(from: number) {
+  let p = from
+  const top = maxPos()
+  flights = flights.filter((delta) => {
+    const next = p + delta
+    if (next < docMin || next > top) return false
+    p = next
+    return true
+  })
 }
 
 /**
- * For the app's popstate handler, with the destination entry's state: true when this popstate was
- * about a sheet (the app's own history.back(), Back closing the top sheet, or Forward onto a
- * retired sheet entry), so the screen must not change. False when the app should show the screen
- * of {@link state}: an ordinary Back or Forward, or the last step off a retired entry the user's
- * Back or Forward reached.
+ * For the app's popstate handler, with the destination entry's state: true when the screen must
+ * stay (a sheet closed, or the app's own traversal), false when the app should show the screen of
+ * {@link state} (history settled on another screen's entry after the person's Back or Forward).
  */
 export function handleSheetPop(state: unknown): boolean {
-  if (pendingPops > 0) {
-    pendingPops -= 1
-    if (!settled()) return true
-    // Landed on another retired entry (a lower sheet closed meanwhile): take that off too.
-    if (dropRetired(state)) return true
-    const restore = restoreWhenSettled && waiting.length === 0
-    restoreWhenSettled = false
-    flushWaiting()
-    // Stepped off a retired entry the user reached: show where history now is. A screen change
-    // the user made meanwhile (a waiting write) wins instead.
-    return !restore
+  ensureInit()
+  const landed = posOf(state)
+  // The Navigation API says whose traversal this is; without it, the oldest app traversal is taken
+  // to land first. (An app traversal can also arrive after it was written off as impossible, when a
+  // push since made it possible: the app then steers back.)
+  const user = navigateUser ?? flights.length === 0
+  navigateUser = null
+  const before = actual
+  if (!user && flights.length > 0) flights.shift()
+  actual = landed
+
+  if (landed === null || entries.get(landed)?.key !== keyOf(state) || (before === null && user)) {
+    // An entry this page didn't write (unstamped, or from an earlier load): take it as the new
+    // base and fall back to the simple rule.
+    adoptCurrent(maxPos() + 1000)
+    if (user && stack.length > 0) {
+      closeFrom(stack.length - 1)
+      return true
+    }
+    flush()
+    if (!user) return true
+    screenPos = actual
+    return false
   }
-  // Forward (or Back) onto a sheet entry whose sheet is gone: step back off it, to the screen's
-  // own entry, so the next Back leaves the screen as it should, and then show that screen.
-  if (dropRetired(state)) {
-    restoreWhenSettled = true
-    return true
+
+  if (user && before !== null) {
+    personMoved(landed, before)
+    dropImpossibleFlights(landed)
   }
-  const top = stack.pop()
-  if (!top) return false
-  top.close()
-  return true
+  steer()
+  if (!settled()) return true
+
+  let restore = false
+  if (moved) {
+    moved = false
+    const base = baseOf(landed)
+    if (!queue.some((op) => op.kind === "screen" && op.status === "queued") && base !== screenPos) {
+      restore = true
+      screenPos = base
+    }
+  }
+  flush()
+  return !restore
 }
 
-/** Tests only: forget every sheet and pending pop. */
+/** Tests only: forget every sheet, the model and anything pending. */
 export function resetSheetHistory() {
   stack.length = 0
-  pendingPops = 0
-  waiting = []
-  restoreWhenSettled = false
+  entries.clear()
+  flights = []
+  queue = []
+  moved = false
+  navigateUser = null
+  navigationTarget?.removeEventListener("navigate", onNavigate)
+  navigationTarget = null
+  initialized = false
+  actual = null
+  anchor = 0
+  screenPos = null
+  docMin = 0
 }

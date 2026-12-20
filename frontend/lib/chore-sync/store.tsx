@@ -11,7 +11,15 @@ import {
   useState,
 } from "react"
 import { DEFAULT_TITLE } from "@/lib/app-title"
-import { afterSheetHistory, handleSheetPop, withoutSheetMarker } from "@/lib/sheet-history"
+import {
+  afterSheetHistory,
+  handleSheetPop,
+  initSheetHistory,
+  sheetHistorySettled,
+  withoutSheetMarker,
+  writeScreenEntry,
+  type ScreenWrite,
+} from "@/lib/sheet-history"
 import type { AppState, Chore, Member, Screen } from "./types"
 import { initialState } from "./mock-data"
 
@@ -78,32 +86,39 @@ function urlFor(next: Screen) {
 }
 
 /**
+ * What a screen's history entry records: the {@link View} it is shown with, tagged with the
+ * signed-in user. Mutable while its write is queued behind the app's own history traversals, so a
+ * change made on the screen meanwhile ({@link patchView}) lands on that entry, not an older view.
+ */
+type EntryBox = { view: View; uid: string | null }
+
+/**
  * Records a screen change in the browser history, with the {@link View} it was shown with so Back
- * and Forward bring back the same record. It spreads the current state so Next.js's own keys
- * (its router tree) stay on the entry. The view is tagged with {@link uid}, the signed-in user, so
- * a later user of the same tab never gets it back (see the popstate handler).
+ * and Forward bring back the same record. It keeps the current state's other keys so Next.js's own
+ * (its router tree) stay on the entry, and never a sheet's marker. The view is tagged with the
+ * signed-in user, so a later user of the same tab never gets it back (see the popstate handler).
+ * The write may wait for sheet history (F56): it reads {@link box} when it happens.
  */
 function writeHistory(
   next: Screen,
-  view: View,
-  uid: string | null,
+  box: EntryBox,
   mode: Exclude<HistoryMode, "none">,
+  left: { screen: Screen } & EntryBox,
 ) {
-  if (typeof window === "undefined") return
+  if (typeof window === "undefined") return null
   const url = urlFor(next)
-  // After any sheet's own history entry is gone, so the screen's entry lands in order (F56).
-  afterSheetHistory(() => {
-    // A screen entry never keeps a sheet's marker (one inherited from a reload with a sheet open).
-    const current = {
-      ...withoutSheetMarker(window.history.state),
-      ddScreen: next,
-      ddView: view,
-      ddViewUid: uid,
-    }
-    if (mode === "push") window.history.pushState(current, "", url)
-    else window.history.replaceState(current, "", url)
-  })
+  const write = writeScreenEntry(
+    mode,
+    () => ({ ddScreen: next, ddView: box.view, ddViewUid: box.uid }),
+    url,
+    // The screen being left keeps the view it was left with on its own entry.
+    (state) =>
+      historyScreen(state) === left.screen
+        ? { ...(state as Record<string, unknown>), ddView: left.view, ddViewUid: left.uid }
+        : null,
+  )
   if (url === "/") document.title = DEFAULT_TITLE
+  return write
 }
 
 /** Whose away mode the Away mode screen shows: yourself (null) or a member an admin picked. */
@@ -245,43 +260,76 @@ export function ChoreSyncProvider({
    * Board's Lists, back from Notifications) is remembered for Profile's Back.
    */
   const screenRef = useRef<Screen>(initialScreen)
-  const show = useCallback((next: Screen, mode: HistoryMode = "push", patch?: Partial<View>) => {
-    const nextView = patch ? { ...viewRef.current, ...patch } : viewRef.current
-    viewRef.current = nextView
-    setView(nextView)
-    if (mainTabs.has(next)) setLastMainTab(next as MainTab)
-    // The same screen again (another chore, another list) updates its entry rather than adding one.
-    if (mode !== "none") {
-      writeHistory(
-        next,
-        nextView,
-        userIdRef.current,
-        mode === "push" && next === screenRef.current ? "replace" : mode,
-      )
-    }
-    screenRef.current = next
-    setScreen(next)
+  /** The shown screen's entry while its write still waits (see {@link EntryBox}). */
+  const queuedEntryRef = useRef<{ box: EntryBox; write: ScreenWrite } | null>(null)
+
+  /**
+   * Keeps the current entry's view in step with the shown screen's, when history is on that
+   * screen's entry (or a sheet's above it).
+   */
+  const syncEntryView = useCallback(() => {
+    if (historyScreen(window.history.state) !== screenRef.current) return
+    window.history.replaceState(
+      { ...window.history.state, ddView: viewRef.current, ddViewUid: userIdRef.current },
+      "",
+    )
   }, [])
+
+  /** Records {@link nextView} on the shown screen's entry: its queued write, or the entry itself. */
+  const recordView = useCallback(
+    (nextView: View) => {
+      if (typeof window === "undefined") return
+      const queued = queuedEntryRef.current
+      if (queued?.write.pending()) {
+        // The screen's entry isn't written yet: it takes this view when it is.
+        queued.box.view = nextView
+        queued.box.uid = userIdRef.current
+        return
+      }
+      queuedEntryRef.current = null
+      afterSheetHistory(syncEntryView)
+    },
+    [syncEntryView],
+  )
+
+  const show = useCallback(
+    (next: Screen, mode: HistoryMode = "push", patch?: Partial<View>) => {
+      const left = { screen: screenRef.current, view: viewRef.current, uid: userIdRef.current }
+      const nextView = patch ? { ...viewRef.current, ...patch } : viewRef.current
+      viewRef.current = nextView
+      setView(nextView)
+      if (mainTabs.has(next)) setLastMainTab(next as MainTab)
+      if (mode === "push" && next === screenRef.current) {
+        // The same screen again (another chore, another list) updates its entry rather than adding
+        // one, and any sheet open on it keeps its own entry.
+        recordView(nextView)
+      } else {
+        queuedEntryRef.current = null
+        if (mode !== "none") {
+          const box: EntryBox = { view: nextView, uid: userIdRef.current }
+          const write = writeHistory(next, box, mode, left)
+          if (write?.pending()) queuedEntryRef.current = { box, write }
+        }
+      }
+      screenRef.current = next
+      setScreen(next)
+    },
+    [recordView],
+  )
 
   /**
    * A change on the current screen (a tab, an account deletion starting): kept on its history
    * entry too, unless {@link record} is false (a change made on the way out of the screen).
    */
-  const patchView = useCallback((patch: Partial<View>, record = true) => {
-    const nextView = { ...viewRef.current, ...patch }
-    viewRef.current = nextView
-    setView(nextView)
-    if (
-      record &&
-      typeof window !== "undefined" &&
-      historyScreen(window.history.state) === screenRef.current
-    ) {
-      window.history.replaceState(
-        { ...window.history.state, ddView: nextView, ddViewUid: userIdRef.current },
-        "",
-      )
-    }
-  }, [])
+  const patchView = useCallback(
+    (patch: Partial<View>, record = true) => {
+      const nextView = { ...viewRef.current, ...patch }
+      viewRef.current = nextView
+      setView(nextView)
+      if (record) recordView(nextView)
+    },
+    [recordView],
+  )
 
   const navigate = useCallback(
     (next: Screen, nextAdminTab?: "members" | "chores") => {
@@ -307,6 +355,7 @@ export function ChoreSyncProvider({
       },
       "",
     )
+    initSheetHistory()
     if (start !== initialScreen) show(start, "none")
     // Both are fixed for the provider's life, so this runs once, on mount.
   }, [initialScreen, show])
@@ -318,8 +367,12 @@ export function ChoreSyncProvider({
   // a record moves to its safe parent instead (see refusedRestoreFallback).
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
-      // Back with a sheet open closes the sheet only (F56).
-      if (handleSheetPop(event.state)) return
+      // Back with a sheet open closes the sheet only (F56). Once history settles on the screen's
+      // own entry, that entry takes the view the screen shows now (changed with a sheet open).
+      if (handleSheetPop(event.state)) {
+        if (sheetHistorySettled() && !queuedEntryRef.current?.write.pending()) syncEntryView()
+        return
+      }
       const target = historyScreen(event.state)
       if (!target) return
       const saved = historyView(event.state)
@@ -333,7 +386,7 @@ export function ChoreSyncProvider({
     }
     window.addEventListener("popstate", onPopState)
     return () => window.removeEventListener("popstate", onPopState)
-  }, [show])
+  }, [show, syncEntryView])
 
   const openTrophyCase = useCallback(
     (tab: "medals" | "titles" = "medals") => show("trophy-case", "push", { trophyTab: tab }),
