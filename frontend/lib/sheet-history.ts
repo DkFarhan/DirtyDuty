@@ -7,8 +7,12 @@
  * retired entry, which the app takes back off with a history traversal of its own.
  *
  * The module keeps an explicit model of the entries this page wrote instead of guessing from
- * history.state at close time. Every entry it writes carries its position (ddPos) and identity
- * (ddEntry), so each popstate says exactly where history now is. From that model:
+ * history.state at close time. Every entry it writes carries its position (ddPos), its identity
+ * (ddEntry) and the screen visit it belongs to (ddOwner: a screen entry's own key, shared by the
+ * sheet entries pushed on it), so each popstate says exactly where history now is, and the store
+ * writes a visit's view only to that visit's entries. An earlier load's entries (after a reload)
+ * are placed in the model as history reaches them; a sheet entry among them stays a retired
+ * sheet entry, stepped off like any. From that model:
  *
  * - `anchor` is where the person logically is; the app keeps history on {@link topLive}(anchor),
  *   the highest entry at or below it that is a screen or a still-open sheet. Retired sheet entries
@@ -56,6 +60,12 @@ type Op = {
 /** The state keys holding an entry's position in this page's history, and its identity. */
 const POS = "ddPos"
 const KEY = "ddEntry"
+/**
+ * The state key naming the screen entry an entry belongs to: a screen entry's own key, inherited by
+ * the sheet entries pushed on it. Writes meant for one visit of a screen go only to entries of
+ * that visit, never to another visit of the same screen.
+ */
+const OWNER = "ddOwner"
 
 const stack: Sheet[] = []
 // Ids unique to this page load, so an entry left by an earlier load is never taken for a live one.
@@ -69,8 +79,17 @@ function newKey() {
 
 let initialized = false
 const entries = new Map<number, Entry>()
-/** The lowest position of this document: traversals below it would leave the page. */
+/**
+ * The lowest entry the model places (the screen below an adopted retired sheet entry, at least):
+ * the app never steers below it.
+ */
 let docMin = 0
+/**
+ * The lowest position history holds: the tab's first entry of the app is 0, and positions count up
+ * from it across loads. An earlier load's entries sit between it and {@link docMin} after a
+ * reload; only a traversal below this would run off history.
+ */
+const historyFloor = 0
 /** Where history is (the last popstate's or write's entry); null when unknown. */
 let actual: number | null = null
 /** Where the person logically is; history is kept on topLive(anchor). */
@@ -96,6 +115,19 @@ function keyOf(state: unknown): string | undefined {
   return typeof value === "string" ? value : undefined
 }
 
+function ownerOf(state: unknown): string | undefined {
+  const value = (state as Record<string, unknown> | null)?.[OWNER]
+  return typeof value === "string" ? value : undefined
+}
+
+/**
+ * The screen visit {@link state}'s entry belongs to (its owner key), or null for an entry this
+ * page can't place. The store binds a view to its visit with it.
+ */
+export function entryOwner(state: unknown): string | null {
+  return ownerOf(state) ?? null
+}
+
 function sheetIdOf(state: unknown): string | undefined {
   const id = (state as { ddSheet?: unknown } | null)?.ddSheet
   return typeof id === "string" || typeof id === "number" ? String(id) : undefined
@@ -118,21 +150,23 @@ function listenToNavigation() {
 /** Takes the current entry as the base of the model, stamping it with a position if it has none. */
 function adoptCurrent(fallbackPos: number) {
   const state = window.history.state
+  const sheet = sheetIdOf(state)
   let pos = posOf(state)
   let key = keyOf(state)
-  if (pos === null || key === undefined) {
+  const owner = ownerOf(state)
+  // A screen entry owns itself; a sheet entry's owner is the screen it was pushed on.
+  if (pos === null || key === undefined || (sheet === undefined && owner === undefined)) {
     pos ??= fallbackPos
     key ??= newKey()
-    window.history.replaceState({ ...(state ?? {}), [POS]: pos, [KEY]: key }, "")
+    const stamp: Record<string, unknown> = { [POS]: pos, [KEY]: key }
+    if (sheet === undefined && owner === undefined) stamp[OWNER] = key
+    window.history.replaceState({ ...(state ?? {}), ...stamp }, "")
   }
   entries.clear()
-  // Only a sheet that is open now owns an entry; a marker from an earlier load is just stale.
-  const sheet = sheetIdOf(state)
-  entries.set(
-    pos,
-    sheet !== undefined && stack.some((s) => s.id === sheet) ? { key, sheet } : { key },
-  )
-  docMin = pos
+  // A sheet entry keeps its sheet, open or not: one whose sheet is gone (an earlier load's) is
+  // retired, and the entry below it (not written by this page) counts as where to step off to.
+  entries.set(pos, sheet !== undefined ? { key, sheet } : { key })
+  docMin = sheet !== undefined ? pos - 1 : pos
   actual = pos
   anchor = pos
   return pos
@@ -142,7 +176,8 @@ function ensureInit() {
   if (initialized || typeof window === "undefined") return
   initialized = true
   listenToNavigation()
-  screenPos = adoptCurrent(0)
+  screenPos = baseOf(adoptCurrent(0))
+  steer()
 }
 
 /**
@@ -154,7 +189,8 @@ export function initSheetHistory() {
   if (typeof window === "undefined") return
   initialized = true
   listenToNavigation()
-  screenPos = adoptCurrent(posOf(window.history.state) ?? 0)
+  screenPos = baseOf(adoptCurrent(posOf(window.history.state) ?? 0))
+  steer()
 }
 
 function maxPos() {
@@ -238,12 +274,20 @@ export function afterSheetHistory(write: () => void) {
 export function withoutSheetMarker(state: unknown): Record<string, unknown> {
   if (!state || typeof state !== "object") return {}
   const rest = { ...(state as Record<string, unknown>) }
-  delete rest.ddSheet
+  if (rest.ddSheet !== undefined) {
+    // It becomes a screen's entry (a reload with a sheet open): not the sheet's screen's visit.
+    delete rest.ddSheet
+    delete rest[KEY]
+    delete rest[OWNER]
+  }
   return rest
 }
 
-/** A queued or written screen entry: {@link pending} while it still waits to be written. */
-export type ScreenWrite = { pending: () => boolean }
+/**
+ * A queued or written screen entry: {@link pending} while it still waits to be written, and the
+ * {@link owner} key its visit's entries carry (known at once, so the visit can be named early).
+ */
+export type ScreenWrite = { pending: () => boolean; owner: string | null }
 
 /**
  * Writes a screen's history entry (push or replace), with the state {@link build} returns when the
@@ -258,8 +302,10 @@ export function writeScreenEntry(
   url?: string,
   leave?: (state: unknown) => Record<string, unknown> | null,
 ): ScreenWrite {
-  if (typeof window === "undefined") return { pending: () => false }
+  if (typeof window === "undefined") return { pending: () => false, owner: null }
   ensureInit()
+  // A new visit (a replace too: another screen's, or another record's, in that entry).
+  const key = newKey()
   for (const sheet of stack) {
     sheet.detached = true
     sheet.pos = null
@@ -273,12 +319,12 @@ export function writeScreenEntry(
       const left = mode === "push" ? leave?.(window.history.state) : null
       if (left) window.history.replaceState(left, "")
       const pos = mode === "push" ? pushPos() : (actual ?? adoptCurrent(maxPos() + 1000))
-      const key = (mode === "replace" && entries.get(pos)?.key) || newKey()
       const state = {
         ...withoutSheetMarker(window.history.state),
         ...build(),
         [POS]: pos,
         [KEY]: key,
+        [OWNER]: key,
       }
       entries.set(pos, { key })
       if (mode === "push") window.history.pushState(state, "", url)
@@ -286,7 +332,7 @@ export function writeScreenEntry(
       actual = anchor = screenPos = pos
     },
   })
-  return { pending: () => op.status === "queued" }
+  return { pending: () => op.status === "queued", owner: key }
 }
 
 /** True when no app traversal is in flight and no history write waits. */
@@ -396,7 +442,7 @@ function dropImpossibleFlights(from: number) {
   const top = maxPos()
   flights = flights.filter((delta) => {
     const next = p + delta
-    if (next < docMin || next > top) return false
+    if (next < Math.min(historyFloor, docMin) || next > top) return false
     p = next
     return true
   })
@@ -419,9 +465,18 @@ export function handleSheetPop(state: unknown): boolean {
   if (!user && flights.length > 0) flights.shift()
   actual = landed
 
-  if (landed === null || entries.get(landed)?.key !== keyOf(state) || (before === null && user)) {
-    // An entry this page didn't write (unstamped, or from an earlier load): take it as the new
-    // base and fall back to the simple rule.
+  const key = keyOf(state)
+  if (landed !== null && key !== undefined && before !== null && !entries.has(landed)) {
+    // An earlier load's entry outside the model (below the entry the page reloaded on, or ahead of
+    // it): place it. A sheet entry's sheet went with that load, so it is retired and stepped off
+    // like any, to the entry below it.
+    const sheet = sheetIdOf(state)
+    entries.set(landed, sheet !== undefined ? { key, sheet } : { key })
+    docMin = Math.min(docMin, sheet !== undefined ? landed - 1 : landed)
+  }
+  if (landed === null || entries.get(landed)?.key !== key || (before === null && user)) {
+    // An entry this page can't place (unstamped, or not the one the model holds there): take it as
+    // the new base and fall back to the simple rule.
     adoptCurrent(maxPos() + 1000)
     if (user && stack.length > 0) {
       closeFrom(stack.length - 1)

@@ -13,6 +13,7 @@ import {
 import { DEFAULT_TITLE } from "@/lib/app-title"
 import {
   afterSheetHistory,
+  entryOwner,
   handleSheetPop,
   initSheetHistory,
   sheetHistorySettled,
@@ -97,13 +98,15 @@ type EntryBox = { view: View; uid: string | null }
  * and Forward bring back the same record. It keeps the current state's other keys so Next.js's own
  * (its router tree) stay on the entry, and never a sheet's marker. The view is tagged with the
  * signed-in user, so a later user of the same tab never gets it back (see the popstate handler).
- * The write may wait for sheet history (F56): it reads {@link box} when it happens.
+ * The write may wait for sheet history (F56): it reads {@link box} when it happens. For a push,
+ * the visit being left ({@link left}: its owner key and last recorded view) keeps that view on its
+ * own entry: one changed with a sheet open is otherwise only on the sheet's entry.
  */
 function writeHistory(
   next: Screen,
   box: EntryBox,
   mode: Exclude<HistoryMode, "none">,
-  left: { screen: Screen } & EntryBox,
+  left: { owner: string | null } & EntryBox,
 ) {
   if (typeof window === "undefined") return null
   const url = urlFor(next)
@@ -111,9 +114,8 @@ function writeHistory(
     mode,
     () => ({ ddScreen: next, ddView: box.view, ddViewUid: box.uid }),
     url,
-    // The screen being left keeps the view it was left with on its own entry.
     (state) =>
-      historyScreen(state) === left.screen
+      left.owner !== null && entryOwner(state) === left.owner
         ? { ...(state as Record<string, unknown>), ddView: left.view, ddViewUid: left.uid }
         : null,
   )
@@ -262,15 +264,26 @@ export function ChoreSyncProvider({
   const screenRef = useRef<Screen>(initialScreen)
   /** The shown screen's entry while its write still waits (see {@link EntryBox}). */
   const queuedEntryRef = useRef<{ box: EntryBox; write: ScreenWrite } | null>(null)
+  /**
+   * The visit the shown screen belongs to: its entry's owner key (see sheet-history). A view is
+   * only ever written to that visit's entries, never to another visit of the same screen.
+   */
+  const ownerRef = useRef<string | null>(null)
+  /**
+   * The shown screen's view as its entry should keep it: every recorded change, but not a change
+   * made with record=false (a draft cleared on the way out, so Back reopens it).
+   */
+  const recordedViewRef = useRef<View>(initialView)
 
   /**
-   * Keeps the current entry's view in step with the shown screen's, when history is on that
-   * screen's entry (or a sheet's above it).
+   * Keeps the current entry's view in step with the shown visit's recorded view, when history is
+   * on that visit's entry (or a sheet's above it).
    */
   const syncEntryView = useCallback(() => {
-    if (historyScreen(window.history.state) !== screenRef.current) return
+    const owner = ownerRef.current
+    if (owner === null || entryOwner(window.history.state) !== owner) return
     window.history.replaceState(
-      { ...window.history.state, ddView: viewRef.current, ddViewUid: userIdRef.current },
+      { ...window.history.state, ddView: recordedViewRef.current, ddViewUid: userIdRef.current },
       "",
     )
   }, [])
@@ -279,6 +292,7 @@ export function ChoreSyncProvider({
   const recordView = useCallback(
     (nextView: View) => {
       if (typeof window === "undefined") return
+      recordedViewRef.current = nextView
       const queued = queuedEntryRef.current
       if (queued?.write.pending()) {
         // The screen's entry isn't written yet: it takes this view when it is.
@@ -294,7 +308,11 @@ export function ChoreSyncProvider({
 
   const show = useCallback(
     (next: Screen, mode: HistoryMode = "push", patch?: Partial<View>) => {
-      const left = { screen: screenRef.current, view: viewRef.current, uid: userIdRef.current }
+      const left = {
+        owner: ownerRef.current,
+        view: recordedViewRef.current,
+        uid: userIdRef.current,
+      }
       const nextView = patch ? { ...viewRef.current, ...patch } : viewRef.current
       viewRef.current = nextView
       setView(nextView)
@@ -302,12 +320,16 @@ export function ChoreSyncProvider({
       if (mode === "push" && next === screenRef.current) {
         // The same screen again (another chore, another list) updates its entry rather than adding
         // one, and any sheet open on it keeps its own entry.
-        recordView(nextView)
+        recordView(patch ? { ...recordedViewRef.current, ...patch } : recordedViewRef.current)
       } else {
+        // A new visit starts from what is shown. Restored (mode "none"), the popstate handler
+        // names its visit first.
+        recordedViewRef.current = nextView
         queuedEntryRef.current = null
         if (mode !== "none") {
           const box: EntryBox = { view: nextView, uid: userIdRef.current }
           const write = writeHistory(next, box, mode, left)
+          ownerRef.current = write?.owner ?? null
           if (write?.pending()) queuedEntryRef.current = { box, write }
         }
       }
@@ -326,7 +348,8 @@ export function ChoreSyncProvider({
       const nextView = { ...viewRef.current, ...patch }
       viewRef.current = nextView
       setView(nextView)
-      if (record) recordView(nextView)
+      // Recorded on top of the last recorded view, so a record=false change stays off the entry.
+      if (record) recordView({ ...recordedViewRef.current, ...patch })
     },
     [recordView],
   )
@@ -356,6 +379,7 @@ export function ChoreSyncProvider({
       "",
     )
     initSheetHistory()
+    ownerRef.current = entryOwner(window.history.state)
     if (start !== initialScreen) show(start, "none")
     // Both are fixed for the provider's life, so this runs once, on mount.
   }, [initialScreen, show])
@@ -375,6 +399,7 @@ export function ChoreSyncProvider({
       }
       const target = historyScreen(event.state)
       if (!target) return
+      ownerRef.current = entryOwner(event.state)
       const saved = historyView(event.state)
       if (!saved) {
         show(target, "none")
