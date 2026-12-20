@@ -105,10 +105,17 @@ class Oracle {
     this.liveDraft = null
   }
 
-  /** A sheet's entry is a push: like any, it ends Forward history. */
-  open(id: number) {
-    this.screens.splice(this.index + 1)
+  /**
+   * A sheet's entry is a push: like any, it ends Forward history, once pushed (a sheet opened while
+   * the app's step is in flight is pushed when history settles, if still open: {@link pushed}).
+   */
+  open(id: number, pushNow = true) {
+    if (pushNow) this.pushed()
     this.sheets.push(id)
+  }
+
+  pushed() {
+    this.screens.splice(this.index + 1)
   }
 
   /**
@@ -128,13 +135,29 @@ class Oracle {
 
 type State = {
   ddScreen?: string
-  ddSheet?: string
+  ddSheet?: string | number
+  ddPos?: number
   ddOwner?: string
   ddView?: { boardTab?: Tab; choreDraft?: { title: string } | null }
 } | null
 
+/**
+ * History from before entries were stamped (no ddPos, ddEntry or ddOwner): screen entries, and
+ * sheet entries that only carry ddSheet (on a copy of their screen's state), with the page on
+ * entry {@link index} (a screen entry).
+ */
+type Legacy = { states: State[]; index: number }
+
+function legacyScreen(screen: TestScreen, tab: Tab): State {
+  return { ddScreen: screen, ddView: { boardTab: tab, choreDraft: null } }
+}
+
+function legacySheet(below: State, id: number): State {
+  return { ...below, ddSheet: id }
+}
+
 /** A press: Back (the sheet on top then, if any), Forward, or a history-menu jump to a visit. */
-type Press = number | undefined | "forward" | { jump: number }
+type Press = number | undefined | "forward" | "stay" | { jump: number }
 
 class Harness {
   fake: FakeHistory
@@ -143,16 +166,33 @@ class Harness {
   /** The person's queued presses, in order. */
   presses: Press[] = []
   /**
-   * A jump landed on another visit's retired sheet entry, and the app is still stepping off it:
+   * The person moved onto another visit's retired sheet entry, and the app is still stepping off it:
    * the earlier visit still shows. A change made on it now belongs to that visit, left already.
    */
   restoring = false
+  /** Sheets opened while history was moving: their entries are pushed once it settles. */
+  waitingPushes: number[] = []
   private uninstall: () => void
 
-  constructor(navigationApi: boolean) {
+  constructor(navigationApi: boolean, legacy?: Legacy) {
     this.fake = new FakeHistory(navigationApi)
+    if (legacy) {
+      this.fake.entries = legacy.states.map((state) => ({ state, url: window.location.href }))
+      this.fake.index = legacy.index
+      const visits = legacy.states.flatMap((state, index) =>
+        state?.ddSheet === undefined ? [{ index, state }] : [],
+      )
+      this.oracle.screens = visits.map(({ state }) => ({
+        screen: state!.ddScreen!,
+        tab: state!.ddView?.boardTab ?? "posts",
+        draft: null,
+      }))
+      this.oracle.index = visits.findIndex((v) => v.index === legacy.index)
+      // The page loads on that entry: it shows with the initial view.
+      this.oracle.reload()
+    }
     this.uninstall = this.fake.install()
-    this.mount("dashboard")
+    this.mount(this.oracle.current.screen)
   }
 
   private mount(initialScreen: string) {
@@ -209,11 +249,14 @@ class Harness {
   }
 
   open() {
+    // Whether its entry is pushed at once (not waiting for the app's step in flight).
+    const settled = this.settled
     let id = 0
     act(() => {
       id = this.probe.open()
     })
-    this.oracle.open(id)
+    this.oracle.open(id, settled)
+    if (!settled) this.waitingPushes.push(id)
     return id
   }
 
@@ -229,8 +272,15 @@ class Harness {
     if (this.fake.press(-1)) this.presses.push(this.oracle.sheets.at(-1))
   }
 
+  /**
+   * The person's Forward. Onto a retired sheet entry, the app steps back off it, so the screen
+   * stays (one between two screens is only ever an older version's: this one retires them at the
+   * top of history).
+   */
   pressForward() {
-    if (this.fake.press(1)) this.presses.push("forward")
+    const onto = this.fake.queue.at(-1)?.target ?? this.fake.index
+    const retired = this.state(onto + 1)?.ddSheet !== undefined
+    if (this.fake.press(1)) this.presses.push(retired ? "stay" : "forward")
   }
 
   /** The history menu: straight to entry {@link target}, with no sheet open. */
@@ -251,20 +301,27 @@ class Harness {
       this.fake.deliver()
     })
     if (next.user) {
+      const shown = this.oracle.index
       const press = this.presses.shift()
-      if (press === "forward") this.oracle.forward()
+      if (press === "stay") {
+        // Forward onto a retired entry: nothing changes.
+      } else if (press === "forward") this.oracle.forward()
       else if (typeof press === "object") {
         // Onto the shown visit's own retired entry: the app steps off it, and nothing is shown anew.
-        if (press.jump !== this.oracle.index) {
-          this.restoring = true
-          this.oracle.show(press.jump)
-        }
+        if (press.jump !== this.oracle.index) this.oracle.show(press.jump)
       } else this.oracle.back(press)
+      // Another visit, shown once the app's step off a retired entry lands (a jump, or Back onto
+      // an older version's sheet entry): until then the visit being left still shows.
+      if (this.oracle.index !== shown && !this.settled) this.restoring = true
       // Traversals already queued behind the person's run right after it in a browser, before any
       // later tap could happen (an app step it made impossible does nothing then, not later).
       for (let left = behind; left > 0 && !this.settled; left -= 1) this.deliver()
     }
-    if (this.settled) this.restoring = false
+    if (this.settled) {
+      this.restoring = false
+      if (this.waitingPushes.some((id) => this.oracle.sheets.includes(id))) this.oracle.pushed()
+      this.waitingPushes = []
+    }
   }
 
   drain() {
@@ -273,7 +330,7 @@ class Harness {
   }
 
   state(index = this.fake.index) {
-    return this.fake.entries[index].state as State
+    return this.fake.entries[index]?.state as State
   }
 
   screenEntries() {
@@ -311,12 +368,16 @@ class Harness {
     let owner: string | undefined
     fake.entries.forEach((entry, index) => {
       const state = entry.state as State
+      // An older entry history hasn't reached yet carries no position, and no owner yet.
+      const stamped = state?.ddPos !== undefined
       if (state?.ddSheet === undefined) {
         owner = state?.ddOwner
+        if (!stamped) return
         expect(owner, at(`owner of screen entry at ${index}`)).toBeTruthy()
         expect(owners.has(owner!), at(`visit at ${index} is its own`)).toBe(false)
         owners.add(owner!)
-      } else {
+      } else if (stamped && typeof state.ddSheet === "string") {
+        // (An older sheet entry, stamped as history reached it, belongs to no known visit.)
         expect(state.ddOwner, at(`sheet entry at ${index} belongs to its visit`)).toBe(owner)
       }
     })
@@ -370,8 +431,8 @@ class Harness {
 }
 
 let harness: Harness | null = null
-function start(navigationApi = true) {
-  harness = new Harness(navigationApi)
+function start(navigationApi = true, legacy?: Legacy) {
+  harness = new Harness(navigationApi, legacy)
   return harness
 }
 
@@ -675,10 +736,71 @@ describe("sheet history (F56)", () => {
     expect(h.probe.store.screen).toBe("dashboard")
   })
 
+  it("an older screen entry, restored, keeps a change made on it", () => {
+    const board = legacyScreen("board", "posts")
+    const h = start(true, { states: [board, legacyScreen("dashboard", "posts")], index: 1 })
+    h.check("loaded on an older history")
+    h.pressBack()
+    h.drain()
+    h.check("Back to the older Board entry")
+    expect(h.probe.store.screen).toBe("board")
+    h.patch("lists")
+    h.navigate("progress")
+    h.drain()
+    h.pressBack()
+    h.drain()
+    h.check("Back to the Board")
+    expect(h.probe.store.boardTab).toBe("lists")
+  })
+
+  it("Forward onto an older, unstamped sheet entry steps off it", () => {
+    const chores = legacyScreen("my-chores", "posts")
+    const h = start(true, {
+      states: [legacyScreen("dashboard", "posts"), chores, legacySheet(chores, 3)],
+      index: 1,
+    })
+    h.pressForward()
+    h.drain()
+    h.check("Forward onto the older sheet entry")
+    expect(h.fake.index).toBe(1)
+    expect(h.probe.store.screen).toBe("my-chores")
+    expect(h.probe.sheets).toEqual([])
+    h.pressBack()
+    h.drain()
+    h.check("one Back")
+    expect(h.probe.store.screen).toBe("dashboard")
+  })
+
+  it("Back onto an older, unstamped sheet entry steps off it to the screen below", () => {
+    const board = legacyScreen("board", "lists")
+    const h = start(true, {
+      states: [
+        board,
+        legacySheet(board, 1),
+        legacySheet(board, 2),
+        legacyScreen("progress", "posts"),
+      ],
+      index: 3,
+    })
+    h.pressBack()
+    h.drain()
+    h.check("Back across two older sheet entries")
+    expect(h.fake.index).toBe(0)
+    expect(h.probe.store.screen).toBe("board")
+    expect(h.probe.store.boardTab).toBe("lists")
+  })
+
   describe("randomized sequences", () => {
     const SEQUENCES = 300
     const STEPS = 40
-    const totals = { sequences: 0, offHistory: 0, jumps: 0, reloads: 0, drafts: 0 }
+    const totals = {
+      sequences: 0,
+      offHistory: 0,
+      jumps: 0,
+      reloads: 0,
+      drafts: 0,
+      withOlderHistory: 0,
+    }
 
     afterAll(() => {
       // How many ran, and how often the person's Back raced the app's own step at the very start
@@ -689,9 +811,26 @@ describe("sheet history (F56)", () => {
     function runSequence(seed: number, navigationApi: boolean) {
       resetSheetHistory()
       nextSheetId = 1
-      const h = start(navigationApi)
       const random = seededRandom(seed)
       const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)]
+      // Half the sequences start on history from before entries were stamped: screen entries with
+      // no owner, and sheet entries with only a ddSheet marker, retired from the start.
+      let legacy: Legacy | undefined
+      if (random() < 0.5) {
+        const states: State[] = []
+        const screenIndexes: number[] = []
+        const visits = 1 + Math.floor(random() * 4)
+        for (let v = 0; v < visits; v += 1) {
+          const screen = legacyScreen(pick(SCREENS), pick(["posts", "lists"] as const))
+          screenIndexes.push(states.length)
+          states.push(screen)
+          const sheets = random() < 0.4 ? 1 + Math.floor(random() * 2) : 0
+          for (let k = 0; k < sheets; k += 1) states.push(legacySheet(screen, 100 + states.length))
+        }
+        legacy = { states, index: pick(screenIndexes) }
+        totals.withOlderHistory += 1
+      }
+      const h = start(navigationApi, legacy)
       const log: string[] = []
       const where = () =>
         `seed ${seed} (${navigationApi ? "Navigation API" : "fallback"}): ${log.join(", ")}`

@@ -3,10 +3,10 @@
  * replaceState) apply at once, as in a browser; traversals (back, forward, go, and the person's
  * own Back and Forward) wait in one FIFO queue until the test delivers them, then fire popstate.
  * As in Chromium, a traversal is resolved when it is issued, against the target of the one already
- * pending (or the current entry), and one that would run off history is dropped right then. With {@link navigationApi}, a
- * Navigation API `navigate` event saying whether the traversal was user initiated comes first
- * (in Chromium the person's Back is user initiated and the page's history.go is not, even inside a
- * key press).
+ * pending (or the current entry), and one that would run off history is dropped right then. With
+ * {@link navigationApi}, a Navigation API `navigate` event saying whether the traversal was user
+ * initiated comes first (in Chromium the person's Back is user initiated and the page's history.go
+ * is not, even inside a key press), and `navigation.currentEntry.index` gives the entry's index.
  */
 type Entry = { state: unknown; url: string }
 type Traversal = { delta: number; target: number; user: boolean }
@@ -31,6 +31,12 @@ export class FakeHistory {
   constructor(navigationApi: boolean) {
     this.entries = [{ state: null, url: window.location.href }]
     this.navigation = navigationApi ? new EventTarget() : null
+    // navigation.currentEntry.index: the current entry's index in the tab's history.
+    if (this.navigation) {
+      Object.defineProperty(this.navigation, "currentEntry", {
+        get: () => ({ index: this.index }),
+      })
+    }
   }
 
   get state() {

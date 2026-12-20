@@ -399,7 +399,8 @@ export function ChoreSyncProvider({
       }
       const target = historyScreen(event.state)
       if (!target) return
-      ownerRef.current = entryOwner(event.state)
+      // The entry as sheet history left it: an older entry is stamped with its visit on arrival.
+      ownerRef.current = entryOwner(window.history.state)
       const saved = historyView(event.state)
       if (!saved) {
         show(target, "none")

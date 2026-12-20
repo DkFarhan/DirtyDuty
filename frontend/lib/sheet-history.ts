@@ -10,9 +10,13 @@
  * history.state at close time. Every entry it writes carries its position (ddPos), its identity
  * (ddEntry) and the screen visit it belongs to (ddOwner: a screen entry's own key, shared by the
  * sheet entries pushed on it), so each popstate says exactly where history now is, and the store
- * writes a visit's view only to that visit's entries. An earlier load's entries (after a reload)
- * are placed in the model as history reaches them; a sheet entry among them stays a retired
- * sheet entry, stepped off like any. From that model:
+ * writes a visit's view only to that visit's entries. Positions compare only within a line
+ * (ddLine): one starts at the tab's first entry of the app, or where the model re-bases on an entry
+ * with no position. An earlier load's entries of the line (after a reload) are placed in the model
+ * as history reaches them. Entries from before this scheme (no position) are stamped as history
+ * reaches them: a screen entry as its own visit; a sheet entry (only a ddSheet marker) stays a
+ * retired sheet entry, stepped off like any, and the app's step off it is placed where it was
+ * aimed. From that model:
  *
  * - `anchor` is where the person logically is; the app keeps history on {@link topLive}(anchor),
  *   the highest entry at or below it that is a screen or a still-open sheet. Retired sheet entries
@@ -36,6 +40,8 @@
  * very first entry of the tab, that step runs off the start of history (a browser ignores it, or
  * leaves the page if one came before). Browsers without the Navigation API can't tell the person's
  * Back from the app's step at all, so there such races resolve as if the app's step landed first.
+ * A retired sheet entry between two screens (only ever an older version's: this one retires them at
+ * the top) turns Forward back, as any retired entry does; Back and the history menu pass it.
  * lib/sheet-history.test.tsx drives all of this through a fake History (test/fake-history.ts).
  */
 
@@ -66,6 +72,16 @@ const KEY = "ddEntry"
  * that visit, never to another visit of the same screen.
  */
 const OWNER = "ddOwner"
+/**
+ * The state key naming the line of positions an entry's ddPos belongs to, as `<id>@<start>`.
+ * Positions are comparable only within one line. A line starts at the tab's first entry of the
+ * app (position 0), or where the model re-based on an entry with no position (written before
+ * entries carried one), whose real distance from the others is unknown. Entries the model writes
+ * join its current line.
+ */
+const LINE = "ddLine"
+/** The line of entries stamped with a position before entries named their line. */
+const BASE_LINE = "base@0"
 
 const stack: Sheet[] = []
 // Ids unique to this page load, so an entry left by an earlier load is never taken for a live one.
@@ -85,17 +101,51 @@ const entries = new Map<number, Entry>()
  */
 let docMin = 0
 /**
- * The lowest position history holds: the tab's first entry of the app is 0, and positions count up
- * from it across loads. An earlier load's entries sit between it and {@link docMin} after a
- * reload; only a traversal below this would run off history.
+ * The model's line of positions (see {@link LINE}). Its start is the lowest position history is
+ * known to hold: an earlier load's entries of the line may sit between it and {@link docMin}
+ * after a reload, and only a traversal below it is taken to run off history.
  */
-const historyFloor = 0
+let line = BASE_LINE
+
+function lineOf(state: unknown): string | undefined {
+  if (posOf(state) === null) return undefined
+  const value = (state as Record<string, unknown> | null)?.[LINE]
+  return typeof value === "string" ? value : BASE_LINE
+}
+
+/** The current entry's index in the tab's history, from the Navigation API; null without it. */
+function currentIndex(): number | null {
+  const navigation = (window as unknown as { navigation?: { currentEntry?: { index?: unknown } } })
+    .navigation
+  const index = navigation?.currentEntry?.index
+  return typeof index === "number" && index >= 0 ? index : null
+}
+
+function lineStart(of: string) {
+  return Number(of.slice(of.lastIndexOf("@") + 1)) || 0
+}
+/**
+ * The app is stepping off an unstamped retired sheet entry (one written before entries carried a
+ * position): its step lands on an entry the model can't place either. {@link fromKey} is the
+ * shown visit's key then, and {@link moved} whether the person moved onto that entry.
+ */
+let legacyStep: { fromKey: string | undefined; moved: boolean } | null = null
+/**
+ * Where the app's steps last written off as impossible were aimed (below the line's start): one
+ * that lands after all (on an older entry below the line) is placed there.
+ */
+let strays: number[] = []
 /** Where history is (the last popstate's or write's entry); null when unknown. */
 let actual: number | null = null
 /** Where the person logically is; history is kept on topLive(anchor). */
 let anchor = 0
 /** The screen entry the shown screen belongs to; null while its write is queued. */
 let screenPos: number | null = null
+/**
+ * The key of the screen entry the person's move left (its screenPos was dropped), while no other
+ * screen was written since: history settling back on that very entry shows nothing new.
+ */
+let leftKey: string | undefined
 /** Deltas of app traversals whose popstate hasn't arrived, oldest first. */
 let flights: number[] = []
 let queue: Op[] = []
@@ -154,11 +204,16 @@ function adoptCurrent(fallbackPos: number) {
   let pos = posOf(state)
   let key = keyOf(state)
   const owner = ownerOf(state)
+  const named = (state as Record<string, unknown> | null)?.[LINE] !== undefined
+  // An entry with no position starts a line of its own, whose start is the tab's first entry when
+  // the Navigation API gives the entry's index (else, conservatively, the entry itself). A stamped
+  // entry keeps its line.
+  line = pos === null ? `${newKey()}@${fallbackPos - (currentIndex() ?? 0)}` : lineOf(state)!
   // A screen entry owns itself; a sheet entry's owner is the screen it was pushed on.
-  if (pos === null || key === undefined || (sheet === undefined && owner === undefined)) {
+  if (pos === null || key === undefined || !named || (sheet === undefined && owner === undefined)) {
     pos ??= fallbackPos
     key ??= newKey()
-    const stamp: Record<string, unknown> = { [POS]: pos, [KEY]: key }
+    const stamp: Record<string, unknown> = { [POS]: pos, [KEY]: key, [LINE]: line }
     if (sheet === undefined && owner === undefined) stamp[OWNER] = key
     window.history.replaceState({ ...(state ?? {}), ...stamp }, "")
   }
@@ -311,6 +366,7 @@ export function writeScreenEntry(
     sheet.pos = null
   }
   screenPos = null
+  leftKey = undefined
   steer()
   const op = schedule({
     kind: "screen",
@@ -325,6 +381,7 @@ export function writeScreenEntry(
         [POS]: pos,
         [KEY]: key,
         [OWNER]: key,
+        [LINE]: line,
       }
       entries.set(pos, { key })
       if (mode === "push") window.history.pushState(state, "", url)
@@ -359,7 +416,7 @@ export function openSheetEntry(close: () => void): () => void {
       const key = newKey()
       entries.set(pos, { key, sheet: sheet.id })
       window.history.pushState(
-        { ...window.history.state, ddSheet: sheet.id, [POS]: pos, [KEY]: key },
+        { ...window.history.state, ddSheet: sheet.id, [POS]: pos, [KEY]: key, [LINE]: line },
         "",
         window.location.href,
       )
@@ -390,6 +447,7 @@ function leaveScreen() {
     sheet.detached = true
     sheet.pos = null
   }
+  if (screenPos !== null) leftKey = entries.get(screenPos)?.key
   screenPos = null
 }
 
@@ -440,9 +498,13 @@ function personMoved(landed: number, before: number) {
 function dropImpossibleFlights(from: number) {
   let p = from
   const top = maxPos()
+  strays = []
   flights = flights.filter((delta) => {
     const next = p + delta
-    if (next < Math.min(historyFloor, docMin) || next > top) return false
+    if (next < Math.min(lineStart(line), docMin) || next > top) {
+      strays.push(next)
+      return false
+    }
     p = next
     return true
   })
@@ -455,32 +517,93 @@ function dropImpossibleFlights(from: number) {
  */
 export function handleSheetPop(state: unknown): boolean {
   ensureInit()
-  const landed = posOf(state)
+  let landed = posOf(state)
   // The Navigation API says whose traversal this is; without it, the oldest app traversal is taken
   // to land first. (An app traversal can also arrive after it was written off as impossible, when a
   // push since made it possible: the app then steers back.)
   const user = navigateUser ?? flights.length === 0
   navigateUser = null
   const before = actual
-  if (!user && flights.length > 0) flights.shift()
+  const stray = !user && flights.length === 0 ? strays.shift() : undefined
+  const flight = !user && flights.length > 0 ? flights.shift() : undefined
+  const aimed = stray ?? (flight !== undefined && before !== null ? before + flight : undefined)
+  if (aimed !== undefined && (landed === null || lineOf(state) !== line)) {
+    // The app's own step (or one written off as running below the line, landing after all) landed
+    // on an entry the line doesn't hold (written before entries carried a position): it is where
+    // the step was aimed.
+    // It keeps its identity and visit, if it has them (an entry of another line).
+    const sheet = sheetIdOf(state)
+    const key = keyOf(state) ?? newKey()
+    const stamp: Record<string, unknown> = { [POS]: aimed, [KEY]: key, [LINE]: line }
+    if (sheet === undefined && ownerOf(state) === undefined) stamp[OWNER] = key
+    state = { ...(state as Record<string, unknown> | null), ...stamp }
+    window.history.replaceState(state, "")
+    entries.set(aimed, sheet !== undefined ? { key, sheet } : { key })
+    docMin = Math.min(docMin, sheet !== undefined ? aimed - 1 : aimed)
+    landed = aimed
+  }
   actual = landed
+  // The app's step off an unstamped retired sheet entry, landing (a move of the person's cancels it).
+  const legacyLanding = user ? null : legacyStep
+  legacyStep = null
 
   const key = keyOf(state)
-  if (landed !== null && key !== undefined && before !== null && !entries.has(landed)) {
-    // An earlier load's entry outside the model (below the entry the page reloaded on, or ahead of
-    // it): place it. A sheet entry's sheet went with that load, so it is retired and stepped off
-    // like any, to the entry below it.
+  if (
+    landed !== null &&
+    key !== undefined &&
+    before !== null &&
+    legacyLanding === null &&
+    lineOf(state) === line &&
+    !entries.has(landed)
+  ) {
+    // An earlier load's entry of the model's line, outside the model (below the entry the page
+    // reloaded on, or ahead of it): place it. One of another line can't be placed: re-base on it. A sheet entry's sheet went with that load, so it is retired and stepped off
+    // like any, to the entry below it. A screen entry written before entries named their visit
+    // becomes its own visit (history is on it, so it can be stamped).
     const sheet = sheetIdOf(state)
     entries.set(landed, sheet !== undefined ? { key, sheet } : { key })
     docMin = Math.min(docMin, sheet !== undefined ? landed - 1 : landed)
+    if (sheet === undefined && ownerOf(state) === undefined) {
+      window.history.replaceState({ ...(state as Record<string, unknown>), [OWNER]: key }, "")
+    }
   }
-  if (landed === null || entries.get(landed)?.key !== key || (before === null && user)) {
+  if (
+    landed === null ||
+    entries.get(landed)?.key !== key ||
+    (before === null && user) ||
+    legacyLanding !== null
+  ) {
     // An entry this page can't place (unstamped, or not the one the model holds there): take it as
-    // the new base and fall back to the simple rule.
-    adoptCurrent(maxPos() + 1000)
+    // the new base (stamped, a screen entry as its own visit) and fall back to the simple rule.
+    const fromKey = screenPos !== null ? entries.get(screenPos)?.key : undefined
+    if (landed !== null && entries.get(landed)?.key === key && lineOf(state) === line) {
+      // The app's step off an older sheet entry, placed in the line: keep the model.
+      actual = anchor = landed
+    } else adoptCurrent(maxPos() + 1000)
     if (user && stack.length > 0) {
       closeFrom(stack.length - 1)
       return true
+    }
+    if (actual !== null && entries.get(actual)?.sheet !== undefined) {
+      // An unstamped sheet entry (written before entries carried a position): its sheet is gone,
+      // so it is retired and stepped off, to the entry below it, like any.
+      legacyStep = {
+        fromKey: legacyLanding?.fromKey ?? fromKey,
+        moved: user || (legacyLanding?.moved ?? false),
+      }
+      steer()
+      return true
+    }
+    if (legacyLanding !== null) {
+      // Stepped off it: the entry below is shown, unless it is the visit already showing or a
+      // screen change waits to be written.
+      const restore =
+        legacyLanding.moved &&
+        keyOf(window.history.state) !== legacyLanding.fromKey &&
+        !queue.some((op) => op.kind === "screen" && op.status === "queued")
+      screenPos = actual
+      flush()
+      return !restore
     }
     flush()
     if (!user) return true
@@ -500,7 +623,8 @@ export function handleSheetPop(state: unknown): boolean {
     moved = false
     const base = baseOf(landed)
     if (!queue.some((op) => op.kind === "screen" && op.status === "queued") && base !== screenPos) {
-      restore = true
+      // Back on the entry it left (across entries the model couldn't place): the same visit.
+      restore = screenPos !== null || leftKey === undefined || entries.get(base)?.key !== leftKey
       screenPos = base
     }
   }
@@ -515,6 +639,10 @@ export function resetSheetHistory() {
   flights = []
   queue = []
   moved = false
+  legacyStep = null
+  leftKey = undefined
+  strays = []
+  line = BASE_LINE
   navigateUser = null
   navigationTarget?.removeEventListener("navigate", onNavigate)
   navigationTarget = null
