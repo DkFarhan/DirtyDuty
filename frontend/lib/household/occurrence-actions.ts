@@ -124,6 +124,8 @@ export function optimisticOccurrence(
         moved: true,
         originalDate: original === action.date ? null : original,
         overdue: dueAt !== null && new Date(dueAt).getTime() < Date.now(),
+        // A new deadline is no longer the "Needs doing" one; the server's answer settles it.
+        deadlineFromFlag: assignment.deadlineFromFlag === true && dueAt === assignment.dueAt,
       }
     }
   }

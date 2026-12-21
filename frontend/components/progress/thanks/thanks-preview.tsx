@@ -110,6 +110,7 @@ function job(id: string, lastDoneLabel: string, thanks: ThanksSummary): Househol
     flagged: false,
     flaggedAt: null,
     overdue: false,
+    needsDoing: false,
     completeLabel: "I did it",
     canFlag: true,
     reminder: { state: "needs-doing" },

@@ -7,6 +7,10 @@ import styles from "./my-chores-screen-view.module.css"
 import { MyChoresDesignPreview } from "./my-chores-design-preview"
 import { createMyChoresScenario, myChoresPreviewFixture } from "./my-chores-preview-fixtures"
 import { StaticProgressProvider } from "@/lib/progress/progress-context"
+import type { AssignmentDTO } from "@/lib/household/chores"
+import { createMyChoresApplicationViewModel } from "./my-chores-application-adapter"
+import { housemateSheetView } from "./home-today"
+import { HousemateChoreSheet } from "./housemate-chore-sheet"
 import { StaticThanksProvider } from "@/lib/progress/thanks-context"
 import {
   MyChoresScreenView,
@@ -383,5 +387,90 @@ describe("MyChoresScreenView", () => {
     render(<MyChoresDesignPreview />)
     expect(document.querySelector('[data-preview-theme="light"]')).toBeTruthy()
     expect(screen.queryByLabelText("My Chores design preview controls")).toBeNull()
+  })
+})
+
+describe("Needs doing instead of Overdue (F53)", () => {
+  afterEach(cleanup)
+  const NOW = new Date("2026-12-04T19:00:00Z").getTime()
+  const ME = { userId: "user-1", displayName: "Alex" }
+  const SAM = { userId: "user-2", displayName: "Sam" }
+  const flagAt = "2026-12-04T18:30:00Z"
+  function bins(deadlineFromFlag: boolean, turn = ME): AssignmentDTO {
+    return {
+      id: "bins",
+      householdId: "household-1",
+      choreId: "chore-bins",
+      categoryName: "Household job",
+      categoryIcon: null,
+      title: "Bins",
+      scheduledFor: "2026-12-04",
+      dueAt: deadlineFromFlag ? flagAt : "2026-12-04T17:00:00Z",
+      status: "PENDING",
+      priority: "NORMAL",
+      difficulty: 1,
+      estimatedMinutes: null,
+      assignees: [turn],
+      canComplete: true,
+      completedAt: null,
+      completedByDisplayName: null,
+      overdue: true,
+      deadlineFromFlag,
+      kind: "AS_NEEDED",
+      turn,
+      flag: { at: flagAt, byUserId: ME.userId, byDisplayName: ME.displayName },
+    }
+  }
+  const myChores = (job: AssignmentDTO) =>
+    createMyChoresApplicationViewModel({
+      upcoming: [job],
+      completed: [],
+      currentUserId: ME.userId,
+      currentUserName: ME.displayName,
+      householdTimezone: "UTC",
+      householdId: "household-1",
+      completingIds: new Set(),
+      now: NOW,
+      status: "loaded",
+      errorMessage: null,
+      refreshError: null,
+      actionError: null,
+    })
+
+  it("draws the My Chores job card amber with Needs doing, or Overdue when really late", () => {
+    const { container, unmount } = renderScreen({ viewModel: myChores(bins(true)) })
+    const card = () => container.querySelector('[data-chore-id="bins"]') as HTMLElement
+    expect(card().getAttribute("data-yours-tone")).toBe("needs")
+    expect(card().textContent).toContain("Needs doing · you asked 30 min ago")
+    expect(card().textContent).not.toContain("Overdue")
+    unmount()
+
+    const late = renderScreen({ viewModel: myChores(bins(false)) })
+    const lateCard = late.container.querySelector('[data-chore-id="bins"]') as HTMLElement
+    expect(lateCard.getAttribute("data-yours-tone")).toBe("overdue")
+    expect(lateCard.textContent).toContain("Overdue")
+  })
+
+  it("draws the housemate sheet's status amber with Needs doing, or Overdue", () => {
+    const sheet = (fromFlag: boolean) =>
+      render(
+        <HousemateChoreSheet
+          inline
+          onClose={vi.fn()}
+          onComplete={vi.fn()}
+          onRemind={vi.fn()}
+          theme="light"
+          view={housemateSheetView(bins(fromFlag, SAM), ME.userId, "UTC", NOW, (a) => a.title)}
+        />,
+      )
+    const needs = sheet(true)
+    const status = needs.container.querySelector("[data-sheet-tone]") as HTMLElement
+    expect(status.getAttribute("data-sheet-tone")).toBe("needs")
+    expect(status.textContent).toBe("Needs doing · you asked 30 min ago")
+    needs.unmount()
+
+    const late = sheet(false).container.querySelector("[data-sheet-tone]") as HTMLElement
+    expect(late.getAttribute("data-sheet-tone")).toBe("overdue")
+    expect(late.textContent).toMatch(/^Overdue · was due/)
   })
 })

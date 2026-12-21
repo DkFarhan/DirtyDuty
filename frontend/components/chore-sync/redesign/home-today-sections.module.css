@@ -113,7 +113,8 @@
   background: var(--danger);
 }
 
-.card[data-yours-tone="asked"] .accentBar {
+.card[data-yours-tone="asked"] .accentBar,
+.card[data-yours-tone="needs"] .accentBar {
   background: var(--asked);
 }
 
@@ -159,7 +160,8 @@
   font-weight: 600;
 }
 
-.card[data-yours-tone="asked"] .status {
+.card[data-yours-tone="asked"] .status,
+.card[data-yours-tone="needs"] .status {
   color: var(--asked);
   font-weight: 600;
 }
@@ -444,6 +446,11 @@ button.rowInner {
 
 .rowMeta[data-house-state="overdue"] {
   color: var(--danger);
+}
+
+/* F53: a job whose deadline "Needs doing" set is someone waiting on it, in the asked amber. */
+.rowMeta[data-house-state="needs"] {
+  color: var(--asked);
 }
 
 /* Thank pill on a done house row (Figma 539:1020): mint text and heart, 10% mint fill, 45% mint

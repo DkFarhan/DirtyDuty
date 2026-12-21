@@ -1,6 +1,7 @@
 package com.dirtyduty.app.notification;
 
 import com.dirtyduty.app.service.AwayPeriods;
+import com.dirtyduty.app.service.FlagDeadline;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -604,7 +605,9 @@ public class QuietHoursRelease {
             : jdbc
                 .queryForList(
                     """
-                        SELECT a.title_snapshot, a.due_at, h.timezone FROM chore_assignments a
+                        SELECT a.title_snapshot, a.due_at, h.timezone, a.kind_snapshot, a.status,
+                               a.flagged_at, a.metadata->>'flagDueAt' flag_due_at
+                        FROM chore_assignments a
                         JOIN households h ON h.id=a.household_id WHERE a.id=?
                         """,
                     item.referenceId())
@@ -628,7 +631,9 @@ public class QuietHoursRelease {
                     .orElse(item.title())
                 : item.title();
     return switch (item.type()) {
-      case "CHORE_OVERDUE" -> title + " is overdue";
+      // F53: a job whose deadline is when someone pressed "Needs doing" isn't late, it's wanted.
+      case "CHORE_OVERDUE" ->
+          deadlineFromFlag(chore) ? title + " still needs doing" : title + " is overdue";
       case "CHORE_DUE_NOW" -> title + " is due now";
       case "CHORE_NEEDS_DOING" -> title + " needs doing";
       // The notice's own title names who tapped: "Farhan marked Bins done with you".
@@ -642,15 +647,28 @@ public class QuietHoursRelease {
     };
   }
 
+  private static boolean deadlineFromFlag(Map<String, Object> chore) {
+    return !chore.isEmpty()
+        && FlagDeadline.fromFlag(
+            (String) chore.get("kind_snapshot"),
+            (String) chore.get("status"),
+            instant(chore.get("flagged_at")),
+            FlagDeadline.parse((String) chore.get("flag_due_at")),
+            instant(chore.get("due_at")));
+  }
+
+  private static OffsetDateTime instant(Object value) {
+    return value instanceof java.sql.Timestamp timestamp
+        ? timestamp.toInstant().atOffset(java.time.ZoneOffset.UTC)
+        : (OffsetDateTime) value;
+  }
+
   private static String dueTime(Map<String, Object> chore) {
     Object due = chore.get("due_at");
     if (due == null) {
       return null;
     }
-    OffsetDateTime at =
-        due instanceof java.sql.Timestamp timestamp
-            ? timestamp.toInstant().atOffset(java.time.ZoneOffset.UTC)
-            : (OffsetDateTime) due;
+    OffsetDateTime at = instant(due);
     String zone = (String) chore.get("timezone");
     return clock(at.atZoneSameInstant(ZoneId.of(zone == null ? "UTC" : zone)).toLocalTime());
   }

@@ -74,7 +74,9 @@ export function HousemateChoreSheet({
         {view.title}
       </h2>
       <p className={styles.status} data-sheet-tone={view.tone}>
-        {view.tone === "overdue" ? (
+        {view.tone === "needs" ? (
+          <Bell aria-hidden="true" size={15} strokeWidth={2.2} />
+        ) : view.tone === "overdue" ? (
           <CircleAlert aria-hidden="true" size={15} strokeWidth={2.2} />
         ) : (
           <Clock aria-hidden="true" size={15} strokeWidth={2.2} />

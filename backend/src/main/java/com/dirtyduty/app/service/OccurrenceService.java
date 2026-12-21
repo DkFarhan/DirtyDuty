@@ -2317,6 +2317,10 @@ public class OccurrenceService {
             SET flagged_at=?, flagged_by_user_id=?,
                 due_at=CASE WHEN ? THEN ? ELSE due_at END,
                 scheduled_for=CASE WHEN ? THEN ? ELSE scheduled_for END,
+                -- F53: remember the deadline this flag set, so a later flag (which moves
+                -- flagged_at but not the deadline) still reads "Needs doing". Label only.
+                metadata=CASE WHEN ? THEN metadata || jsonb_build_object('flagDueAt', ?::timestamptz)
+                              ELSE metadata END,
                 updated_at=NOW()
             WHERE id=? AND status IN ('PENDING','SUBMITTED')
             """,
@@ -2326,6 +2330,8 @@ public class OccurrenceService {
         now,
         pullForward,
         context.today(),
+        pullForward,
+        now,
         occurrence.id());
     recordAction(occurrence.id(), "FLAG", context.actorId());
     if (pullForward) {
@@ -4502,6 +4508,7 @@ public class OccurrenceService {
                        (NOW() AT TIME ZONE h.timezone)::date household_today,
                        vm.role viewer_role,
                        a.kind_snapshot, a.flagged_at, a.flagged_by_user_id,
+                       a.metadata->>'flagDueAt' flag_due_at,
                        CASE WHEN fu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=fu.id AND fm.status='ACTIVE') THEN fu.display_name ELSE 'Former member' END flagged_by,
                        s.interval_count, s.interval_unit,
                        s.backstop_days, s.due_time schedule_due_time,
@@ -4697,6 +4704,12 @@ public class OccurrenceService {
         assignees,
         canComplete,
         overdue,
+        FlagDeadline.fromFlag(
+            kind,
+            dbStatus,
+            rs.getObject("flagged_at", OffsetDateTime.class),
+            FlagDeadline.parse(rs.getString("flag_due_at")),
+            dueAt),
         rs.getObject("completed_at", OffsetDateTime.class),
         rs.getString("completed_by"),
         rs.getObject("completed_by_id", UUID.class),

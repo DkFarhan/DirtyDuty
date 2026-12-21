@@ -9,6 +9,8 @@
   --status-text: #d3e9e7;
   --detail-text: #98b3b9;
   --danger: #ffad99;
+  /* The "someone is waiting on you" amber (chore-card-tokens --asked). */
+  --asked: #ffc98a;
   --rule: rgb(42 80 89 / 80%);
   --accent: #76e9de;
   --primary-bg: #79e7de;
@@ -33,6 +35,7 @@
   --status-text: #2f5055;
   --detail-text: #4a6569;
   --danger: #9b4050;
+  --asked: #8a4b06;
   --rule: #c7dfd8;
   --accent: #0d706c;
   --primary-bg: #10756f;
@@ -144,6 +147,12 @@
 
 .status[data-sheet-tone="overdue"] {
   color: var(--danger);
+  font-weight: 600;
+}
+
+/* F53: past the deadline "Needs doing" set: someone waiting on it, not late. */
+.status[data-sheet-tone="needs"] {
+  color: var(--asked);
   font-weight: 600;
 }
 

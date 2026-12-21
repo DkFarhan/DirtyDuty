@@ -63,6 +63,7 @@ export function HouseholdJobCard({
         className={`${styles.card} ${theme === "dark" ? styles.darkTheme : styles.lightTheme}`}
         data-flagged={job.flagged || undefined}
         data-household-job={job.id}
+        data-needs-doing={job.needsDoing || undefined}
         data-overdue={job.overdue || undefined}
         data-your-turn={job.yourTurn || undefined}
         id={`assignment-${job.id}`}
@@ -103,8 +104,14 @@ export function HouseholdJobCard({
             />
           </li>
           {job.deadlineLabel && (
-            <li className={job.overdue ? styles.overdue : undefined}>
-              {job.overdue ? (
+            <li
+              className={
+                job.needsDoing ? styles.needsDoing : job.overdue ? styles.overdue : undefined
+              }
+            >
+              {job.needsDoing ? (
+                <Bell aria-hidden="true" size={13} strokeWidth={2.2} />
+              ) : job.overdue ? (
                 <CircleAlert aria-hidden="true" size={13} strokeWidth={2.2} />
               ) : (
                 <Calendar aria-hidden="true" size={13} strokeWidth={2.2} />

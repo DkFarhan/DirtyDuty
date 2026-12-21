@@ -153,3 +153,22 @@ describe("HouseholdJobCard thanks", () => {
     expect(container.querySelector("[data-thanks]")).toBeNull()
   })
 })
+
+describe("HouseholdJobCard deadline (F53)", () => {
+  it("shows a deadline set by Needs doing as amber Needs doing, not overdue", () => {
+    const { container } = renderCard(job({ deadlineLabel: "Needs doing", needsDoing: true }))
+    const card = container.querySelector("[data-household-job]")
+    expect(card?.hasAttribute("data-needs-doing")).toBe(true)
+    expect(card?.hasAttribute("data-overdue")).toBe(false)
+    expect(screen.getByText("Needs doing", { selector: "li" })).toBeTruthy()
+  })
+
+  it("keeps Overdue styling for a job that is really late", () => {
+    const { container } = renderCard(
+      job({ deadlineLabel: "Was due Sat, Nov 14 by 1:00 PM", overdue: true }),
+    )
+    const card = container.querySelector("[data-household-job]")
+    expect(card?.hasAttribute("data-overdue")).toBe(true)
+    expect(card?.hasAttribute("data-needs-doing")).toBe(false)
+  })
+})
