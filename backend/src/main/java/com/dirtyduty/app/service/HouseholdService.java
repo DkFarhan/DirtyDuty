@@ -72,8 +72,10 @@ public class HouseholdService {
 
   /**
    * The household the user was removed from, when that is why they have none now (F67): they are in
-   * no household and their latest membership ended with an owner or admin removing them (not
-   * leaving). Empty otherwise. Read-only; no lock.
+   * no household and their last exit, kept on their user row, was an owner or admin removing them
+   * (not leaving, and not a household being deleted). The name is the copy taken then, so it
+   * survives that household's deletion, and a later household that was deleted can't bring an older
+   * removal back. Empty otherwise. Read-only; no lock.
    */
   @Transactional(readOnly = true)
   public java.util.Optional<HouseholdRemovalResponse> lastRemoval(Authentication authentication) {
@@ -81,20 +83,14 @@ public class HouseholdService {
     return jdbc
         .query(
             """
-                SELECT m.status, h.name FROM household_memberships m
-                LEFT JOIN households h ON h.id=m.household_id
-                WHERE m.user_id=?
-                ORDER BY (m.status='ACTIVE') DESC,
-                         COALESCE(m.left_at, m.joined_at, m.created_at) DESC, m.id
-                LIMIT 1
+                SELECT u.last_exit_household_name FROM users u
+                WHERE u.id=? AND u.last_exit_kind='REMOVED'
+                  AND NOT EXISTS (SELECT 1 FROM household_memberships m
+                                  WHERE m.user_id=u.id AND m.status='ACTIVE')
                 """,
-            (rs, row) ->
-                MembershipStatus.REMOVED.name().equals(rs.getString("status"))
-                    ? new HouseholdRemovalResponse(rs.getString("name"))
-                    : null,
+            (rs, row) -> new HouseholdRemovalResponse(rs.getString("last_exit_household_name")),
             user.getId())
         .stream()
-        .filter(java.util.Objects::nonNull)
         .findFirst();
   }
 
@@ -137,6 +133,8 @@ public class HouseholdService {
     ownerMembership.setStatus(MembershipStatus.ACTIVE);
     ownerMembership.setJoinedAt(OffsetDateTime.now(ZoneOffset.UTC));
     householdMembershipRepository.save(ownerMembership);
+    // In a household again: an earlier exit no longer explains anything.
+    membershipExitCleanupService.clearExit(user.getId());
 
     return HouseholdMapper.toResponse(household, HouseholdRole.OWNER);
   }
@@ -182,6 +180,19 @@ public class HouseholdService {
       throw new HouseholdAccessDeniedException("Current password is incorrect.");
     }
 
+    // Every member leaves with the household: their last exit is LEFT (nobody removed them),
+    // with the name copied before the household goes. Users are locked in ID order after the
+    // household and before its schedules, as account deletion and the scheduler do.
+    List<UUID> members =
+        jdbc.queryForList(
+            "SELECT user_id FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
+            UUID.class,
+            householdId);
+    OffsetDateTime deletedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    for (UUID member : membershipExitCleanupService.lockExistingUsers(members)) {
+      membershipExitCleanupService.recordExit(
+          member, householdId, MembershipStatus.LEFT, deletedAt);
+    }
     membershipExitCleanupService.lockHouseholdSchedules(householdId);
     membershipExitCleanupService.deleteHouseholdNotifications(householdId);
     jdbc.update("DELETE FROM notification_events WHERE household_id = ?", householdId);
@@ -300,6 +311,9 @@ public class HouseholdService {
     }
 
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    // The user row before the membership (households, users, memberships, then schedules).
+    membershipExitCleanupService.recordExit(
+        targetUserId, householdId, MembershipStatus.REMOVED, now);
     targetMembership.setStatus(MembershipStatus.REMOVED);
     targetMembership.setLeftAt(now);
     targetMembership.setRole(HouseholdRole.MEMBER);

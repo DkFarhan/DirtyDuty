@@ -4,10 +4,12 @@ import com.dirtyduty.app.entity.ChoreSchedule;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.entity.enums.AssignmentStrategy;
+import com.dirtyduty.app.entity.enums.MembershipStatus;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -286,6 +288,44 @@ public class MembershipExitCleanupService {
         userId);
   }
 
+  /**
+   * Records {@code userId}'s last exit from a household (F67): {@code LEFT} or {@code REMOVED},
+   * when, and a copy of the household's name, which outlives the household. Call it in the exit's
+   * transaction, before the household is deleted. The caller holds the household lock; this takes
+   * the user row after it (households, then users, then memberships and schedules).
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void recordExit(
+      UUID userId, UUID householdId, MembershipStatus kind, OffsetDateTime exitedAt) {
+    if (kind != MembershipStatus.LEFT && kind != MembershipStatus.REMOVED) {
+      throw new IllegalArgumentException("An exit is LEFT or REMOVED, not " + kind + ".");
+    }
+    jdbc.update(
+        """
+            UPDATE users SET last_exit_kind=?, last_exit_at=?,
+                last_exit_household_name=(SELECT name FROM households WHERE id=?)
+            WHERE id=?
+            """,
+        kind.name(),
+        exitedAt,
+        householdId,
+        userId);
+  }
+
+  /**
+   * Forgets {@code userId}'s last exit: they are in a household again (joined or created one), or
+   * their account is being deleted. The caller already holds the user row.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void clearExit(UUID userId) {
+    jdbc.update(
+        """
+            UPDATE users SET last_exit_kind=NULL, last_exit_at=NULL, last_exit_household_name=NULL
+            WHERE id=? AND last_exit_kind IS NOT NULL
+            """,
+        userId);
+  }
+
   @Transactional(propagation = Propagation.MANDATORY)
   public void deleteHouseholdNotifications(UUID householdId) {
     String scopedIds = String.format(HOUSEHOLD_NOTIFICATION_IDS, "TRUE");
@@ -299,7 +339,8 @@ public class MembershipExitCleanupService {
   public void lockHousehold(UUID householdId) {
     // Account deletion locks households by ID, then its user and memberships, before schedule
     // cleanup. Invite-link acceptance locks household, user, then membership. Household deletion
-    // takes the household before schedule rows, without a user lock.
+    // takes the household, then its active members' users in ID order (to record their exit),
+    // then schedule rows.
     // New-household creation locks its user before inserting new rows; FK KEY SHARE locks do not
     // reverse these orders.
     if (!tryLockHousehold(householdId)) {

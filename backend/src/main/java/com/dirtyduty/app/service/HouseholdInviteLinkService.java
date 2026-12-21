@@ -237,6 +237,8 @@ public class HouseholdInviteLinkService {
     membership.setLeftAt(null);
     membership.setRemovedAtLinkVersion(null);
     householdMembershipRepository.save(membership);
+    // In a household again: an earlier exit no longer explains anything.
+    membershipExitCleanupService.clearExit(user.getId());
     // Chores shared with everyone take the new member in now (level), not on the next pass.
     // Anyone whose next turn moved because of that is told (not the person joining).
     householdMembershipRepository.flush();

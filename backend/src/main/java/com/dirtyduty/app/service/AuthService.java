@@ -214,6 +214,8 @@ public class AuthService {
       householdSettingsService.leaveForAccountDeletion(membership);
     }
 
+    // A deleted account never sees its last exit, and keeps no household name for it.
+    membershipExitCleanupService.clearExit(user.getId());
     invalidatePersonalData(user.getId(), email);
     // Board posts stay for the household, without saying who wrote or fixed them.
     jdbcTemplate.update(

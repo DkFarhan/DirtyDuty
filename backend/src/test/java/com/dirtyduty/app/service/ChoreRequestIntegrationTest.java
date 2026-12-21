@@ -228,6 +228,8 @@ class ChoreRequestIntegrationTest {
     String winnerName = winner.equals(cy) ? "Cy" : "Oli";
     assertThat(outcomes).contains(ChoreRequestService.TAKEN_PREFIX + winnerName + ".");
     assertThat(people(occurrence)).containsExactly(winner);
+    // Only the person who asked gave it away (Clean Sweep); the taker didn't.
+    assertThat(giveAways()).containsExactly(occurrence + " " + ana);
   }
 
   // ---- Swap and groups
@@ -274,6 +276,24 @@ class ChoreRequestIntegrationTest {
     assertThat(card(mine, cy).requests().note().with().userId()).isEqualTo(ana);
     assertThat(card(theirs, ana).requests().note().with().userId()).isEqualTo(cy);
     assertThat(card(theirs, ana).requests().note().type()).isEqualTo("SWAPPED");
+    // Both sides gave a turn away, each kept with its own occurrence: deleting one side of the
+    // swap deletes the request, not the other side's give-away.
+    assertThat(giveAways()).containsExactlyInAnyOrder(mine + " " + ana, theirs + " " + cy);
+    jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", theirs);
+    jdbc.update("DELETE FROM chore_assignments WHERE id=?", theirs);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_requests WHERE id=?", Integer.class, swap.id()))
+        .isZero();
+    assertThat(giveAways()).containsExactly(mine + " " + ana);
+  }
+
+  /** This household's give-aways, as "occurrence user". */
+  private List<String> giveAways() {
+    return jdbc.queryForList(
+        "SELECT occurrence_id || ' ' || user_id FROM occurrence_give_aways WHERE household_id=?",
+        String.class,
+        householdId);
   }
 
   @Test

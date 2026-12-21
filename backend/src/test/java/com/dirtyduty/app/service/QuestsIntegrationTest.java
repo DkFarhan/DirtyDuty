@@ -590,6 +590,33 @@ class QuestsIntegrationTest {
     assertThat(status(beaSweep)).isEqualTo("ACTIVE");
   }
 
+  /**
+   * A2.2: deleting the other side of a swap deletes the request with it, yet the chore Alex gave
+   * away still blocks his sweep.
+   */
+  @Test
+  void aCleanSweepChoreSwappedAwayStillCountsAfterTheOtherSideIsDeleted() {
+    UUID alexs = occurrence("Wash the dishes", at(-1, 18), alex);
+    UUID beas = occurrence("Fold laundry", at(-1, 18), bea);
+    UUID alexSweep = sweep(alex, 20, alexs);
+    handedOver("SWAP", bea, beas, alexs, alex);
+    done(alexs, bea, at(-1, 12)); // on time, by the person Alex gave it to
+
+    jdbc.update("DELETE FROM chore_assignments WHERE id=?", beas);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_requests WHERE household_id=?",
+                Integer.class,
+                householdId))
+        .isZero();
+
+    ProgressQuestsResponse.Quest card = only(questService.quests(householdId, auth(alex)));
+    assertThat(card.target()).isEqualTo(1);
+    assertThat(card.progress()).isZero();
+    assertThat(status(alexSweep)).isEqualTo("ACTIVE");
+    assertThat(questPoints(alexSweep)).isEmpty();
+  }
+
   /** A2 item 9: reassigned by an admin, or covered while away, stays neutral (no request). */
   @Test
   void aCleanSweepChoreReassignedOrCoveredWhileAwayFinishesTheSweepOnTime() {
@@ -768,10 +795,23 @@ class QuestsIntegrationTest {
         at(-2, 9),
         at(-2, 10),
         accepter);
+    // The give-aways accept records with it, kept per occurrence.
+    gaveAway(occurrence, requester);
     move(occurrence, requester, accepter);
     if (swapOccurrence != null) {
+      gaveAway(swapOccurrence, accepter);
       move(swapOccurrence, accepter, requester);
     }
+  }
+
+  private void gaveAway(UUID occurrence, UUID user) {
+    jdbc.update(
+        "INSERT INTO occurrence_give_aways (occurrence_id, household_id, user_id, given_at)"
+            + " VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+        occurrence,
+        householdId,
+        user,
+        at(-2, 10));
   }
 
   private void move(UUID occurrence, UUID from, UUID to) {

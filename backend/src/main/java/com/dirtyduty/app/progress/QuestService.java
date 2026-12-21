@@ -1041,8 +1041,9 @@ public class QuestService {
   /**
    * Which of these occurrences the member gave away themselves before the cutoff: the chore of an
    * accepted hand-off they asked for, their side of an accepted swap they asked for, or the side
-   * they gave when they accepted someone's swap. Admin reassigning and away cover leave no request,
-   * so they are never in here.
+   * they gave when they accepted someone's swap. Read from occurrence_give_aways, which keeps each
+   * one with its own occurrence, so deleting the request or the other side of a swap doesn't erase
+   * it. Admin reassigning and away cover record none, so they are never in here.
    */
   private Set<UUID> givenAway(
       UUID householdId, UUID userId, Collection<UUID> occurrences, Instant cutoff) {
@@ -1052,22 +1053,14 @@ public class QuestService {
     return new HashSet<>(
         jdbc.queryForList(
             """
-                SELECT CASE WHEN r.requester_user_id=? THEN r.occurrence_id
-                            ELSE r.swap_occurrence_id END
-                FROM chore_requests r
-                WHERE r.household_id=? AND r.status='ACCEPTED' AND r.resolved_at < ?
-                  AND (r.requester_user_id=?
-                       OR (r.type='SWAP' AND r.resolved_by_user_id=?))
-                  AND (CASE WHEN r.requester_user_id=? THEN r.occurrence_id
-                            ELSE r.swap_occurrence_id END) = ANY(CAST(? AS uuid[]))
+                SELECT occurrence_id FROM occurrence_give_aways
+                WHERE household_id=? AND user_id=? AND given_at < ?
+                  AND occurrence_id = ANY(CAST(? AS uuid[]))
                 """,
             UUID.class,
-            userId,
             householdId,
+            userId,
             utc(cutoff),
-            userId,
-            userId,
-            userId,
             ThanksService.uuidArray(occurrences)));
   }
 

@@ -213,6 +213,8 @@ public class HouseholdSettingsService {
         throw new InvalidHouseholdException("The target member is already the household owner.");
       }
 
+      membershipExitCleanupService.recordExit(
+          membership.getUser().getId(), householdId, MembershipStatus.LEFT, now);
       membership.setRole(HouseholdRole.MEMBER);
       membership.setStatus(MembershipStatus.LEFT);
       membership.setLeftAt(now);
@@ -234,6 +236,8 @@ public class HouseholdSettingsService {
       return;
     }
 
+    membershipExitCleanupService.recordExit(
+        membership.getUser().getId(), householdId, MembershipStatus.LEFT, now);
     membership.setStatus(MembershipStatus.LEFT);
     membership.setLeftAt(now);
     membership.setRole(HouseholdRole.MEMBER);
