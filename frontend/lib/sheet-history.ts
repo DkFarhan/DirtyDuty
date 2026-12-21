@@ -29,17 +29,23 @@
  *   API the oldest app traversal is assumed to land first. The person's moves are read against the
  *   model: Back that exits an open sheet's entry closes that sheet (and any opened from it), Back
  *   that exits only retired entries changes nothing on screen (it raced the app's own cleanup), and
- *   Back or Forward across a screen entry is a screen change, shown once history settles.
+ *   Back or Forward across a screen entry is a screen change, shown once history settles. A
+ *   history-menu jump with sheets open is read the same way: onto another visit's entry (placed or
+ *   not), every sheet closes and that entry's screen shows; onto the shown visit's own entries, only
+ *   the sheets whose entries it passed close. A visit's entry can be left behind by a view change
+ *   made with a sheet open (only the current entry can be rewritten): the store keeps each visit's
+ *   latest view itself (lib/chore-sync/visit-views.ts) and restores with that.
  * - A screen write first drops the open sheets' entries (the screen is changing under them), and
  *   a screen change by the person's Back or Forward drops screen writes still queued from before it.
  *
  * A screen entry never carries a sheet marker ({@link withoutSheetMarker}): a reload with a sheet
  * open would otherwise copy the old marker onto later screen entries.
  *
- * Known limit: traversals are relative, so when the person's Back races the app's own step on the
- * very first entry of the tab, that step runs off the start of history (a browser ignores it, or
- * leaves the page if one came before). Browsers without the Navigation API can't tell the person's
- * Back from the app's step at all, so there such races resolve as if the app's step landed first.
+ * Known limit: traversals are relative, so when the person's Back (or a history-menu jump to the
+ * start) races the app's own step on the very first entry of the tab, that step runs off the start
+ * of history (a browser ignores it, or leaves the page if one came before). Browsers without the
+ * Navigation API can't tell the person's Back from the app's step at all, so there such races
+ * resolve as if the app's step landed first.
  * A retired sheet entry between two screens (only ever an older version's: this one retires them at
  * the top) turns Forward back, as any retired entry does; Back and the history menu pass it.
  * lib/sheet-history.test.tsx drives all of this through a fake History (test/fake-history.ts).
@@ -580,12 +586,34 @@ export function handleSheetPop(state: unknown): boolean {
       // The app's step off an older sheet entry, placed in the line: keep the model.
       actual = anchor = landed
     } else adoptCurrent(maxPos() + 1000)
+    // App steps sent while the person's move was pending (a sheet closing) run from where it
+    // landed: one that ran off history there does nothing, and never lands.
+    if (user) dropImpossibleFlights(actual!)
+    if (user && !settled()) {
+      // The others still land, from here: they were aimed at entries the person has left, so the
+      // move left the shown visit with its sheets. Once they land (placed as the app's own steps),
+      // history is steered back onto this entry (or off it, if retired), and its screen shows
+      // when history settles, as after any move of the person's.
+      closeFrom(0)
+      for (const op of queue) if (op.kind !== "other") op.status = "dropped"
+      queue = queue.filter((op) => op.status === "queued")
+      screenPos = null
+      leftKey = fromKey
+      moved = true
+      return true
+    }
     const onRetired = actual !== null && entries.get(actual)?.sheet !== undefined
     if (user && stack.length > 0) {
       if (!onRetired) {
-        // The person's move with a sheet open closes the top sheet, and history stays there.
-        closeFrom(stack.length - 1)
-        return true
+        // Onto a screen entry the model can't place: another visit's (the shown visit's own entry
+        // and its sheets' are all placed), so the move passed every open sheet's entry and the
+        // shown screen's (a history-menu jump with a sheet open). As with no sheet open, those
+        // sheets close and that entry's screen shows: history can't be steered back, as the model
+        // re-based on it. (One-step Back off a sheet's entry lands on its screen's, placed.)
+        closeFrom(0)
+        flush()
+        screenPos = actual
+        return false
       }
       // Onto an unstamped sheet entry: an older one, never this page's, so the move exited every
       // open sheet's entry (on top of history) and those sheets close, as Back past them does (the
@@ -640,6 +668,11 @@ export function handleSheetPop(state: unknown): boolean {
   }
   flush()
   return !restore
+}
+
+/** Tests only: the ids (as their entries' ddSheet) of open sheets that have an entry. */
+export function openSheetEntryIds() {
+  return stack.filter((s) => s.pos !== null && !s.detached).map((s) => s.id)
 }
 
 /** Tests only: forget every sheet, the model and anything pending. */
