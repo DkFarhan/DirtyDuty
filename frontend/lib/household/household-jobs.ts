@@ -6,6 +6,7 @@ import { cardRequestView, type CardRequestView } from "./requests"
 import type { AssignmentDTO } from "./chores"
 import { describeChoreSchedule, shortRepeatLabel } from "./recurrence"
 import { awayNote } from "./away"
+import { isNeedsDoingDue } from "./needs-doing"
 
 /**
  * "When needed" chores ("household jobs"): what a card says about whose turn it is, when it was
@@ -38,7 +39,10 @@ export type HouseholdJobViewModel = {
   flagged: boolean
   /** When the open flag was raised (ISO), or null. */
   flaggedAt: string | null
+  /** Past its deadline, shown in coral ("Was due …"); false when the deadline is the flag's. */
   overdue: boolean
+  /** Its deadline came from "Needs doing" (F53): amber "Needs doing" instead of "Overdue". */
+  needsDoing: boolean
   /** "I did it" for anyone in the rotation who may complete it, else null. */
   completeLabel: string | null
   canFlag: boolean
@@ -163,7 +167,8 @@ export function householdJobView(
   const flag = open ? (assignment.flag ?? null) : null
   const lastDone = assignment.lastDone ?? null
   const byName = (userId: string, name: string) => (userId === viewerId ? "you" : firstName(name))
-  const overdue = open && assignment.overdue
+  const needsDoing = isNeedsDoingDue(assignment)
+  const overdue = open && assignment.overdue && !needsDoing
   const canFlag = open && Boolean(assignment.actions?.canFlag)
   const turnName = turn ? firstName(turn.displayName) : null
   return {
@@ -180,8 +185,9 @@ export function householdJobView(
       ? `Last done ${timeAgo(lastDone.at, now)} by ${byName(lastDone.byUserId, lastDone.byDisplayName)}`
       : "Not done yet",
     // A flag pulls the deadline to now.
-    deadlineLabel:
-      flag && !overdue
+    deadlineLabel: needsDoing
+      ? "Needs doing"
+      : flag && !overdue
         ? "Due now"
         : open && assignment.dueAt
           ? `${overdue ? "Was due" : "Due"} ${deadlineWords(assignment.dueAt, timeZone, now)}`
@@ -192,6 +198,7 @@ export function householdJobView(
     flagged: Boolean(flag),
     flaggedAt: flag?.at ?? null,
     overdue,
+    needsDoing,
     completeLabel: open && assignment.canComplete ? "I did it" : null,
     canFlag,
     // Whoever's turn it is never asks themselves; the backend allows one flag per window.
@@ -219,6 +226,8 @@ export function optimisticFlag(
     ...assignment,
     flag: { at, byUserId: viewer.userId, byDisplayName: viewer.displayName },
     dueAt: pullForward ? at : assignment.dueAt,
+    // The new deadline is the flag's, as the server will say (F53).
+    deadlineFromFlag: pullForward || assignment.deadlineFromFlag,
   }
 }
 

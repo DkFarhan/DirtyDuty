@@ -173,3 +173,32 @@ describe("My Chores application adapter", () => {
     expect(model.completedGroups?.map((group) => group.label)).toEqual(["Yesterday"])
   })
 })
+
+describe("My Chores: a job whose deadline came from Needs doing (F53)", () => {
+  const flagAt = "2026-12-04T18:30:00Z"
+  const job = (deadlineFromFlag: boolean) =>
+    assignment("bins", {
+      kind: "AS_NEEDED",
+      turn: ME,
+      dueAt: deadlineFromFlag ? flagAt : "2026-12-04T17:00:00Z",
+      overdue: true,
+      deadlineFromFlag,
+      flag: { at: flagAt, byUserId: ME.userId, byDisplayName: ME.displayName },
+    })
+
+  it("shows the job card as amber Needs doing, and Overdue otherwise", () => {
+    expect(viewModel([job(true)]).householdJobs?.[0]).toMatchObject({
+      tone: "needs",
+      statusText: "Needs doing · you asked 30 min ago",
+    })
+    expect(viewModel([job(false)]).householdJobs?.[0].tone).toBe("overdue")
+  })
+
+  it("says Needs doing on a job a housemate asked for, still in the asked amber", () => {
+    const asked = { ...job(true), flag: { at: flagAt, byUserId: SAM.userId, byDisplayName: "Sam" } }
+    expect(viewModel([asked]).householdJobs?.[0]).toMatchObject({
+      tone: "asked",
+      statusText: "Needs doing · Sam asked 30 min ago",
+    })
+  })
+})

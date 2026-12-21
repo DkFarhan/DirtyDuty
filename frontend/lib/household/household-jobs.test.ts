@@ -187,3 +187,37 @@ describe("categoryWithRepeat", () => {
     expect(categoryWithRepeat(job({ kind: "CALENDAR", categoryName: null }))).toBe("Chore")
   })
 })
+
+describe("householdJobView: a deadline set by Needs doing (F53)", () => {
+  const flagAt = "2026-11-14T14:00:00Z"
+  const flag = { at: flagAt, byUserId: "kazi", byDisplayName: "Kazi" }
+
+  it("says Needs doing in amber instead of Was due in coral", () => {
+    const view = householdJobView(
+      job({ dueAt: flagAt, overdue: true, deadlineFromFlag: true, flag }),
+      "alex",
+      "UTC",
+      now,
+    )
+    expect(view).toMatchObject({ needsDoing: true, overdue: false, deadlineLabel: "Needs doing" })
+  })
+
+  it("keeps Was due when the planned deadline was earlier", () => {
+    const view = householdJobView(
+      job({ dueAt: "2026-11-14T13:00:00Z", overdue: true, deadlineFromFlag: false, flag }),
+      "alex",
+      "UTC",
+      now,
+    )
+    expect(view.needsDoing).toBe(false)
+    expect(view.overdue).toBe(true)
+    expect(view.deadlineLabel).toMatch(/^Was due /)
+  })
+
+  it("expects the flag's deadline when Needs doing pulls it forward", () => {
+    const viewer = { userId: "alex", displayName: "Alex" }
+    expect(optimisticFlag(job(), viewer, now).deadlineFromFlag).toBe(true)
+    const earlier = job({ dueAt: "2026-11-14T13:00:00Z", overdue: true })
+    expect(optimisticFlag(earlier, viewer, now).deadlineFromFlag).toBeFalsy()
+  })
+})

@@ -17,6 +17,12 @@ public class NotificationTemplateResolver {
 
   private final JdbcTemplate jdbc;
 
+  /**
+   * Optional event variable naming the templates to word it with (an {@code event_type} in
+   * notification_templates), instead of the event's own type. The notification keeps its type.
+   */
+  public static final String TEMPLATE_EVENT_TYPE = "template_event_type";
+
   public NotificationTemplateResolver(JdbcTemplate jdbc) {
     this.jdbc = jdbc;
   }
@@ -49,22 +55,11 @@ public class NotificationTemplateResolver {
       return null;
     }
 
-    Template template =
-        jdbc.query(
-            """
-                SELECT title_template, message_template
-                FROM notification_templates
-                WHERE event_type=? AND enabled=TRUE AND style IN ('SYSTEM', ?)
-                ORDER BY CASE WHEN style=? THEN 0 ELSE 1 END, random()
-                LIMIT 1
-                """,
-            rs ->
-                rs.next()
-                    ? new Template(rs.getString("title_template"), rs.getString("message_template"))
-                    : null,
-            event.type(),
-            context.style(),
-            context.style());
+    // A reminder may ask for another set of wording (F53: an overdue reminder for a job whose
+    // deadline came from "Needs doing"); without enabled rows for it, the event's own is used.
+    String wording = event.variables() == null ? null : event.variables().get(TEMPLATE_EVENT_TYPE);
+    Template override = wording == null ? null : template(wording, context.style());
+    Template template = override != null ? override : template(event.type(), context.style());
     if (template == null) {
       logger.debug(
           "No enabled notification template for event type {} and style {}",
@@ -92,6 +87,20 @@ public class NotificationTemplateResolver {
     String title = event.variables() == null ? null : event.variables().get("notification_title");
     String message =
         event.variables() == null ? null : event.variables().get("notification_message");
+    if (override != null) {
+      try {
+        return new ResolvedTemplate(
+            title == null ? render(override.title(), variables) : title,
+            message == null ? render(override.message(), variables) : message);
+      } catch (IllegalStateException e) {
+        // A wording row that can't be filled in never costs the reminder: use the event's own.
+        logger.warn("Notification wording {} failed to render; using {}", wording, event.type());
+        template = template(event.type(), context.style());
+        if (template == null) {
+          return null;
+        }
+      }
+    }
     return new ResolvedTemplate(
         title == null ? render(template.title(), variables) : title,
         message == null ? render(template.message(), variables) : message);
@@ -142,6 +151,24 @@ public class NotificationTemplateResolver {
     }
     matcher.appendTail(rendered);
     return rendered.toString();
+  }
+
+  private Template template(String eventType, String style) {
+    return jdbc.query(
+        """
+            SELECT title_template, message_template
+            FROM notification_templates
+            WHERE event_type=? AND enabled=TRUE AND style IN ('SYSTEM', ?)
+            ORDER BY CASE WHEN style=? THEN 0 ELSE 1 END, random()
+            LIMIT 1
+            """,
+        rs ->
+            rs.next()
+                ? new Template(rs.getString("title_template"), rs.getString("message_template"))
+                : null,
+        eventType,
+        style,
+        style);
   }
 
   public record ResolvedTemplate(String title, String message) {}

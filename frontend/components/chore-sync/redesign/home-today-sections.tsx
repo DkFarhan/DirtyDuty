@@ -37,6 +37,7 @@ function StatusIcon({ tone, swap }: { tone: HomeStatusTone; swap?: boolean }) {
   if (tone === "overdue") return <CircleAlert aria-hidden="true" size={15} strokeWidth={2.2} />
   if (tone === "upcoming") return <CalendarDays aria-hidden="true" size={15} strokeWidth={2.2} />
   if (tone === "cancelled") return <CircleX aria-hidden="true" size={15} strokeWidth={2.2} />
+  if (tone === "needs") return <Bell aria-hidden="true" size={15} strokeWidth={2.2} />
   if (tone === "asked")
     return swap ? (
       <ArrowLeftRight aria-hidden="true" size={15} strokeWidth={2.2} />
@@ -208,7 +209,8 @@ export function ChoreCard({
           <StatusIcon tone={entry.tone} />
           <span>
             {entry.statusText}
-            {entry.tone !== "asked" && chore.movedFrom && (
+            {/* "asked" and "needs" already say who asked, which is what movedFrom holds then. */}
+            {entry.tone !== "asked" && entry.tone !== "needs" && chore.movedFrom && (
               <>
                 <span aria-hidden="true"> · </span>
                 <span className={styles.moved}>{chore.movedFrom}</span>

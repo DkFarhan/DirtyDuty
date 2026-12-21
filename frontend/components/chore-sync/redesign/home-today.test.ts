@@ -366,3 +366,100 @@ describe("the housemate sheet", () => {
     })
   })
 })
+
+describe("a job whose deadline came from Needs doing (F53)", () => {
+  // Flagged 30 minutes ago; the flag set its deadline, so it is past due but not late.
+  const flagAt = "2026-12-04T18:30:00Z"
+  function flagged(byUser: { userId: string; displayName: string }, deadlineFromFlag: boolean) {
+    return a("bins", {
+      kind: "AS_NEEDED",
+      title: "Bins",
+      assignees: [ME],
+      turn: ME,
+      dueAt: deadlineFromFlag ? flagAt : "2026-12-04T17:00:00Z",
+      overdue: true,
+      deadlineFromFlag,
+      flag: { at: flagAt, byUserId: byUser.userId, byDisplayName: byUser.displayName },
+    })
+  }
+
+  it("shows the viewer's own card as amber Needs doing, sorted where Overdue was", () => {
+    const job = flagged(ME, true)
+    const late = a("late", {
+      scheduledFor: "2026-12-03",
+      dueAt: "2026-12-03T18:00:00Z",
+      overdue: true,
+    })
+    const later = a("later", { dueAt: "2026-12-04T23:00:00Z" })
+    const items = yoursToday(input({ overdue: [late], today: [later], jobs: [job] })).items
+    const card = items.find((item) => item.id === "bins")
+    expect(card).toMatchObject({ tone: "needs", statusText: "Needs doing · you asked 30 min ago" })
+    expect(card?.kind === "chore" && card.statusText).not.toContain("Overdue")
+    // Same rank as overdue: by due time among the overdue ones, before today's.
+    expect(items.map((item) => item.id)).toEqual(["late", "bins", "later"])
+  })
+
+  it("says Needs doing when a housemate asked, keeping asked first on Home and the sheet", () => {
+    const job = flagged(KAZI, true)
+    const late = a("late", {
+      scheduledFor: "2026-12-03",
+      dueAt: "2026-12-03T18:00:00Z",
+      overdue: true,
+    })
+    const items = yoursToday(input({ overdue: [late], jobs: [job] })).items
+    expect(items[0]).toMatchObject({
+      id: "bins",
+      tone: "asked",
+      statusText: "Needs doing · Kazi asked 30 min ago",
+    })
+    expect(items.map((item) => item.id)).toEqual(["bins", "late"])
+    // The housemate sheet says the same of a job a housemate flagged.
+    const theirs = { ...job, assignees: [SAM], turn: SAM }
+    expect(housemateSheetView(theirs, ME.userId, "UTC", NOW, (item) => item.title)).toMatchObject({
+      tone: "needs",
+      statusText: "Needs doing · Kazi asked 30 min ago",
+    })
+    // Asked before its deadline, or a planned deadline: the asked line as before.
+    const before = { ...job, overdue: false, dueAt: "2026-12-04T23:00:00Z" }
+    expect(yoursToday(input({ jobs: [before] })).items[0]).toMatchObject({
+      tone: "asked",
+      statusText: "Kazi asked 30 min ago",
+    })
+    expect(yoursToday(input({ jobs: [flagged(KAZI, false)] })).items[0]).toMatchObject({
+      tone: "asked",
+      statusText: "Kazi asked 30 min ago",
+    })
+  })
+
+  it("keeps Overdue when the planned deadline was earlier than the flag", () => {
+    const card = yoursToday(input({ jobs: [flagged(ME, false)] })).items[0]
+    expect(card).toMatchObject({ tone: "overdue" })
+    expect(card.kind === "chore" && card.statusText).toMatch(/^Overdue · was due/)
+  })
+
+  it("marks the Household jobs row as needs, not overdue", () => {
+    const theirs = (fromFlag: boolean) => ({
+      ...flagged(SAM, fromFlag),
+      assignees: [KAZI],
+      turn: KAZI,
+    })
+    expect(jobsSummary(input({ jobs: [theirs(true)] }))?.rows[0].state).toBe("needs")
+    expect(jobsSummary(input({ jobs: [theirs(false)] }))?.rows[0].state).toBe("overdue")
+  })
+
+  it("titles the housemate sheet Needs doing in amber, else Overdue", () => {
+    const theirs = (fromFlag: boolean) => ({
+      ...flagged(SAM, fromFlag),
+      assignees: [KAZI],
+      turn: KAZI,
+    })
+    const sheet = (fromFlag: boolean) =>
+      housemateSheetView(theirs(fromFlag), ME.userId, "UTC", NOW, (item) => item.title)
+    expect(sheet(true)).toMatchObject({
+      tone: "needs",
+      statusText: "Needs doing · Sam asked 30 min ago",
+    })
+    expect(sheet(false).tone).toBe("overdue")
+    expect(sheet(false).statusText).toMatch(/^Overdue · was due/)
+  })
+})

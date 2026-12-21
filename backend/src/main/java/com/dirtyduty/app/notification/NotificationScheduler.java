@@ -4,6 +4,7 @@ import com.dirtyduty.app.progress.ThanksPushService;
 import com.dirtyduty.app.service.AwayPeriods;
 import com.dirtyduty.app.service.BoardListService;
 import com.dirtyduty.app.service.BoardPostService;
+import com.dirtyduty.app.service.FlagDeadline;
 import com.dirtyduty.app.service.MembershipExitCleanupService;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -519,6 +520,18 @@ public class NotificationScheduler {
         keys.toArray());
   }
 
+  /** Who pressed "Needs doing", as the recipient reads it: "You", their first name, "Someone". */
+  private static String flaggedBy(Assignment assignment, UUID recipientId) {
+    if (recipientId.equals(assignment.flaggedByUserId())) {
+      return "You";
+    }
+    String name = assignment.flaggedByName() == null ? "" : assignment.flaggedByName().trim();
+    return name.isEmpty() ? "Someone" : name.split("\\s+")[0];
+  }
+
+  /** The overdue reminder's wording for a job whose deadline came from "Needs doing" (F53). */
+  static final String NEEDS_DOING_OVERDUE_TEMPLATES = "CHORE_OVERDUE_NEEDS_DOING";
+
   /** The due time reminders show: "6:00 PM" in the household's zone (the shared 12-hour clock). */
   static String dueTime(OffsetDateTime dueAt, String timezone) {
     return ClockTime.format(dueAt.atZoneSameInstant(ZoneId.of(timezone)).toLocalTime());
@@ -540,6 +553,14 @@ public class NotificationScheduler {
     if (revision > 1) {
       variables.put(DefaultNotificationGenerator.DEDUPLICATION_REVISION, "r" + revision);
     }
+    if ("CHORE_OVERDUE".equals(planned.rule().eventType()) && assignment.deadlineFromFlag()) {
+      // F53: the deadline is when someone pressed "Needs doing", so it reads as still needing
+      // doing ("Bins still needs doing" / "Sam asked for this to be done."), not as late. Same
+      // type, time and recipient; only the wording's templates differ.
+      variables.put(
+          NotificationTemplateResolver.TEMPLATE_EVENT_TYPE, NEEDS_DOING_OVERDUE_TEMPLATES);
+      variables.put("flagged_by", flaggedBy(assignment, candidate.recipientId()));
+    }
     eventService.publish(
         new NotificationEvent(
             planned.rule().eventType(),
@@ -556,10 +577,17 @@ public class NotificationScheduler {
     Map<UUID, Assignment> assignments = new LinkedHashMap<>();
     jdbc.query(
         """
-            SELECT a.id, a.household_id, a.due_at, a.title_snapshot, h.timezone, ch.reminder_mode
+            SELECT a.id, a.household_id, a.due_at, a.title_snapshot, h.timezone, ch.reminder_mode,
+                   a.kind_snapshot, a.status, a.flagged_at, a.flagged_by_user_id,
+                   a.metadata->>'flagDueAt' flag_due_at,
+                   fu.display_name AS flagged_by_name
             FROM chore_assignments a
             JOIN households h ON h.id=a.household_id
             JOIN chores ch ON ch.id=a.chore_id
+            LEFT JOIN household_memberships fm
+                ON fm.household_id=a.household_id AND fm.user_id=a.flagged_by_user_id
+                   AND fm.status='ACTIVE'
+            LEFT JOIN users fu ON fu.id=fm.user_id
             WHERE a.status IN ('PENDING', 'SUBMITTED') AND a.due_at IS NOT NULL
               AND a.household_id=?
             ORDER BY a.due_at, a.id
@@ -573,7 +601,15 @@ public class NotificationScheduler {
                       rs.getObject("due_at", OffsetDateTime.class),
                       rs.getString("title_snapshot"),
                       rs.getString("timezone"),
-                      rs.getString("reminder_mode"));
+                      rs.getString("reminder_mode"),
+                      FlagDeadline.fromFlag(
+                          rs.getString("kind_snapshot"),
+                          rs.getString("status"),
+                          rs.getObject("flagged_at", OffsetDateTime.class),
+                          FlagDeadline.parse(rs.getString("flag_due_at")),
+                          rs.getObject("due_at", OffsetDateTime.class)),
+                      rs.getObject("flagged_by_user_id", UUID.class),
+                      rs.getString("flagged_by_name"));
               assignments.put(assignment.id(), assignment);
             },
         householdId);
@@ -1194,7 +1230,10 @@ public class NotificationScheduler {
       OffsetDateTime dueAt,
       String title,
       String timezone,
-      String reminderMode) {}
+      String reminderMode,
+      boolean deadlineFromFlag,
+      UUID flaggedByUserId,
+      String flaggedByName) {}
 
   private record QueryScope(String predicate, List<Object> args) {}
 

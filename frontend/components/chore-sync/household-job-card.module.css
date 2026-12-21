@@ -173,6 +173,12 @@
   font-weight: 600;
 }
 
+/* F53: a deadline set by "Needs doing" is someone waiting on it, not lateness: the flag's amber. */
+.needsDoing {
+  color: var(--job-warn);
+  font-weight: 600;
+}
+
 .flag {
   display: flex;
   width: fit-content;
