@@ -580,11 +580,21 @@ export function handleSheetPop(state: unknown): boolean {
       // The app's step off an older sheet entry, placed in the line: keep the model.
       actual = anchor = landed
     } else adoptCurrent(maxPos() + 1000)
+    const onRetired = actual !== null && entries.get(actual)?.sheet !== undefined
     if (user && stack.length > 0) {
-      closeFrom(stack.length - 1)
-      return true
+      if (!onRetired) {
+        // The person's move with a sheet open closes the top sheet, and history stays there.
+        closeFrom(stack.length - 1)
+        return true
+      }
+      // Onto an unstamped sheet entry: an older one, never this page's, so the move exited every
+      // open sheet's entry (on top of history) and those sheets close, as Back past them does (the
+      // top one at least: a sheet still waiting for its entry). The entry is retired, so history
+      // steps off it below rather than staying on it.
+      const lowest = stack.findIndex((s) => s.pos !== null)
+      closeFrom(lowest === -1 ? stack.length - 1 : lowest)
     }
-    if (actual !== null && entries.get(actual)?.sheet !== undefined) {
+    if (onRetired) {
       // An unstamped sheet entry (written before entries carried a position): its sheet is gone,
       // so it is retired and stepped off, to the entry below it, like any.
       legacyStep = {

@@ -156,6 +156,11 @@ function legacySheet(below: State, id: number): State {
   return { ...below, ddSheet: id }
 }
 
+/** An older sheet entry history hasn't reached yet: a ddSheet marker, and no position. */
+function isUnstampedSheet(state: State) {
+  return state?.ddSheet !== undefined && state.ddPos === undefined
+}
+
 /** A press: Back (the sheet on top then, if any), Forward, or a history-menu jump to a visit. */
 type Press = number | undefined | "forward" | "stay" | { jump: number }
 
@@ -790,6 +795,60 @@ describe("sheet history (F56)", () => {
     expect(h.probe.store.boardTab).toBe("lists")
   })
 
+  it("Back past an open sheet onto an older, unstamped sheet entry steps off it", () => {
+    const board = legacyScreen("board", "lists")
+    const h = start(true, {
+      states: [
+        legacyScreen("dashboard", "posts"),
+        board,
+        legacySheet(board, 1),
+        legacyScreen("my-chores", "posts"),
+      ],
+      index: 3,
+    })
+    h.open()
+    h.drain()
+    h.check("sheet open on My Chores")
+    // The history menu's Back, two entries down: past the sheet's entry and My Chores' own, onto
+    // the Board's older sheet entry. The sheet closes, and history steps off the retired entry.
+    h.jump(2)
+    h.drain()
+    h.check("jumped onto the older sheet entry")
+    expect(h.probe.sheets).toEqual([])
+    expect(h.fake.index).toBe(1)
+    expect(h.probe.store.screen).toBe("board")
+    expect(h.probe.store.boardTab).toBe("lists")
+    // History is on the Board's own entry, so one Back leaves the Board.
+    h.pressBack()
+    h.drain()
+    h.check("one Back")
+    expect(h.probe.store.screen).toBe("dashboard")
+  })
+
+  it("Forward onto an older, unstamped sheet entry while a sheet waits for its entry steps off it", () => {
+    const board = legacyScreen("board", "posts")
+    const h = start(true, {
+      states: [board, legacySheet(board, 1), legacySheet(board, 2), legacySheet(board, 3)],
+      index: 0,
+    })
+    // The history menu onto the Board's second older sheet entry: the app steps off it, one at a
+    // time, and a sheet opened meanwhile waits for its entry.
+    h.jump(2)
+    h.deliver()
+    const id = h.open()
+    // The person's Forward, two entries on from where the app's step lands: onto an older sheet
+    // entry again, with the sheet open. The move is spent on the sheet, and history steps off.
+    // (Forward with a sheet open only happens like this: a sheet's entry ends Forward history, and
+    // a sheet waits for one only while the app's own step is in flight.)
+    expect(h.fake.press(2)).toBe(true)
+    h.presses.push(id)
+    h.drain()
+    h.check("Forward onto the older sheet entry with a sheet open")
+    expect(h.probe.sheets).toEqual([])
+    expect(h.fake.index).toBe(0)
+    expect(h.probe.store.screen).toBe("board")
+  })
+
   describe("randomized sequences", () => {
     const SEQUENCES = 300
     const STEPS = 40
@@ -799,6 +858,7 @@ describe("sheet history (F56)", () => {
       jumps: 0,
       reloads: 0,
       drafts: 0,
+      unstampedWithSheet: 0,
       withOlderHistory: 0,
     }
 
@@ -832,11 +892,17 @@ describe("sheet history (F56)", () => {
       }
       const h = start(navigationApi, legacy)
       const log: string[] = []
+      /** A history-menu jump made with a sheet open is in flight. */
+      let sheetJump = false
       const where = () =>
         `seed ${seed} (${navigationApi ? "Navigation API" : "fallback"}): ${log.join(", ")}`
       try {
         for (let step = 0; step < STEPS; step += 1) {
-          if (h.restoring) {
+          if (h.settled) sheetJump = false
+          if (sheetJump) {
+            log.push("deliver")
+            h.deliver()
+          } else if (h.restoring) {
             // A jump's restore is in flight: the earlier visit still shows and may change.
             if (random() < 0.5) {
               const tab = h.probe.store.boardTab === "posts" ? "lists" : "posts"
@@ -916,6 +982,29 @@ describe("sheet history (F56)", () => {
               log.push(`jump ${target}`)
               h.jump(target)
               if (!navigationApi) h.drain()
+            } else if (action === "jump" && h.oracle.sheets.length > 0) {
+              // The history menu's Back with a sheet open, past the shown screen's entry, onto an
+              // older, unstamped sheet entry (written before entries carried a position).
+              // Only once the screen's entry holds the view shown, with no view change while the
+              // jump is in flight: a change made with a sheet open is on the sheet's entry until
+              // history settles back on the screen's, which this jump never does (a known limit).
+              let base = h.fake.index
+              while (h.state(base)?.ddSheet !== undefined) base -= 1
+              const entryView = h.state(base)?.ddView
+              const viewOnEntry =
+                entryView?.boardTab === h.probe.store.boardTab &&
+                (entryView?.choreDraft?.title ?? null) === h.oracle.current.draft
+              const targets = h.fake.entries.flatMap((_, index) =>
+                index < base && isUnstampedSheet(h.state(index)) ? [index] : [],
+              )
+              if (viewOnEntry && targets.length > 0) {
+                const target = pick(targets)
+                log.push(`jump ${target} (sheet open)`)
+                totals.unstampedWithSheet += 1
+                sheetJump = true
+                h.jump(target)
+                if (!navigationApi) h.drain()
+              }
             } else if (action === "draft") {
               const title = `draft ${step}`
               log.push(title)
