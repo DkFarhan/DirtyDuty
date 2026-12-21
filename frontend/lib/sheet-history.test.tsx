@@ -195,6 +195,11 @@ class Harness {
    * the next settled check or the next change.
    */
   landedJump: { visit: number; restored: boolean } | null = null
+  /**
+   * The app changed screen while the person's jump was pending ({@link navigateWhileJumpPending}):
+   * until the jump lands, what shows is a visit the jump supersedes, which never gets an entry.
+   */
+  superseded = false
   /** Sheets opened while history was moving: their entries are pushed once it settles. */
   waitingPushes: number[] = []
   private uninstall: () => void
@@ -261,11 +266,26 @@ class Harness {
 
   patch(tab: Tab) {
     act(() => this.probe.store.setBoardTab(tab))
-    if (this.restoring) this.oracle.screens[this.restoringFrom].tab = tab
+    if (this.superseded) {
+      // On the superseded visit: recorded for nothing in history.
+    } else if (this.restoring) this.oracle.screens[this.restoringFrom].tab = tab
     else {
       this.oracle.current.tab = tab
       this.landedJump = null
     }
+  }
+
+  /**
+   * The app changes screen while the person's history-menu jump to another visit is still pending,
+   * with a sheet open: the screen change unmounts the sheet, and its entry write waits behind the
+   * app's step off the sheet's entry. The jump supersedes it: no visit is added, and the jump's
+   * target shows once it lands.
+   */
+  navigateWhileJumpPending(screen: TestScreen) {
+    this.landedJump = null
+    act(() => this.probe.store.navigate(screen))
+    this.oracle.sheets = []
+    this.superseded = true
   }
 
   startDraft(title: string) {
@@ -340,6 +360,7 @@ class Harness {
       this.fake.deliver()
     })
     if (next.user) {
+      this.superseded = false
       const shown = this.oracle.index
       const press = this.presses.shift()
       if (press === "stay") {
@@ -955,6 +976,31 @@ describe("sheet history (F56)", () => {
     expect(h.state()?.ddView?.boardTab).toBe("lists") // its entry caught up
   })
 
+  it("a screen change made while a jump to the start of history is pending never lands", () => {
+    const h = start(true, {
+      states: [legacyScreen("board", "lists"), legacyScreen("my-chores", "posts")],
+      index: 1,
+    })
+    h.open()
+    h.drain()
+    h.check("sheet open on My Chores")
+    h.jump(0) // to the Board's older entry, at the start of history
+    // Before it lands, the app moves to Progress: that write waits behind the app's step off the
+    // sheet's entry, which runs off the start of history once the jump has landed.
+    h.navigateWhileJumpPending("progress")
+    h.drain()
+    h.check("jumped to the Board")
+    expect(h.fake.index).toBe(0)
+    expect(h.probe.store.screen).toBe("board")
+    expect(h.probe.store.boardTab).toBe("lists")
+    // Forward history is still there: no stale write truncated it.
+    expect(h.screenEntries().map((s) => s.state?.ddScreen)).toEqual(["board", "my-chores"])
+    h.pressForward()
+    h.drain()
+    h.check("Forward to My Chores")
+    expect(h.probe.store.screen).toBe("my-chores")
+  })
+
   describe("randomized sequences", () => {
     const SEQUENCES = 300
     const STEPS = 40
@@ -965,6 +1011,7 @@ describe("sheet history (F56)", () => {
       reloads: 0,
       drafts: 0,
       jumpsWithSheet: 0,
+      navigateDuringJump: 0,
       unstampedWithSheet: 0,
       withOlderHistory: 0,
     }
@@ -980,6 +1027,9 @@ describe("sheet history (F56)", () => {
       resetSheetHistory()
       nextSheetId = 1
       const random = seededRandom(seed)
+      // Choices added after seeds were pinned draw from their own stream, so the main one (and the
+      // sequence a pinned seed replays) is unchanged unless such a choice is taken.
+      const extra = seededRandom(seed ^ 0x5eed)
       const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)]
       // Half the sequences start on history from before entries were stamped: screen entries with
       // no owner, and sheet entries with only a ddSheet marker, retired from the start.
@@ -1088,11 +1138,25 @@ describe("sheet history (F56)", () => {
               // The history menu's Back with a sheet open (a view change made on it is only on the
               // sheet's entry yet): onto another of the visit's sheet entries, its screen's entry,
               // or any older one (another visit, an older unstamped sheet entry).
-              const target = Math.floor(random() * h.fake.index)
+              let target = Math.floor(random() * h.fake.index)
+              // Sometimes to the start of history, from another visit, and the app changes screen
+              // before the jump lands (its entry write waits behind the app's step off the sheet's
+              // entry, which the jump makes run off history). Only with the Navigation API: without
+              // it, the person's jump can't be told from the app's own step then.
+              let base = h.fake.index
+              while (h.state(base)?.ddSheet !== undefined) base -= 1
+              const navigateDuring = navigationApi && base > 0 && extra() < 0.25
+              if (navigateDuring) target = 0
               log.push(`jump ${target} (sheet open)`)
               totals.jumpsWithSheet += 1
               if (isUnstampedSheet(h.state(target))) totals.unstampedWithSheet += 1
               h.jump(target)
+              if (navigateDuring) {
+                const screen = pick(SCREENS.filter((s) => s !== h.probe.store.screen))
+                log.push(`navigate ${screen} (jump pending)`)
+                totals.navigateDuringJump += 1
+                h.navigateWhileJumpPending(screen)
+              }
               if (!navigationApi) h.drain()
             } else if (action === "draft") {
               const title = `draft ${step}`
@@ -1139,6 +1203,8 @@ describe("sheet history (F56)", () => {
     // 20,000-sequence sweep: the app closing sheets while such a jump was pending, onto an older
     // entry, sent a step that landed past the person's (3085), and a screen shown before that step
     // had landed took view changes meant for the visit being left (4904).
+    // Since the app may also change screen while a jump to the start of history is pending, 28 and
+    // 8 take that path too: the change's queued entry write must be dropped when the jump lands.
     it.each([
       [10005, false],
       [10199, false],

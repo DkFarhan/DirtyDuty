@@ -586,17 +586,22 @@ export function handleSheetPop(state: unknown): boolean {
       // The app's step off an older sheet entry, placed in the line: keep the model.
       actual = anchor = landed
     } else adoptCurrent(maxPos() + 1000)
-    // App steps sent while the person's move was pending (a sheet closing) run from where it
-    // landed: one that ran off history there does nothing, and never lands.
-    if (user) dropImpossibleFlights(actual!)
+    if (user) {
+      // The person's move onto an entry outside the model leaves the shown visit: screen and sheet
+      // writes queued for it are superseded, whether or not an app step can still land (one run
+      // now would push over Forward history, onto a screen that isn't shown).
+      for (const op of queue) if (op.kind !== "other") op.status = "dropped"
+      queue = queue.filter((op) => op.status === "queued")
+      // App steps sent while the move was pending (a sheet closing) run from where it landed: one
+      // that ran off history there does nothing, and never lands.
+      dropImpossibleFlights(actual!)
+    }
     if (user && !settled()) {
       // The others still land, from here: they were aimed at entries the person has left, so the
       // move left the shown visit with its sheets. Once they land (placed as the app's own steps),
       // history is steered back onto this entry (or off it, if retired), and its screen shows
       // when history settles, as after any move of the person's.
       closeFrom(0)
-      for (const op of queue) if (op.kind !== "other") op.status = "dropped"
-      queue = queue.filter((op) => op.status === "queued")
       screenPos = null
       leftKey = fromKey
       moved = true
