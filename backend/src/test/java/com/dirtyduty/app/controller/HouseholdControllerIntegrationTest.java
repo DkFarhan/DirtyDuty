@@ -2376,6 +2376,94 @@ class HouseholdControllerIntegrationTest {
     assertThat(other).isNotNull();
   }
 
+  /**
+   * A2.2 (F67): the last exit is kept on the user, so a later household that was left and deleted
+   * can't bring an older removal back, and joining or leaving says nothing.
+   */
+  @Test
+  void aRemovalIsShownOnlyWhileItIsTheLastExit() throws Exception {
+    WebSession owner = login("exitowner");
+    WebSession removed = login("exitremoved");
+    WebSession successor = login("exitsuccessor");
+    UUID first = createHousehold(owner, "Birch Lane", "UTC");
+    join(removed, inviteLinkToken(owner, first)).andExpect(status().isOk());
+    remove(owner, first, removed);
+    // The household that removed them is deleted: the copied name still says which it was.
+    deleteHousehold(owner, first, "Birch Lane");
+    expectRemoval(removed, "Birch Lane");
+
+    // They create a household, hand it on, leave it, and it is deleted: no removal screen.
+    UUID second = createHousehold(removed, "Cedar Court", "UTC");
+    expectNoRemoval(removed);
+    join(successor, inviteLinkToken(removed, second)).andExpect(status().isOk());
+    mockMvc
+        .perform(
+            post("/api/households/" + second + "/leave")
+                .cookie(removed.cookie())
+                .header(removed.csrfHeader(), removed.csrfToken())
+                .contentType(APPLICATION_JSON)
+                .content("{\"newOwnerUserId\":\"" + successor.userId() + "\"}"))
+        .andExpect(status().isNoContent());
+    deleteHousehold(successor, second, "Cedar Court");
+    expectNoRemoval(removed);
+    // Everyone in a deleted household left it; nobody removed them.
+    expectNoRemoval(successor);
+  }
+
+  @Test
+  void aRemovedMemberWhoJoinsAnotherHouseholdOrLeavesOneSeesNoRemoval() throws Exception {
+    WebSession owner = login("exitjoinowner");
+    WebSession member = login("exitjoinmember");
+    UUID first = createHousehold(owner, "Aspen Way", "UTC");
+    UUID second = createHousehold(owner, "Willow Row", "UTC");
+    join(member, inviteLinkToken(owner, first)).andExpect(status().isOk());
+    remove(owner, first, member);
+    expectRemoval(member, "Aspen Way");
+
+    join(member, inviteLinkToken(owner, second)).andExpect(status().isOk());
+    expectNoRemoval(member);
+
+    // Leaving of their own accord says nothing either.
+    mockMvc
+        .perform(
+            post("/api/households/" + second + "/leave")
+                .cookie(member.cookie())
+                .header(member.csrfHeader(), member.csrfToken()))
+        .andExpect(status().isNoContent());
+    expectNoRemoval(member);
+  }
+
+  private void remove(WebSession actor, UUID householdId, WebSession target) throws Exception {
+    mockMvc
+        .perform(
+            post("/api/households/" + householdId + "/members/" + target.userId() + "/remove")
+                .cookie(actor.cookie())
+                .header(actor.csrfHeader(), actor.csrfToken()))
+        .andExpect(status().isOk());
+  }
+
+  private void deleteHousehold(WebSession owner, UUID householdId, String name) {
+    householdService.deleteHousehold(
+        householdId,
+        new DeleteHouseholdRequest(name, PASSWORD),
+        new UsernamePasswordAuthenticationToken(
+            userRepository.findById(UUID.fromString(owner.userId())).orElseThrow().getEmail(),
+            null));
+  }
+
+  private void expectRemoval(WebSession session, String householdName) throws Exception {
+    mockMvc
+        .perform(get("/api/households/removal").cookie(session.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.householdName").value(householdName));
+  }
+
+  private void expectNoRemoval(WebSession session) throws Exception {
+    mockMvc
+        .perform(get("/api/households/removal").cookie(session.cookie()))
+        .andExpect(status().isNoContent());
+  }
+
   @Test
   void memberRemovalWaitingForDeletedHouseholdReturnsForbidden() throws Exception {
     WebSession owner = login("removedelete");

@@ -349,7 +349,14 @@ public class ChoreRequestService {
     } else {
       exchange(occurrence, request.requesterId(), actor.userId(), "TAKEN_OVER", actor.userId());
     }
-    close(request, "ACCEPTED", actor.userId());
+    OffsetDateTime acceptedAt = OffsetDateTime.now(clock);
+    close(request, "ACCEPTED", actor.userId(), acceptedAt);
+    // Who gave a turn away themselves, kept per occurrence so it outlives the request (Clean
+    // Sweep): the requester's chore, and in a swap the one the accepter gave in return.
+    recordGiveAway(householdId, request.occurrenceId(), request.requesterId(), acceptedAt);
+    if (SWAP.equals(request.type())) {
+      recordGiveAway(householdId, request.swapOccurrenceId(), actor.userId(), acceptedAt);
+    }
     Map<String, String> variables = variables(request);
     variables.put("request_summary", acceptedSummary(request, actor.displayName()));
     publish("REQUEST_ACCEPTED", actor.userId(), request, variables, List.of(request.requesterId()));
@@ -789,16 +796,38 @@ public class ChoreRequestService {
   }
 
   private void close(Request request, String status, UUID resolvedBy) {
+    close(request, status, resolvedBy, OffsetDateTime.now(clock));
+  }
+
+  private void close(Request request, String status, UUID resolvedBy, OffsetDateTime resolvedAt) {
     jdbc.update(
         """
             UPDATE chore_requests SET status=?, resolved_at=?, resolved_by_user_id=?
             WHERE id=? AND status='OPEN'
             """,
         status,
-        OffsetDateTime.now(clock),
+        resolvedAt,
         resolvedBy,
         request.id());
     cancelLiveNotifications(request.id(), null);
+  }
+
+  /**
+   * {@code userId} passed {@code occurrenceId} on themselves at {@code givenAt}. Giving the same
+   * turn away again keeps the first time. The caller holds the household and occurrence locks.
+   */
+  private void recordGiveAway(
+      UUID householdId, UUID occurrenceId, UUID userId, OffsetDateTime givenAt) {
+    jdbc.update(
+        """
+            INSERT INTO occurrence_give_aways (occurrence_id, household_id, user_id, given_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (occurrence_id, user_id) DO NOTHING
+            """,
+        occurrenceId,
+        householdId,
+        userId,
+        givenAt);
   }
 
   /**
