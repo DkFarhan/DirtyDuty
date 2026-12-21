@@ -167,6 +167,52 @@ class FlagDeadlineIntegrationTest {
   }
 
   @Test
+  void aFlagFromBeforeTheMarkerKeepsNeedsDoingWhenPressedAgain() {
+    UUID open = openOf(whenNeeded("Garbage", 2));
+    occurrenceService.flag(householdId, open, auth(ben));
+    // As a flag recorded before flagDueAt existed: the deadline equals flagged_at, no marker.
+    jdbc.update("UPDATE chore_assignments SET metadata=metadata - 'flagDueAt' WHERE id=?", open);
+    occurrenceService.useClock(
+        Clock.fixed(now.plusHours(2).plusMinutes(30).toInstant(), ZoneOffset.UTC));
+
+    // After the cooldown someone asks again; the deadline (already the flag's) doesn't move.
+    AssignmentResponse again = occurrenceService.flag(householdId, open, auth(ana));
+
+    assertThat(dueAt(open)).isEqualTo(now);
+    assertThat(again.deadlineFromFlag()).isTrue();
+    // The second flag records the marker, so the label survives any later flag too.
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT metadata->>'flagDueAt' FROM chore_assignments WHERE id=?",
+                String.class,
+                open))
+        .isNotNull();
+    notificationScheduler.run();
+    assertThat(reminders(open, owner))
+        .isNotEmpty()
+        .allSatisfy(row -> assertThat(row.get("title")).isEqualTo("Garbage still needs doing"));
+  }
+
+  @Test
+  void aPlannedDeadlineStaysUnmarkedWhenFlaggedAgain() {
+    UUID open = openOf(whenNeeded("Garbage", 2));
+    jdbc.update("UPDATE chore_assignments SET due_at=? WHERE id=?", now.minusMinutes(30), open);
+    occurrenceService.flag(householdId, open, auth(ben));
+    occurrenceService.useClock(
+        Clock.fixed(now.plusHours(2).plusMinutes(30).toInstant(), ZoneOffset.UTC));
+
+    AssignmentResponse again = occurrenceService.flag(householdId, open, auth(ana));
+
+    assertThat(again.deadlineFromFlag()).isFalse();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT metadata->>'flagDueAt' FROM chore_assignments WHERE id=?",
+                String.class,
+                open))
+        .isNull();
+  }
+
+  @Test
   void anEarlierPlannedDeadlineIsKeptAndIsNotFromTheFlag() {
     UUID open = openOf(whenNeeded("Garbage", 2));
     jdbc.update("UPDATE chore_assignments SET due_at=? WHERE id=?", now.minusMinutes(30), open);

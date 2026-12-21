@@ -399,6 +399,38 @@ describe("a job whose deadline came from Needs doing (F53)", () => {
     expect(items.map((item) => item.id)).toEqual(["late", "bins", "later"])
   })
 
+  it("says Needs doing when a housemate asked, keeping asked first on Home and the sheet", () => {
+    const job = flagged(KAZI, true)
+    const late = a("late", {
+      scheduledFor: "2026-12-03",
+      dueAt: "2026-12-03T18:00:00Z",
+      overdue: true,
+    })
+    const items = yoursToday(input({ overdue: [late], jobs: [job] })).items
+    expect(items[0]).toMatchObject({
+      id: "bins",
+      tone: "asked",
+      statusText: "Needs doing · Kazi asked 30 min ago",
+    })
+    expect(items.map((item) => item.id)).toEqual(["bins", "late"])
+    // The housemate sheet says the same of a job a housemate flagged.
+    const theirs = { ...job, assignees: [SAM], turn: SAM }
+    expect(housemateSheetView(theirs, ME.userId, "UTC", NOW, (item) => item.title)).toMatchObject({
+      tone: "needs",
+      statusText: "Needs doing · Kazi asked 30 min ago",
+    })
+    // Asked before its deadline, or a planned deadline: the asked line as before.
+    const before = { ...job, overdue: false, dueAt: "2026-12-04T23:00:00Z" }
+    expect(yoursToday(input({ jobs: [before] })).items[0]).toMatchObject({
+      tone: "asked",
+      statusText: "Kazi asked 30 min ago",
+    })
+    expect(yoursToday(input({ jobs: [flagged(KAZI, false)] })).items[0]).toMatchObject({
+      tone: "asked",
+      statusText: "Kazi asked 30 min ago",
+    })
+  })
+
   it("keeps Overdue when the planned deadline was earlier than the flag", () => {
     const card = yoursToday(input({ jobs: [flagged(ME, false)] })).items[0]
     expect(card).toMatchObject({ tone: "overdue" })

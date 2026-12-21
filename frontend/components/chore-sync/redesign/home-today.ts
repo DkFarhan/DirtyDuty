@@ -259,12 +259,17 @@ export function yoursChore(
   const done = assignment.status === "COMPLETED" || assignment.status === "SKIPPED"
   let tone: HomeStatusTone = "due"
   let statusText: string
+  const needsDoing = overdue && isNeedsDoingDue(assignment)
   if (asked) {
+    // Someone else asked: amber and first, as before. Past the deadline their flag set, it reads
+    // as the housemate sheet does: "Needs doing · Kazi asked 5 min ago" (F53).
     tone = "asked"
-    statusText = job
-      ? `${firstName(asked.byDisplayName)} asked ${timeAgo(asked.at, now)}`
-      : `${firstName(asked.byDisplayName)} reminded you ${timeAgo(asked.at, now)}`
-  } else if (overdue && isNeedsDoingDue(assignment)) {
+    statusText = needsDoing
+      ? needsDoingText(assignment, viewerId, now)
+      : job
+        ? `${firstName(asked.byDisplayName)} asked ${timeAgo(asked.at, now)}`
+        : `${firstName(asked.byDisplayName)} reminded you ${timeAgo(asked.at, now)}`
+  } else if (needsDoing) {
     tone = "needs"
     statusText = needsDoingText(assignment, viewerId, now)
   } else if (overdue) {

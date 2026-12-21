@@ -193,4 +193,12 @@ describe("My Chores: a job whose deadline came from Needs doing (F53)", () => {
     })
     expect(viewModel([job(false)]).householdJobs?.[0].tone).toBe("overdue")
   })
+
+  it("says Needs doing on a job a housemate asked for, still in the asked amber", () => {
+    const asked = { ...job(true), flag: { at: flagAt, byUserId: SAM.userId, byDisplayName: "Sam" } }
+    expect(viewModel([asked]).householdJobs?.[0]).toMatchObject({
+      tone: "asked",
+      statusText: "Needs doing · Sam asked 30 min ago",
+    })
+  })
 })

@@ -2311,16 +2311,16 @@ public class OccurrenceService {
     }
     boolean pullForward =
         asNeeded && (occurrence.dueAt() == null || now.isBefore(occurrence.dueAt()));
+    OffsetDateTime flagDueAt = flagDueAt(asNeeded, pullForward, occurrence, now);
     jdbc.update(
         """
             UPDATE chore_assignments
             SET flagged_at=?, flagged_by_user_id=?,
                 due_at=CASE WHEN ? THEN ? ELSE due_at END,
                 scheduled_for=CASE WHEN ? THEN ? ELSE scheduled_for END,
-                -- F53: remember the deadline this flag set, so a later flag (which moves
-                -- flagged_at but not the deadline) still reads "Needs doing". Label only.
-                metadata=CASE WHEN ? THEN metadata || jsonb_build_object('flagDueAt', ?::timestamptz)
-                              ELSE metadata END,
+                metadata=CASE WHEN ?::timestamptz IS NULL THEN metadata
+                              ELSE metadata || jsonb_build_object('flagDueAt', ?::timestamptz)
+                         END,
                 updated_at=NOW()
             WHERE id=? AND status IN ('PENDING','SUBMITTED')
             """,
@@ -2330,8 +2330,8 @@ public class OccurrenceService {
         now,
         pullForward,
         context.today(),
-        pullForward,
-        now,
+        flagDueAt,
+        flagDueAt,
         occurrence.id());
     recordAction(occurrence.id(), "FLAG", context.actorId());
     if (pullForward) {
@@ -2359,6 +2359,29 @@ public class OccurrenceService {
             List.of(List.of(assignmentResponse(occurrence.id(), context.actorId()))))
         .getFirst()
         .getFirst();
+  }
+
+  /**
+   * F53: the deadline a "Needs doing" flag set, kept (metadata flagDueAt) so a later flag, which
+   * moves flagged_at but not the deadline, still reads "Needs doing". Label only. This flag's time
+   * when it pulls the deadline forward; the current deadline when the previous flag set it (also
+   * covering flags from before the marker existed); otherwise null, so a deadline from the
+   * schedule, or any scheduled chore's reminder, is never marked.
+   */
+  private static OffsetDateTime flagDueAt(
+      boolean asNeeded, boolean pullForward, LockedOccurrence occurrence, OffsetDateTime now) {
+    if (!asNeeded) {
+      return null;
+    }
+    if (pullForward) {
+      return now;
+    }
+    OffsetDateTime dueAt = occurrence.dueAt();
+    OffsetDateTime previousFlag = occurrence.flaggedAt();
+    if (dueAt != null && previousFlag != null && dueAt.isEqual(previousFlag)) {
+      return dueAt;
+    }
+    return null;
   }
 
   @Transactional
