@@ -173,19 +173,7 @@
   cursor: pointer;
 }
 
-.backButton {
-  position: relative;
-  width: 42px;
-  height: 42px;
-  border-radius: 15px;
-}
-
-/* A larger tap area (at least 44x44 even at the 36px phone size) without changing the look. */
-.backButton::before {
-  position: absolute;
-  inset: -5px;
-  content: "";
-}
+/* Back: size, shape, hit area and chevron come from SubScreenBackButton (F27). */
 
 .identity {
   min-width: 0;
@@ -205,14 +193,10 @@
   text-transform: uppercase;
 }
 
+/* Size and face come from the shared sub-screen title (F27). */
 .identity h1 {
   margin: 2px 0 0;
   color: var(--ink);
-  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
-  font-size: clamp(24px, 5vw, 36px);
-  font-weight: 400;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
 }
 
 .identity > span {
@@ -302,6 +286,10 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 11px;
+}
+
+.summaryGrid[data-cards="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .summaryCard,
@@ -436,7 +424,7 @@
 .choreTitleLine h3 {
   margin: 0;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 750;
   line-height: 1.35;
 }
@@ -505,6 +493,13 @@
   border-radius: 13px;
 }
 
+/* 44px hit area around the 37px (phone: 32px) button (F36). */
+.moreButton::after {
+  position: absolute;
+  inset: -4px;
+  content: "";
+}
+
 .moreButton:hover {
   background: color-mix(in srgb, var(--accent) 15%, var(--surface-strong));
 }
@@ -535,7 +530,7 @@
 }
 
 .actionMenu button {
-  min-height: 39px;
+  min-height: 44px;
   padding: 0 10px;
   border: 0;
   border-radius: 9px;
@@ -1503,16 +1498,6 @@
     padding-block: 13px;
   }
 
-  .backButton {
-    width: 36px;
-    height: 36px;
-    border-radius: 12px;
-  }
-
-  .identity h1 {
-    font-size: clamp(20px, 6vw, 28px);
-  }
-
   .identity > span {
     font-size: 10px;
   }
@@ -1521,9 +1506,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 41px;
-    min-width: 41px;
-    height: 41px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
     padding: 0;
     gap: 0;
     overflow: hidden;
@@ -1612,10 +1597,6 @@
     border-radius: 12px;
   }
 
-  .choreTitleLine h3 {
-    font-size: 12px;
-  }
-
   .metaLine {
     font-size: 9px;
   }
@@ -1626,6 +1607,10 @@
     width: 32px;
     height: 32px;
     border-radius: 11px;
+  }
+
+  .moreButton::after {
+    inset: -6px;
   }
 
   .settingsCard,
@@ -1723,10 +1708,6 @@
   .headerLine,
   .content {
     width: calc(100% - 24px);
-  }
-
-  .identity h1 {
-    font-size: 20px;
   }
 
   .headerLine {

@@ -603,7 +603,7 @@ describe("server-backed chore data", () => {
     expect(screen.queryByText("Assigned")).toBeNull()
     expect(screen.queryByText("Completed")).toBeNull()
     expect(screen.queryByText("Rate")).toBeNull()
-    expect(screen.getByText("Rewards & streaks")).toBeTruthy()
+    expect(screen.queryByText("Rewards & streaks")).toBeNull()
     expect(screen.getByRole("button", { name: "Help & Support" })).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }))

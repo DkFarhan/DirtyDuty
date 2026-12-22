@@ -29,10 +29,10 @@ export const PREVIEW_VIEWER = "user-alex"
 const WEEK = "2026-11-23"
 
 const MEMBERS = [
-  { userId: "user-sam", displayName: "Sam", color: "amber" },
+  { userId: "user-sam", displayName: "Sam", color: "sky" },
   { userId: PREVIEW_VIEWER, displayName: "Alex", color: "teal" },
   { userId: "user-maya", displayName: "Maya", color: "blue" },
-  { userId: "user-rubayet", displayName: "Rubayet", color: "coral" },
+  { userId: "user-rubayet", displayName: "Rubayet", color: "lime" },
   { userId: "user-jo", displayName: "Jo", color: "violet" },
 ]
 

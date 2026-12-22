@@ -1,12 +1,17 @@
 "use client"
 
-import { useEffect, useRef } from "react"
-import { X, Plane } from "lucide-react"
+import { useId, useRef, type CSSProperties } from "react"
+import { createPortal } from "react-dom"
+import { Crown, Plane, ShieldCheck, ShieldMinus, UserMinus, X, type LucideIcon } from "lucide-react"
 import type { HouseholdMemberDTO } from "@/lib/household/api"
+import { useBackCloses } from "../use-back-closes"
 import { useDialogFocus } from "../use-dialog-focus"
+import sheetStyles from "../occurrence-action-sheet.module.css"
 import { getMemberActionCopy, getMemberActionOptions, type MemberAction } from "../member-card"
 import { BottomNav } from "../bottom-nav"
 import { HeaderProgressRing } from "@/components/progress/header-ring"
+import { joinOrderColors } from "@/lib/household/calendar"
+import { faceFor } from "@/lib/progress/view-model"
 import styles from "./household-screen-view.module.css"
 
 export type HouseholdVisualTheme = "dark" | "light"
@@ -66,8 +71,6 @@ export interface HouseholdScreenViewProps {
   onConfirmMemberAction: () => void
 }
 
-const avatarSlotFor = (index: number) => (index % 3) + 1
-
 function roleTitle(role: string) {
   return role
     .replaceAll("_", " ")
@@ -80,81 +83,115 @@ function actionRole(role: string): "OWNER" | "ADMIN" | "MEMBER" {
   return "MEMBER"
 }
 
-function MemberMenu({
+const MEMBER_ACTION_ICONS: Record<MemberAction, LucideIcon> = {
+  away: Plane,
+  promote: ShieldCheck,
+  demote: ShieldMinus,
+  transfer: Crown,
+  remove: UserMinus,
+}
+
+/**
+ * A member's actions (F31, F32): a bottom sheet in the chore "⋯" sheet's shell, so it never opens
+ * under the bottom nav. Escape and the close button close it, Back closes only the sheet, and focus
+ * returns to the member's ⋯ button.
+ */
+function MemberActionsSheet({
   member,
   currentUserRole,
+  theme,
   onAction,
   onClose,
 }: {
   member: HouseholdMemberViewModel
   currentUserRole: string
+  theme: HouseholdVisualTheme
   onAction: (action: MemberAction, member: HouseholdMemberDTO) => void
   onClose: () => void
 }) {
-  const menuRef = useRef<HTMLDivElement | null>(null)
+  const dialogRef = useRef<HTMLElement | null>(null)
+  const titleId = `${useId()}-member-actions`
   const actions = getMemberActionOptions({
     member,
     currentUserRole: actionRole(currentUserRole),
     isCurrentUser: member.isCurrentUser,
   })
+  const open = actions.length > 0
 
-  useEffect(() => {
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) onClose()
-    }
+  useBackCloses(open, onClose)
+  useDialogFocus(dialogRef, open, onClose, () =>
+    document.querySelector<HTMLElement>(`[data-member-action-trigger="${member.userId}"]`),
+  )
 
-    window.addEventListener("mousedown", handlePointerDown)
-    return () => window.removeEventListener("mousedown", handlePointerDown)
-  }, [onClose])
+  if (!open) return null
 
-  if (actions.length === 0) return null
-
-  return (
-    <div className={styles.actionMenu} ref={menuRef}>
-      <button
-        aria-expanded="true"
-        aria-label={`Close actions for ${member.displayName}`}
-        className={styles.memberMenuButton}
-        data-member-action-trigger={member.userId}
-        onClick={onClose}
-        type="button"
+  const sheet = (
+    <div
+      className={`${sheetStyles.backdrop} ${theme === "dark" ? sheetStyles.darkTheme : sheetStyles.lightTheme}`}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+      role="presentation"
+    >
+      <section
+        aria-labelledby={titleId}
+        aria-modal="true"
+        className={sheetStyles.sheet}
+        data-member-sheet={member.userId}
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
       >
-        <span aria-hidden="true" className={styles.memberMenuGlyph} />
-      </button>
-      <div aria-label={`Actions for ${member.displayName}`} className={styles.actionMenuPanel}>
-        {actions.map((item) => (
-          <button
-            className={item.action === "remove" ? styles.removeMenuItem : styles.menuItem}
-            key={item.action}
-            onClick={() => onAction(item.action, member)}
-            type="button"
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+        <span aria-hidden="true" className={sheetStyles.handle} />
+        <button aria-label="Close" className={sheetStyles.close} onClick={onClose} type="button">
+          <X aria-hidden="true" size={20} />
+        </button>
+        <p className={sheetStyles.eyebrow}>{roleTitle(member.role)}</p>
+        <h2 className={sheetStyles.title} id={titleId}>
+          {member.displayName}
+        </h2>
+        <ul className={sheetStyles.menu}>
+          {actions.map((item) => {
+            const Icon = MEMBER_ACTION_ICONS[item.action]
+            return (
+              <li key={item.action}>
+                <button
+                  className={`${sheetStyles.menuItem} ${item.action === "remove" ? sheetStyles.dangerItem : ""}`}
+                  onClick={() => onAction(item.action, member)}
+                  type="button"
+                >
+                  <Icon aria-hidden="true" size={20} />
+                  <span className={sheetStyles.menuCopy}>
+                    <span>{item.label}</span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
     </div>
   )
+  return typeof document === "undefined" ? sheet : createPortal(sheet, document.body)
 }
 
 function MemberRow({
   member,
-  index,
+  colorToken,
   viewModel,
-  theme,
   openMemberMenuId,
   onToggleMemberMenu,
-  onMemberAction,
 }: {
   member: HouseholdMemberViewModel
-  index: number
+  /** The member's colour token (lib/household/calendar.ts MEMBER_COLORS). */
+  colorToken: string
   viewModel: HouseholdScreenViewModel
-  theme: HouseholdVisualTheme
   openMemberMenuId: string | null
   onToggleMemberMenu: (memberId: string) => void
-  onMemberAction: (action: MemberAction, member: HouseholdMemberDTO) => void
 }) {
-  const slot = avatarSlotFor(index)
+  // The member's identity colour (as on Home, Progress and the calendar); their numbers and bar
+  // are mint for you and neutral for everyone else (F26).
+  const [faceFrom, faceTo] = faceFor(colorToken)
   const hasActions =
     getMemberActionOptions({
       member,
@@ -167,10 +204,17 @@ function MemberRow({
       className={`${styles.memberRow} ${member.isCurrentUser ? styles.currentMember : ""}`}
       data-current-user={member.isCurrentUser ? "true" : "false"}
       data-member-id={member.userId}
-      data-tone={slot}
+      data-color={colorToken}
     >
-      <div aria-hidden="true" className={styles.avatarHalo} data-slot={slot} data-theme={theme} />
-      <span className={styles.avatarDisc} data-slot={slot} data-theme={theme}>
+      <div
+        aria-hidden="true"
+        className={styles.avatarHalo}
+        style={{ "--face": faceFrom } as CSSProperties}
+      />
+      <span
+        className={styles.avatarDisc}
+        style={{ backgroundImage: `linear-gradient(135deg, ${faceFrom}, ${faceTo})` }}
+      >
         {member.displayName.trim().slice(0, 1).toUpperCase() || "?"}
       </span>
       <div className={styles.memberIdentity}>
@@ -197,25 +241,17 @@ function MemberRow({
       </div>
       {hasActions && (
         <div className={styles.memberActionSlot}>
-          {openMemberMenuId === member.userId ? (
-            <MemberMenu
-              currentUserRole={viewModel.currentUserRole}
-              member={member}
-              onAction={onMemberAction}
-              onClose={() => onToggleMemberMenu(member.userId)}
-            />
-          ) : (
-            <button
-              aria-expanded="false"
-              aria-label={`Actions for ${member.displayName}`}
-              className={styles.memberMenuButton}
-              data-member-action-trigger={member.userId}
-              onClick={() => onToggleMemberMenu(member.userId)}
-              type="button"
-            >
-              <span aria-hidden="true" className={styles.memberMenuGlyph} />
-            </button>
-          )}
+          <button
+            aria-expanded={openMemberMenuId === member.userId}
+            aria-haspopup="dialog"
+            aria-label={`Actions for ${member.displayName}`}
+            className={styles.memberMenuButton}
+            data-member-action-trigger={member.userId}
+            onClick={() => onToggleMemberMenu(member.userId)}
+            type="button"
+          >
+            <span aria-hidden="true" className={styles.memberMenuGlyph} />
+          </button>
         </div>
       )}
       <div
@@ -577,6 +613,7 @@ function LeaveSheet({ props }: { props: HouseholdScreenViewProps }) {
 
 export function HouseholdScreenView(props: HouseholdScreenViewProps) {
   const { theme, phonePreview = false, viewModel } = props
+  const memberColors = joinOrderColors(viewModel.members)
   return (
     <div
       className={`${styles.screen} ${phonePreview ? styles.phonePreview : ""} ${
@@ -645,15 +682,13 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
               <div className={styles.emptyState}>No household members found.</div>
             )}
             {viewModel.status === "loaded" &&
-              viewModel.members.map((member, index) => (
+              viewModel.members.map((member) => (
                 <MemberRow
-                  index={index}
+                  colorToken={memberColors.get(member.userId) ?? "neutral"}
                   key={member.userId}
                   member={member}
-                  onMemberAction={props.onMemberAction}
                   onToggleMemberMenu={props.onToggleMemberMenu}
                   openMemberMenuId={props.openMemberMenuId}
-                  theme={theme}
                   viewModel={viewModel}
                 />
               ))}
@@ -739,6 +774,22 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
         navigate={props.onNavigate}
         theme={theme}
       />
+      {(() => {
+        const sheetMember =
+          viewModel.status === "loaded" && props.openMemberMenuId
+            ? viewModel.members.find((member) => member.userId === props.openMemberMenuId)
+            : undefined
+        return sheetMember ? (
+          <MemberActionsSheet
+            currentUserRole={viewModel.currentUserRole}
+            key={sheetMember.userId}
+            member={sheetMember}
+            onAction={props.onMemberAction}
+            onClose={() => props.onToggleMemberMenu(sheetMember.userId)}
+            theme={theme}
+          />
+        ) : null
+      })()}
       {props.pendingMemberAction && (
         <MemberActionSheet
           busy={props.busyMemberId === props.pendingMemberAction.member.userId}

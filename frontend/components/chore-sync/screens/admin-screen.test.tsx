@@ -191,15 +191,16 @@ describe("admin screen household isolation", () => {
 
     expect(await screen.findByRole("heading", { name: "Laundry" })).toBeTruthy()
     expect(screen.queryByText("Archived routine")).toBeNull()
-    expect(screen.getByText("Household routines").previousElementSibling?.textContent).toBe("1")
-    expect(screen.getByText("Ready when you are").previousElementSibling?.textContent).toBe("1")
+    expect(screen.getByText("Scheduled now").previousElementSibling?.textContent).toBe("1")
+    // Paused shows because one chore is paused (no "Paused 0 · Ready when you are" filler).
+    expect(screen.getByText("Paused chores").previousElementSibling?.textContent).toBe("1")
     expect(screen.getByText("People in the rotation").previousElementSibling?.textContent).toBe("3")
-    expect(screen.getByText("2 routines")).toBeTruthy()
+    expect(screen.getByText("2 chores")).toBeTruthy()
     const choreMetadata = Array.from(container.querySelectorAll("p")).map((paragraph) =>
       paragraph.textContent?.replace(/\s+/g, " ").trim(),
     )
     expect(choreMetadata).toContain("Laundry · Daily · 12:30 PM")
-    expect(choreMetadata).toContain("Fixed · Aisha · Effort 3/5 · ~20 min")
+    expect(choreMetadata).toContain("Specific people · Aisha · Effort 3/5 · ~20 min")
     expect(container.textContent).not.toContain("No schedule")
     const laundryCard = screen.getByRole("heading", { name: "Laundry" }).closest("article")
     expect(laundryCard?.querySelector(":scope > .contents")).toBeTruthy()

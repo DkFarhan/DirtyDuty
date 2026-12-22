@@ -54,8 +54,8 @@ describe("ProfileScreenView", () => {
     expect(screen.getByText("Riley Chen")).toBeTruthy()
     expect(screen.getByText("riley@example.test")).toBeTruthy()
     expect(screen.getByText("Cedar House")).toBeTruthy()
-    expect(screen.getByText("Rewards & streaks")).toBeTruthy()
-    expect(screen.getByText("Points, badges & household leaderboards")).toBeTruthy()
+    // F15: no "Coming soon" rewards card (Progress ships points, medals and quests).
+    expect(screen.queryByText("Rewards & streaks")).toBeNull()
     expect(
       document.querySelector('img[src="/profile-redesign/icons/identity-rim-dark.svg"]'),
     ).toBeTruthy()

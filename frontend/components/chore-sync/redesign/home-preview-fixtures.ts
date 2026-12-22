@@ -22,9 +22,9 @@ const ABUBAKAR = { userId: "abubakar", displayName: "Abubakar" }
 
 export const PREVIEW_COLORS: Record<string, string> = {
   alex: "teal",
-  sam: "coral",
+  sam: "lime",
   matthew: "blue",
-  maya: "amber",
+  maya: "sky",
   kazi: "green",
   abubakar: "violet",
 }

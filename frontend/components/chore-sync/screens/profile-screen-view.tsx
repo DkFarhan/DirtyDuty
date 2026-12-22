@@ -6,6 +6,7 @@ import type { Profile } from "@/lib/profile/api"
 import type { Theme } from "@/components/theme/theme-provider"
 import type { Screen } from "@/lib/chore-sync/types"
 import { BottomNav } from "../bottom-nav"
+import { SubScreenBackButton, subScreenTitleClass } from "../sub-screen-header"
 import styles from "./profile-screen-view.module.css"
 
 type ProfileRoute =
@@ -37,13 +38,13 @@ export function ProfileDestinationHeader({
   subtitle,
   back,
   action,
-  theme,
 }: {
   eyebrow?: string
   title: string
   subtitle?: string
   back: () => void
   action?: ReactNode
+  /** Kept for callers; the shared Back button takes its colours from the route's tokens. */
   theme: Exclude<Theme, "system">
 }) {
   return (
@@ -51,11 +52,9 @@ export function ProfileDestinationHeader({
       <div className={styles.destinationHeadingGroup}>
         {eyebrow && <p className={styles.destinationEyebrow}>{eyebrow}</p>}
         <div className={styles.destinationTitleRow}>
-          <button aria-label="Back" className={styles.backButton} onClick={back} type="button">
-            <ProfileAsset className={styles.backIcon} name="header-chevron" theme={theme} />
-          </button>
+          <SubScreenBackButton className={styles.backButton} onClick={back} />
           <div className={styles.destinationTitle}>
-            <h1>{title}</h1>
+            <h1 className={subScreenTitleClass}>{title}</h1>
           </div>
         </div>
         {(subtitle || action) && (
@@ -117,7 +116,6 @@ const preferences = [
 ] as const
 
 type ProfileAssetName =
-  | "header-chevron"
   | "identity-rim"
   | "identity-house"
   | "identity-edit"
@@ -125,8 +123,6 @@ type ProfileAssetName =
   | "settings-privacy"
   | "settings-appearance"
   | "settings-chevron"
-  | "rewards-haze"
-  | "rewards-medal"
   | "support"
   | "support-chevron"
   | "sign-out"
@@ -180,9 +176,7 @@ export function ProfileScreenView({
         </div>
         {onBack ? (
           <div className={styles.profileBackRow}>
-            <button aria-label="Back" className={styles.backButton} onClick={onBack} type="button">
-              <ProfileAsset className={styles.backIcon} name="header-chevron" theme={theme} />
-            </button>
+            <SubScreenBackButton className={styles.backButton} onClick={onBack} />
             <p className={styles.accountEyebrow}>YOUR ACCOUNT</p>
           </div>
         ) : (
@@ -289,24 +283,6 @@ export function ProfileScreenView({
           </section>
 
           <div className={styles.profileSupport}>
-            <section aria-label="Rewards and streaks coming soon" className={styles.rewardsCard}>
-              <div className={styles.rewardsHaze}>
-                <ProfileAsset
-                  className={styles.rewardsHazeAsset}
-                  name="rewards-haze"
-                  theme={theme}
-                />
-              </div>
-              <ProfileAsset className={styles.rewardsMedal} name="rewards-medal" theme={theme} />
-              <div className={styles.rewardsHeading}>
-                <div>
-                  <p className={styles.comingSoon}>COMING SOON</p>
-                  <h2>Rewards &amp; streaks</h2>
-                </div>
-              </div>
-              <p>Points, badges &amp; household leaderboards</p>
-            </section>
-
             <button
               className={styles.helpButton}
               onClick={() => onNavigate("help-support")}

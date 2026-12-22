@@ -1,11 +1,13 @@
 /* The household calendar (6c). Page tokens (--ink, --muted, --accent, --line, --surface,
-   --surface-strong, --surface-soft) come from the secondary page root; member colours are here. */
+   --surface-strong, --surface-soft) come from the secondary page root; member colours are here.
+   Each member colour passes WCAG AA as an initial on its avatar fill (4.5:1) and as a dot against
+   --surface-strong (3:1), in both themes. */
 
 .dark {
   --member-teal: #7ae8da;
-  --member-amber: #f2c27a;
+  --member-sky: #8fd3f4;
   --member-blue: #9ab8f5;
-  --member-coral: #ff9e8a;
+  --member-lime: #cfe58a;
   --member-violet: #c4a6f5;
   --member-green: #a6dc8a;
   --member-pink: #f5a6cf;
@@ -13,20 +15,23 @@
   --member-neutral: #9ebbc0;
   --today-row: rgb(122 232 218 / 9%);
   --avatar-fill: 20%;
+  /* Home's late coral (home-screen-view.module.css --danger). */
+  --late: #ffad99;
 }
 
 .light {
   --member-teal: #0d706c;
-  --member-amber: #9a5f12;
+  --member-sky: #1b6889;
   --member-blue: #2f5aa8;
-  --member-coral: #b24a3a;
+  --member-lime: #5a6a17;
   --member-violet: #6c48b0;
-  --member-green: #3f7a2a;
+  --member-green: #3a7127;
   --member-pink: #a83d77;
   --member-sand: #6e6048;
   --member-neutral: #4a6569;
   --today-row: rgb(13 112 108 / 9%);
   --avatar-fill: 14%;
+  --late: #9b4050;
 }
 
 .calendar {
@@ -82,6 +87,7 @@
 }
 
 .segmentTab {
+  position: relative;
   min-height: 30px;
   border: 1px solid transparent;
   border-radius: 12px;
@@ -90,6 +96,13 @@
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
+}
+
+/* 44px tall tap area around the 30px tab (F47). */
+.segmentTab::before {
+  position: absolute;
+  inset: -7px 0;
+  content: "";
 }
 
 .segmentTab[aria-selected="true"] {
@@ -346,13 +359,22 @@
   overflow: hidden;
 }
 
+/* Chore lines are 44px tap targets (F47), so the row's own padding is small. */
 .dayRow {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) 26px;
   align-items: start;
   gap: 12px;
   min-height: 48px;
-  padding: 9px 12px 10px 14px;
+  padding: 2px 12px 2px 14px;
+}
+
+.dayRow > .dayLabel {
+  padding-top: 7px;
+}
+
+.dayRow > .addButton {
+  margin-top: 9px;
 }
 
 .dayRow + .dayRow {
@@ -386,15 +408,14 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .dayList .lines {
-  padding: 12px 14px;
-  gap: 10px;
+  padding: 4px 14px;
 }
 
 .line {
@@ -404,7 +425,7 @@
 .lineButton {
   display: flex;
   width: 100%;
-  min-height: 20px;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
   padding: 0;
@@ -449,6 +470,18 @@ span.lineButton {
 .tick {
   flex: 0 0 auto;
   color: var(--accent);
+}
+
+/* Late: Home's coral "Overdue" marker (F46). */
+.lineLate {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  color: var(--late);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
 }
 
 .addButton {

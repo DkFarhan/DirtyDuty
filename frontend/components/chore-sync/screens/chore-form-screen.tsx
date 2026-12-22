@@ -49,6 +49,7 @@ import {
   withTitle,
   copyValues,
   hasDeadline,
+  turnChipLabel,
   type QuickContext,
   type QuickError,
   type QuickValues,
@@ -406,12 +407,15 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
 
   // ------------------------------------------------------------------ hero
   const savedCategory = categories.find((category) => category.id === chore?.categoryId)
-  const turn = occurrence ? (occurrence.turn ?? occurrence.assignees[0] ?? null) : null
+  // "Your turn", "Ben's turn", or "You and Ben · together" for people who do it together (F37).
+  const turnLabel = occurrence
+    ? turnChipLabel(occurrence.assignees, occurrence.turn ?? null, viewerId)
+    : null
   const heroChips: ReactNode[] = []
-  if (turn) {
+  if (turnLabel) {
     heroChips.push(
       <span className={`${styles.heroChip} ${styles.heroChipAccent}`} key="turn">
-        {turn.userId === viewerId ? "Your turn" : `${turn.displayName}'s turn`}
+        {turnLabel}
       </span>,
     )
   }
@@ -438,7 +442,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
 
   const header = (
     <HouseholdLiveDesignHeader
-      eyebrow={isEditing ? "Household · Edit routine" : "Household · New routine"}
+      eyebrow={isEditing ? "Household · Edit chore" : "Household · New chore"}
       heroDescription={
         isEditing
           ? heroDetails

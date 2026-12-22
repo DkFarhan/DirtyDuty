@@ -1,11 +1,20 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { CalendarDTO, CalendarItem } from "@/lib/household/calendar"
 import { CalendarView, type CalendarViewProps } from "./calendar-view"
 
-afterEach(cleanup)
+// "Late" compares with the clock: pin it to the fixtures' today (Thu Nov 26, 2026, 10 AM PT).
+// Only Date is faked, so timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-11-26T18:00:00Z"), toFake: ["Date"] })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const farhan = { userId: "farhan", displayName: "Farhan" }
 const rubayet = { userId: "rubayet", displayName: "Rubayet" }
@@ -106,6 +115,21 @@ function dayRow(date: string) {
 }
 
 describe("Week", () => {
+  it("marks a chore past its deadline with Home's coral Overdue (F46)", () => {
+    const data = calendar()
+    data.days = [
+      {
+        date: "2026-11-26",
+        items: [item({ id: "late", title: "Bins", dueAt: "2026-11-26T15:00:00Z" })],
+      },
+    ]
+    renderView({ calendar: data })
+    const line = screen.getByRole("button", { name: "Bins, Farhan, overdue" }).closest("li")
+    expect(line?.dataset.late).toBeDefined()
+    expect(line?.textContent).toContain("Overdue")
+    expect(line?.querySelector("svg.lucide-circle-alert")).toBeTruthy()
+  })
+
   it("shows seven day rows in one card, Monday first, with today marked", () => {
     renderView()
     const rows = within(screen.getByRole("region", { name: "Week" })).getAllByRole("group")
@@ -188,7 +212,7 @@ describe("Week", () => {
     const sheet = screen.getByRole("dialog", { name: "Show chores for" })
     const options = within(sheet).getAllByRole("button")
     expect(options.map((option) => option.textContent)).toEqual(["Everyone", "FFarhan", "RRubayet"])
-    expect(sheet.querySelector('[data-color="amber"]')?.textContent).toContain("R")
+    expect(sheet.querySelector('[data-color="sky"]')?.textContent).toContain("R")
     fireEvent.click(options[2])
     expect(props.onFilterChange).toHaveBeenCalledWith("rubayet")
   })
