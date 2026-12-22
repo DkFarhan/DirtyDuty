@@ -1,5 +1,6 @@
 import type { AssignmentDTO } from "@/lib/household/chores"
-import { formatClockTime, formatWeekdayDate } from "@/lib/datetime"
+import { dueClockTime, formatWeekdayDate } from "@/lib/datetime"
+import { firstName } from "@/lib/names"
 
 /**
  * Home, My Chores and the sheets use one format whatever the device's locale: "Thu, Dec 3" and
@@ -12,11 +13,9 @@ export function assignmentDate(assignment: AssignmentDTO, householdTimezone: str
   return timeLabel ? `${dateLabel} · ${timeLabel}` : dateLabel
 }
 
+/** "6:00 PM"; null for no deadline, an all-day chore or a "When needed" job's backstop. */
 export function assignmentTime(assignment: AssignmentDTO, householdTimezone: string) {
-  if (!assignment.dueAt) return null
-  const dueDate = new Date(assignment.dueAt)
-  if (Number.isNaN(dueDate.getTime())) return null
-  return formatClockTime(dueDate, householdTimezone)
+  return dueClockTime(assignment.dueAt, householdTimezone, assignment.kind)
 }
 
 export function assignmentAssigneeNames(assignment: AssignmentDTO, currentUserId: string) {
@@ -26,7 +25,7 @@ export function assignmentAssigneeNames(assignment: AssignmentDTO, currentUserId
     ...assignment.assignees.filter(({ userId }) => userId !== currentUserId),
   ]
   const names = assignees.map(({ userId, displayName }) =>
-    userId === currentUserId ? "You" : displayName,
+    userId === currentUserId ? "You" : firstName(displayName),
   )
   return names.join(", ")
 }

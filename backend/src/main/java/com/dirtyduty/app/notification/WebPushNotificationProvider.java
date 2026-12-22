@@ -104,7 +104,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
             """
                 SELECT n.id, n.scheduled_at, n.expires_at, d.status,
                        n.recipient_user_id, n.push_target_tracking_enabled,
-                       d.push_targets_snapshotted_at
+                       d.push_targets_snapshotted_at, n.status AS notification_status
                 FROM notifications n
                 JOIN notification_deliveries d
                     ON d.notification_id=n.id AND d.channel='WEB_PUSH'
@@ -120,7 +120,8 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
                         rs.getString("status"),
                         rs.getObject("recipient_user_id", UUID.class),
                         rs.getBoolean("push_target_tracking_enabled"),
-                        rs.getObject("push_targets_snapshotted_at", OffsetDateTime.class))
+                        rs.getObject("push_targets_snapshotted_at", OffsetDateTime.class),
+                        rs.getString("notification_status"))
                     : null,
             notification.deduplicationKey());
     if (deliveryState == null) {
@@ -134,6 +135,12 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
     if (deliveryState.scheduledAt().isAfter(now)) {
       return;
     }
+    if ("CANCELLED".equals(deliveryState.notificationStatus())) {
+      // Cancelled in the app too (e.g. grouped into another notice): it never goes as a push.
+      setDeliveryStatus(notificationId, "CANCELLED", "The notification was cancelled.", false);
+      return;
+    }
+
     if (deliveryState.expiresAt() != null && !deliveryState.expiresAt().isAfter(now)) {
       setDeliveryStatus(notificationId, "CANCELLED", "Reminder window expired.", false);
       return;
@@ -251,6 +258,18 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
         SEND_LEASE,
         notificationId);
     String payload = serialize(notification);
+    if (AssignmentNoticeGroups.TYPE.equals(notification.type())) {
+      // F13: chores assigned in the same transaction (a batch, or joining a busy household) are
+      // grouped into this row before it commits; the push says what the row says by then.
+      NotificationMessage assigned = notification;
+      afterCommit(
+          () ->
+              sendAndRecord(
+                  notificationId,
+                  subscriptions,
+                  serialize(currentWording(assigned, notificationId))));
+      return;
+    }
     afterCommit(() -> sendAndRecord(notificationId, subscriptions, payload));
   }
 
@@ -699,6 +718,28 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
     }
   }
 
+  /** The message with the row's title and body as they are now (a group may have reworded it). */
+  private NotificationMessage currentWording(NotificationMessage message, UUID notificationId) {
+    return jdbc.query(
+        "SELECT title, message FROM notifications WHERE id=?",
+        rs ->
+            rs.next()
+                ? new NotificationMessage(
+                    message.recipientUserId(),
+                    message.type(),
+                    message.category(),
+                    message.priority(),
+                    rs.getString("title"),
+                    rs.getString("message"),
+                    message.referenceType(),
+                    message.referenceId(),
+                    message.scheduledAt(),
+                    message.expiresAt(),
+                    message.deduplicationKey())
+                : message,
+        notificationId);
+  }
+
   private record NotificationDeliveryState(
       UUID notificationId,
       java.time.OffsetDateTime scheduledAt,
@@ -706,7 +747,8 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
       String status,
       UUID recipientUserId,
       boolean targetTrackingEnabled,
-      OffsetDateTime targetsSnapshottedAt) {}
+      OffsetDateTime targetsSnapshottedAt,
+      String notificationStatus) {}
 
   private record AggregateTargetState(
       int outstanding, OffsetDateTime nextAttemptAt, int accepted, int failed) {}

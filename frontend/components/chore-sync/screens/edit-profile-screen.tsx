@@ -112,7 +112,6 @@ export function EditProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, 
                   className={styles.editProfileAvatar}
                 />
               )}
-              <p>Avatar uploads are coming soon. Your initial appears in the meantime.</p>
             </div>
             <div className={styles.editProfileIntro}>
               <h2>The name everyone sees.</h2>

@@ -72,15 +72,25 @@ describe("browser history", () => {
     expect(window.history.state).toMatchObject({ ddScreen: "welcome" })
   })
 
-  it("keeps a signed-out screen through a reload, but not an app screen", () => {
+  it("keeps the screen through a reload, in the same entry (F40)", () => {
     window.history.replaceState({ ddScreen: "forgot-password" }, "", "/")
     const reloaded = renderHook(() => useChoreSync(), { wrapper: wrapperFor("login") })
     expect(reloaded.result.current.screen).toBe("forgot-password")
     reloaded.unmount()
 
-    window.history.replaceState({ ddScreen: "dashboard" }, "", "/")
+    // A signed-in sub-screen reopens (the auth guard still moves on if it isn't allowed)...
+    const length = window.history.length
+    window.history.replaceState({ ddScreen: "privacy-security" }, "", "/")
     const app = renderHook(() => useChoreSync(), { wrapper: wrapperFor("login") })
-    expect(app.result.current.screen).toBe("login")
+    expect(app.result.current.screen).toBe("privacy-security")
+    expect(window.history.length).toBe(length)
+    expect(window.history.state).toMatchObject({ ddScreen: "privacy-security" })
+    app.unmount()
+
+    // ...and a screen bound to a record (a post) reopens on its parent, without the record.
+    window.history.replaceState({ ddScreen: "board-post" }, "", "/")
+    const post = renderHook(() => useChoreSync(), { wrapper: wrapperFor("login") })
+    expect(post.result.current.screen).toBe("board")
   })
 
   it("leaves /reset-password for / (and its tab title) when moving to another screen", () => {

@@ -99,10 +99,10 @@ describe("PrivacySecurityScreen", () => {
   it("provides accessible links to both public legal documents", () => {
     render(<PrivacySecurityScreen />)
 
-    expect(screen.getByRole("link", { name: "Terms of Service" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Terms of service" }).getAttribute("href")).toBe(
       "/terms?returnTo=privacy-security",
     )
-    expect(screen.getByRole("link", { name: "Privacy Policy" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Privacy policy" }).getAttribute("href")).toBe(
       "/privacy?returnTo=privacy-security",
     )
   })

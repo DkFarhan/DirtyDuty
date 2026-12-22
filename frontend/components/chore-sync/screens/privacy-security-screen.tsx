@@ -328,7 +328,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
       {
         <ProfileDestinationHeader
           eyebrow="ACCOUNT CONTROL"
-          title="Privacy & Security"
+          title="Privacy & security"
           back={() => navigate(households.length > 0 ? "profile" : "welcome")}
           theme={theme}
         />
@@ -411,7 +411,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
               className={profileStyles.privacyLegalLink}
               href={getLegalDocumentUrl("/terms", "privacy-security")}
             >
-              Terms of Service
+              Terms of service
               {
                 <PrivacyAsset
                   className={profileStyles.privacyChevron}
@@ -424,7 +424,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
               className={profileStyles.privacyLegalLink}
               href={getLegalDocumentUrl("/privacy", "privacy-security")}
             >
-              Privacy Policy
+              Privacy policy
               {
                 <PrivacyAsset
                   className={profileStyles.privacyChevron}
@@ -451,7 +451,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
             <>
               <p className={profileStyles.uiText}>
                 Use your current password to set a new one. Changing it signs you out everywhere,
-                including this session.
+                including this&nbsp;session.
               </p>
 
               <div className="mt-3 space-y-3">
@@ -779,7 +779,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
         </section>
         {
           <p className={profileStyles.privacyDataHelper}>
-            Account deletion checks household ownership first.
+            If you own a household, you&apos;ll pass it on first.
           </p>
         }
       </main>

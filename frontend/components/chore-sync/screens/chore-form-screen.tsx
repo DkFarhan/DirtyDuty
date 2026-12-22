@@ -14,6 +14,7 @@ import {
   Tag,
   UsersRound,
 } from "lucide-react"
+import { useUnsavedChangesWarning } from "@/lib/use-unsaved-changes-warning"
 import { ApiError } from "@/lib/auth/api"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import {
@@ -331,6 +332,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     else navigate("admin", "chores")
   }, [choreDraft, clearChoreDraft, isEditing, navigate])
 
+  useUnsavedChangesWarning(dirty)
   const leave = useCallback(() => {
     if (dirty) {
       setConfirmDiscard(true)

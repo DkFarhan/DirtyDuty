@@ -41,8 +41,42 @@ const validReturnScreens = new Set<Screen>([
 export type MainTab = "dashboard" | "my-chores" | "board" | "household" | "progress"
 const mainTabs = new Set<Screen>(["dashboard", "my-chores", "board", "household", "progress"])
 
-/** Signed-out screens a reload keeps, rather than starting again from the route's own screen. */
-const restorableScreens = new Set<Screen>(["login", "register", "forgot-password"])
+/**
+ * Screens a reload keeps, rather than starting again from the route's own screen: the signed-out
+ * ones, and signed-in screens that show no particular record (F40). The app shell's guards still
+ * move on from one that isn't allowed once sign-in and households have loaded.
+ */
+const restorableScreens = new Set<Screen>([
+  "login",
+  "register",
+  "forgot-password",
+  "dashboard",
+  "my-chores",
+  "calendar",
+  "board",
+  "board-past",
+  "household",
+  "progress",
+  "trophy-case",
+  "hall-of-fame",
+  "admin",
+  "profile",
+  "household-settings",
+  "notifications",
+  "edit-profile",
+  "appearance",
+  "privacy-security",
+  "help-support",
+])
+
+/** The screen a reload starts on (see {@link restorableScreens} and refusedRestoreFallback). */
+function reloadScreen(restored: Screen | null, initialScreen: Screen): Screen {
+  if (!restored || restored === initialScreen) return initialScreen
+  if (restorableScreens.has(restored)) return restored
+  // A screen bound to a record (a chore, a post, a draft) reopens on its parent: the record's
+  // view isn't trusted before the signed-in user is known, and a draft isn't kept.
+  return refusedRestoreFallback[restored] ?? initialScreen
+}
 
 type HistoryMode = "push" | "replace" | "none"
 
@@ -376,11 +410,10 @@ export function ChoreSyncProvider({
 
   const redirect = useCallback((next: Screen) => show(next, "replace"), [show])
 
-  // A reload keeps the signed-out screen it was on (the route's own screen otherwise); the
-  // auth guard then moves on from it if the person is signed in.
+  // A reload keeps the screen it was on where it can (the route's own screen otherwise), in the
+  // same entry: no entry is added. The auth guard then moves on from it if it isn't allowed.
   useLayoutEffect(() => {
-    const restored = historyScreen(window.history.state)
-    const start = restored && restorableScreens.has(restored) ? restored : initialScreen
+    const start = reloadScreen(historyScreen(window.history.state), initialScreen)
     // A reload with a sheet open leaves that sheet's marker here; the sheet is gone, so drop it.
     window.history.replaceState(
       {

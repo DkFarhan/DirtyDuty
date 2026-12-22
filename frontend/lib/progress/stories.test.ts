@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest"
 import { createProgressPreviewFixture } from "@/components/progress/progress-preview-fixtures"
-import { recapPreview } from "@/components/progress/stories/stories-preview-fixtures"
+import {
+  recapPreview,
+  welcomePreview,
+} from "@/components/progress/stories/stories-preview-fixtures"
 import type { ProgressMe } from "./api"
-import { rankingCopy, recapCards, riskBanner, riskCopy, yourWeekCopy } from "./stories"
+import {
+  rankingCopy,
+  recapCards,
+  riskBanner,
+  riskCopy,
+  welcomeStartCopy,
+  yourWeekCopy,
+} from "./stories"
 
 const SATURDAY = Date.parse("2026-11-28T00:00:00Z")
 const FRIDAY_NIGHT = SATURDAY - 60_000
@@ -31,7 +41,7 @@ describe("riskBanner", () => {
     expect(banner).toEqual({ show: true, streak: 7, left: 2 })
     expect(riskCopy(banner as Extract<typeof banner, { show: true }>)).toEqual({
       title: "Your 7-week streak is at risk",
-      line: "2 chores left. The week closes Monday at noon.",
+      line: "2 chores left. Closes Mon at noon.",
     })
     expect(riskBanner(me(), MONDAY_NOON - 1).show).toBe(true)
   })
@@ -72,6 +82,17 @@ describe("recap copy", () => {
     expect(recapCards(recapPreview("CLEAN", true))).toEqual(["week", "records"])
     expect(rankingCopy(recapPreview("CLEAN").ranking!).line).toBe(
       "80 points behind Sam. Two on-time chores would have closed it.",
+    )
+  })
+})
+
+describe("welcomeStartCopy (F50)", () => {
+  it("doesn't call a first medal close before anything is done", () => {
+    const start = welcomePreview(false).start!
+    const fresh = { ...start, totalChores: 0, medalsUnlocked: 0, rarest: null }
+    expect(welcomeStartCopy(fresh).medals.detail).toBe("Finish chores to earn your first")
+    expect(welcomeStartCopy({ ...fresh, totalChores: 3 }).medals.detail).toBe(
+      "Your first one is close",
     )
   })
 })

@@ -2,7 +2,7 @@ import { dayKeyIn, formatLongWeekdayDate } from "@/lib/datetime"
 import type { AssignmentDTO } from "@/lib/household/chores"
 
 export type WeekSummaryState =
-  "OVERDUE" | "DUE_TODAY" | "ALL_COMPLETE" | "ON_TRACK" | "NO_ASSIGNMENTS"
+  "OVERDUE" | "DUE_TODAY" | "ALL_COMPLETE" | "ON_TRACK" | "NOT_STARTED" | "NO_ASSIGNMENTS"
 
 export type WeekSummaryCounts = {
   assigned: number
@@ -99,7 +99,7 @@ export const WEEK_SUMMARY_TEMPLATES: Record<WeekSummaryState, MessageTemplate[]>
     },
     {
       title: "Looking good so far.",
-      body: "Most of your week is already handled.",
+      body: "{completed} of {assigned} done this week.",
     },
     {
       title: "Solid work. Keep it rolling.",
@@ -108,6 +108,21 @@ export const WEEK_SUMMARY_TEMPLATES: Record<WeekSummaryState, MessageTemplate[]>
     {
       title: "The list is getting shorter.",
       body: "Exactly how we like it.",
+    },
+  ],
+  // Chores this week, none done, nothing due yet (F62): plain, no praise for work not done.
+  NOT_STARTED: [
+    {
+      title: "Nothing due yet.",
+      body: "You have {assigned} {assignedChoreWord} later this week.",
+    },
+    {
+      title: "Your week is set.",
+      body: "{assigned} {assignedChoreWord} coming up. Nothing due today.",
+    },
+    {
+      title: "A calm start.",
+      body: "Nothing's due yet. {assigned} {assignedChoreWord} later this week.",
     },
   ],
   NO_ASSIGNMENTS: [
@@ -141,6 +156,7 @@ export function getWeekSummaryState(counts: WeekSummaryCounts): WeekSummaryState
   if (counts.overdue > 0) return "OVERDUE"
   if (counts.dueToday > 0) return "DUE_TODAY"
   if (counts.assigned > 0 && counts.completed === counts.assigned) return "ALL_COMPLETE"
+  if (counts.assigned > 0 && counts.completed === 0) return "NOT_STARTED"
   if (counts.assigned > 0) return "ON_TRACK"
   return "NO_ASSIGNMENTS"
 }
@@ -172,6 +188,7 @@ export function getWeekSummaryMessage(
   const template = WEEK_SUMMARY_TEMPLATES[state][getDailyMessageIndex(userId, dateKey, state)]
   const replacements: Record<string, string> = {
     assigned: String(counts.assigned),
+    assignedChoreWord: plural(counts.assigned, "chore"),
     completed: String(counts.completed),
     dueToday: String(counts.dueToday),
     dueTodayChoreWord: plural(counts.dueToday, "chore"),

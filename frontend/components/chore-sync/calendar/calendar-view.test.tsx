@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { CalendarDTO, CalendarItem } from "@/lib/household/calendar"
 import { CalendarView, type CalendarViewProps } from "./calendar-view"
 
-// "Late" compares with the clock: pin it to the fixtures' today (Thu Nov 26, 2026, 10 AM PT).
+// "Late" compares with the clock: pin it to the fixtures' today (Thu Nov 26, 2026, 10:00 AM PT).
 // Only Date is faked, so timers stay real.
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-11-26T18:00:00Z"), toFake: ["Date"] })
@@ -29,7 +29,7 @@ function item(overrides: Partial<CalendarItem> = {}): CalendarItem {
     kind: "CALENDAR",
     status: "PENDING",
     date: "2026-11-26",
-    // 9 PM in Halifax (UTC-4 in November).
+    // 9:00 PM in Halifax (UTC-4 in November).
     dueAt: "2026-11-27T01:00:00Z",
     assignees: [farhan],
     projected: false,
@@ -158,8 +158,8 @@ describe("Week", () => {
   it("shows the time for a chore to do and a tick instead for a done one", () => {
     renderView()
     const today = dayRow("2026-11-26")
-    expect(within(today).getByRole("button", { name: "Wash dishes, Farhan, 9 PM" })).toBeTruthy()
-    expect(within(today).getByText("8 PM")).toBeTruthy()
+    expect(within(today).getByRole("button", { name: "Wash dishes, Farhan, 9:00 PM" })).toBeTruthy()
+    expect(within(today).getByText("8:00 PM")).toBeTruthy()
     const done = dayRow("2026-11-24")
     expect(within(done).getByLabelText("Done")).toBeTruthy()
     expect(within(done).queryByText(/PM/)).toBeNull()
@@ -167,7 +167,7 @@ describe("Week", () => {
 
   it("opens the action sheet for a stored chore; projected ones aren't buttons", () => {
     const props = renderView()
-    fireEvent.click(screen.getByRole("button", { name: "Take out garbage, Rubayet, 8 PM" }))
+    fireEvent.click(screen.getByRole("button", { name: "Take out garbage, Rubayet, 8:00 PM" }))
     expect(props.onOpenItem).toHaveBeenCalledWith("a-2")
     expect(within(dayRow("2026-11-29")).queryByRole("button", { name: /Wash dishes/ })).toBeNull()
     expect(dayRow("2026-11-29").textContent).toContain("planned")
@@ -212,7 +212,7 @@ describe("Week", () => {
     const sheet = screen.getByRole("dialog", { name: "Show chores for" })
     const options = within(sheet).getAllByRole("button")
     expect(options.map((option) => option.textContent)).toEqual(["Everyone", "FFarhan", "RRubayet"])
-    expect(sheet.querySelector('[data-color="sky"]')?.textContent).toContain("R")
+    expect(sheet.querySelector('[data-color="pink"]')?.textContent).toContain("R")
     fireEvent.click(options[2])
     expect(props.onFilterChange).toHaveBeenCalledWith("rubayet")
   })

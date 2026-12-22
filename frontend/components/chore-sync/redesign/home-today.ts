@@ -500,7 +500,18 @@ export function houseToday(input: HomeTodayInput): HomeHouseToday | null {
   }
 }
 
-/** The jobs list's right side: "Asked 1h" when someone asked, else how long it has waited. */
+/**
+ * A job is waiting on someone once it's asked for (flagged) or past its backstop (F55); until
+ * then it's simply there for when it's needed.
+ */
+function jobWaiting(assignment: AssignmentDTO) {
+  return Boolean(assignment.flag) || assignment.overdue
+}
+
+/**
+ * The jobs list's right side: "Asked 1h" when someone asked, how long it has waited once past its
+ * backstop, else "When needed".
+ */
 function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow {
   const { viewerId, now } = input
   const turn = jobTurn(assignment)
@@ -520,9 +531,11 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
     state: assignment.overdue ? (isNeedsDoingDue(assignment) ? "needs" : "overdue") : "due",
     meta: flag
       ? `Asked ${shortSince(flag.at, now)}`
-      : since
-        ? `Waiting ${shortSince(since, now)}`
-        : "Waiting",
+      : !assignment.overdue
+        ? "When needed"
+        : since
+          ? `Waiting ${shortSince(since, now)}`
+          : "Waiting",
     thanks: null,
     thanksDetail: assignment.title,
     canUndo: false,
@@ -532,15 +545,22 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
 /** One collapsed row for the open jobs that aren't already in Yours today; null when none wait. */
 export function jobsSummary(input: HomeTodayInput): HomeJobsSummary | null {
   const open = input.jobs.filter((assignment) => assignment.status === "PENDING")
-  const waiting = open.filter((assignment) => !isViewersTurn(assignment, input.viewerId))
-  if (waiting.length === 0) return null
-  const first = waiting[0]
+  const others = open.filter((assignment) => !isViewersTurn(assignment, input.viewerId))
+  if (others.length === 0) return null
+  const waiting = others.filter(jobWaiting)
+  const first = waiting[0] ?? others[0]
   const turn = jobTurn(first)
   const whose = !turn ? "nobody's turn" : firstName(turn.displayName)
   return {
-    count: waiting.length,
-    label: `${waiting.length} WAITING`,
-    line: `${waiting.length} waiting · ${first.title} (${whose})`,
+    count: others.length,
+    label:
+      waiting.length > 0
+        ? `${waiting.length} WAITING`
+        : `${others.length} ${others.length === 1 ? "JOB" : "JOBS"}`,
+    line:
+      waiting.length > 0
+        ? `${waiting.length} waiting · ${first.title} (${whose})`
+        : `${others.length} when needed · ${first.title} (${whose})`,
     rows: open.map((assignment) => jobRow(assignment, input)),
   }
 }

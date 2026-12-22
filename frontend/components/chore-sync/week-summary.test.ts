@@ -65,6 +65,16 @@ describe("YOUR WEEK summary", () => {
     )
   })
 
+  it("is neutral for a week with chores but nothing done or due yet (F62)", () => {
+    const counts = { assigned: 1, completed: 0, dueToday: 0, overdue: 0 }
+    expect(getWeekSummaryState(counts)).toBe("NOT_STARTED")
+    for (let day = 1; day <= 7; day++) {
+      const message = getWeekSummaryMessage("NOT_STARTED", counts, "new-member", `2026-12-0${day}`)
+      expect(`${message.title} ${message.body}`).not.toMatch(/handled|Looking good|progress/i)
+      expect(message.body).toMatch(/1 chore\b/)
+    }
+  })
+
   it("keeps exactly five approved templates for each presentation state", () => {
     for (const state of [
       "OVERDUE",

@@ -30,6 +30,7 @@ vi.mock("@/lib/household/household-context", () => ({
 
 vi.mock("@/lib/household/chores", () => ({
   categoryIcon: () => "🧹",
+  DEFAULT_CATEGORY_ICON: "general",
   choreApi: {
     list: mocks.list,
     options: mocks.options,

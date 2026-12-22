@@ -7,6 +7,7 @@ import { useChoreSync } from "@/lib/chore-sync/store"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { householdApi } from "@/lib/household/api"
 import { joinOrderColors } from "@/lib/household/calendar"
+import { memberInitials } from "@/lib/names"
 import type { Household } from "@/lib/household/api"
 import { useHouseholds } from "@/lib/household/household-context"
 import { progressApi, type ProgressMe } from "./api"
@@ -34,6 +35,8 @@ type ProgressContextValue = {
   viewerName: string
   /** The member's colour token by join order (calendar colours); "neutral" when unknown. */
   colorFor: (userId: string) => string
+  /** A member's avatar letters, two when housemates share an initial (F63); null if unknown. */
+  initialsFor?: (userId: string) => string | null
   refresh: () => void
   /** Opens Profile (the avatar ring is the way in while Progress is on). */
   openProfile: () => void
@@ -105,7 +108,10 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     status: ProgressStatus
     me: ProgressMe | null
   }> | null>(null)
-  const [colors, setColors] = useState<Keyed<{ byUser: Map<string, string> }> | null>(null)
+  const [colors, setColors] = useState<Keyed<{
+    byUser: Map<string, string>
+    initials: Map<string, string>
+  }> | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
   const sequence = useRef(0)
   const refresh = useCallback(() => setRefreshTick((tick) => tick + 1), [])
@@ -166,7 +172,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       .then((members) => {
         if (!live) return
         // Join order, as the household calendar colours members.
-        setColors({ key, byUser: joinOrderColors(members) })
+        setColors({ key, byUser: joinOrderColors(members), initials: memberInitials(members) })
       })
       .catch(() => {
         // Neutral faces; everything else still works.
@@ -180,6 +186,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     const current = loaded && loaded.key === key ? loaded : null
     const status: ProgressStatus = !householdId ? "disabled" : current ? current.status : "loading"
     const byUser = colors && colors.key === key ? colors.byUser : null
+    const initials = colors && colors.key === key ? colors.initials : null
     return {
       status,
       enabled: status === "enabled",
@@ -191,6 +198,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       viewerId: userId,
       viewerName: user?.displayName ?? "",
       colorFor: (id: string) => byUser?.get(id) ?? "neutral",
+      initialsFor: (id: string) => initials?.get(id) ?? null,
       refresh,
       openProfile: () => navigate("profile"),
     }

@@ -277,13 +277,27 @@ describe("Household jobs", () => {
     const mine = a("mine", { kind: "AS_NEEDED", turn: ME, title: "Recycling" })
     const kazi = a("kazi", { kind: "AS_NEEDED", turn: KAZI, assignees: [KAZI], title: "Bins" })
     const summary = jobsSummary(input({ jobs: [kazi, mine] }))!
+    // F55: a fresh job isn't waiting on anyone until it's asked for or past its backstop.
     expect(summary).toMatchObject({
       count: 1,
+      label: "1 JOB",
+      line: "1 when needed · Bins (Kazi)",
+    })
+    expect(summary.rows.map((row) => [row.id, row.meta])).toEqual([
+      ["kazi", "When needed"],
+      ["mine", "When needed"],
+    ])
+    expect(jobsSummary(input({ jobs: [mine] }))).toBeNull()
+
+    const asked = {
+      ...kazi,
+      flag: { at: new Date(NOW).toISOString(), byUserId: "me", byDisplayName: "Alex" },
+    }
+    expect(jobsSummary(input({ jobs: [asked, mine] }))).toMatchObject({
       label: "1 WAITING",
       line: "1 waiting · Bins (Kazi)",
     })
-    expect(summary.rows.map((row) => row.id)).toEqual(["kazi", "mine"])
-    expect(jobsSummary(input({ jobs: [mine] }))).toBeNull()
+    expect(jobsSummary(input({ jobs: [{ ...kazi, overdue: true }] }))?.label).toBe("1 WAITING")
   })
 })
 

@@ -94,6 +94,26 @@ export function formatClockTime(input: DateInput, timeZone?: string | null) {
   return display(input, timeZone, CLOCK)
 }
 
+/**
+ * The time a chore is due by, as {@link formatClockTime} ("8:00 PM"), or null when it has no time
+ * to show: no deadline; an all-day chore (no due time set, so its deadline is the end of its day,
+ * 23:59 in the household's zone); or a "When needed" job, whose backstop is a day, not a time.
+ */
+export function dueClockTime(
+  dueAt: DateInput | null | undefined,
+  timeZone?: string | null,
+  kind?: string | null,
+) {
+  if (dueAt === null || dueAt === undefined || dueAt === "") return null
+  if (kind === "AS_NEEDED") return null
+  const instant = toInstant(dueAt, timeZone)
+  if (!instant) return null
+  if (clockIn(instant.timeZone, instant.date) === END_OF_DAY) return null
+  return formatClockTime(instant.date, instant.timeZone)
+}
+
+const END_OF_DAY = "23:59"
+
 /** "6 PM": the hour alone. */
 export function formatHour(input: DateInput, timeZone?: string | null) {
   return display(input, timeZone, { hour: "numeric", hour12: true })
@@ -202,4 +222,25 @@ export function hourIn(input: DateInput, timeZone?: string | null) {
 export function formatCountdown(milliseconds: number) {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000))
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+}
+
+/**
+ * A time zone as people say it: "Pacific Time (Los Angeles)" for "America/Los_Angeles". Uses
+ * Intl's generic zone name and the IANA city; falls back to the IANA id when Intl has no name for
+ * it (or only an offset such as "GMT+05:30") or doesn't know the zone.
+ */
+export function formatTimeZoneName(timeZone: string | null | undefined) {
+  if (!timeZone) return ""
+  let name = ""
+  try {
+    name =
+      new Intl.DateTimeFormat(LOCALE, { timeZone, timeZoneName: "longGeneric" })
+        .formatToParts(new Date())
+        .find((part) => part.type === "timeZoneName")?.value ?? ""
+  } catch {
+    return timeZone
+  }
+  if (!name || /^GMT|^UTC/.test(name)) return timeZone
+  const city = timeZone.split("/").pop()?.replace(/_/g, " ") ?? ""
+  return city && city !== timeZone ? `${name} (${city})` : name
 }

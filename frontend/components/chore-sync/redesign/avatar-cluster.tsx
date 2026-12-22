@@ -10,7 +10,7 @@ import styles from "./avatar-cluster.module.css"
  * Progress loads or is off): one face, two overlapping, and a "+N" badge for three or more.
  */
 export function AvatarCluster({ people, size }: { people: HomeFaces; size: 32 | 38 }) {
-  const { colorFor } = useProgress()
+  const { colorFor, initialsFor } = useProgress()
   return (
     <span
       aria-hidden="true"
@@ -26,7 +26,7 @@ export function AvatarCluster({ people, size }: { people: HomeFaces; size: 32 | 
             key={`${face.userId ?? "none"}-${index}`}
             style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}
           >
-            {face.initial}
+            {(face.userId && initialsFor?.(face.userId)) || face.initial}
           </span>
         )
       })}

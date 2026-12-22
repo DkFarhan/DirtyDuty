@@ -1,6 +1,7 @@
 "use client"
 
 import { formatClockTime } from "@/lib/datetime"
+import { firstName } from "@/lib/names"
 import { useEffect, useId, useRef, useState } from "react"
 import {
   Bell,
@@ -318,7 +319,8 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
                     "Everyone has seen it now."
                   ) : (
                     <>
-                      You can remind {unseen.length === 1 ? unseen[0].displayName : "them"} again at{" "}
+                      You can remind{" "}
+                      {unseen.length === 1 ? firstName(unseen[0].displayName) : "them"} again at{" "}
                       {formatClockTime(post.viewer.remindAgainAt, timeZone)}.
                     </>
                   )}

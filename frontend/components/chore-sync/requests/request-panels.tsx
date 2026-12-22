@@ -15,6 +15,7 @@ import {
   type RequestCandidates,
 } from "@/lib/household/requests"
 import { categoryIcon } from "@/lib/household/category-icons"
+import { firstName } from "@/lib/names"
 import styles from "./request-panels.module.css"
 
 type PanelProps = {
@@ -85,7 +86,7 @@ export function HandoffPanel({ assignment, householdId, householdTimezone, onSen
         swapOccurrenceId: null,
       })
       const name = options.find((option) => option.userId === target)?.name
-      onSent(request, name ? `Asked ${name}.` : "Asked everyone who can take it.")
+      onSent(request, name ? `Asked ${firstName(name)}.` : "Asked everyone who can take it.")
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to send the request.")
       setSending(false)
@@ -200,7 +201,7 @@ export function SwapPanel({ assignment, householdId, householdTimezone, onSent }
         targetUserId: picked.person.userId,
         swapOccurrenceId: picked.occurrence.id,
       })
-      onSent(request, `Asked ${picked.person.displayName} to swap.`)
+      onSent(request, `Asked ${firstName(picked.person.displayName)} to swap.`)
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to send the request.")
       setSending(false)
@@ -275,7 +276,7 @@ export function SwapPanel({ assignment, householdId, householdTimezone, onSent }
         {sending
           ? "Sending…"
           : picked
-            ? `Ask ${picked.person.displayName} to swap`
+            ? `Ask ${firstName(picked.person.displayName)} to swap`
             : "Choose a chore to swap"}
       </button>
     </div>

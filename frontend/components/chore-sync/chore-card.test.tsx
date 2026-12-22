@@ -30,7 +30,7 @@ const assignment: AssignmentDTO = {
 
 describe("assignment assignee formatting", () => {
   it("shows the current user first by user ID while preserving other members' order", () => {
-    expect(assignmentAssigneeNames(assignment, "current-user")).toBe("You, Farhan Habib, Alex")
+    expect(assignmentAssigneeNames(assignment, "current-user")).toBe("You, Farhan, Alex")
   })
 
   it("describes assignments with no assignees", () => {

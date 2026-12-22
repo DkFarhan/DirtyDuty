@@ -604,7 +604,7 @@ describe("server-backed chore data", () => {
     expect(screen.queryByText("Completed")).toBeNull()
     expect(screen.queryByText("Rate")).toBeNull()
     expect(screen.queryByText("Rewards & streaks")).toBeNull()
-    expect(screen.getByRole("button", { name: "Help & Support" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Help & support" })).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }))
     expect(await screen.findByRole("heading", { name: "Edit profile" })).toBeTruthy()
@@ -630,7 +630,7 @@ describe("server-backed chore data", () => {
     await waitFor(() => expect(document.documentElement.classList.contains("light")).toBe(true))
     fireEvent.click(screen.getByRole("button", { name: "Back" }))
     expect(await screen.findByRole("heading", { name: user.displayName })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Help & Support" }))
+    fireEvent.click(screen.getByRole("button", { name: "Help & support" }))
     expect(await screen.findByRole("heading", { name: "Help & support" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Back" }))
     expect(await screen.findByRole("heading", { name: user.displayName })).toBeTruthy()

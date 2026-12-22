@@ -240,23 +240,17 @@ class WeekCloseIntegrationTest {
     OffsetDateTime sundayEvening = at(sunday, 19);
     UUID takenOver = chore(ana, dueAt, 2);
     UUID handedOver = chore(ana, dueAt, 2);
+    // Ana gave it away ten hours before (an accepted hand-off records the give-away, V52); the
+    // check reads the give-away, so it holds even once the request itself is gone.
     jdbc.update(
         """
-            INSERT INTO chore_requests
-                (household_id, type, status, requester_user_id, occurrence_id, occurrence_day,
-                 occurrence_due_at, occurrence_people, expires_at, resolved_at,
-                 resolved_by_user_id)
-            VALUES (?, 'HANDOFF', 'ACCEPTED', ?, ?, ?, ?, ARRAY[?::uuid], ?, ?, ?)
+            INSERT INTO occurrence_give_aways (occurrence_id, household_id, user_id, given_at)
+            VALUES (?, ?, ?, ?)
             """,
+        handedOver,
         householdId,
         ana,
-        handedOver,
-        sunday,
-        dueAt,
-        ana,
-        dueAt,
-        sundayEvening.minusHours(10),
-        ben);
+        sundayEvening.minusHours(10));
 
     // Ben (not on either chore) finishes both at 19:00 with the house at 0 of 2.
     UUID clutch = done(takenOver, ben, sundayEvening);

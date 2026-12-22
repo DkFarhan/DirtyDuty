@@ -336,6 +336,18 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* No one-word last lines ("…when you're / back.", "· 7:30 / AM") at phone widths (F59). */
+  p,
+  li,
+  h1,
+  h2,
+  h3,
+  h4,
+  dd,
+  figcaption,
+  label {
+    text-wrap: pretty;
+  }
   /* Canvas colour behind the iOS status bar, landscape side insets and rubber-band overscroll.
      Matches the theme-color values in app/layout.tsx and the top of the app screens. */
   html {

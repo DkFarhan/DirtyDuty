@@ -64,9 +64,9 @@ describe("ProfileScreenView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }))
     fireEvent.click(screen.getByRole("button", { name: /Notifications/ }))
-    fireEvent.click(screen.getByRole("button", { name: /Privacy & Security/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Privacy & security/ }))
     fireEvent.click(screen.getByRole("button", { name: /Appearance/ }))
-    fireEvent.click(screen.getByRole("button", { name: /Help & Support/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Help & support/ }))
     fireEvent.click(screen.getByRole("button", { name: "Home" }))
 
     expect(onEdit).toHaveBeenCalledOnce()

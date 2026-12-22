@@ -1,6 +1,6 @@
 "use client"
 
-import { formatLongDate } from "@/lib/datetime"
+import { formatLongDate, formatTimeZoneName } from "@/lib/datetime"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Bell, ChevronRight, LockKeyhole } from "lucide-react"
 import { ApiError } from "@/lib/auth/api"
@@ -481,7 +481,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                   {
                     <>
                       <span>TIMEZONE</span>
-                      <strong>{settings.timezone}</strong>
+                      <strong>{formatTimeZoneName(settings.timezone)}</strong>
                     </>
                   }
                 </div>

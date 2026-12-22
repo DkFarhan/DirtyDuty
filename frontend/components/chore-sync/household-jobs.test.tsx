@@ -207,7 +207,9 @@ describe("household jobs (When needed) on Home and My Chores", () => {
 
     const section = await screen.findByRole("region", { name: "Household jobs" })
     fireEvent.click(
-      within(section).getByRole("button", { name: "Household jobs, 1 waiting · Garbage (Ben)" }),
+      within(section).getByRole("button", {
+        name: "Household jobs, 1 when needed · Garbage (Ben)",
+      }),
     )
     fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
 
@@ -248,7 +250,9 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     await startAtHome()
 
     const section = await screen.findByRole("region", { name: "Household jobs" })
-    fireEvent.click(within(section).getByRole("button", { name: /waiting · Garbage/ }))
+    fireEvent.click(
+      within(section).getByRole("button", { name: /(waiting|when needed) · Garbage/ }),
+    )
     fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
     const sheet = screen.getByRole("dialog", { name: "Garbage" })
     fireEvent.click(within(sheet).getByRole("button", { name: "Needs doing" }))
@@ -279,7 +283,9 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     await startAtHome()
 
     const section = await screen.findByRole("region", { name: "Household jobs" })
-    fireEvent.click(within(section).getByRole("button", { name: /waiting · Garbage/ }))
+    fireEvent.click(
+      within(section).getByRole("button", { name: /(waiting|when needed) · Garbage/ }),
+    )
     fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
     const sheet = screen.getByRole("dialog", { name: "Garbage" })
     expect(within(sheet).getByRole("button", { name: "Needs doing" })).toBeTruthy()
@@ -533,7 +539,9 @@ describe("household jobs (When needed) on Home and My Chores", () => {
     await startAtHome()
 
     const section = await screen.findByRole("region", { name: "Household jobs" })
-    fireEvent.click(within(section).getByRole("button", { name: /waiting · Garbage/ }))
+    fireEvent.click(
+      within(section).getByRole("button", { name: /(waiting|when needed) · Garbage/ }),
+    )
     fireEvent.click(within(section).getByRole("button", { name: /^Garbage, Ben's turn/ }))
     const sheet = screen.getByRole("dialog", { name: "Garbage" })
     expect(

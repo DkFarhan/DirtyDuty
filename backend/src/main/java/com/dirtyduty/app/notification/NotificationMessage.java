@@ -14,4 +14,21 @@ public record NotificationMessage(
     UUID referenceId,
     OffsetDateTime scheduledAt,
     OffsetDateTime expiresAt,
-    String deduplicationKey) {}
+    String deduplicationKey) {
+
+  /** The same message, to be delivered at {@code at}. */
+  public NotificationMessage scheduledFor(OffsetDateTime at) {
+    return new NotificationMessage(
+        recipientUserId,
+        type,
+        category,
+        priority,
+        title,
+        message,
+        referenceType,
+        referenceId,
+        at,
+        expiresAt,
+        deduplicationKey);
+  }
+}

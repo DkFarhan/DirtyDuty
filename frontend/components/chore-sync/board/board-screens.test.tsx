@@ -145,7 +145,7 @@ async function renderForm() {
 
 describe("Board", () => {
   beforeEach(() => {
-    // Monday, November 23 2026, 10 AM UTC.
+    // Monday, November 23 2026, 10:00 AM UTC.
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-11-23T10:00:00Z"))
     for (const mock of Object.values(mocks)) {
@@ -175,7 +175,7 @@ describe("Board", () => {
     fireEvent.change(within(sheet).getByLabelText("Date"), { target: { value: "2026-11-26" } })
     fireEvent.click(within(sheet).getByRole("switch", { name: /All day/ }))
     fireEvent.click(within(sheet).getByRole("button", { name: "Done" }))
-    expect(row("When").textContent).toContain("Thu, Nov 26 · 10 AM")
+    expect(row("When").textContent).toContain("Thu, Nov 26 · 10:00 AM")
     expect(screen.getByTestId("board-post-summary").textContent).toBe(
       "Everyone gets it now, then a reminder Wed evening and Thu morning.",
     )
@@ -198,6 +198,25 @@ describe("Board", () => {
       },
     ])
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("board"))
+  })
+
+  it("asks before Cancel or Back drops a typed post, and warns before a reload (F57, F40)", async () => {
+    await renderForm()
+    // Nothing typed: Cancel just leaves.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(mocks.navigate).toHaveBeenCalledWith("board")
+    mocks.navigate.mockClear()
+
+    fireEvent.change(titleInput(), { target: { value: "Plumber coming" } })
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    const dialog = screen.getByRole("dialog", { name: "Discard this post?" })
+    expect(mocks.navigate).not.toHaveBeenCalled()
+    const unload = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }))
+    expect(mocks.navigate).toHaveBeenCalledWith("board")
   })
 
   it("posts an urgent heads-up that notifies everyone even during quiet hours", async () => {

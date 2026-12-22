@@ -515,7 +515,7 @@ describe("chore recurrence form", () => {
       }
       fireEvent.click(within(custom).getByRole("button", { name: "After N times" }))
       expect(within(custom).getByTestId("custom-summary").textContent).toBe(
-        "Every 2 weeks on Mon and Thu, Nov to Mar, 10 times at 6 PM",
+        "Every 2 weeks on Mon and Thu, Nov to Mar, 10 times at 6:00 PM",
       )
       fireEvent.click(within(custom).getByRole("button", { name: "Use this schedule" }))
       fireEvent.click(screen.getByRole("button", { name: "Done" }))
@@ -567,7 +567,9 @@ describe("chore recurrence form", () => {
     expect(
       within(custom).getByRole("button", { name: "Monday" }).getAttribute("aria-pressed"),
     ).toBe("true")
-    expect(within(custom).getByTestId("custom-summary").textContent).toBe("Weekly on Mon at 6 PM")
+    expect(within(custom).getByTestId("custom-summary").textContent).toBe(
+      "Weekly on Mon at 6:00 PM",
+    )
   })
 
   it("keeps a schedule it cannot represent and shows it as Custom", async () => {
