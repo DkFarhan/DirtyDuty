@@ -58,6 +58,9 @@ public class LegalAcceptanceFilter extends OncePerRequestFilter {
 
   private boolean isBusinessApi(HttpServletRequest request) {
     String path = RequestPaths.of(request);
-    return path.startsWith("/api/") && !path.startsWith("/api/auth/");
+    // The usage beacon isn't business data; it answers 204 whatever happens.
+    return path.startsWith("/api/")
+        && !path.startsWith("/api/auth/")
+        && !path.equals("/api/events");
   }
 }

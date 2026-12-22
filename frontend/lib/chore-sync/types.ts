@@ -30,6 +30,7 @@ export type Screen =
   | "appearance"
   | "privacy-security"
   | "help-support"
+  | "insights"
   | "away-mode"
   | "legal-acceptance"
 

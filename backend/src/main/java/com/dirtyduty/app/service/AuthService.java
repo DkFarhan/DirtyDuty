@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.dto.auth.OwnedHouseholdResponse;
 import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.dto.auth.RegisterResponse;
@@ -39,6 +40,7 @@ public class AuthService {
   private final PersistentAuthRateLimiter rateLimiter;
   private final MembershipExitCleanupService membershipExitCleanupService;
   private final EntityManager entityManager;
+  private final ProductEvents productEvents;
 
   public AuthService(
       UserRepository userRepository,
@@ -51,7 +53,8 @@ public class AuthService {
       EmailVerificationService emailVerificationService,
       PersistentAuthRateLimiter rateLimiter,
       MembershipExitCleanupService membershipExitCleanupService,
-      EntityManager entityManager) {
+      EntityManager entityManager,
+      ProductEvents productEvents) {
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.jdbcTemplate = jdbcTemplate;
@@ -63,6 +66,7 @@ public class AuthService {
     this.rateLimiter = rateLimiter;
     this.membershipExitCleanupService = membershipExitCleanupService;
     this.entityManager = entityManager;
+    this.productEvents = productEvents;
   }
 
   @Transactional
@@ -107,6 +111,7 @@ public class AuthService {
 
     try {
       User savedUser = userRepository.saveAndFlush(user);
+      productEvents.accountCreated(savedUser.getId(), ProductEvents.METHOD_EMAIL);
       return new RegisterResponse(
           savedUser.getId(), savedUser.getDisplayName(), savedUser.getEmail());
     } catch (DataIntegrityViolationException ex) {
@@ -254,6 +259,8 @@ public class AuthService {
     jdbcTemplate.update(
         "UPDATE chore_step_ticks SET ticked_by_user_id=NULL WHERE ticked_by_user_id=?",
         user.getId());
+    // Usage analytics keep counting the events, no longer linked to the account or household.
+    productEvents.forgetUser(user.getId());
     String deletedEmail = "deleted-" + UUID.randomUUID() + "@deleted.local";
     user.setEmail(deletedEmail);
     user.setDisplayName("Deleted User");

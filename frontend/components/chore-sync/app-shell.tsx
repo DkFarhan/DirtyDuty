@@ -32,6 +32,7 @@ import { ForgotPasswordScreen } from "./screens/forgot-password-screen"
 import { ResetPasswordScreen } from "./screens/reset-password-screen"
 import { LegalAcceptanceScreen } from "./screens/legal-acceptance-screen"
 import { AppearanceScreen } from "./screens/appearance-screen"
+import { InsightsScreen } from "./screens/insights-screen"
 import { EmailVerificationScreen } from "./screens/email-verification-screen"
 import { DisplayNamePersonalizationScreen } from "./screens/display-name-personalization-screen"
 import { AppLaunchGate } from "./launch-experience"
@@ -303,6 +304,8 @@ function ScreenRouter() {
       return <ProfileScreen theme={resolvedTheme} />
     case "appearance":
       return <AppearanceScreen theme={resolvedTheme} />
+    case "insights":
+      return <InsightsScreen theme={resolvedTheme} />
     case "household-settings":
       return <HouseholdSettingsScreen theme={resolvedTheme} />
     case "notifications":

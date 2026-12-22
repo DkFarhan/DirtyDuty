@@ -1,5 +1,7 @@
 package com.dirtyduty.app.controller;
 
+import com.dirtyduty.app.analytics.InsightsAccess;
+import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.config.AuthFeatureConfiguration;
 import com.dirtyduty.app.dto.auth.AuthProvidersResponse;
 import com.dirtyduty.app.dto.auth.ChangePasswordRequest;
@@ -75,6 +77,9 @@ public class AuthController {
   private final LegalAcceptanceService legalAcceptanceService;
   private final PasswordLoginProtectionService loginProtection;
   private final EmailVerificationService emailVerificationService;
+  private final ProductEvents productEvents;
+  private final InsightsAccess insightsAccess;
+  private final java.time.Clock clock;
 
   public AuthController(
       AuthService authService,
@@ -89,7 +94,10 @@ public class AuthController {
       RecentReauthenticationService recentReauthenticationService,
       LegalAcceptanceService legalAcceptanceService,
       PasswordLoginProtectionService loginProtection,
-      EmailVerificationService emailVerificationService) {
+      EmailVerificationService emailVerificationService,
+      ProductEvents productEvents,
+      InsightsAccess insightsAccess,
+      java.time.Clock clock) {
     this.authService = authService;
     this.authenticationManager = authenticationManager;
     this.securityContextRepository = securityContextRepository;
@@ -103,6 +111,9 @@ public class AuthController {
     this.legalAcceptanceService = legalAcceptanceService;
     this.loginProtection = loginProtection;
     this.emailVerificationService = emailVerificationService;
+    this.productEvents = productEvents;
+    this.insightsAccess = insightsAccess;
+    this.clock = clock;
   }
 
   @PostMapping("/register")
@@ -166,6 +177,10 @@ public class AuthController {
         authentication.getName(), request.code(), httpRequest.getRemoteAddr())) {
       throw new com.dirtyduty.app.exception.EmailVerificationInvalidCodeException();
     }
+    // verify() has committed by now.
+    userRepository
+        .findByEmailIgnoreCase(authentication.getName())
+        .ifPresent(user -> productEvents.emailVerified(user.getId()));
     return ResponseEntity.noContent().build();
   }
 
@@ -194,6 +209,8 @@ public class AuthController {
     } catch (PasswordResetSamePasswordException exception) {
       return ResponseEntity.badRequest().body(java.util.Map.of("message", exception.getMessage()));
     }
+    // Recovery verified the mailbox; completeRecovery() has committed by now.
+    productEvents.emailVerified(user.getId());
     Authentication authentication =
         authenticationManager.authenticate(
             new UsernamePasswordAuthenticationToken(user.getEmail(), request.newPassword()));
@@ -358,12 +375,53 @@ public class AuthController {
       Authentication authentication, BadCredentialsException failure) {}
 
   @GetMapping("/me")
-  public LoginResponse me(Authentication authentication) {
+  public LoginResponse me(Authentication authentication, HttpServletRequest request) {
     User user =
         userRepository
             .findByEmailIgnoreCase(authentication.getName())
             .orElseThrow(() -> new IllegalStateException("Authenticated user is unavailable"));
+    recordActive(user, request);
     return loginResponse(user);
+  }
+
+  static final String ACTIVE_DAY_ATTRIBUTE = "dd.productEvents.activeDay";
+
+  /**
+   * Usage analytics: an authenticated app load counts as active once per UTC day. The session
+   * remembers the day it was recorded (and when "came back after a week" is next due), so most
+   * loads cost nothing.
+   */
+  private void recordActive(User user, HttpServletRequest request) {
+    var session = request.getSession(false);
+    Instant now = clock.instant();
+    java.time.LocalDate today = now.atOffset(java.time.ZoneOffset.UTC).toLocalDate();
+    if (session != null
+        && session.getAttribute(ACTIVE_DAY_ATTRIBUTE) instanceof String cached
+        && covers(cached, now, today)) {
+      return;
+    }
+    ProductEvents.ActiveDay recorded = productEvents.active(user.getId());
+    if (recorded != null && session != null) {
+      String value =
+          recorded.day()
+              + "|"
+              + (recorded.returnSettled()
+                  ? "settled"
+                  : String.valueOf(recorded.returnDueAt().toEpochMilli()));
+      session.setAttribute(ACTIVE_DAY_ATTRIBUTE, value);
+    }
+  }
+
+  private static boolean covers(String cached, Instant now, java.time.LocalDate today) {
+    try {
+      String[] parts = cached.split("\\|", 2);
+      java.time.LocalDate day = java.time.LocalDate.parse(parts[0]);
+      boolean settled = parts[1].equals("settled");
+      Instant due = settled ? null : Instant.ofEpochMilli(Long.parseLong(parts[1]));
+      return new ProductEvents.ActiveDay(day, settled, due).coversNow(now, today);
+    } catch (RuntimeException exception) {
+      return false;
+    }
   }
 
   private LoginResponse loginResponse(User user) {
@@ -378,7 +436,8 @@ public class AuthController {
         user.getPasswordHash() != null,
         List.copyOf(providers),
         legalAcceptanceService.isAcceptanceRequired(user),
-        !user.isDisplayNamePersonalizationCompleted());
+        !user.isDisplayNamePersonalizationCompleted(),
+        insightsAccess.isAdmin(user));
   }
 
   private void clearPendingLink(jakarta.servlet.http.HttpSession session) {

@@ -109,7 +109,10 @@ class AuthControllerHttpTest {
             org.mockito.Mockito.mock(RecentReauthenticationService.class),
             org.mockito.Mockito.mock(LegalAcceptanceService.class),
             loginProtection,
-            emailVerificationService);
+            emailVerificationService,
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class),
+            new com.dirtyduty.app.analytics.InsightsAccess(""),
+            java.time.Clock.systemUTC());
     LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
     validator.afterPropertiesSet();
     mockMvc =

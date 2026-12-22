@@ -11,4 +11,5 @@ public record LoginResponse(
     boolean hasPassword,
     List<String> authProviders,
     boolean legalAcceptanceRequired,
-    boolean displayNamePersonalizationPending) {}
+    boolean displayNamePersonalizationPending,
+    boolean insightsAdmin) {}

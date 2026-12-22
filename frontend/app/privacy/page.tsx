@@ -389,6 +389,18 @@ export default function PrivacyPage() {
                 DirtyDuty does not intentionally store your DirtyDuty password in browser local
                 storage.
               </p>
+              <PolicySubheading>Usage analytics</PolicySubheading>
+              <p>
+                To understand how people sign up and set up their household, DirtyDuty records a few
+                usage events on its own servers: no third-party analytics, no tracking cookies and
+                no IP addresses are kept. Before you sign in, this is a random identifier kept in
+                your browser&apos;s local storage, not linked to your name or email, and it is not
+                sent at all if your browser has Global Privacy Control or Do Not Track turned on.
+                When you sign up or sign in, that identifier is linked to your account only to
+                measure the sign-up and setup steps. Individual events are deleted after 180 days
+                (daily totals are kept), and when you delete your account its events are removed
+                from it.
+              </p>
               <PolicySubheading>Service worker and PWA functionality</PolicySubheading>
               <p>
                 As a progressive web application, DirtyDuty may use a service worker and browser
