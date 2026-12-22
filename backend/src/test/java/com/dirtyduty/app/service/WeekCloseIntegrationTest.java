@@ -267,6 +267,45 @@ class WeekCloseIntegrationTest {
   }
 
   @Test
+  void aTurnHandedOffAgainRecentlyIsNotAClutchSave() {
+    LocalDate sunday = thisMonday.minusWeeks(2).plusDays(6);
+    OffsetDateTime sundayEvening = at(sunday, 19);
+    UUID turn = chore(ana, at(sunday, 17), 2);
+    // Ana first gave it away days ago (the give-away keeps that first time), got it back, and
+    // handed it off again ten hours before: only the accepted request shows the repeat.
+    jdbc.update(
+        """
+            INSERT INTO occurrence_give_aways (occurrence_id, household_id, user_id, given_at)
+            VALUES (?, ?, ?, ?)
+            """,
+        turn,
+        householdId,
+        ana,
+        sundayEvening.minusDays(4));
+    jdbc.update(
+        """
+            INSERT INTO chore_requests
+                (household_id, type, status, requester_user_id, occurrence_id, occurrence_day,
+                 occurrence_people, expires_at, created_at, resolved_at)
+            VALUES (?, 'HANDOFF', 'ACCEPTED', ?, ?, ?, CAST(? AS uuid[]), ?, ?, ?)
+            """,
+        householdId,
+        ana,
+        turn,
+        sunday,
+        "{" + ana + "}",
+        sundayEvening,
+        sundayEvening.minusHours(11),
+        sundayEvening.minusHours(10));
+
+    UUID completion = done(turn, ben, sundayEvening);
+    scoringSpy.scoreCompletion(completion);
+
+    assertThat(points(completion, "CHORE_COMPLETED")).isEqualTo(20);
+    assertThat(points(completion, "CLUTCH_SAVE")).isNull();
+  }
+
+  @Test
   void aFailingClutchEvaluationKeepsTheBasePoints() {
     LocalDate sunday = thisMonday.minusWeeks(2).plusDays(6);
     UUID completion = done(chore(ana, at(sunday, 17), 2), ben, at(sunday, 19));

@@ -215,6 +215,13 @@ describe("PrivacySecurityScreen", () => {
     expect(mocks.navigate).toHaveBeenCalledWith("welcome")
   })
 
+  it("tells an owner both ways to leave a household behind", () => {
+    render(<PrivacySecurityScreen />)
+    expect(
+      screen.getByText("If you own a household, you'll pass it on or delete it first."),
+    ).toBeTruthy()
+  })
+
   it("requires acknowledgement, full email, and password before reviewing deletion", async () => {
     mocks.deleteAccount.mockResolvedValue(undefined)
     render(<PrivacySecurityScreen />)

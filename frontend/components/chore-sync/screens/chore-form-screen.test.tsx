@@ -858,7 +858,7 @@ describe("ChoreFormScreen · quick create", () => {
       expect(document.activeElement).not.toBe(nameInput())
       expect(screen.getByRole("heading", { name: "Take out garbage" })).toBeTruthy()
       expect(await screen.findByText("Your turn")).toBeTruthy()
-      expect(screen.getByText("Due by Mon")).toBeTruthy()
+      expect(screen.getByText("Due Mon, Nov 16 by 8:00 PM")).toBeTruthy()
       expect(screen.getByText("Last done yesterday by Rubayet")).toBeTruthy()
       expect(screen.queryByRole("list", { name: "Popular" })).toBeNull()
       expect(row("How often").textContent).toContain("Custom")

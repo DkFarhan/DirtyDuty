@@ -962,11 +962,17 @@ public class ChoreRequestService {
       return day;
     }
     java.time.LocalTime due = occurrence.dueAt().atZoneSameInstant(occurrence.zone()).toLocalTime();
-    // An all-day chore's deadline is the end of its day: it has no time to show.
-    if (due.equals(OccurrenceService.END_OF_DAY)) {
+    // An open copy with no due time gets the end of its day as its deadline: no time to show. A
+    // calendar chore without a time has no deadline at all, so its 11:59 PM is a real time.
+    if (isOpenCopy(occurrence.kind()) && due.equals(OccurrenceService.END_OF_DAY)) {
       return day;
     }
     return day + " by " + due.format(TIME);
+  }
+
+  /** A missing kind is an older calendar row. */
+  private static boolean isOpenCopy(String kind) {
+    return kind != null && !"CALENDAR".equals(kind);
   }
 
   private static String shortDay(Occurrence occurrence) {

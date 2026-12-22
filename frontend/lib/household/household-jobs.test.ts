@@ -105,12 +105,25 @@ describe("household job cards", () => {
 
   it("words times in the household's time zone", () => {
     // A backstop is a day, never a clock time (F54).
-    expect(deadlineWords("2026-11-15T01:00:00Z", "America/Halifax", now)).toBe("today")
+    expect(deadlineWords("2026-11-15T01:00:00Z", "America/Halifax", now, "AS_NEEDED")).toBe("today")
     // "When needed" deadlines roll from the completion instant, seconds and all.
-    expect(deadlineWords("2026-11-15T21:05:42.318Z", "America/Halifax", now)).toBe("tomorrow")
-    expect(deadlineWords("2026-11-18T15:47:00Z", "America/Halifax", now)).toBe("by Wed")
-    expect(deadlineWords("2026-11-25T15:47:00Z", "America/Halifax", now)).toBe("by Wed, Nov 25")
-    expect(deadlineWords("2026-11-12T15:47:00Z", "America/Halifax", now)).toBe("Thu, Nov 12")
+    expect(deadlineWords("2026-11-15T21:05:42.318Z", "America/Halifax", now, "AS_NEEDED")).toBe(
+      "tomorrow",
+    )
+    expect(deadlineWords("2026-11-18T15:47:00Z", "America/Halifax", now, "AS_NEEDED")).toBe(
+      "by Wed",
+    )
+    expect(deadlineWords("2026-11-25T15:47:00Z", "America/Halifax", now, "AS_NEEDED")).toBe(
+      "by Wed, Nov 25",
+    )
+    expect(deadlineWords("2026-11-12T15:47:00Z", "America/Halifax", now, "AS_NEEDED")).toBe(
+      "Thu, Nov 12",
+    )
+    // A timed chore keeps its time; an all-day one (no time, or an open copy's 23:59) its day.
+    const zone = "America/Halifax"
+    expect(deadlineWords("2026-11-14T22:00:00Z", zone, now, "CALENDAR")).toBe("by 6:00 PM today")
+    expect(deadlineWords("2026-11-15T22:00:00Z", zone, now)).toBe("by 6:00 PM tomorrow")
+    expect(deadlineWords("2026-11-15T03:59:00Z", zone, now, "AFTER_COMPLETION")).toBe("today")
     expect(timeAgo("2026-11-14T14:59:40Z", now)).toBe("just now")
     expect(timeAgo("2026-11-13T15:00:00Z", now)).toBe("yesterday")
   })

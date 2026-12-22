@@ -298,6 +298,11 @@ describe("Household jobs", () => {
       line: "1 waiting · Bins (Kazi)",
     })
     expect(jobsSummary(input({ jobs: [{ ...kazi, overdue: true }] }))?.label).toBe("1 WAITING")
+    // A backstop that passes after load turns it waiting with no refetch (overdue still false).
+    const passed = { ...kazi, overdue: false, dueAt: new Date(NOW - 60_000).toISOString() }
+    const late = jobsSummary(input({ jobs: [passed] }))!
+    expect(late.label).toBe("1 WAITING")
+    expect(late.rows[0].meta).not.toBe("When needed")
   })
 })
 
@@ -312,6 +317,13 @@ describe("the housemate sheet", () => {
     })
   const sheet = (assignment: AssignmentDTO) =>
     housemateSheetView(assignment, ME.userId, "UTC", NOW, (item) => item.title)
+
+  it("gives a timed chore's time and an all-day chore's day", () => {
+    const later = (dueAt: string | null, kind?: AssignmentDTO["kind"]) =>
+      sheet({ ...flaggable(null), dueAt, overdue: false, kind })
+    expect(later("2026-12-04T22:00:00Z").statusText).toBe("Due by 10:00 PM today")
+    expect(later("2026-12-04T23:59:00Z", "AFTER_COMPLETION").statusText).toBe("Due today")
+  })
 
   it("offers only Needs doing on an overdue chore, then Reminder sent until the 2-hour window ends", () => {
     expect(sheet(flaggable(null))).toMatchObject({

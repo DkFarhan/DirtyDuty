@@ -94,6 +94,7 @@ class QuietHoursIntegrationTest {
       jdbc.update("DELETE FROM board_posts WHERE household_id=?", id);
       jdbc.update("DELETE FROM board_lists WHERE household_id=?", id);
       jdbc.update("DELETE FROM chore_assignment_assignees WHERE household_id=?", id);
+      jdbc.update("DELETE FROM chore_completions WHERE household_id=?", id);
       jdbc.update("DELETE FROM chore_assignments WHERE household_id=?", id);
       jdbc.update(
           "DELETE FROM recurring_chore_assignment_announcements WHERE schedule_id IN"
@@ -267,6 +268,37 @@ class QuietHoursIntegrationTest {
                 + " do.");
     assertThat(pushesSent()).isEqualTo(1);
     assertThat(lastPushPayload()).contains("4 new chores assigned to you");
+  }
+
+  @Test
+  void aGroupStillPushesTheChoresLeftWhenItsFirstChoreIsDoneBeforeTheMorning() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID first = assignment("Wash the dishes", ana, null);
+    UUID second = assignment("Mop floors", ana, null);
+    UUID third = assignment("Water the plants", ana, null);
+    new TransactionTemplate(transactionManager)
+        .executeWithoutResult(
+            status -> {
+              assigned(first, ana);
+              assigned(second, ana);
+              assigned(third, ana);
+            });
+    assertThat(pushesSent()).isZero();
+
+    // Water the plants is done overnight (not the leader: nothing moves), then the first: its
+    // held push goes, but Mop floors still needs one, and the plants aren't named.
+    occurrenceService.complete(householdId, third, auth(ana));
+    occurrenceService.complete(householdId, first, auth(ana));
+    assertThat(delivery(first, ana)).containsEntry("status", "CANCELLED");
+    assertThat(delivery(second, ana)).containsEntry("status", "PENDING");
+    assertThat(inApp(second, ana)).isEqualTo("SENT");
+    // (Housemates hear about the completion at once; only Ana's morning push is counted.)
+    int before = pushesSent();
+
+    morning();
+    assertThat(pushesSent() - before).isEqualTo(1);
+    assertThat(lastPushPayload()).contains("Mop floors").doesNotContain("Water the plants");
   }
 
   @Test
@@ -835,6 +867,53 @@ class QuietHoursIntegrationTest {
     assertThat(coveringNotice(ana, doneMeanwhile)).isEqualTo("CANCELLED");
   }
 
+  @Test
+  void aCoveringNoticeForAnOverdueOpenCopyIsKeptForTheReturnMorning() {
+    LocalDate today = LocalDate.now(TORONTO);
+    jdbc.update(
+        "INSERT INTO member_away_periods (household_id, user_id, starts_on, ends_on)"
+            + " VALUES (?, ?, ?, ?)",
+        householdId,
+        ana,
+        today.minusDays(1),
+        today.plusDays(1));
+    // A "when needed" copy dated days ago and still open: overdue, not over.
+    UUID open = assignment("Bins", ana, null);
+    jdbc.update(
+        "UPDATE chore_assignments SET kind_snapshot='AS_NEEDED', away_from_user_id=?,"
+            + " scheduled_for=?, planned_for=? WHERE id=?",
+        ben,
+        today.minusDays(3),
+        today.minusDays(3),
+        open);
+    coveringTurn(ana, open);
+
+    // Due while she's still away: deferred again to her return morning, not dropped.
+    jdbc.update(
+        "UPDATE notifications SET scheduled_at=NOW() - INTERVAL '1 minute'"
+            + " WHERE recipient_user_id=? AND type='CHORE_COVERING'",
+        ana);
+    scheduler.run();
+    OffsetDateTime back = today.plusDays(2).atTime(8, 0).atZone(TORONTO).toOffsetDateTime();
+    Map<String, Object> row =
+        jdbc.queryForMap(
+            "SELECT status, scheduled_at FROM notifications"
+                + " WHERE recipient_user_id=? AND type='CHORE_COVERING'",
+            ana);
+    assertThat(row.get("status")).isEqualTo("PENDING");
+    assertThat(((java.sql.Timestamp) row.get("scheduled_at")).toInstant())
+        .isEqualTo(back.toInstant());
+
+    // Back, and the copy still needs doing: it's sent.
+    jdbc.update("DELETE FROM member_away_periods WHERE user_id=?", ana);
+    jdbc.update(
+        "UPDATE notifications SET scheduled_at=NOW() - INTERVAL '1 minute'"
+            + " WHERE recipient_user_id=? AND type='CHORE_COVERING'",
+        ana);
+    scheduler.run();
+    assertThat(coveringNotice(ana, open)).isEqualTo("SENT");
+  }
+
   /** The in-app status of the covering notice whose reference names {@code occurrence}. */
   private String coveringNotice(UUID recipient, UUID occurrence) {
     return jdbc.queryForObject(
@@ -1027,8 +1106,9 @@ class QuietHoursIntegrationTest {
 
   private String inApp(UUID referenceId, UUID recipient) {
     return jdbc.queryForObject(
+        // Same tie-break as delivery(): a post's own scheduled reminders share its created_at.
         "SELECT status FROM notifications WHERE reference_id=? AND recipient_user_id=?"
-            + " ORDER BY created_at DESC LIMIT 1",
+            + " ORDER BY created_at DESC, scheduled_at, id LIMIT 1",
         String.class,
         referenceId,
         recipient);

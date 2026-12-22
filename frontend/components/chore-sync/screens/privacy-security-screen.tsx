@@ -779,7 +779,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
         </section>
         {
           <p className={profileStyles.privacyDataHelper}>
-            If you own a household, you&apos;ll pass it on first.
+            If you own a household, you&apos;ll pass it on or delete it first.
           </p>
         }
       </main>

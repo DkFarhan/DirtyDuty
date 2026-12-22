@@ -162,8 +162,10 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   }, [householdId, key, refreshTick, choreRevision])
 
   // Member colours: separate and best-effort. Faces stay neutral until they arrive (or if this
-  // fails); it never holds Progress back.
+  // fails); it never holds Progress back. Re-read on refresh(), on household changes and when the
+  // viewer renames themselves, so initials follow renames (the key and live guards still apply).
   const enabledHere = loaded?.key === key && loaded.status === "enabled"
+  const viewerDisplayName = user?.displayName ?? ""
   useEffect(() => {
     if (!householdId || !key || !enabledHere) return
     let live = true
@@ -180,7 +182,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     return () => {
       live = false
     }
-  }, [enabledHere, householdId, key])
+  }, [enabledHere, householdId, key, refreshTick, choreRevision, viewerDisplayName])
 
   const value = useMemo<ProgressContextValue>(() => {
     const current = loaded && loaded.key === key ? loaded : null

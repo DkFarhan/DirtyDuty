@@ -126,10 +126,14 @@ describe("dueClockTime", () => {
     expect(dueClockTime("2026-12-16T15:30:00Z", zone, "CALENDAR")).toBe("7:30 AM")
   })
 
-  it("shows no time for an all-day chore, whose deadline is the end of its day", () => {
-    expect(dueClockTime("2026-12-17T07:59:00Z", zone)).toBeNull()
+  it("shows no time for an all-day chore: no deadline, or an open copy's end-of-day fallback", () => {
+    expect(dueClockTime(null, zone, "CALENDAR")).toBeNull()
     expect(dueClockTime("2026-12-17T07:59:00Z", zone, "AFTER_COMPLETION")).toBeNull()
-    expect(dueClockTime(null, zone)).toBeNull()
+  })
+
+  it("shows a calendar chore's explicit 11:59 PM", () => {
+    expect(dueClockTime("2026-12-17T07:59:00Z", zone, "CALENDAR")).toBe("11:59 PM")
+    expect(dueClockTime("2026-12-17T07:59:00Z", zone)).toBe("11:59 PM")
   })
 
   it("shows no time for a When needed backstop", () => {

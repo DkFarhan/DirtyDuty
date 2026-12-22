@@ -332,8 +332,18 @@ public class ProgressScoringService {
                 SELECT EXISTS (SELECT 1 FROM occurrence_give_aways
                                WHERE occurrence_id=?
                                  AND given_at >= ? AND given_at <= ?)
+                    -- Give-aways keep only the first given_at, so a repeat hand-off of the same
+                    -- turn is found through its accepted request. Either one denies the bonus.
+                    OR EXISTS (SELECT 1 FROM chore_requests
+                               WHERE status='ACCEPTED'
+                                 AND (occurrence_id=? OR swap_occurrence_id=?)
+                                 AND resolved_at >= ? AND resolved_at <= ?)
                 """,
             Boolean.class,
+            completion.assignmentId(),
+            completion.completedAt().minusHours(HANDOFF_LOOKBACK_HOURS),
+            completion.completedAt(),
+            completion.assignmentId(),
             completion.assignmentId(),
             completion.completedAt().minusHours(HANDOFF_LOOKBACK_HOURS),
             completion.completedAt());

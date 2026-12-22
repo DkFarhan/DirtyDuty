@@ -1128,7 +1128,9 @@ public class NotificationScheduler {
     if (quietHoursRelease.namedChoreChanged(item.eventId(), item.recipientUserId())) {
       return true;
     }
-    // A turn whose day has already passed in the household's zone is over, done or not.
+    // A calendar turn whose day has already passed in the household's zone is over, done or not.
+    // An open copy ("when needed", after completion) stays open past its day until it's done,
+    // and a done or moved one is caught by namedChoreChanged above.
     return item.eventId() != null
         && Boolean.TRUE.equals(
             jdbc.queryForObject(
@@ -1139,6 +1141,7 @@ public class NotificationScheduler {
                         JOIN chore_assignments a ON a.id=CAST(ref->>'occurrenceId' AS uuid)
                         JOIN households h ON h.id=a.household_id
                         WHERE e.id=? AND e.chore_refs IS NOT NULL
+                          AND COALESCE(a.kind_snapshot, 'CALENDAR')='CALENDAR'
                           AND a.scheduled_for < CAST(NOW() AT TIME ZONE h.timezone AS date))
                     """,
                 Boolean.class,

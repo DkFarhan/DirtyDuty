@@ -96,8 +96,9 @@ export function formatClockTime(input: DateInput, timeZone?: string | null) {
 
 /**
  * The time a chore is due by, as {@link formatClockTime} ("8:00 PM"), or null when it has no time
- * to show: no deadline; an all-day chore (no due time set, so its deadline is the end of its day,
- * 23:59 in the household's zone); or a "When needed" job, whose backstop is a day, not a time.
+ * to show: no deadline (a calendar chore with no time set); an open copy with no due time, whose
+ * fallback deadline is the end of its day (23:59 in the household's zone); or a "When needed" job,
+ * whose backstop is a day, not a time. A calendar chore's explicit 23:59 shows as "11:59 PM".
  */
 export function dueClockTime(
   dueAt: DateInput | null | undefined,
@@ -108,7 +109,8 @@ export function dueClockTime(
   if (kind === "AS_NEEDED") return null
   const instant = toInstant(dueAt, timeZone)
   if (!instant) return null
-  if (clockIn(instant.timeZone, instant.date) === END_OF_DAY) return null
+  const openCopy = kind !== null && kind !== undefined && kind !== "CALENDAR"
+  if (openCopy && clockIn(instant.timeZone, instant.date) === END_OF_DAY) return null
   return formatClockTime(instant.date, instant.timeZone)
 }
 

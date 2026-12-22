@@ -70,7 +70,10 @@ describe("YOUR WEEK summary", () => {
     expect(getWeekSummaryState(counts)).toBe("NOT_STARTED")
     for (let day = 1; day <= 7; day++) {
       const message = getWeekSummaryMessage("NOT_STARTED", counts, "new-member", `2026-12-0${day}`)
-      expect(`${message.title} ${message.body}`).not.toMatch(/handled|Looking good|progress/i)
+      // The 1 chore may already be done by someone else: nothing that implies work ahead.
+      expect(`${message.title} ${message.body}`).not.toMatch(
+        /handled|Looking good|progress|later|coming up/i,
+      )
       expect(message.body).toMatch(/1 chore\b/)
     }
   })

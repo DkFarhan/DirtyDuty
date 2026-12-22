@@ -13,8 +13,8 @@ const DUE = "2026-12-15T04:00:00Z"
 const item = { status: "PENDING" as const, projected: false, dueAt: DUE, date: "2026-12-14" }
 
 /** What the calendar shows for one chore: its marker and the household's today. */
-function Probe() {
-  const calendar = { days: [{ date: item.date, items: [item] }] }
+function Probe({ loaded = true }: { loaded?: boolean }) {
+  const calendar = { days: loaded ? [{ date: item.date, items: [item] }] : [] }
   const now = useDeadlineClock(calendarDeadlines(calendar as never), ZONE)
   const today = householdToday(ZONE, new Date(now))
   return (
@@ -47,6 +47,14 @@ describe("the calendar's clock", () => {
     expect(screen.getByText("Overdue · 2026-12-14")).toBeTruthy()
     act(() => vi.advanceTimersByTime(60 * 60_000 + 10))
     expect(screen.getByText("Overdue · 2026-12-15")).toBeTruthy()
+  })
+
+  it("re-reads the clock when deadlines load, so one already passed shows Overdue at once", () => {
+    const view = render(<Probe loaded={false} />)
+    // The calendar loads two minutes later (no timer has fired): its 8:00 PM chore has passed.
+    vi.setSystemTime(START + 2 * 60_000)
+    view.rerender(<Probe />)
+    expect(screen.getByText("Overdue · 2026-12-14")).toBeTruthy()
   })
 
   it("keeps one timer and clears it on unmount", () => {

@@ -9,7 +9,7 @@ import { useProgress } from "@/lib/progress/progress-context"
 
 /** The Hall of Fame: every month's winners for the current household. */
 export function HallOfFameScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
-  const { navigate } = useChoreSync()
+  const { navigate, redirect } = useChoreSync()
   const progress = useProgress()
   const { status, householdId } = progress
   const [loaded, setLoaded] = useState<{ householdId: string; data: ProgressHallOfFame } | null>(
@@ -19,8 +19,9 @@ export function HallOfFameScreen({ theme = "light" }: { theme?: Exclude<Theme, "
   const sequence = useRef(0)
 
   useEffect(() => {
-    if (status === "disabled") navigate("dashboard")
-  }, [navigate, status])
+    // Replaces the entry, so a reload restoring this screen adds no history entry.
+    if (status === "disabled") redirect("dashboard")
+  }, [redirect, status])
 
   const load = useCallback(() => {
     if (!householdId) return

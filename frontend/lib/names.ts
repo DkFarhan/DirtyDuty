@@ -3,9 +3,13 @@
  * display name is kept for places that must identify someone, such as the member list.
  */
 
+/** The backend's label for someone who has left: kept whole, never shortened to "Former". */
+const FORMER_MEMBER = "Former member"
+
 /** "Maya" from "Maya Member"; the trimmed name when it has one word; "Someone" when blank. */
 export function firstName(name: string | null | undefined) {
   const trimmed = (name ?? "").trim()
+  if (trimmed === FORMER_MEMBER) return FORMER_MEMBER
   return trimmed.split(/\s+/)[0] || "Someone"
 }
 
@@ -24,14 +28,17 @@ export function joinFirstNames(names: ReadonlyArray<string | null | undefined>) 
 export function memberInitials(
   members: readonly { userId: string; displayName: string }[],
 ): Map<string, string> {
-  const single = (name: string) => (name.trim()[0] ?? "?").toUpperCase()
+  // By code point, not UTF-16 unit, so a letter outside the BMP ("𠮷") isn't split in half.
+  const chars = (text: string) => Array.from(text)
+  const single = (name: string) => (chars(name.trim())[0] ?? "?").toUpperCase()
   const words = (name: string) => name.trim().split(/\s+/)
   const firstLast = (name: string) => {
     const parts = words(name)
     const last = parts.length > 1 ? parts[parts.length - 1] : ""
-    return /^\p{L}/u.test(last) ? `${single(name)}${last[0].toUpperCase()}` : null
+    return /^\p{L}/u.test(last) ? `${single(name)}${chars(last)[0].toUpperCase()}` : null
   }
-  const firstTwo = (name: string) => `${single(name)}${(words(name)[0][1] ?? "").toLowerCase()}`
+  const firstTwo = (name: string) =>
+    `${single(name)}${(chars(words(name)[0])[1] ?? "").toLowerCase()}`
   const counts = <T>(values: T[]) => {
     const map = new Map<T, number>()
     for (const value of values) map.set(value, (map.get(value) ?? 0) + 1)

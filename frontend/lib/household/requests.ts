@@ -301,7 +301,10 @@ export type RequestItemView = {
 }
 
 export function requestItem(request: ChoreRequestDTO, timeZone: string): RequestItemView {
-  const name = firstName(request.requester.displayName)
+  // The card asks the viewer to act, so its bold name identifies the requester in full; the
+  // detail line after it can say just the first name.
+  const name = request.requester.displayName.trim() || "Someone"
+  const first = firstName(request.requester.displayName)
   const mine = request.occurrence
   if (request.type === "SWAP" && request.swapOccurrence) {
     return {
@@ -311,7 +314,7 @@ export function requestItem(request: ChoreRequestDTO, timeZone: string): Request
       initial: initial(name),
       title: mine.title,
       sentence: " wants to swap",
-      detail: `You do ${mine.title} (${weekdayShort(mine.scheduledFor)}), ${name} does ${
+      detail: `You do ${mine.title} (${weekdayShort(mine.scheduledFor)}), ${first} does ${
         request.swapOccurrence.title
       } (${weekdayShort(request.swapOccurrence.scheduledFor)})`,
       acceptLabel: "Swap",

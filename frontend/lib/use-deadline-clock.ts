@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { dayKeyIn } from "@/lib/datetime"
 
 /** Longest single wait: a sleeping device can stretch timers, so the clock re-checks hourly. */
@@ -19,9 +19,12 @@ export function nextMidnight(now: number, timeZone: string) {
   return at
 }
 
-/** How long to wait from {@link now}: to the next deadline or household midnight, whichever is first. */
+/**
+ * How long to wait from {@link now}: to the next deadline or household midnight, whichever is
+ * first. A deadline at exactly {@link now} counts (it fires straight away, plus the caller's 1 ms).
+ */
 export function nextTickDelay(now: number, deadlines: readonly number[], timeZone: string) {
-  const next = Math.min(nextMidnight(now, timeZone), ...deadlines.filter((at) => at > now))
+  const next = Math.min(nextMidnight(now, timeZone), ...deadlines.filter((at) => at >= now))
   return Math.min(Math.max(0, next - now), MAX_WAIT_MS)
 }
 
@@ -34,8 +37,19 @@ export function nextTickDelay(now: number, deadlines: readonly number[], timeZon
 export function useDeadlineClock(deadlines: readonly number[], timeZone: string) {
   const [now, setNow] = useState(() => Date.now())
   const key = deadlines.join(",")
+  const scheduledFor = useRef(key)
 
   useEffect(() => {
+    // New deadlines (e.g. loaded after mount): re-read the clock first, so one that has already
+    // passed shows at once; the re-render schedules the next tick.
+    if (scheduledFor.current !== key) {
+      scheduledFor.current = key
+      const current = Date.now()
+      if (current !== now) {
+        setNow(current)
+        return
+      }
+    }
     const list = key ? key.split(",").map(Number) : []
     // Just past the instant, so the deadline reads as passed when it renders.
     const timer = setTimeout(

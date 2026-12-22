@@ -822,7 +822,12 @@ public class QuietHoursRelease {
     OffsetDateTime at = instant(due);
     String zone = (String) chore.get("timezone");
     LocalTime time = at.atZoneSameInstant(ZoneId.of(zone == null ? "UTC" : zone)).toLocalTime();
-    return time.equals(LocalTime.of(23, 59)) ? null : clock(time);
+    // Only an open copy's fallback deadline (no due time set) is the end of its day.
+    boolean fallback =
+        chore.get("kind_snapshot") != null
+            && !"CALENDAR".equals(chore.get("kind_snapshot"))
+            && time.equals(LocalTime.of(23, 59));
+    return fallback ? null : clock(time);
   }
 
   /** "6:00 PM", "6:30 PM": the shared reminder clock. */

@@ -4519,6 +4519,8 @@ public class OccurrenceService {
   }
 
   private void cancelPendingNotifications(UUID assignmentId) {
+    // A grouped "assigned" push not yet sent goes on for the chores still to do (F13).
+    com.dirtyduty.app.notification.AssignmentNoticeGroups.handOverUnsentPush(jdbc, assignmentId);
     jdbc.update(
         """
                 UPDATE notifications SET status='CANCELLED'

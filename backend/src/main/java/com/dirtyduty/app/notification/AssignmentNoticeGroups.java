@@ -3,6 +3,7 @@ package com.dirtyduty.app.notification;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -153,6 +154,95 @@ public class AssignmentNoticeGroups {
     }
   }
 
+  /**
+   * Before a finished chore's notifications are cancelled: a grouped "assigned" notice it leads
+   * whose push hasn't gone yet (held for quiet hours, or waiting to retry) hands that push and the
+   * group to the first chore under it still to do, so the others are still pushed. The old leader
+   * joins the new one's group as history; the new one is reworded from itself and the chores after
+   * it.
+   */
+  public static void handOverUnsentPush(JdbcTemplate jdbc, UUID assignmentId) {
+    List<Map<String, Object>> leaders =
+        jdbc.queryForList(
+            """
+                SELECT n.id, n.recipient_user_id, d.status, d.quiet_held_until, d.next_attempt_at
+                FROM notifications n
+                JOIN notification_deliveries d ON d.notification_id=n.id AND d.channel='WEB_PUSH'
+                WHERE n.reference_type='CHORE_ASSIGNMENT' AND n.reference_id=? AND n.type=?
+                  AND n.status='SENT' AND d.status IN ('PENDING', 'FAILED')
+                  -- Never tried (held or not yet claimed): a claimed push may be on its way, or
+                  -- have reached some devices, and handing it over would push the chores twice.
+                  AND d.push_targets_snapshotted_at IS NULL
+                FOR UPDATE OF d
+                """,
+            assignmentId,
+            TYPE);
+    for (Map<String, Object> leader : leaders) {
+      UUID leaderId = (UUID) leader.get("id");
+      List<UUID> next =
+          jdbc.queryForList(
+              """
+                  SELECT n.id FROM notifications n
+                  JOIN notification_deliveries d ON d.notification_id=n.id AND d.channel='IN_APP'
+                  LEFT JOIN chore_assignments a
+                    ON n.reference_type='CHORE_ASSIGNMENT' AND a.id=n.reference_id
+                  WHERE d.last_error=? AND n.status='CANCELLED' AND n.type=?
+                    AND (a.id IS NULL OR a.status IN ('PENDING', 'SUBMITTED'))
+                    AND n.reference_id IS DISTINCT FROM ?
+                  ORDER BY n.created_at, n.id
+                  LIMIT 1
+                  """,
+              UUID.class,
+              GROUPED_INTO + leaderId,
+              TYPE,
+              assignmentId);
+      if (next.isEmpty()) {
+        continue;
+      }
+      UUID heir = next.getFirst();
+      jdbc.update(
+          "UPDATE notifications SET status='SENT', sent_at=NOW(), read_at=NULL WHERE id=?", heir);
+      jdbc.update(
+          """
+              UPDATE notification_deliveries SET status='SENT', last_error=NULL, sent_at=NOW()
+              WHERE notification_id=? AND channel='IN_APP'
+              """,
+          heir);
+      jdbc.update(
+          """
+              INSERT INTO notification_deliveries
+                  (notification_id, channel, status, quiet_held_until, next_attempt_at)
+              VALUES (?, 'WEB_PUSH', ?, ?, ?)
+              ON CONFLICT (notification_id, channel) DO UPDATE
+              SET status=EXCLUDED.status, quiet_held_until=EXCLUDED.quiet_held_until,
+                  next_attempt_at=EXCLUDED.next_attempt_at, attempts=0, last_error=NULL,
+                  push_targets_snapshotted_at=NULL, sent_at=NULL
+              """,
+          heir,
+          leader.get("status"),
+          leader.get("quiet_held_until"),
+          leader.get("next_attempt_at"));
+      // The rest of the group, and the old leader, now sit under the heir.
+      jdbc.update(
+          """
+              UPDATE notification_deliveries SET last_error=?
+              WHERE channel='IN_APP' AND last_error=? AND notification_id<>?
+              """,
+          GROUPED_INTO + heir,
+          GROUPED_INTO + leaderId,
+          heir);
+      jdbc.update("UPDATE notifications SET status='CANCELLED' WHERE id=?", leaderId);
+      jdbc.update(
+          """
+              UPDATE notification_deliveries SET status='CANCELLED', last_error=?
+              WHERE notification_id=? AND channel='IN_APP'
+              """,
+          GROUPED_INTO + heir,
+          leaderId);
+      new AssignmentNoticeGroups(jdbc).reword(heir, (UUID) leader.get("recipient_user_id"));
+    }
+  }
+
   /** How many other chores' notices are grouped under this leader (0 for a single notice). */
   static int followers(JdbcTemplate jdbc, UUID leader) {
     Integer count =
@@ -185,6 +275,8 @@ public class AssignmentNoticeGroups {
                 WHERE n.recipient_user_id=? AND n.type=?
                   AND n.created_at >= (SELECT created_at FROM notifications WHERE id=?)
                   AND (n.id=? OR (n.status='CANCELLED' AND d.last_error=?))
+                  -- Chores done since they joined aren't named (a group handed over on completion).
+                  AND (n.id=? OR a.id IS NULL OR a.status IN ('PENDING', 'SUBMITTED'))
                 -- The leader first, then the rest as they joined (clock time, so in order even
                 -- within one transaction).
                 ORDER BY (n.id<>?), n.created_at, n.id
@@ -195,7 +287,12 @@ public class AssignmentNoticeGroups {
             leader,
             leader,
             GROUPED_INTO + leader,
+            leader,
             leader);
+    if (chores.size() < 2) {
+      // Only itself (a group handed over to its last chore): its own words stand.
+      return;
+    }
     jdbc.update(
         "UPDATE notifications SET title=?, message=?, read_at=NULL WHERE id=?",
         title(chores.size()),

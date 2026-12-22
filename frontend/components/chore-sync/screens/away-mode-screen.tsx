@@ -154,7 +154,8 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     }
   }
 
-  const title = self ? "Away mode" : `Away mode for ${name}`
+  // The title names them in full: an admin must know whose dates they're changing.
+  const title = self ? "Away mode" : `Away mode for ${fullName}`
   const eyebrow = self ? "Profile · Away mode" : "Household · Away mode"
   const household = activeHousehold?.name ?? "Your household"
   const rootClass = `flex min-h-screen flex-col ${designStyles.liveRoot} ${designStyles.choreForm} ${designStyles[theme]} ${formStyles.page} ${styles.page}`

@@ -189,6 +189,13 @@ describe("S4 requests for you", () => {
       detail: "You do Clean bathroom (Sat), Rubayet does Wash dishes (Thu)",
       acceptLabel: "Swap",
     })
+    // The card asks the viewer to act: its bold name is the requester in full.
+    const named = { ...swap, requester: { userId: "r", displayName: "Rubayet Khan" } }
+    expect(requestItem(named, zone)).toMatchObject({
+      name: "Rubayet Khan",
+      detail: "You do Clean bathroom (Sat), Rubayet does Wash dishes (Thu)",
+      acceptLabel: "Swap",
+    })
     const turn: ChoreRequestDTO = {
       ...base,
       occurrence: { ...base.occurrence, kind: "AS_NEEDED", title: "Toilet paper", dueAt: null },

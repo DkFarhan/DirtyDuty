@@ -110,19 +110,20 @@ export const WEEK_SUMMARY_TEMPLATES: Record<WeekSummaryState, MessageTemplate[]>
       body: "Exactly how we like it.",
     },
   ],
-  // Chores this week, none done, nothing due yet (F62): plain, no praise for work not done.
+  // Chores this week, none done by you, nothing due (F62): plain, no praise for work not done,
+  // and no "later this week", since a counted chore may already be done by someone else.
   NOT_STARTED: [
     {
       title: "Nothing due yet.",
-      body: "You have {assigned} {assignedChoreWord} later this week.",
+      body: "{assigned} {assignedChoreWord} this week, none due today.",
     },
     {
       title: "Your week is set.",
-      body: "{assigned} {assignedChoreWord} coming up. Nothing due today.",
+      body: "{assigned} {assignedChoreWord} this week. Nothing due today.",
     },
     {
       title: "A calm start.",
-      body: "Nothing's due yet. {assigned} {assignedChoreWord} later this week.",
+      body: "Nothing's due today. {assigned} {assignedChoreWord} this week.",
     },
   ],
   NO_ASSIGNMENTS: [

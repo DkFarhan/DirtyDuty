@@ -8,6 +8,8 @@ describe("first names", () => {
     expect(firstName("Olivia")).toBe("Olivia")
     expect(firstName("   ")).toBe("Someone")
     expect(firstName(null)).toBe("Someone")
+    // The backend's label for someone who left stays whole.
+    expect(firstName("Former member")).toBe("Former member")
   })
 
   it("joins first names in a sentence", () => {
@@ -36,5 +38,14 @@ describe("memberInitials (F63)", () => {
       { userId: "max", displayName: "Max Stone" },
     ])
     expect(Object.fromEntries(initials)).toEqual({ maya: "Ma", mia: "Mi", max: "MS" })
+  })
+
+  it("takes letters by code point, so astral letters stay whole", () => {
+    const initials = memberInitials([
+      { userId: "maya", displayName: "Maya 𠮷田" },
+      { userId: "mia", displayName: "Mia Moss" },
+      { userId: "yo", displayName: "𠮷田 Yo" },
+    ])
+    expect(Object.fromEntries(initials)).toEqual({ maya: "M𠮷", mia: "MM", yo: "𠮷" })
   })
 })

@@ -29,7 +29,7 @@ import { houseCard, levelCard, ringProgress, type RankedMember } from "@/lib/pro
 let openedThisSession = false
 
 export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
-  const { navigate, openTrophyCase } = useChoreSync()
+  const { navigate, redirect, openTrophyCase } = useChoreSync()
   const progress = useProgress()
   const { status, me, householdId, viewerId, refresh } = progress
   const activeHousehold = progress.household
@@ -78,8 +78,9 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
 
   // Progress switched off (or never on) for this household: back to Home.
   useEffect(() => {
-    if (status === "disabled") navigate("dashboard")
-  }, [navigate, status])
+    // Replaces the entry, so a reload restoring this screen adds no history entry.
+    if (status === "disabled") redirect("dashboard")
+  }, [redirect, status])
 
   const loadHousehold = useCallback(() => {
     if (!householdId) return
