@@ -3,23 +3,29 @@
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 
 PROJECT = "dirtyduty"
 ROOT = Path("/opt/dirtyduty")
 COMPOSE_FILE = ROOT / "docker-compose.production.yml"
+# Bind-mounted by the caddy service as ./caddy/Caddyfile.production.
+CADDYFILE = ROOT / "caddy" / "Caddyfile.production"
+CADDYFILE_TARGET = "/etc/caddy/Caddyfile"
 ENV_FILE = ROOT / ".env.production"
 BACKUP_VERIFIER = Path("/usr/local/sbin/dirtyduty-backup-verify")
 HISTORY_DIRECTORY = Path("/var/lib/dirtyduty-deploy")
@@ -35,6 +41,29 @@ IMAGE_PATTERN = re.compile(
 )
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}$")
 ENV_KEY_PATTERN = re.compile(r"^\s*(BACKEND_IMAGE|FRONTEND_IMAGE)\s*=")
+# Release config files sent with the request (the Compose file is about 4 KiB).
+MAX_CONFIG_BYTES = 64 * 1024
+MAX_REQUEST_BYTES = 256 * 1024
+REQUEST_KEYS = {
+    "release_sha",
+    "backend_image",
+    "frontend_image",
+    "registry_username",
+    "registry_token",
+    "compose_file",
+    "caddyfile",
+}
+# Service settings a release's Compose file may never use: each would give a
+# container control of the host.
+FORBIDDEN_SERVICE_SETTINGS = (
+    "privileged",
+    "cap_add",
+    "devices",
+    "security_opt",
+    "build",
+    "device_cgroup_rules",
+)
+HOST_NAMESPACE_SETTINGS = ("network_mode", "pid", "ipc", "userns_mode", "uts", "cgroup")
 
 
 class DeploymentError(Exception):
@@ -68,14 +97,27 @@ def run(
         ) from error
 
 
-def validate_request(request: Any) -> dict[str, str]:
-    if not isinstance(request, dict) or set(request) != {
-        "release_sha",
-        "backend_image",
-        "frontend_image",
-        "registry_username",
-        "registry_token",
-    }:
+def decode_config_file(value: Any, label: str) -> bytes:
+    """A release config file from the request: base64 of non-empty UTF-8 text, size-capped."""
+    if not isinstance(value, str) or len(value) > (MAX_CONFIG_BYTES * 4) // 3 + 4:
+        raise DeploymentError(f"Deployment request contains an invalid {label}.")
+    try:
+        data = base64.b64decode(value.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError) as error:
+        raise DeploymentError(f"Deployment request contains an invalid {label}.") from error
+    if not data or len(data) > MAX_CONFIG_BYTES:
+        raise DeploymentError(f"Deployment request {label} is empty or too large.")
+    try:
+        text = data.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        raise DeploymentError(f"Deployment request {label} is not UTF-8 text.") from error
+    if "\x00" in text:
+        raise DeploymentError(f"Deployment request {label} is not UTF-8 text.")
+    return data
+
+
+def validate_request(request: Any) -> dict[str, Any]:
+    if not isinstance(request, dict) or set(request) != REQUEST_KEYS:
         raise DeploymentError("Deployment request must be a JSON object.")
     release_sha = request.get("release_sha")
     backend_image = request.get("backend_image")
@@ -115,6 +157,8 @@ def validate_request(request: Any) -> dict[str, str]:
         "frontend_image": frontend_image,
         "registry_username": registry_username,
         "registry_token": registry_token,
+        "compose_file": decode_config_file(request.get("compose_file"), "Compose file"),
+        "caddyfile": decode_config_file(request.get("caddyfile"), "Caddyfile"),
     }
 
 
@@ -214,6 +258,133 @@ def atomic_update_environment(
     finally:
         if temporary_path is not None and temporary_path.exists():
             temporary_path.unlink()
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def fsync_directory(directory: Path) -> None:
+    descriptor = os.open(directory, os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def write_public_config_temporary(path: Path, data: bytes) -> Path:
+    """Writes data to a root-owned 0644 temporary file next to path, fsynced; returns it."""
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=path.parent, prefix=f".{path.name}.", delete=False
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            os.fchmod(temporary_file.fileno(), 0o644)
+            if os.geteuid() == 0:
+                os.fchown(temporary_file.fileno(), 0, 0)
+            temporary_file.write(data)
+            temporary_file.flush()
+            os.fsync(temporary_file.fileno())
+        return temporary_path
+    except BaseException:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+        raise
+
+
+def atomic_write_config(path: Path, data: bytes) -> None:
+    """Replaces path with data atomically (same-directory temp file, fsync, os.replace)."""
+    temporary_path = write_public_config_temporary(path, data)
+    try:
+        os.replace(temporary_path, path)
+        fsync_directory(path.parent)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+
+def backup_path(path: Path) -> Path:
+    return path.with_name(f"{path.name}.previous")
+
+
+def install_config(path: Path, data: bytes, previous: bytes) -> None:
+    """Keeps the previous version as <name>.previous, then installs data in place."""
+    atomic_write_config(backup_path(path), previous)
+    atomic_write_config(path, data)
+
+
+def read_installed_config(path: Path) -> bytes:
+    require_root_owned_private_file(path)
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        raise DeploymentError(f"Installed server file could not be read: {path.name}.") from error
+
+
+def validate_compose_hardening(compose_config: dict[str, Any]) -> None:
+    """A release Compose file runs as root on the host: allow named volumes and the one
+    read-only Caddyfile bind, and nothing that reaches outside the containers."""
+    services = compose_config.get("services")
+    if not isinstance(services, dict):
+        raise DeploymentError("Production Compose services are invalid.")
+    for name, service in services.items():
+        if not isinstance(service, dict):
+            raise DeploymentError("Production Compose services are invalid.")
+        for setting in FORBIDDEN_SERVICE_SETTINGS:
+            if service.get(setting):
+                raise DeploymentError(
+                    f"Production Compose {name} uses a host-level setting ({setting})."
+                )
+        for setting in HOST_NAMESPACE_SETTINGS:
+            value = service.get(setting)
+            if isinstance(value, str) and (value == "host" or value.startswith("container:")):
+                raise DeploymentError(
+                    f"Production Compose {name} shares a host namespace ({setting})."
+                )
+        mounts = service.get("volumes") or []
+        if not isinstance(mounts, list):
+            raise DeploymentError("Production Compose volume configuration is invalid.")
+        for mount in mounts:
+            if not isinstance(mount, dict):
+                raise DeploymentError("Production Compose volume configuration is invalid.")
+            if mount.get("type") == "volume":
+                continue
+            if (
+                name == "caddy"
+                and mount.get("type") == "bind"
+                and mount.get("source") == str(CADDYFILE)
+                and mount.get("target") == CADDYFILE_TARGET
+                and mount.get("read_only") is True
+            ):
+                continue
+            raise DeploymentError(
+                f"Production Compose {name} mounts something other than a named volume."
+            )
+    caddy_mounts = services.get("caddy", {}).get("volumes") or []
+    if not any(
+        isinstance(mount, dict)
+        and mount.get("type") == "bind"
+        and mount.get("source") == str(CADDYFILE)
+        and mount.get("target") == CADDYFILE_TARGET
+        for mount in caddy_mounts
+    ):
+        raise DeploymentError("Production Compose caddy must mount the production Caddyfile.")
+
+
+def validate_postgres_unchanged(
+    candidate: dict[str, Any], installed: dict[str, Any]
+) -> None:
+    """A release may not change PostgreSQL's image or storage: that needs an operator."""
+    new = candidate.get("services", {}).get("postgres", {})
+    old = installed.get("services", {}).get("postgres", {})
+    if not isinstance(new, dict) or not isinstance(old, dict):
+        raise DeploymentError("Production Compose PostgreSQL service is invalid.")
+    for setting in ("image", "volumes"):
+        if new.get(setting) != old.get(setting):
+            raise DeploymentError(
+                f"The release changes PostgreSQL's {setting}; apply that by hand, not by deploy."
+            )
 
 
 def utc_now() -> dt.datetime:
@@ -677,7 +848,253 @@ def validate_pulled_image(
         )
 
 
-def execute_deployment(request: dict[str, str]) -> dict[str, Any]:
+def compose_command(compose_file: Path, env_file: Path, *arguments: str) -> list[str]:
+    return [
+        "docker",
+        "compose",
+        "--project-name",
+        PROJECT,
+        "--project-directory",
+        str(ROOT),
+        "--file",
+        str(compose_file),
+        "--env-file",
+        str(env_file),
+        *arguments,
+    ]
+
+
+def compose_config_json(
+    compose_file: Path, env_file: Path, environment: dict[str, str]
+) -> dict[str, Any]:
+    # The resolved config holds secrets: it is parsed here and never printed.
+    output = run(
+        compose_command(compose_file, env_file, "config", "--format", "json"),
+        environment=environment,
+        timeout=60,
+    )
+    try:
+        config = json.loads(output)
+    except json.JSONDecodeError as error:
+        raise DeploymentError("Production Compose returned invalid configuration JSON.") from error
+    if not isinstance(config, dict):
+        raise DeploymentError("Production Compose configuration was invalid.")
+    return config
+
+
+def validate_caddyfile(
+    caddy_container_id: str, data: bytes, environment: dict[str, str]
+) -> None:
+    """Validates a candidate Caddyfile with the running Caddy (its version and environment)."""
+    run(
+        [
+            "docker",
+            "exec",
+            "-i",
+            caddy_container_id,
+            "sh",
+            "-c",
+            "umask 077; f=$(mktemp) && cat > \"$f\" && "
+            "caddy validate --config \"$f\" --adapter caddyfile >/dev/null 2>&1; "
+            "status=$?; rm -f \"$f\"; exit $status",
+        ],
+        environment=environment,
+        input_data=data,
+        timeout=60,
+    )
+
+
+class ConfigPlan(NamedTuple):
+    """The release's config files, checked and ready to install, and what they change."""
+
+    candidate_compose: Path
+    compose_config: dict[str, Any]
+    installed_compose: bytes
+    installed_caddyfile: bytes
+    release_compose: bytes
+    release_caddyfile: bytes
+    compose_changed: bool
+    caddyfile_changed: bool
+    caddy_recreate: bool
+
+
+def prepare_config(
+    request: dict[str, Any],
+    candidate_env: Path,
+    environment: dict[str, str],
+) -> tuple[ConfigPlan, dict[str, str]]:
+    """Checks the release's Compose file and Caddyfile with the candidate environment before
+    anything is installed. The candidate Compose file is a temporary file next to the installed
+    one (so relative paths resolve the same); on any failure it is removed and nothing changes.
+    Returns the plan and the live container baseline."""
+    installed_compose = read_installed_config(COMPOSE_FILE)
+    installed_caddyfile = read_installed_config(CADDYFILE)
+    installed_config = compose_config_json(COMPOSE_FILE, ENV_FILE, environment)
+    candidate = write_public_config_temporary(COMPOSE_FILE, request["compose_file"])
+    try:
+        compose_config = compose_config_json(candidate, candidate_env, environment)
+        validate_release_compose(compose_config, request)
+        validate_compose_hardening(compose_config)
+        validate_postgres_unchanged(compose_config, installed_config)
+        baseline = validate_live_project(compose_config, environment)
+        caddyfile_changed = request["caddyfile"] != installed_caddyfile
+        if caddyfile_changed:
+            validate_caddyfile(baseline["caddy"], request["caddyfile"], environment)
+        caddy_recreate = caddyfile_changed or compose_config["services"].get(
+            "caddy"
+        ) != installed_config.get("services", {}).get("caddy")
+        plan = ConfigPlan(
+            candidate_compose=candidate,
+            compose_config=compose_config,
+            installed_compose=installed_compose,
+            installed_caddyfile=installed_caddyfile,
+            release_compose=request["compose_file"],
+            release_caddyfile=request["caddyfile"],
+            compose_changed=request["compose_file"] != installed_compose,
+            caddyfile_changed=caddyfile_changed,
+            caddy_recreate=caddy_recreate,
+        )
+        return plan, baseline
+    except BaseException:
+        if candidate.exists():
+            candidate.unlink()
+        raise
+
+
+def start_services(plan: ConfigPlan, environment: dict[str, str]) -> None:
+    run(
+        compose_command(
+            COMPOSE_FILE, ENV_FILE, "up", "--detach", "--no-build", "--no-deps", "backend", "frontend"
+        ),
+        environment=environment,
+        timeout=600,
+    )
+    # The Caddyfile is a bind mount of one file: a replaced file is a new inode the running
+    # container never sees, so Caddy is recreated (not reloaded) when it changed.
+    if plan.caddy_recreate:
+        run(
+            compose_command(
+                COMPOSE_FILE,
+                ENV_FILE,
+                "up",
+                "--detach",
+                "--no-build",
+                "--no-deps",
+                "--force-recreate",
+                "caddy",
+            ),
+            environment=environment,
+            timeout=300,
+        )
+
+
+def install_release(
+    plan: ConfigPlan,
+    lines: list[str],
+    images: dict[str, str],
+    environment_metadata: os.stat_result,
+    environment: dict[str, str],
+) -> None:
+    """Installs the image lines and the release's config files (each keeping its previous
+    version as <name>.previous), then updates the services."""
+    atomic_update_environment(lines, images, environment_metadata)
+    if plan.compose_changed:
+        atomic_write_config(backup_path(COMPOSE_FILE), plan.installed_compose)
+        os.replace(plan.candidate_compose, COMPOSE_FILE)
+        fsync_directory(COMPOSE_FILE.parent)
+    if plan.caddyfile_changed:
+        install_config(CADDYFILE, plan.release_caddyfile, plan.installed_caddyfile)
+    start_services(plan, environment)
+
+
+def restore_previous_release(
+    plan: ConfigPlan,
+    lines: list[str],
+    previous_images: dict[str, str],
+    environment_metadata: os.stat_result,
+    environment: dict[str, str],
+) -> str:
+    """After a failed deploy: the previous images, Compose file and Caddyfile together, and the
+    services restarted on them. Returns what happened, for the history; never raises."""
+    try:
+        atomic_update_environment(lines, previous_images, environment_metadata)
+        if plan.compose_changed:
+            atomic_write_config(COMPOSE_FILE, plan.installed_compose)
+        if plan.caddyfile_changed:
+            atomic_write_config(CADDYFILE, plan.installed_caddyfile)
+        start_services(plan, environment)
+        wait_for_container_health("backend", environment)
+        wait_for_container_health("frontend", environment)
+        return "restored"
+    except (DeploymentError, OSError, subprocess.TimeoutExpired) as error:
+        message = (
+            str(error) if isinstance(error, DeploymentError) else type(error).__name__
+        )
+        return f"failed: {message}"
+
+
+def disk_free_bytes() -> int | None:
+    path = Path("/var/lib/docker")
+    try:
+        return shutil.disk_usage(path if path.exists() else Path("/")).free
+    except OSError:
+        return None
+
+
+def format_bytes(value: int | None) -> str:
+    return "unknown" if value is None else f"{value / 1024 ** 3:.1f} GiB"
+
+
+def prune_images(keep: set[str], environment: dict[str, str]) -> list[str]:
+    """After a healthy deploy: removes first-party backend/frontend images other than those in
+    keep (the current and previous release), then dangling images and the build cache. Never
+    touches volumes. Returns log lines; never raises (a failure is only a warning)."""
+    log: list[str] = []
+    before = disk_free_bytes()
+    removed = 0
+    try:
+        for repository in (BACKEND_REPOSITORY, FRONTEND_REPOSITORY):
+            listing = run(
+                [
+                    "docker",
+                    "image",
+                    "ls",
+                    "--no-trunc",
+                    "--digests",
+                    "--format",
+                    "{{.ID}}\t{{.Digest}}",
+                    repository,
+                ],
+                environment=environment,
+            )
+            keep_ids: set[str] = set()
+            all_ids: set[str] = set()
+            for line in listing.splitlines():
+                image_id, _, digest = line.partition("\t")
+                if not image_id:
+                    continue
+                all_ids.add(image_id)
+                if f"{repository}@{digest}" in keep:
+                    keep_ids.add(image_id)
+            for image_id in sorted(all_ids - keep_ids):
+                try:
+                    run(["docker", "image", "rm", image_id], environment=environment)
+                    removed += 1
+                except DeploymentError:
+                    log.append("Image cleanup: an old image could not be removed (in use?).")
+        run(["docker", "image", "prune", "--force"], environment=environment, timeout=300)
+        run(["docker", "builder", "prune", "--force"], environment=environment, timeout=300)
+    except (DeploymentError, OSError, subprocess.TimeoutExpired) as error:
+        message = str(error) if isinstance(error, DeploymentError) else type(error).__name__
+        log.append(f"Image cleanup warning: {message}")
+    log.append(
+        f"Image cleanup: removed {removed} old image(s); disk free "
+        f"{format_bytes(before)} -> {format_bytes(disk_free_bytes())}."
+    )
+    return log
+
+
+def execute_deployment(request: dict[str, Any]) -> dict[str, Any]:
     if os.geteuid() != 0:
         raise DeploymentError("Production deployment entry point must run as root.")
     ensure_directory_permissions(Path("/opt"), 0o755)
@@ -699,6 +1116,11 @@ def execute_deployment(request: dict[str, str]) -> dict[str, Any]:
         "status": "failure",
         "previous_release": previous,
         "backup": None,
+        "config": {
+            "compose_sha256": sha256_hex(request["compose_file"]),
+            "caddyfile_sha256": sha256_hex(request["caddyfile"]),
+        },
+        "rollback": None,
         "completed_at": None,
         "failure": None,
     }
@@ -722,6 +1144,7 @@ def execute_deployment(request: dict[str, str]) -> dict[str, Any]:
 
     try:
         require_root_owned_private_file(COMPOSE_FILE)
+        require_root_owned_private_file(CADDYFILE)
         environment_metadata = require_root_owned_private_file(ENV_FILE, secret=True)
         lines, current_images = read_application_environment(ENV_FILE)
         history = previous_release()
@@ -783,100 +1206,92 @@ def execute_deployment(request: dict[str, str]) -> dict[str, Any]:
             candidate_env = write_candidate_environment(
                 temporary_directory, lines, images
             )
-            # Compose uses the protected candidate file instead of mutating or printing secrets.
-            config_output = run(
-                [
-                    "docker",
-                    "compose",
-                    "--project-name",
-                    PROJECT,
-                    "--project-directory",
-                    str(ROOT),
-                    "--file",
-                    str(COMPOSE_FILE),
-                    "--env-file",
-                    str(candidate_env),
-                    "config",
-                    "--format",
-                    "json",
-                ],
-                environment=docker_environment,
-                timeout=60,
+            # Compose uses the protected candidate files instead of mutating or printing secrets.
+            plan, baseline = prepare_config(request, candidate_env, docker_environment)
+            record["config"].update(
+                {
+                    "previous_compose_sha256": sha256_hex(plan.installed_compose),
+                    "previous_caddyfile_sha256": sha256_hex(plan.installed_caddyfile),
+                    "compose_changed": plan.compose_changed,
+                    "caddyfile_changed": plan.caddyfile_changed,
+                    "caddy_recreated": plan.caddy_recreate,
+                }
             )
+            installing = False
             try:
-                compose_config = json.loads(config_output)
-            except json.JSONDecodeError as error:
-                raise DeploymentError(
-                    "Production Compose returned invalid configuration JSON."
-                ) from error
-            if not isinstance(compose_config, dict):
-                raise DeploymentError("Production Compose configuration was invalid.")
-            validate_release_compose(compose_config, request)
-            baseline = validate_live_project(compose_config, docker_environment)
-
-            for service, image in (
-                ("backend", request["backend_image"]),
-                ("frontend", request["frontend_image"]),
-            ):
-                run(
-                    [
-                        "docker",
-                        "pull",
-                        image,
-                    ],
-                    environment=docker_environment,
-                    timeout=900,
-                )
-                validate_pulled_image(
-                    service, image, request["release_sha"], docker_environment
-                )
-
-            atomic_update_environment(lines, images, environment_metadata)
-            run(
-                [
-                    "docker",
-                    "compose",
-                    "--project-name",
-                    PROJECT,
-                    "--project-directory",
-                    str(ROOT),
-                    "--file",
-                    str(COMPOSE_FILE),
-                    "--env-file",
-                    str(ENV_FILE),
-                    "up",
-                    "--detach",
-                    "--no-build",
-                    "--no-deps",
-                    "backend",
-                    "frontend",
-                ],
-                environment=docker_environment,
-                timeout=600,
-            )
-
-            backend_id = wait_for_container_health("backend", docker_environment)
-            frontend_id = wait_for_container_health("frontend", docker_environment)
-            for service, container_id, expected_image in (
-                ("backend", backend_id, request["backend_image"]),
-                ("frontend", frontend_id, request["frontend_image"]),
-            ):
-                container = inspect_single(container_id, docker_environment)
-                if container.get("Config", {}).get("Image") != expected_image:
-                    raise DeploymentError(
-                        f"Production {service} is not running the requested immutable image."
+                for service, image in (
+                    ("backend", request["backend_image"]),
+                    ("frontend", request["frontend_image"]),
+                ):
+                    run(
+                        [
+                            "docker",
+                            "pull",
+                            image,
+                        ],
+                        environment=docker_environment,
+                        timeout=900,
                     )
-            verify_backend_endpoint(backend_id, docker_environment)
-            verify_public_routes(docker_environment)
+                    validate_pulled_image(
+                        service, image, request["release_sha"], docker_environment
+                    )
 
-            for service in ("postgres", "caddy"):
-                containers = inspect_containers(service, docker_environment)
-                if service_container_id(containers, service) != baseline[service]:
-                    raise DeploymentError(f"Production {service} was unexpectedly recreated.")
+                installing = True
+                install_release(
+                    plan, lines, images, environment_metadata, docker_environment
+                )
+
+                backend_id = wait_for_container_health("backend", docker_environment)
+                frontend_id = wait_for_container_health("frontend", docker_environment)
+                for service, container_id, expected_image in (
+                    ("backend", backend_id, request["backend_image"]),
+                    ("frontend", frontend_id, request["frontend_image"]),
+                ):
+                    container = inspect_single(container_id, docker_environment)
+                    if container.get("Config", {}).get("Image") != expected_image:
+                        raise DeploymentError(
+                            f"Production {service} is not running the requested immutable image."
+                        )
+                verify_backend_endpoint(backend_id, docker_environment)
+                verify_public_routes(docker_environment)
+
+                checked = ("postgres",) if plan.caddy_recreate else ("postgres", "caddy")
+                for service in checked:
+                    containers = inspect_containers(service, docker_environment)
+                    if service_container_id(containers, service) != baseline[service]:
+                        raise DeploymentError(f"Production {service} was unexpectedly recreated.")
+            except (DeploymentError, OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+                if installing:
+                    record["rollback"] = restore_previous_release(
+                        plan, lines, current_images, environment_metadata, docker_environment
+                    )
+                raise
+            finally:
+                if plan.candidate_compose.exists():
+                    plan.candidate_compose.unlink()
 
         record["status"] = "success"
         record["completed_at"] = utc_now().isoformat()
         append_history(record)
+        # Cleanup only after a healthy, recorded deploy; it never fails or undoes it.
+        keep = {
+            request["backend_image"],
+            request["frontend_image"],
+            *(
+                image
+                for image in (previous.get("backend_image"), previous.get("frontend_image"))
+                if isinstance(image, str)
+            ),
+        }
+        try:
+            with tempfile.TemporaryDirectory(
+                prefix="dirtyduty-prune-", dir="/run"
+            ) as prune_directory:
+                os.chmod(prune_directory, 0o700)
+                for line in prune_images(keep, compose_environment(Path(prune_directory))):
+                    print(line, file=sys.stderr)
+        except OSError:
+            print("Image cleanup warning: could not start.", file=sys.stderr)
         print(
             json.dumps(
                 {
@@ -886,6 +1301,7 @@ def execute_deployment(request: dict[str, str]) -> dict[str, Any]:
                     "frontend_image": request["frontend_image"],
                     "completed_at": record["completed_at"],
                     "previous_release": previous,
+                    "config": record["config"],
                 },
                 sort_keys=True,
             )
@@ -906,8 +1322,8 @@ def execute_deployment(request: dict[str, str]) -> dict[str, Any]:
 
 def main() -> int:
     try:
-        request_bytes = sys.stdin.buffer.read(8193)
-        if len(request_bytes) > 8192:
+        request_bytes = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
+        if len(request_bytes) > MAX_REQUEST_BYTES:
             raise DeploymentError("Deployment request exceeded the allowed size.")
         request = validate_request(json.loads(request_bytes))
         execute_deployment(request)
