@@ -57,6 +57,21 @@ const preferenceLabels: Array<
     "Allow notifications that compare household activity.",
   ],
 ]
+/** Progress's opt-in pushes (both off until switched on); shown only while Progress is on. */
+const progressLabels: Array<
+  [
+    keyof Pick<NotificationPreferences, "weeklyRecapPushEnabled" | "streakRiskPushEnabled">,
+    string,
+    string,
+  ]
+> = [
+  ["weeklyRecapPushEnabled", "Monday recap", "A short summary of your week after it closes."],
+  [
+    "streakRiskPushEnabled",
+    "Streak at risk",
+    "A reminder on Saturday evening if your streak could break.",
+  ],
+]
 const notificationStyles: Array<[NotificationStyle, string]> = [
   ["NORMAL", "Normal"],
   ["FUNNY", "Funny"],
@@ -642,6 +657,22 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                     />
                   </SettingsRow>
                 ))}
+              {progressEnabled && (
+                <>
+                  <p className={profileStyles.uiSettingsGroup}>Progress</p>
+                  {progressLabels.map(([key, label, detail]) => (
+                    <SettingsRow description={detail} key={key} label={label}>
+                      <input
+                        aria-label={label}
+                        checked={preferences[key]}
+                        className={profileStyles.uiCheckbox}
+                        onChange={(event) => updatePreference(key, event.target.checked)}
+                        type="checkbox"
+                      />
+                    </SettingsRow>
+                  ))}
+                </>
+              )}
               <p className={profileStyles.uiSettingsGroup}>Message preferences</p>
               {preferenceLabels.slice(6).map(([key, label, detail]) => (
                 <SettingsRow description={detail} key={key} label={label}>

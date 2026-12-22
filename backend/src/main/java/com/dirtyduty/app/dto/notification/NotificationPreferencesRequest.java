@@ -21,4 +21,8 @@ public record NotificationPreferencesRequest(
     boolean competitiveNotificationsEnabled,
     boolean pushEnabled,
     /* Null (older clients): left as it is. */
-    Boolean thanksEnabled) {}
+    Boolean thanksEnabled,
+    /* The opt-in Monday recap push; null (older clients): left as it is. */
+    Boolean weeklyRecapPushEnabled,
+    /* The opt-in Saturday streak-at-risk push; null (older clients): left as it is. */
+    Boolean streakRiskPushEnabled) {}

@@ -142,6 +142,49 @@
   outline-offset: 3px;
 }
 
+/* ---- Tabs (Insights' segmented control, on Progress's tokens) ---------------------------- */
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 18px 20px 0;
+  padding: 4px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--pg-surface);
+}
+
+.tab {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--pg-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tab[aria-selected="true"] {
+  border-color: var(--pg-mint);
+  background: color-mix(in srgb, var(--pg-mint) 14%, transparent);
+  color: var(--pg-ink);
+  font-weight: 700;
+}
+
+/* A tab with nothing to show yet: one line in the quiet text style. */
+.tabEmpty {
+  margin: 28px 0 0;
+  padding: 0 20px;
+  color: var(--pg-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
 /* ---- Streak hero ------------------------------------------------------------------------- */
 
 .hero {
@@ -157,9 +200,10 @@
   display: flex;
   width: 100%;
   align-items: flex-start;
-  gap: 28px;
+  gap: 22px;
   overflow-x: auto;
-  padding: 24px calc(50% - 94px) 8px;
+  /* Half the current orb (150px) each side, so it can centre. */
+  padding: 18px calc(50% - 75px) 6px;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
@@ -174,7 +218,7 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  margin-top: 40px;
+  margin-top: 32px;
   opacity: 0.62;
   scroll-snap-align: center;
   transform: scale(0.8);
@@ -200,7 +244,7 @@
   content: "";
   position: absolute;
   inset: -8px;
-  height: 204px;
+  height: 166px;
   border: 1.5px dashed color-mix(in srgb, var(--pg-mint) 70%, transparent);
   border-radius: 50%;
 }
@@ -233,10 +277,10 @@
   margin: 2px 0 0;
   color: var(--pg-ink);
   font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
-  font-size: 32px;
+  font-size: 26px;
   font-weight: 400;
   letter-spacing: -0.5px;
-  line-height: 44px;
+  line-height: 36px;
 }
 
 .heroNext {
@@ -252,7 +296,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 14px;
   padding: 0 20px;
 }
 
@@ -296,7 +340,7 @@
 .cards {
   display: grid;
   gap: 14px;
-  margin-top: 30px;
+  margin-top: 22px;
   padding: 0 20px;
 }
 
@@ -513,7 +557,7 @@
 /* ---- Sections ---------------------------------------------------------------------------- */
 
 .section {
-  margin-top: 40px;
+  margin-top: 28px;
   padding: 0 20px;
 }
 
@@ -1015,8 +1059,8 @@
 }
 
 .skeletonOrb {
-  width: 188px;
-  height: 188px;
+  width: 150px;
+  height: 150px;
   border-radius: 50%;
 }
 
@@ -1102,7 +1146,7 @@
 }
 
 .inviteWrap {
-  margin-top: 24px;
+  margin-top: 20px;
   padding: 0 20px;
 }
 

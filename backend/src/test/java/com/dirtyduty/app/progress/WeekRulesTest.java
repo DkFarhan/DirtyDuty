@@ -20,6 +20,23 @@ class WeekRulesTest {
   private static final LocalDate EARLIER = LocalDate.of(2026, 10, 5);
 
   @Test
+  void theStreakIsAtRiskOnlyWithAStreakNoShieldAndSomethingLeft() {
+    // The banner's cases (lib/progress/stories.ts riskBanner): 2 of 4 left on a 4-week streak.
+    assertThat(WeekRules.choresLeftToKeepStreak(4, 0, 4, 2)).isEqualTo(2);
+    assertThat(WeekRules.choresLeftToKeepStreak(1, 0, 1, 0)).isEqualTo(1);
+    // No streak to lose, a shield would cover the week, or everything is done: not at risk.
+    assertThat(WeekRules.choresLeftToKeepStreak(0, 0, 4, 2)).isZero();
+    assertThat(WeekRules.choresLeftToKeepStreak(4, 1, 4, 2)).isZero();
+    assertThat(WeekRules.choresLeftToKeepStreak(4, 0, 4, 4)).isZero();
+    assertThat(WeekRules.choresLeftToKeepStreak(4, 0, 0, 0)).isZero();
+    // A shield really does hold it: the same week closes as SHIELD_USED, streak kept.
+    MemberState shielded = new MemberState(4, 4, 1, 0, null);
+    assertThat(WeekRules.closeMember(shielded, 4, 2, EARLIER).after().currentStreak()).isEqualTo(4);
+    MemberState bare = new MemberState(4, 4, 0, 0, null);
+    assertThat(WeekRules.closeMember(bare, 4, 2, EARLIER).after().currentStreak()).isZero();
+  }
+
+  @Test
   void aCleanWeekGrowsTheStreakAndEveryFourthEarnsAShieldUpToTwo() {
     MemberClose first = WeekRules.closeMember(MemberState.start(), 3, 0, WEEK);
     assertThat(first.outcome()).isEqualTo(MemberOutcome.CLEAN);

@@ -7,6 +7,7 @@ import { deviceTimeZone } from "@/lib/datetime"
 import { ChoreSyncProvider } from "@/lib/chore-sync/store"
 import type { Notification, NotificationPreferences } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
+import { StaticProgressProvider } from "@/lib/progress/progress-context"
 import { NotificationsScreen } from "./screens/notifications-screen"
 
 const pushHealthMocks = vi.hoisted(() => ({
@@ -98,6 +99,8 @@ const preferences: NotificationPreferences = {
   competitiveNotificationsEnabled: true,
   pushEnabled: false,
   thanksEnabled: true,
+  weeklyRecapPushEnabled: false,
+  streakRiskPushEnabled: false,
 }
 let currentPreferences = { ...preferences }
 let currentNotifications: Notification[] = [...notifications]
@@ -513,5 +516,52 @@ describe("notifications screen", () => {
       </ChoreSyncProvider>,
     )
     expect(await screen.findByText("No notifications yet")).toBeTruthy()
+  })
+
+  it("hides the Progress pushes while the household has Progress off", async () => {
+    render(
+      <ChoreSyncProvider>
+        <NotificationsScreen />
+      </ChoreSyncProvider>,
+    )
+    expect(await screen.findByRole("checkbox", { name: "Chore reminders" })).toBeTruthy()
+    expect(screen.queryByText("Progress")).toBeNull()
+    expect(screen.queryByRole("checkbox", { name: "Monday recap" })).toBeNull()
+    expect(screen.queryByRole("checkbox", { name: "Streak at risk" })).toBeNull()
+  })
+
+  it("offers the Progress pushes off by default and saves them when switched on", async () => {
+    // An account that never touched them: the server may leave them out.
+    const untouched: Partial<NotificationPreferences> = { ...preferences }
+    delete untouched.weeklyRecapPushEnabled
+    delete untouched.streakRiskPushEnabled
+    currentPreferences = untouched as NotificationPreferences
+    render(
+      <ChoreSyncProvider>
+        <StaticProgressProvider value={{ status: "enabled" }}>
+          <NotificationsScreen />
+        </StaticProgressProvider>
+      </ChoreSyncProvider>,
+    )
+    const recap = await screen.findByRole("checkbox", { name: "Monday recap" })
+    const risk = screen.getByRole("checkbox", { name: "Streak at risk" })
+    expect(screen.getByText("Progress")).toBeTruthy()
+    expect(screen.getByText("A short summary of your week after it closes.")).toBeTruthy()
+    expect(
+      screen.getByText("A reminder on Saturday evening if your streak could break."),
+    ).toBeTruthy()
+    expect(recap).toHaveProperty("checked", false)
+    expect(risk).toHaveProperty("checked", false)
+
+    fireEvent.click(recap)
+    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }))
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Preferences saved.")
+    const saveRequest = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith("/api/notifications/preferences") && init?.method === "PUT",
+    )
+    expect(saveRequest?.[1]?.body).toContain('"weeklyRecapPushEnabled":true')
+    expect(saveRequest?.[1]?.body).toContain('"streakRiskPushEnabled":false')
+    expect(screen.getByRole("checkbox", { name: "Monday recap" })).toHaveProperty("checked", true)
   })
 })

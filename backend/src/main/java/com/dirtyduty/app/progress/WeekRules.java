@@ -82,6 +82,18 @@ public final class WeekRules {
         new MemberState(0, before.bestStreak(), before.shields(), 0, weekStart));
   }
 
+  /**
+   * The streak-at-risk rule, as Home's banner applies it to /me's {@code risk} (riskBanner in
+   * frontend lib/progress/stories.ts) and the Saturday push applies it on the server: how many
+   * counted chores are left when closing the week now would break the streak, else 0. At risk means
+   * a streak of at least 1, no shield left to cover the week ({@link #closeMember} spends one
+   * first) and something counted still unfinished. The banner's window and dismissal are its own.
+   */
+  public static int choresLeftToKeepStreak(int streak, int shields, int counted, int done) {
+    int left = counted - done;
+    return streak >= 1 && shields == 0 && left >= 1 ? left : 0;
+  }
+
   // ---- House ---------------------------------------------------------------------------------
 
   public enum HouseOutcome {

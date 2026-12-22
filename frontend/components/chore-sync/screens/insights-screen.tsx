@@ -108,7 +108,7 @@ function StepRow({ step, quiet = false }: { step: InsightsStep; quiet?: boolean 
   const label = STEP_LABELS[step.key] ?? step.key
   const change = formatChange(step.pctOfPrevious)
   const median = formatMedian(step.medianSecondsFromPrevious)
-  // Bars are the share of accounts created (step 3); the before-sign-up steps use visitors.
+  // Bars are the share of accounts created (step 3); the before-sign-up steps use browsers.
   const share = quiet ? step.pctOfVisited : step.pctOfAccount
   const width = share === null ? 0 : Math.max(0, Math.min(1, share)) * 100
   return (
@@ -249,7 +249,7 @@ export function InsightsView({
                 <dd>{signUps}</dd>
               </div>
               <div>
-                <dt>Active a day</dt>
+                <dt>Avg. daily active</dt>
                 <dd>{averageActive.toFixed(averageActive < 10 ? 1 : 0)}</dd>
               </div>
               <div>

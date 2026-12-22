@@ -18,7 +18,9 @@ import org.springframework.stereotype.Component;
  * The first runs close each household's history. At most {@code max-weeks} household weeks and
  * {@code max-months} household months per run so a large backfill is spread over runs and doesn't
  * hold up reminders on the shared scheduler thread. One session advisory lock covers both, so two
- * instances never run them at once and a month never closes while its last week is closing.
+ * instances never run them at once and a month never closes while its last week is closing. After
+ * the lock, the same run sends Progress's opt-in pushes (the Monday recap, Saturday's streak at
+ * risk: {@link ProgressPushService}).
  */
 @Component
 public class WeekCloseScheduler {
@@ -28,6 +30,7 @@ public class WeekCloseScheduler {
   private final JdbcTemplate jdbc;
   private final WeekCloseService weekCloseService;
   private final MonthCloseService monthCloseService;
+  private final ProgressPushService progressPushes;
   private final TaskScheduler taskScheduler;
   private final boolean enabled;
   private final Duration startupDelay;
@@ -38,6 +41,7 @@ public class WeekCloseScheduler {
       JdbcTemplate jdbc,
       WeekCloseService weekCloseService,
       MonthCloseService monthCloseService,
+      ProgressPushService progressPushes,
       TaskScheduler taskScheduler,
       @Value("${app.progress.week-close.enabled:true}") boolean enabled,
       @Value("${app.progress.week-close.startup-delay:90000}") long startupDelayMillis,
@@ -46,6 +50,7 @@ public class WeekCloseScheduler {
     this.jdbc = jdbc;
     this.weekCloseService = weekCloseService;
     this.monthCloseService = monthCloseService;
+    this.progressPushes = progressPushes;
     this.taskScheduler = taskScheduler;
     this.enabled = enabled;
     this.startupDelay = Duration.ofMillis(Math.max(0, startupDelayMillis));
@@ -68,8 +73,9 @@ public class WeekCloseScheduler {
   }
 
   /**
-   * Closes due weeks, then due months; returns how many weeks, or null when another instance holds
-   * the lock. A failing monthly close never undoes or blocks the weekly one.
+   * Closes due weeks, then due months, then (outside the lock) sends Progress's pushes; returns how
+   * many weeks, or null when another instance holds the lock. A failing monthly close never undoes
+   * or blocks the weekly one.
    */
   public Integer run() {
     int[] months = new int[1];
@@ -89,10 +95,33 @@ public class WeekCloseScheduler {
             });
     if (closed == null) {
       log.debug("Weekly close skipped: another instance is running it.");
-    } else if (closed > 0 || months[0] > 0) {
+      return null;
+    }
+    if (closed > 0 || months[0] > 0) {
       log.info("Weekly close finished: weeks={} months={}", closed, months[0]);
     }
+    sendProgressPushes();
     return closed;
+  }
+
+  /**
+   * Progress's opt-in pushes, after the close (so they read the weeks it just closed) and outside
+   * its lock, so their network calls never hold up a close. The send row keeps each to once a week,
+   * whichever instance runs it; a failure only waits for the next run.
+   */
+  private void sendProgressPushes() {
+    try {
+      progressPushes.sendRecaps();
+    } catch (RuntimeException exception) {
+      log.warn("Monday recap pushes failed: {}", exception.getClass().getSimpleName());
+      log.debug("Monday recap push failure", exception);
+    }
+    try {
+      progressPushes.sendStreakRisks();
+    } catch (RuntimeException exception) {
+      log.warn("Streak-at-risk pushes failed: {}", exception.getClass().getSimpleName());
+      log.debug("Streak-at-risk push failure", exception);
+    }
   }
 
   private void runSafely() {
