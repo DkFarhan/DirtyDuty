@@ -140,10 +140,7 @@ export default function PrivacyPage() {
                 <li>authentication-related information</li>
                 <li>
                   records showing which versions of our{" "}
-                  <LegalDocumentLink
-                    className="font-semibold text-teal-700 underline dark:text-teal-300"
-                    path="/terms"
-                  >
+                  <LegalDocumentLink className="font-semibold underline" path="/terms">
                     Terms of Service
                   </LegalDocumentLink>{" "}
                   and Privacy Policy you accepted or acknowledged and when
@@ -265,10 +262,7 @@ export default function PrivacyPage() {
                 <li>maintain the reliability and security of the Service</li>
                 <li>
                   enforce our{" "}
-                  <LegalDocumentLink
-                    className="font-semibold text-teal-700 underline dark:text-teal-300"
-                    path="/terms"
-                  >
+                  <LegalDocumentLink className="font-semibold underline" path="/terms">
                     Terms of Service
                   </LegalDocumentLink>
                 </li>
@@ -638,7 +632,7 @@ export default function PrivacyPage() {
               {supportEmail && (
                 <p>
                   <a
-                    className="font-semibold text-teal-700 underline underline-offset-2 dark:text-teal-300"
+                    className="font-semibold underline underline-offset-2"
                     href={`mailto:${supportEmail}`}
                   >
                     {supportEmail}
@@ -646,10 +640,7 @@ export default function PrivacyPage() {
                 </p>
               )}
               <p>
-                <LegalDocumentLink
-                  className="font-semibold text-teal-700 underline dark:text-teal-300"
-                  path="/terms"
-                >
+                <LegalDocumentLink className="font-semibold underline" path="/terms">
                   Terms of Service
                 </LegalDocumentLink>
               </p>

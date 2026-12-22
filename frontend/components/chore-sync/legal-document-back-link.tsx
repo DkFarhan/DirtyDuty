@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 import { getLegalReturnContext, getLegalReturnUrl } from "@/lib/chore-sync/legal-navigation"
 
 const backActionClassName =
-  "flex min-h-11 items-center rounded-lg text-sm font-semibold text-slate-600 transition-colors hover:text-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:text-slate-300 dark:hover:text-teal-300"
+  // Colours from the legal page's tokens (legal-document-layout.module.css .page).
+  "flex min-h-11 items-center rounded-lg text-sm font-semibold text-[var(--text-body)] transition-colors hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
 
 export function LegalDocumentBackLink() {
   const [href, setHref] = useState<string | null>(null)

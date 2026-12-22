@@ -1,0 +1,10 @@
+/* The household refresh banner above every screen, in the settings tokens (.uiTheme, B1). */
+.refreshNotice {
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-ink);
+  background: var(--ui-panel);
+}
+
+.refreshNotice > p {
+  color: var(--ui-ink);
+}

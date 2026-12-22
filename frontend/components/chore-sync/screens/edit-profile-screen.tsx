@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { profileApi, type Profile } from "@/lib/profile/api"
-import { Avatar } from "../primitives"
 import type { Theme } from "@/components/theme/theme-provider"
 import { ProfileDestinationHeader, ProfileDestinationView } from "./profile-screen-view"
 import styles from "./profile-screen-view.module.css"
@@ -79,16 +78,16 @@ export function EditProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, 
         {status === "loading" && (
           <div
             aria-label="Loading profile"
-            className="h-52 animate-pulse rounded-2xl bg-white dark:bg-slate-900"
+            className="h-52 animate-pulse rounded-2xl bg-[var(--ui-panel)]"
           />
         )}
         {status === "error" && (
-          <div className="rounded-2xl bg-white p-5 text-center dark:bg-slate-900">
-            <p role="alert" className="text-sm text-slate-600 dark:text-slate-300">
+          <div className="rounded-2xl bg-[var(--ui-panel)] p-5 text-center">
+            <p role="alert" className="text-sm text-[var(--ui-muted)]">
               {error}
             </p>
             <button
-              className="mt-3 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold dark:border-slate-700"
+              className="mt-3 rounded-xl border border-[var(--ui-line)] px-4 py-2 text-sm font-bold text-[var(--ui-ink)]"
               onClick={() => void load()}
               type="button"
             >
@@ -107,10 +106,9 @@ export function EditProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, 
                   src={profile.avatarUrl}
                 />
               ) : (
-                <Avatar
-                  initial={displayName.trim().slice(0, 1).toUpperCase() || "?"}
-                  className={styles.editProfileAvatar}
-                />
+                <div className={styles.editProfileAvatar}>
+                  <span>{displayName.trim().slice(0, 1).toUpperCase() || "?"}</span>
+                </div>
               )}
             </div>
             <div className={styles.editProfileIntro}>

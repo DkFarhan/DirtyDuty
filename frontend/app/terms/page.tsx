@@ -207,10 +207,7 @@ export default function TermsPage() {
               </p>
               <p>
                 Our{" "}
-                <LegalDocumentLink
-                  className="font-semibold text-teal-700 underline dark:text-teal-300"
-                  path="/privacy"
-                >
+                <LegalDocumentLink className="font-semibold underline" path="/privacy">
                   Privacy Policy
                 </LegalDocumentLink>{" "}
                 describes how personal information is collected, used, protected and retained.
@@ -376,7 +373,7 @@ export default function TermsPage() {
               {supportEmail && (
                 <p>
                   <a
-                    className="font-semibold text-teal-700 underline underline-offset-2 dark:text-teal-300"
+                    className="font-semibold underline underline-offset-2"
                     href={`mailto:${supportEmail}`}
                   >
                     {supportEmail}

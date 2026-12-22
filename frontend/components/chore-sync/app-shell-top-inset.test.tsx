@@ -15,6 +15,12 @@ vi.mock("@/lib/household/household-context", async (importOriginal) => {
   return { ...actual, useHouseholds: () => households }
 })
 
+// The banner takes its token theme from the app's theme (always provided by AppShell).
+vi.mock("@/components/theme/theme-provider", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/theme/theme-provider")>()
+  return { ...actual, useTheme: () => ({ resolvedTheme: "dark" }) }
+})
+
 function renderShellTop() {
   return render(
     <>
