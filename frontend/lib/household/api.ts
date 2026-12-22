@@ -37,6 +37,8 @@ export type HouseholdMemberDTO = {
   displayName: string
   role: string
   joinedAt: string
+  /** When the membership was made; with joinedAt it gives the calendar's join order. */
+  createdAt?: string | null
   assignedThisWeek: number
   completedThisWeek: number
   /** Their current or upcoming away period (Away mode), inclusive household dates. */

@@ -386,6 +386,27 @@ public final class RecurrenceRule {
   }
 
   /**
+   * The first produced date on or after {@code from} (COUNT honoured, so empty once the rule has
+   * made all its dates). Searches the whole iteration range from {@code startsOn}, not just {@link
+   * #FIRST_DATE_SEARCH_YEARS}: an empty result means the rule really has no date left, which stops
+   * a repeating Board event (a sparse rule's next date can be more than ten years away).
+   */
+  public Optional<LocalDate> firstDateOnOrAfter(LocalDate startsOn, LocalDate from) {
+    List<LocalDate> first = new ArrayList<>(1);
+    forEachDate(
+        startsOn,
+        startsOn.plusYears(ITERATION_LIMIT_YEARS),
+        produced -> {
+          if (produced.isBefore(from)) {
+            return true;
+          }
+          first.add(produced);
+          return false;
+        });
+    return first.stream().findFirst();
+  }
+
+  /**
    * Walks produced dates from {@code startsOn} in order until {@code untilExclusive}, the COUNT
    * limit, or the consumer returning false. Steps by period (day, week, month or year), so cost
    * grows with the number of periods, not the number of calendar days.

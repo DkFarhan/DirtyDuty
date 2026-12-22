@@ -158,9 +158,15 @@ public class AuthService {
             """
             SELECT household_id FROM household_memberships
             WHERE user_id=? AND status='ACTIVE'
+            UNION
+            -- Series they wrote go on after they leave; their household is locked first too, so
+            -- un-naming the author keeps the household -> post -> series lock order.
+            SELECT household_id FROM board_post_series
+            WHERE author_user_id=? AND stopped_at IS NULL
             ORDER BY household_id
             """,
             (rs, row) -> rs.getObject("household_id", UUID.class),
+            user.getId(),
             user.getId());
     List<UUID> lockedHouseholdIds =
         membershipExitCleanupService.lockExistingHouseholds(observedHouseholdIds);
@@ -220,6 +226,8 @@ public class AuthService {
     // Board posts stay for the household, without saying who wrote or fixed them.
     jdbcTemplate.update(
         "UPDATE board_posts SET author_user_id=NULL WHERE author_user_id=?", user.getId());
+    jdbcTemplate.update(
+        "UPDATE board_post_series SET author_user_id=NULL WHERE author_user_id=?", user.getId());
     jdbcTemplate.update(
         "UPDATE board_posts SET fixed_by_user_id=NULL WHERE fixed_by_user_id=?", user.getId());
     // List items stay too ("Former member"); their claims were released when the person left.

@@ -58,6 +58,7 @@ public class AwayModeService {
   private final NotificationEventService notificationEventService;
   private final AwayPeriods awayPeriods;
   private final MembershipNotices notices;
+  private final CalendarService calendarService;
   private Clock clock = Clock.systemUTC();
 
   public AwayModeService(
@@ -69,7 +70,8 @@ public class AwayModeService {
       BoardPostService boardPostService,
       NotificationEventService notificationEventService,
       AwayPeriods awayPeriods,
-      MembershipNotices notices) {
+      MembershipNotices notices,
+      CalendarService calendarService) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.occurrenceService = occurrenceService;
@@ -79,6 +81,7 @@ public class AwayModeService {
     this.notificationEventService = notificationEventService;
     this.awayPeriods = awayPeriods;
     this.notices = notices;
+    this.calendarService = calendarService;
   }
 
   /** Tests pin the clock; {@code null} restores the system clock. */
@@ -395,22 +398,12 @@ public class AwayModeService {
     }
   }
 
-  /** Turns from {@code from} to {@code until} that someone else does because they're away. */
+  /**
+   * Turns from {@code from} to {@code until} that someone else does because they're away, including
+   * dates generation hasn't reached yet (see {@link CalendarService#coveredTurns}).
+   */
   private int coveredTurns(UUID householdId, UUID userId, LocalDate from, LocalDate until) {
-    Integer count =
-        jdbc.queryForObject(
-            """
-                SELECT COUNT(*) FROM chore_assignments
-                WHERE household_id=? AND away_from_user_id=?
-                  AND status NOT IN ('SKIPPED', 'CANCELLED')
-                  AND scheduled_for BETWEEN ? AND ?
-                """,
-            Integer.class,
-            householdId,
-            userId,
-            from,
-            until);
-    return count == null ? 0 : count;
+    return calendarService.coveredTurns(householdId, userId, from, until);
   }
 
   private AwayStatusResponse statusOf(Access access) {

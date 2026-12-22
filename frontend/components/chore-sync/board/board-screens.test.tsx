@@ -14,19 +14,21 @@ const mocks = vi.hoisted(() => ({
   seen: vi.fn(),
   remind: vi.fn(),
   gotIt: vi.fn(),
+  remove: vi.fn(),
   navigate: vi.fn(),
   openBoardPost: vi.fn(),
   startChoreDraft: vi.fn(),
   invalidate: vi.fn(),
   role: "OWNER",
   boardPostId: "post-1" as string | null,
+  editingId: null as string | null,
 }))
 
 vi.mock("@/lib/chore-sync/store", () => ({
   useChoreSync: () => ({
     state: { currentUser: { id: "me" } },
     navigate: mocks.navigate,
-    editingBoardPostId: null,
+    editingBoardPostId: mocks.editingId,
     boardPostId: mocks.boardPostId,
     boardPostReturn: "board",
     openBoardPost: mocks.openBoardPost,
@@ -55,6 +57,7 @@ vi.mock("@/lib/board/api", () => ({
     seen: mocks.seen,
     remind: mocks.remind,
     gotIt: mocks.gotIt,
+    remove: mocks.remove,
   },
 }))
 
@@ -152,6 +155,7 @@ describe("Board", () => {
       if (typeof mock === "function") mock.mockReset()
     }
     mocks.role = "OWNER"
+    mocks.editingId = null
     mocks.board.mockResolvedValue(boardWith())
     mocks.create.mockResolvedValue(eventPost())
     mocks.seen.mockResolvedValue(undefined)
@@ -409,6 +413,214 @@ describe("Board", () => {
     await renderForm()
     fireEvent.change(titleInput(), { target: { value: "Wi-Fi password" } })
     expect(screen.getByRole("switch", { name: /Pin to house info/ })).toBeTruthy()
+  })
+
+  // ---- Repeating events (C1) -------------------------------------------------------------------
+
+  const series = {
+    id: "series-1",
+    rule: "FREQ=MONTHLY;BYMONTHDAY=26",
+    startsOn: "2026-11-26",
+    endsOn: null,
+    remainingCount: null,
+    canEdit: true,
+  }
+
+  it("repeats an event every month, and a repeating event can't be pinned", async () => {
+    await renderForm()
+    // An event suggestion picks the type; then the title is changed.
+    fireEvent.click(screen.getByRole("button", { name: "Pest control visit" }))
+    fireEvent.change(titleInput(), { target: { value: "Bins out" } })
+    // Pinned first: turning repeat on unpins.
+    fireEvent.click(screen.getByRole("switch", { name: /Pin to house info/ }))
+    fireEvent.click(row("When"))
+    const sheet = screen.getByRole("dialog", { name: "When is it?" })
+    fireEvent.change(within(sheet).getByLabelText("Date"), { target: { value: "2026-11-26" } })
+    const repeats = within(sheet).getByRole("radiogroup", { name: "Repeats" })
+    expect(
+      within(repeats)
+        .getByRole("radio", { name: /Doesn't repeat/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true")
+    expect(within(repeats).getByRole("radio", { name: /Every week/ }).textContent).toContain(
+      "On Thursdays",
+    )
+    fireEvent.click(within(repeats).getByRole("radio", { name: /Every month/ }))
+    fireEvent.click(within(sheet).getByRole("button", { name: "Done" }))
+
+    expect(screen.getByTestId("board-post-repeat").textContent).toBe(
+      "Repeats every month on the 26th",
+    )
+    const pin = screen.getByRole("switch", { name: /Pin to house info/ })
+    expect(pin.getAttribute("aria-checked")).toBe("false")
+    expect((pin as HTMLButtonElement).disabled).toBe(true)
+    expect(pin.textContent).toContain("A repeating event can't be pinned.")
+
+    // Heads-up (which can be pinned), pinned, then back to an event: the repeat is back, unpinned.
+    fireEvent.click(screen.getByRole("button", { name: "Heads-up" }))
+    fireEvent.click(screen.getByRole("switch", { name: /Pin to house info/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Event" }))
+    expect(
+      screen.getByRole("switch", { name: /Pin to house info/ }).getAttribute("aria-checked"),
+    ).toBe("false")
+
+    fireEvent.click(screen.getByRole("button", { name: "Post" }))
+    await waitFor(() => expect(mocks.create).toHaveBeenCalled())
+    expect(mocks.create.mock.calls[0][1]).toMatchObject({
+      type: "EVENT",
+      eventDate: "2026-11-26",
+      pinned: false,
+      repeatRule: "FREQ=MONTHLY;BYMONTHDAY=26",
+      repeatEndsOn: null,
+    })
+  })
+
+  it("uses the chore form's custom editor for a custom repeat, without due time, start or seasons", async () => {
+    await renderForm()
+    // An event suggestion picks the type; then the title is changed.
+    fireEvent.click(screen.getByRole("button", { name: "Pest control visit" }))
+    fireEvent.change(titleInput(), { target: { value: "Water the plants" } })
+    fireEvent.click(row("When"))
+    let sheet = screen.getByRole("dialog", { name: "When is it?" })
+    fireEvent.change(within(sheet).getByLabelText("Date"), { target: { value: "2026-11-26" } })
+    fireEvent.click(within(sheet).getByRole("radio", { name: /Custom…/ }))
+
+    sheet = screen.getByRole("dialog", { name: "Custom repeat" })
+    expect(within(sheet).queryByText("Due time")).toBeNull()
+    expect(within(sheet).queryByText("Starts")).toBeNull()
+    expect(
+      within(sheet).queryByRole("switch", { name: /Active months|Only some months/ }),
+    ).toBeNull()
+    fireEvent.click(within(sheet).getByRole("button", { name: "Use this repeat" }))
+
+    sheet = screen.getByRole("dialog", { name: "When is it?" })
+    expect(
+      within(sheet)
+        .getByRole("radio", { name: /Custom…/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true")
+    fireEvent.click(within(sheet).getByRole("button", { name: "Done" }))
+    expect(screen.getByTestId("board-post-repeat").textContent).toBe("Repeats every week")
+  })
+
+  it("asks which dates an edit of a repeating event changes", async () => {
+    mocks.editingId = "post-1"
+    mocks.get.mockResolvedValue(eventPost({ series }))
+    mocks.update.mockResolvedValue(eventPost({ series }))
+    await renderForm()
+    fireEvent.change(titleInput(), { target: { value: "Bins out (green)" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    const sheet = screen.getByRole("dialog", { name: "Pest control visit" })
+    expect(within(sheet).getByText(/Repeating event/)).toBeTruthy()
+    expect(mocks.update).not.toHaveBeenCalled()
+    fireEvent.click(within(sheet).getByRole("button", { name: /Just this one/ }))
+    await waitFor(() => expect(mocks.update).toHaveBeenCalled())
+    expect(mocks.update.mock.calls[0][2]).toMatchObject({
+      title: "Bins out (green)",
+      scope: "THIS",
+      repeatRule: "FREQ=MONTHLY;BYMONTHDAY=26",
+    })
+
+    // Moving this one date keeps the repeat's rule, so "Just this one" still applies.
+    fireEvent.click(row("When"))
+    const move = screen.getByRole("dialog", { name: "When is it?" })
+    fireEvent.change(within(move).getByLabelText("Date"), { target: { value: "2026-11-27" } })
+    fireEvent.click(within(move).getByRole("button", { name: "Done" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const moved = screen.getByRole("dialog", { name: "Pest control visit" })
+    expect(
+      (within(moved).getByRole("button", { name: /Just this one/ }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+    fireEvent.click(within(moved).getByRole("button", { name: /Just this one/ }))
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
+    expect(mocks.update.mock.calls[1][2]).toMatchObject({
+      eventDate: "2026-11-27",
+      scope: "THIS",
+      repeatRule: "FREQ=MONTHLY;BYMONTHDAY=26",
+    })
+
+    // A new repeat can only change this and all future dates.
+    fireEvent.click(row("When"))
+    const when = screen.getByRole("dialog", { name: "When is it?" })
+    fireEvent.click(within(when).getByRole("radio", { name: /Every week/ }))
+    fireEvent.click(within(when).getByRole("button", { name: "Done" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const scope = screen.getByRole("dialog", { name: "Pest control visit" })
+    expect(
+      (within(scope).getByRole("button", { name: /Just this one/ }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    fireEvent.click(within(scope).getByRole("button", { name: /This and all future/ }))
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(3))
+    expect(mocks.update.mock.calls[2][2]).toMatchObject({
+      scope: "ALL_FUTURE",
+      // The preset follows the date it's chosen for: Friday the 27th now.
+      repeatRule: "FREQ=WEEKLY;BYDAY=FR",
+    })
+  })
+
+  it("shows the repeat on the card and the details, and deletes one date or the series", async () => {
+    const post = eventPost({
+      series: { ...series, remainingCount: 4, rule: "FREQ=MONTHLY;BYMONTHDAY=26;COUNT=6" },
+    })
+    render(
+      <BoardScreenView
+        busyIds={[]}
+        feedback={null}
+        groups={groupBoard([post])}
+        householdName="Apt 1501"
+        onCompose={vi.fn()}
+        onFix={vi.fn()}
+        onGotIt={vi.fn()}
+        onMakeChore={vi.fn()}
+        onNavigate={vi.fn()}
+        onOpenPast={vi.fn()}
+        onOpenPost={vi.fn()}
+        onRetry={vi.fn()}
+        pastCount={0}
+        status="loaded"
+        theme="dark"
+        unseenCount={0}
+        viewerIsAdmin
+      />,
+    )
+    expect(screen.getByTestId("board-repeat-chip").textContent).toBe(
+      "Repeats every month on the 26th · 4 more times",
+    )
+    cleanup()
+
+    mocks.get.mockResolvedValue(post)
+    mocks.remove.mockResolvedValue(undefined)
+    render(<BoardPostScreen theme="light" />)
+    expect(
+      (await screen.findByTestId("board-repeat-chip", undefined, { timeout: 5_000 })).textContent,
+    ).toBe("Repeats every month on the 26th · 4 more times")
+    fireEvent.click(screen.getByRole("button", { name: /Delete post/ }))
+    const sheet = screen.getByRole("dialog", { name: "Pest control visit" })
+    expect(
+      within(sheet)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual([
+      expect.stringContaining("Delete just this one"),
+      expect.stringContaining("Delete this and all future"),
+      expect.stringContaining("Stop repeating"),
+      "",
+    ])
+    fireEvent.click(within(sheet).getByRole("button", { name: /Stop repeating/ }))
+    await waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith("home-1", "post-1", "STOP", "series-1"),
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: /Delete post/ }))
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Pest control visit" })).getByRole("button", {
+        name: /Delete just this one/,
+      }),
+    )
+    await waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith("home-1", "post-1", "THIS", "series-1"),
+    )
   })
 })
 

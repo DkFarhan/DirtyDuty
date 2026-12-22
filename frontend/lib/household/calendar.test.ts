@@ -246,6 +246,16 @@ describe("join order colours (backend order)", () => {
     ])
     expect([...colors.keys()]).toEqual(["a", "b", "c", "d"])
   })
+
+  it("puts members with no joined time first, as the backend's NULLS FIRST does", () => {
+    const colors = joinOrderColors([
+      { userId: "x", joinedAt: "2026-01-01T00:00:00Z", createdAt: "2025-01-01T00:00:00Z" },
+      { userId: "n2", joinedAt: null, createdAt: "2025-06-02T00:00:00Z" },
+      { userId: "n1", joinedAt: null, createdAt: "2025-06-01T00:00:00Z" },
+      { userId: "m", joinedAt: null, createdAt: "2025-06-01T00:00:00Z" },
+    ])
+    expect([...colors.keys()]).toEqual(["m", "n1", "n2", "x"])
+  })
 })
 
 describe("member palette (F26)", () => {

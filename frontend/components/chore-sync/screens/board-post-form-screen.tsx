@@ -18,6 +18,8 @@ import {
   Package,
   PartyPopper,
   Pin,
+  Repeat,
+  Repeat1,
   Siren,
   Plane,
   Sparkles,
@@ -33,13 +35,22 @@ import {
 } from "lucide-react"
 import { useUnsavedChangesWarning } from "@/lib/use-unsaved-changes-warning"
 import { ApiError } from "@/lib/auth/api"
-import { boardApi, type BoardMember, type BoardPost, type BoardPostType } from "@/lib/board/api"
+import {
+  boardApi,
+  type BoardMember,
+  type BoardPost,
+  type BoardPostInput,
+  type BoardPostType,
+  type EditScope,
+} from "@/lib/board/api"
 import {
   MAX_POST_DETAILS,
   MAX_POST_TITLE,
   applyPostSuggestion,
   buildPostRequest,
+  changesTheSeries,
   initialPostValues,
+  isRepeating,
   notifyLabel,
   postSummary,
   valuesFromPost,
@@ -60,7 +71,10 @@ import {
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { householdBoardResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { useHouseholds } from "@/lib/household/household-context"
+import { shortDate } from "@/lib/household/chore-quick-form"
+import { repeatsLabel } from "@/lib/board/repeat"
 import { NotifySheet, TYPE_ICONS, TypeSheet, WhenSheet } from "../board/post-sheets"
+import { ScopeSheet } from "../board/scope-sheet"
 import {
   HouseholdLiveDesignHeader,
   type PreviewTheme,
@@ -122,6 +136,8 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [suggesting, setSuggesting] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  /** Saving a date of a repeating event: which dates the edit applies to. */
+  const [askScope, setAskScope] = useState<BoardPostInput | null>(null)
   const nameRef = useRef<HTMLInputElement | null>(null)
   const suggestionsRef = useRef<HTMLUListElement | null>(null)
   const discardRef = useRef<HTMLElement | null>(null)
@@ -183,12 +199,13 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
   const leave = () => (dirty ? setConfirmDiscard(true) : back())
 
   const update = (next: PostFormValues) => {
-    setValues(next)
+    // A repeating event can't be pinned, however it became one (a repeat, a type, a suggestion).
+    setValues(isRepeating(next) && next.pinned ? { ...next, pinned: false } : next)
     setFieldError(null)
     setSaveError(null)
   }
 
-  const save = async () => {
+  const save = async (scope?: EditScope) => {
     if (!householdId || !values || savingRef.current) return
     const result = buildPostRequest(values, timeZone, original)
     if ("error" in result) {
@@ -196,16 +213,23 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
       if (result.error.field === "title") nameRef.current?.focus()
       return
     }
+    if (editing && original?.series && !scope) {
+      // A date of a repeating event: this one only, or the series too.
+      setAskScope(result.request)
+      return
+    }
+    setAskScope(null)
+    const request = scope ? { ...result.request, scope } : result.request
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
     try {
       if (editing && editingBoardPostId) {
-        await boardApi.update(householdId, editingBoardPostId, result.request)
+        await boardApi.update(householdId, editingBoardPostId, request)
         invalidate()
         openBoardPost(editingBoardPostId)
       } else {
-        await boardApi.create(householdId, result.request)
+        await boardApi.create(householdId, request)
         invalidate()
         navigate("board")
       }
@@ -462,6 +486,14 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
       </p>
     ) : null
 
+  const repeating = isRepeating(values)
+  const repeatLabel = repeating
+    ? repeatsLabel(values.repeatRule, {
+        startsOn: values.eventDate,
+        endsOn: values.repeatEndsOn || null,
+      })
+    : null
+
   const rowsCard = (
     <section aria-label="Post settings" className={`${formStyles.card} ${formStyles.rows}`}>
       {values.type === null && (
@@ -475,6 +507,12 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
         <div className={formStyles.rowWrap}>
           {row("when", <CalendarDays size={18} />, "When", whenLabel(values), () =>
             setSheet("when"),
+          )}
+          {repeatLabel && (
+            <p className={styles.repeatLine} data-testid="board-post-repeat">
+              <Repeat aria-hidden="true" size={14} />
+              {repeatLabel}
+            </p>
           )}
           {rowError("when")}
         </div>
@@ -514,19 +552,41 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
       </div>
       {admin && (
         <div className={formStyles.rowWrap}>
-          <button
-            aria-checked={values.pinned}
-            className={`${formStyles.toggleRow} ${styles.pinRow}`}
-            onClick={() => update({ ...values, pinned: !values.pinned })}
-            role="switch"
-            type="button"
-          >
-            <span aria-hidden="true" className={formStyles.tile}>
-              <Pin size={18} />
-            </span>
-            <span>Pin to house info</span>
-            <span aria-hidden="true" className={formStyles.switch} />
-          </button>
+          {repeating ? (
+            <button
+              aria-checked="false"
+              aria-describedby="board-pin-hint"
+              className={`${formStyles.toggleRow} ${styles.pinRow} ${styles.urgentRow}`}
+              disabled
+              role="switch"
+              type="button"
+            >
+              <span aria-hidden="true" className={formStyles.tile}>
+                <Pin size={18} />
+              </span>
+              <span>
+                <span className={styles.urgentTitle}>Pin to house info</span>
+                <span className={styles.urgentHint} id="board-pin-hint">
+                  A repeating event can&apos;t be pinned.
+                </span>
+              </span>
+              <span aria-hidden="true" className={formStyles.switch} />
+            </button>
+          ) : (
+            <button
+              aria-checked={values.pinned}
+              className={`${formStyles.toggleRow} ${styles.pinRow}`}
+              onClick={() => update({ ...values, pinned: !values.pinned })}
+              role="switch"
+              type="button"
+            >
+              <span aria-hidden="true" className={formStyles.tile}>
+                <Pin size={18} />
+              </span>
+              <span>Pin to house info</span>
+              <span aria-hidden="true" className={formStyles.switch} />
+            </button>
+          )}
         </div>
       )}
       {!editing && (
@@ -584,6 +644,7 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
               aria-disabled={postDisabled}
               className={formStyles.primaryButton}
               disabled={postDisabled}
+              data-board-form-save
               onClick={() => void save()}
               type="button"
             >
@@ -607,7 +668,10 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
       )}
       {sheet === "when" && (
         <WhenSheet
-          onChange={(patch) => update({ ...values, ...patch })}
+          // Turning repeat on unpins: a repeating event can't be pinned.
+          onChange={(patch) =>
+            update({ ...values, ...patch, pinned: patch.repeatRule ? false : values.pinned })
+          }
           onClose={() => setSheet(null)}
           returnFocusTo={rowFocus("when")}
           theme={theme}
@@ -624,6 +688,39 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
           recipients={values.recipients}
           returnFocusTo={rowFocus("notify")}
           theme={theme}
+        />
+      )}
+
+      {askScope && original?.series && (
+        <ScopeSheet<EditScope>
+          eyebrow={`Repeating event${original.eventDate ? ` · ${shortDate(original.eventDate)}` : ""}`}
+          onChoose={(scope) => void save(scope)}
+          onClose={() => setAskScope(null)}
+          options={[
+            {
+              value: "THIS",
+              icon: <Repeat1 size={20} />,
+              title: "Just this one",
+              hint: changesTheSeries(values, original)
+                ? "A new repeat changes this and all future dates."
+                : "Only this date changes. It stays part of the repeat.",
+              disabled: changesTheSeries(values, original),
+            },
+            ...(original.series.canEdit
+              ? [
+                  {
+                    value: "ALL_FUTURE" as const,
+                    icon: <Repeat size={20} />,
+                    title: "This and all future",
+                    hint: "Changes the repeat and every date from this one on.",
+                  },
+                ]
+              : []),
+          ]}
+          returnFocusTo={() => document.querySelector<HTMLElement>("[data-board-form-save]")}
+          subtitle="Save your changes to this date only, or to this and all future dates?"
+          theme={theme}
+          title={original.title}
         />
       )}
 

@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -80,11 +81,19 @@ public class BoardController {
     return boardPostService.update(householdId, postId, request, authentication);
   }
 
+  /**
+   * Deletes a post. For a repeating event, {@code scope} is THIS (default: the next date appears),
+   * ALL_FUTURE (the series ends; Past posts stay) or STOP (this post stays, no more dates).
+   */
   @DeleteMapping("/posts/{postId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(
-      @PathVariable UUID householdId, @PathVariable UUID postId, Authentication authentication) {
-    boardPostService.delete(householdId, postId, authentication);
+      @PathVariable UUID householdId,
+      @PathVariable UUID postId,
+      @RequestParam(required = false) String scope,
+      @RequestParam(required = false) UUID seriesId,
+      Authentication authentication) {
+    boardPostService.delete(householdId, postId, scope, seriesId, authentication);
   }
 
   /** Seen, in one batch for several posts. */

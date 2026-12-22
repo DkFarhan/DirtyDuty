@@ -84,7 +84,7 @@ class NotificationPersonalityPackIntegrationTest {
                 SELECT event_type, message_template
                 FROM notification_templates
                 WHERE style='SYSTEM'
-                  AND event_type IN ('CHORE_ASSIGNED', 'CHORE_COMPLETED', 'HOUSEHOLD_JOINED', 'INVITE_ACCEPTED')
+                  AND event_type IN ('CHORE_ASSIGNED', 'CHORE_COMPLETED', 'HOUSEHOLD_JOINED')
                 """,
             rs -> {
               Map<String, String> templates = new java.util.HashMap<>();
@@ -98,8 +98,13 @@ class NotificationPersonalityPackIntegrationTest {
             Map.of(
                 "CHORE_ASSIGNED", "You have been assigned {chore_name}",
                 "CHORE_COMPLETED", "{user_name} completed {chore_name}",
-                "HOUSEHOLD_JOINED", "{user_name} joined your household",
-                "INVITE_ACCEPTED", "{user_name} accepted your invitation"));
+                "HOUSEHOLD_JOINED", "{user_name} joined your household"));
+    // D4: INVITE_ACCEPTED is never sent (a link has no inviter), so V53 removed its template.
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification_templates WHERE event_type='INVITE_ACCEPTED'",
+                Integer.class))
+        .isZero();
   }
 
   private void assertResolverUsesPersonalityTemplates() {
