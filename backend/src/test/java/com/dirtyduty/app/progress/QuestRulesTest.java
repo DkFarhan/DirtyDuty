@@ -54,9 +54,11 @@ class QuestRulesTest {
             open(SpecialityCatalog.ALL_ROUNDER, null, thursday),
             open(SpecialityCatalog.ALL_ROUNDER, null, thursday));
 
-    assertThat(QuestRules.generate(inputs(plain, 0, Set.of())))
-        .extracting(Candidate::type)
-        .containsExactly(Type.CLEAN_SWEEP);
+    List<Candidate> gap = QuestRules.generate(inputs(plain, 0, Set.of()));
+    assertThat(gap).extracting(Candidate::type).containsExactly(Type.CLEAN_SWEEP);
+    // Always true: nothing about the streak, which counts the chores at the close.
+    assertThat(gap.getFirst().reason()).isEqualTo("Finish all 3 this week.");
+    assertThat(QuestRules.cleanSweepReason(1)).isEqualTo("Finish your 1 chore this week.");
     // A deadline already less than 12 hours away can't be beaten early.
     assertThat(
             QuestRules.ahead(
@@ -216,15 +218,19 @@ class QuestRulesTest {
     Candidate one = QuestRules.thanks(inputs(busyChores(), List.of(), 2, 1, Map.of()));
     assertThat(one.target()).isEqualTo(1);
     assertThat(one.rule()).isEqualTo("Thank a housemate");
+    // A fixed Board problem or a single chore makes them thankable: "helped out", not "chores".
+    assertThat(one.reason()).isEqualTo("A housemate helped out recently.");
 
     // A solo housemate keeps "your housemate".
-    assertThat(QuestRules.thanks(inputs(busyChores(), List.of(), 1, 1, Map.of())).rule())
-        .isEqualTo("Thank your housemate");
+    Candidate only = QuestRules.thanks(inputs(busyChores(), List.of(), 1, 1, Map.of()));
+    assertThat(only.rule()).isEqualTo("Thank your housemate");
+    assertThat(only.reason()).isEqualTo("Your housemate helped out recently.");
 
     // Three thankable: capped at two.
     Candidate two = QuestRules.thanks(inputs(busyChores(), List.of(), 3, 3, Map.of()));
     assertThat(two.target()).isEqualTo(2);
     assertThat(two.rule()).isEqualTo("Thank 2 housemates");
+    assertThat(two.reason()).isEqualTo("Your housemates helped out recently.");
   }
 
   @Test

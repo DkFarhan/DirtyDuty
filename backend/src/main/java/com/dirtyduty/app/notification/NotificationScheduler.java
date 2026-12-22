@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.progress.ProgressPushService;
 import com.dirtyduty.app.progress.ThanksPushService;
 import com.dirtyduty.app.service.AwayPeriods;
 import com.dirtyduty.app.service.BoardListService;
@@ -78,6 +79,7 @@ public class NotificationScheduler {
   private final com.dirtyduty.app.service.ChoreRequestService choreRequests;
   private final QuietHoursService quietHours;
   private final ThanksPushService thanksPush;
+  private final ProgressPushService progressPushes;
 
   /** Unlocked reads (finding work, planning reminders). */
   private final TransactionTemplate reads;
@@ -99,6 +101,7 @@ public class NotificationScheduler {
       com.dirtyduty.app.service.ChoreRequestService choreRequests,
       QuietHoursService quietHours,
       ThanksPushService thanksPush,
+      ProgressPushService progressPushes,
       PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
     this.eventService = eventService;
@@ -113,6 +116,7 @@ public class NotificationScheduler {
     this.choreRequests = choreRequests;
     this.quietHours = quietHours;
     this.thanksPush = thanksPush;
+    this.progressPushes = progressPushes;
     this.reads = new TransactionTemplate(transactionManager);
     this.reads.setReadOnly(true);
     this.writes = new TransactionTemplate(transactionManager);
@@ -999,35 +1003,48 @@ public class NotificationScheduler {
   }
 
   /**
-   * The grouped Thanks push counts the day's senders when it goes (first try or retry). Returns the
-   * message with that text, or null after cancelling it (Progress off, the day gone, or every
-   * thanks that day removed). Any other type is returned as it is.
+   * Progress pushes are worded when they go (first try or retry): the grouped Thanks push counts
+   * the day's senders, the streak-at-risk push counts the chores left. Returns the message with
+   * that text, or null after cancelling it (Progress off, the day gone, every thanks that day
+   * removed, or the streak no longer at risk). Any other type is returned as it is.
    */
   private NotificationMessage composeThanks(PendingNotification item, NotificationMessage message) {
-    if (!ThanksPushService.TYPE.equals(item.type())) {
+    String title;
+    String text;
+    if (ThanksPushService.TYPE.equals(item.type())) {
+      java.util.Optional<ThanksPushService.Composed> composed =
+          item.referenceId() == null
+              ? java.util.Optional.empty()
+              : thanksPush.compose(item.referenceId());
+      if (composed.isEmpty()) {
+        cancelNotification(item.id());
+        return null;
+      }
+      title = composed.get().title();
+      text = composed.get().message();
+    } else if (ProgressPushService.REFERENCE_TYPE.equals(item.referenceType())) {
+      java.util.Optional<ProgressPushService.Composed> composed =
+          item.referenceId() == null
+              ? java.util.Optional.empty()
+              : progressPushes.compose(item.referenceId(), item.title(), item.message());
+      if (composed.isEmpty()) {
+        cancelNotification(item.id());
+        return null;
+      }
+      title = composed.get().title();
+      text = composed.get().message();
+    } else {
       return message;
     }
-    java.util.Optional<ThanksPushService.Composed> composed =
-        item.referenceId() == null
-            ? java.util.Optional.empty()
-            : thanksPush.compose(item.referenceId());
-    if (composed.isEmpty()) {
-      cancelNotification(item.id());
-      return null;
-    }
-    // The in-app entry keeps the same count as the push.
-    jdbc.update(
-        "UPDATE notifications SET title=?, message=? WHERE id=?",
-        composed.get().title(),
-        composed.get().message(),
-        item.id());
+    // The in-app entry keeps the same text as the push.
+    jdbc.update("UPDATE notifications SET title=?, message=? WHERE id=?", title, text, item.id());
     return new NotificationMessage(
         message.recipientUserId(),
         message.type(),
         message.category(),
         message.priority(),
-        composed.get().title(),
-        composed.get().message(),
+        title,
+        text,
         message.referenceType(),
         message.referenceId(),
         message.scheduledAt(),

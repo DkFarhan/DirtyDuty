@@ -1,7 +1,14 @@
 "use client"
 
 import { ChevronRight, Crown, Lock, Plus, Shield } from "lucide-react"
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react"
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { BottomNav, type NavKey } from "@/components/chore-sync/bottom-nav"
 import type {
   ProgressHousehold,
@@ -46,6 +53,15 @@ import styles from "./progress-screen-view.module.css"
 
 export type ProgressScreenState = "loading" | "error" | "ready"
 
+/** The three views under the header. Local state only: switching adds no history entry. */
+export type ProgressTab = "week" | "trophies" | "history"
+
+export const PROGRESS_TABS: readonly { value: ProgressTab; label: string }[] = [
+  { value: "week", label: "This week" },
+  { value: "trophies", label: "Trophies" },
+  { value: "history", label: "History" },
+]
+
 export interface ProgressScreenViewProps {
   theme: "light" | "dark"
   state: ProgressScreenState
@@ -76,21 +92,37 @@ export interface ProgressScreenViewProps {
   onInvite?: () => void
   /** The viewer's weekly quests; null hides the section (loading, failed or an older backend). */
   quests?: ProgressQuests | null
+  /** The tab shown; without it the view keeps its own, starting on "This week". */
+  tab?: ProgressTab
+  onTabChange?: (tab: ProgressTab) => void
 }
 
 export function ProgressScreenView(props: ProgressScreenViewProps) {
   const { theme, state, me, household } = props
+  const [ownTab, setOwnTab] = useState<ProgressTab>("week")
+  const tab = props.tab ?? ownTab
+  const onTabChange = props.onTabChange ?? setOwnTab
   return (
     <div className={cn(styles.screen, theme === "dark" ? styles.dark : styles.light)}>
       <main aria-busy={state === "loading"} className={styles.scroll} data-scroll-container>
         <span aria-hidden="true" className={styles.atmosphereCyan} />
         <span aria-hidden="true" className={styles.atmosphereOrb} />
         {state === "ready" && me && household ? (
-          <ReadyContent {...props} household={household} me={me} />
+          <ReadyContent
+            {...props}
+            household={household}
+            me={me}
+            onTabChange={onTabChange}
+            tab={tab}
+          />
         ) : (
           <>
             <Header {...props} me={me} />
-            {state === "error" ? <ErrorCard onRetry={props.onRetry} /> : <Skeleton />}
+            <TabSwitcher onChange={onTabChange} tab={tab} />
+            {/* Loading and failure look the same on every tab. */}
+            <TabPanel tab={tab}>
+              {state === "error" ? <ErrorCard onRetry={props.onRetry} /> : <Skeleton />}
+            </TabPanel>
           </>
         )}
       </main>
@@ -130,6 +162,83 @@ function Header({
         />
       )}
     </header>
+  )
+}
+
+// ---- Tabs ----------------------------------------------------------------------------------
+
+const tabId = (tab: ProgressTab) => `progress-tab-${tab}`
+const panelId = (tab: ProgressTab) => `progress-panel-${tab}`
+
+/** Insights' segmented control on Progress's tokens, as tabs: arrows, Home and End move. */
+function TabSwitcher({
+  tab,
+  onChange,
+}: {
+  tab: ProgressTab
+  onChange: (tab: ProgressTab) => void
+}) {
+  const list = useRef<HTMLDivElement>(null)
+  const select = (next: ProgressTab) => {
+    onChange(next)
+    list.current?.querySelector<HTMLButtonElement>(`#${tabId(next)}`)?.focus()
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = PROGRESS_TABS.findIndex((option) => option.value === tab)
+    const last = PROGRESS_TABS.length - 1
+    const next =
+      event.key === "ArrowRight"
+        ? index === last
+          ? 0
+          : index + 1
+        : event.key === "ArrowLeft"
+          ? index === 0
+            ? last
+            : index - 1
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : null
+    if (next === null) return
+    event.preventDefault()
+    select(PROGRESS_TABS[next].value)
+  }
+  return (
+    <div
+      aria-label="Progress"
+      className={styles.tabs}
+      onKeyDown={onKeyDown}
+      ref={list}
+      role="tablist"
+    >
+      {PROGRESS_TABS.map((option) => {
+        const selected = option.value === tab
+        return (
+          <button
+            aria-controls={panelId(option.value)}
+            aria-selected={selected}
+            className={styles.tab}
+            id={tabId(option.value)}
+            key={option.value}
+            onClick={() => onChange(option.value)}
+            role="tab"
+            tabIndex={selected ? 0 : -1}
+            type="button"
+          >
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function TabPanel({ tab, children }: { tab: ProgressTab; children: ReactNode }) {
+  return (
+    <div aria-labelledby={tabId(tab)} id={panelId(tab)} role="tabpanel">
+      {children}
+    </div>
   )
 }
 
@@ -174,9 +283,14 @@ function HeaderRing({
 // ---- Ready ---------------------------------------------------------------------------------
 
 function ReadyContent(
-  props: ProgressScreenViewProps & { me: ProgressMe; household: ProgressHousehold },
+  props: ProgressScreenViewProps & {
+    me: ProgressMe
+    household: ProgressHousehold
+    tab: ProgressTab
+    onTabChange: (tab: ProgressTab) => void
+  },
 ) {
-  const { me, household, viewerId, colorFor, seen, timeZone, animateEntrance } = props
+  const { me, household, viewerId, colorFor, seen, timeZone, animateEntrance, tab } = props
   const house = houseCard(household)
   const ranking = rankingLayout(household, viewerId, colorFor)
   let index = 0
@@ -184,6 +298,8 @@ function ReadyContent(
     className: animateEntrance ? styles.rise : undefined,
     style: animateEntrance ? ({ "--rise-delay": `${index++ * 50}ms` } as CSSProperties) : undefined,
   })
+  const wallsShown = Boolean(props.walls) && !house.solo
+  const hasHistory = me.history.length > 0
 
   return (
     <>
@@ -191,85 +307,113 @@ function ReadyContent(
         <Header {...props} />
       </Section>
       <Section {...rise()}>
-        <StreakHero streak={me.streak} />
+        <TabSwitcher onChange={props.onTabChange} tab={tab} />
       </Section>
-      <div className={styles.cards}>
-        <Section {...rise()}>
-          <LevelCardView from={seen} me={me} />
-        </Section>
-        <Section {...rise()}>
-          <HouseCardView from={seen.house ?? 0} household={household} />
-        </Section>
-      </div>
-      {props.quests && (
-        <Section {...rise()}>
-          <QuestsSection quests={props.quests} timeZone={timeZone} />
-        </Section>
-      )}
-      {/* A solo home: "Better together" in place of the ranking, and no walls (Figma 487:6). */}
-      {house.solo && (
-        <Section {...rise()}>
-          <div className={styles.inviteWrap}>
-            <InviteCard
-              face={faceFor(viewerId ? colorFor(viewerId) : null)}
-              initial={initialOf(props.viewerName || "?")}
-              onInvite={props.onInvite}
-            />
-          </div>
-        </Section>
-      )}
-      {!house.solo && isNewMember(me) && (
-        <Section {...rise()}>
-          <section aria-labelledby="progress-week-title" className={styles.section}>
-            <div className={styles.sectionHead}>
-              <h2 id="progress-week-title">This week</h2>
-              <span>{closesLabel(household.thisWeek.closesAt, timeZone)}</span>
+      <TabPanel tab={tab}>
+        {tab === "week" && (
+          <>
+            <Section {...rise()}>
+              <StreakHero streak={me.streak} />
+            </Section>
+            <div className={styles.cards}>
+              <Section {...rise()}>
+                <HouseCardView from={seen.house ?? 0} household={household} />
+              </Section>
             </div>
-            <EmptyCard
-              body={`Finish your first chore and you’ll show up next to ${othersLine(household, viewerId)}.`}
-              title="You’re not on the board yet"
-            />
-          </section>
-        </Section>
-      )}
-      {!house.solo && !isNewMember(me) && ranking.kind !== "hidden" && (
-        <Section {...rise()}>
-          <section aria-labelledby="progress-week-title" className={styles.section}>
-            <div className={styles.sectionHead}>
-              <h2 id="progress-week-title">This week</h2>
-              <span>{closesLabel(household.thisWeek.closesAt, timeZone)}</span>
+            {props.quests && (
+              <Section {...rise()}>
+                <QuestsSection quests={props.quests} timeZone={timeZone} />
+              </Section>
+            )}
+            {/* A solo home: "Better together" in place of the ranking (Figma 487:6). */}
+            {house.solo && (
+              <Section {...rise()}>
+                <div className={styles.inviteWrap}>
+                  <InviteCard
+                    face={faceFor(viewerId ? colorFor(viewerId) : null)}
+                    initial={initialOf(props.viewerName || "?")}
+                    onInvite={props.onInvite}
+                  />
+                </div>
+              </Section>
+            )}
+            {!house.solo && isNewMember(me) && (
+              <Section {...rise()}>
+                <section aria-labelledby="progress-week-title" className={styles.section}>
+                  <div className={styles.sectionHead}>
+                    <h2 id="progress-week-title">This week</h2>
+                    <span>{closesLabel(household.thisWeek.closesAt, timeZone)}</span>
+                  </div>
+                  <EmptyCard
+                    body={`Finish your first chore and you’ll show up next to ${othersLine(household, viewerId)}.`}
+                    title="You’re not on the board yet"
+                  />
+                </section>
+              </Section>
+            )}
+            {!house.solo && !isNewMember(me) && ranking.kind !== "hidden" && (
+              <Section {...rise()}>
+                <section aria-labelledby="progress-week-title" className={styles.section}>
+                  <div className={styles.sectionHead}>
+                    <h2 id="progress-week-title">This week</h2>
+                    <span>{closesLabel(household.thisWeek.closesAt, timeZone)}</span>
+                  </div>
+                  {ranking.kind === "podium" && (
+                    <Podium members={ranking.podium} onOpen={props.onOpenMember} />
+                  )}
+                  {ranking.rows.length > 0 && (
+                    <ol className={styles.rows}>
+                      {ranking.rows.map((member) => (
+                        <RankRow key={member.userId} member={member} onOpen={props.onOpenMember} />
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              </Section>
+            )}
+          </>
+        )}
+        {tab === "trophies" && (
+          <>
+            <div className={styles.cards}>
+              <Section {...rise()}>
+                <LevelCardView from={seen} me={me} />
+              </Section>
             </div>
-            {ranking.kind === "podium" && (
-              <Podium members={ranking.podium} onOpen={props.onOpenMember} />
+            {props.trophy && (
+              <Section {...rise()}>
+                <TrophyRow onOpen={props.onOpenTrophyCase} trophy={props.trophy} />
+              </Section>
             )}
-            {ranking.rows.length > 0 && (
-              <ol className={styles.rows}>
-                {ranking.rows.map((member) => (
-                  <RankRow key={member.userId} member={member} onOpen={props.onOpenMember} />
-                ))}
-              </ol>
+            {hasHistory && (
+              <Section {...rise()}>
+                <Records me={me} />
+              </Section>
             )}
-          </section>
-        </Section>
-      )}
-      {props.trophy && (
-        <Section {...rise()}>
-          <TrophyRow onOpen={props.onOpenTrophyCase} trophy={props.trophy} />
-        </Section>
-      )}
-      {props.walls && !house.solo && (
-        <Section {...rise()}>
-          <WallsSection
-            colorFor={colorFor}
-            onOpenHallOfFame={props.onOpenHallOfFame}
-            timeZone={timeZone}
-            walls={props.walls}
-          />
-        </Section>
-      )}
-      <Section {...rise()}>
-        <History me={me} />
-      </Section>
+          </>
+        )}
+        {tab === "history" &&
+          (!wallsShown && !hasHistory ? (
+            // Nothing closed yet and no walls (a new home, or a solo one): one quiet line.
+            <p className={styles.tabEmpty}>Your weeks show up here once your first one closes.</p>
+          ) : (
+            <>
+              {wallsShown && props.walls && (
+                <Section {...rise()}>
+                  <WallsSection
+                    colorFor={colorFor}
+                    onOpenHallOfFame={props.onOpenHallOfFame}
+                    timeZone={timeZone}
+                    walls={props.walls}
+                  />
+                </Section>
+              )}
+              <Section {...rise()}>
+                <History me={me} />
+              </Section>
+            </>
+          ))}
+      </TabPanel>
     </>
   )
 }
@@ -328,7 +472,7 @@ function StreakHero({ streak }: { streak: ProgressMe["streak"] }) {
               <Orb
                 label=""
                 name={cell.orb}
-                size={isCurrent ? 188 : 108}
+                size={isCurrent ? 150 : 86}
                 state={row.empty ? "locked" : cell.state}
               />
               {!isCurrent && (
@@ -718,25 +862,39 @@ function History({ me }: { me: ProgressMe }) {
               This week
             </li>
           </ul>
-          <hr className={styles.divider} />
-          <dl className={styles.records}>
-            {recordTiles(me.records).map((tile) => (
-              <div key={tile.label}>
-                <dt>
-                  {tile.label}
-                  {tile.record && <span className={styles.recordTag}>Record</span>}
-                </dt>
-                <dd>
-                  <span className={cn(styles.recordValue, tile.record && styles.gold)}>
-                    {tile.value}
-                  </span>
-                  {tile.unit && <span className={styles.recordUnit}>{tile.unit}</span>}
-                </dd>
-              </div>
-            ))}
-          </dl>
         </div>
       )}
+    </section>
+  )
+}
+
+// ---- Records -------------------------------------------------------------------------------
+
+/** The records tiles, in their own card on the Trophies tab (they used to close the history). */
+function Records({ me }: { me: ProgressMe }) {
+  return (
+    <section aria-labelledby="progress-records-title" className={styles.section}>
+      <div className={styles.sectionHead}>
+        <h2 id="progress-records-title">Records</h2>
+      </div>
+      <div className={styles.card}>
+        <dl className={styles.records}>
+          {recordTiles(me.records).map((tile) => (
+            <div key={tile.label}>
+              <dt>
+                {tile.label}
+                {tile.record && <span className={styles.recordTag}>Record</span>}
+              </dt>
+              <dd>
+                <span className={cn(styles.recordValue, tile.record && styles.gold)}>
+                  {tile.value}
+                </span>
+                {tile.unit && <span className={styles.recordUnit}>{tile.unit}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </section>
   )
 }

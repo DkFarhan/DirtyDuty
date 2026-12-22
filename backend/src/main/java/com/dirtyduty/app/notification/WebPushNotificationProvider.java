@@ -657,6 +657,14 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
     if ("AWAY_MODE_ENDING".equals(notification.type())) {
       return "/?screen=away-mode";
     }
+    // The Monday recap opens Progress (its recap stories show there while unseen); streak at risk
+    // opens My chores, where the unfinished ones are, as the Home banner does.
+    if ("PROGRESS_WEEKLY_RECAP".equals(notification.type())) {
+      return "/?screen=progress";
+    }
+    if ("PROGRESS_STREAK_RISK".equals(notification.type())) {
+      return "/?screen=my-chores";
+    }
     if ("CHORE_ASSIGNMENT".equals(notification.referenceType())
         && notification.referenceId() != null) {
       return "/?screen=my-chores&assignmentId=" + notification.referenceId();

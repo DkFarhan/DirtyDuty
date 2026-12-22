@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.progress.ProgressPushService;
 import com.dirtyduty.app.service.AwayPeriods;
 import com.dirtyduty.app.service.FlagDeadline;
 import java.time.Duration;
@@ -64,16 +65,19 @@ public class QuietHoursRelease {
   private final QuietHoursService quietHours;
   private final WebPushNotificationProvider webPush;
   private final AwayPeriods awayPeriods;
+  private final ProgressPushService progressPushes;
 
   public QuietHoursRelease(
       JdbcTemplate jdbc,
       QuietHoursService quietHours,
       WebPushNotificationProvider webPush,
-      AwayPeriods awayPeriods) {
+      AwayPeriods awayPeriods,
+      ProgressPushService progressPushes) {
     this.jdbc = jdbc;
     this.quietHours = quietHours;
     this.webPush = webPush;
     this.awayPeriods = awayPeriods;
+    this.progressPushes = progressPushes;
   }
 
   /** Releases the pushes held for these people whose window has ended (or who turned it off). */
@@ -291,6 +295,9 @@ public class QuietHoursRelease {
                   Boolean.class,
                   item.referenceId()));
       case "BOARD_LIST" -> neededToday(item).isEmpty();
+      // Progress off since, or a streak no longer at risk (finished overnight, away today).
+      case ProgressPushService.REFERENCE_TYPE ->
+          progressPushes.compose(item.referenceId(), item.title(), item.title()).isEmpty();
       // An ask or "nobody took it" about a request that has closed (E11).
       case "CHORE_REQUEST" ->
           item.type().startsWith("REQUEST_")
@@ -580,6 +587,21 @@ public class QuietHoursRelease {
 
   /** Stores the current wording on a push that will be sent later from its row. */
   private void reword(Held item, OffsetDateTime now) {
+    if (ProgressPushService.REFERENCE_TYPE.equals(item.referenceType())
+        && item.referenceId() != null) {
+      // A streak warning says what's left now (a recap keeps its week's numbers: no message).
+      progressPushes
+          .compose(item.referenceId(), item.title(), null)
+          .filter(composed -> composed.message() != null)
+          .ifPresent(
+              composed ->
+                  jdbc.update(
+                      "UPDATE notifications SET title=?, message=? WHERE id=?",
+                      composed.title(),
+                      composed.message(),
+                      item.id()));
+      return;
+    }
     Wording wording = currentWording(item, now);
     if (wording == null) {
       return;

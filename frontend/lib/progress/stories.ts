@@ -318,7 +318,8 @@ export type RiskBanner = { show: false } | { show: true; streak: number; left: n
 /**
  * The Home banner: from Saturday 00:00 household time until the week closes, while the streak is
  * at least 1, no shield is left, at least one of the week's counted chores is unfinished, and it
- * wasn't dismissed for this week.
+ * wasn't dismissed for this week. The opt-in Saturday push applies the same rule on the server
+ * (WeekRules.choresLeftToKeepStreak); keep the two in step.
  */
 export function riskBanner(me: ProgressMe | null, now: number): RiskBanner {
   const risk = me?.risk
