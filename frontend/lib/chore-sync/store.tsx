@@ -23,6 +23,7 @@ import {
 } from "@/lib/sheet-history"
 import type { AppState, Chore, Member, Screen } from "./types"
 import { initialState } from "./mock-data"
+import { createVisitViews, type VisitViews } from "./visit-views"
 
 const validReturnScreens = new Set<Screen>([
   "dashboard",
@@ -274,6 +275,13 @@ export function ChoreSyncProvider({
    * made with record=false (a draft cleared on the way out, so Back reopens it).
    */
   const recordedViewRef = useRef<View>(initialView)
+  /**
+   * Each visit's latest recorded view, by owner key (see visit-views): Back and Forward restore a
+   * visit with it, since its own entry can't be rewritten while history is elsewhere (a change made
+   * with a sheet open, then a history-menu jump past the screen). Read from sessionStorage on mount.
+   */
+  const visitViewsRef = useRef<VisitViews<View> | null>(null)
+  const visitViews = useCallback(() => (visitViewsRef.current ??= createVisitViews<View>()), [])
 
   /**
    * Keeps the current entry's view in step with the shown visit's recorded view, when history is
@@ -293,6 +301,9 @@ export function ChoreSyncProvider({
     (nextView: View) => {
       if (typeof window === "undefined") return
       recordedViewRef.current = nextView
+      if (ownerRef.current !== null) {
+        visitViews().set(ownerRef.current, { view: nextView, uid: userIdRef.current })
+      }
       const queued = queuedEntryRef.current
       if (queued?.write.pending()) {
         // The screen's entry isn't written yet: it takes this view when it is.
@@ -303,7 +314,7 @@ export function ChoreSyncProvider({
       queuedEntryRef.current = null
       afterSheetHistory(syncEntryView)
     },
-    [syncEntryView],
+    [syncEntryView, visitViews],
   )
 
   const show = useCallback(
@@ -327,6 +338,8 @@ export function ChoreSyncProvider({
         recordedViewRef.current = nextView
         queuedEntryRef.current = null
         if (mode !== "none") {
+          // A replace ends the visit in that entry: nothing restores it any more.
+          if (mode === "replace" && left.owner !== null) visitViews().delete(left.owner)
           const box: EntryBox = { view: nextView, uid: userIdRef.current }
           const write = writeHistory(next, box, mode, left)
           ownerRef.current = write?.owner ?? null
@@ -336,7 +349,7 @@ export function ChoreSyncProvider({
       screenRef.current = next
       setScreen(next)
     },
-    [recordView],
+    [recordView, visitViews],
   )
 
   /**
@@ -380,9 +393,11 @@ export function ChoreSyncProvider({
     )
     initSheetHistory()
     ownerRef.current = entryOwner(window.history.state)
+    // The reloaded visit starts again from the view written above, not one kept from before.
+    if (ownerRef.current !== null) visitViews().delete(ownerRef.current)
     if (start !== initialScreen) show(start, "none")
     // Both are fixed for the provider's life, so this runs once, on mount.
-  }, [initialScreen, show])
+  }, [initialScreen, show, visitViews])
 
   // Back and Forward show the screen their entry was on, with the record it was showing, without
   // adding an entry. The app shell's guard redirects (replacing) if that screen isn't allowed any
@@ -401,18 +416,25 @@ export function ChoreSyncProvider({
       if (!target) return
       // The entry as sheet history left it: an older entry is stamped with its visit on arrival.
       ownerRef.current = entryOwner(window.history.state)
-      const saved = historyView(event.state)
+      // The visit's latest recorded view wins over its entry's, which may be older (see visitViews):
+      // the visit the popped entry names, or the one it was just stamped with.
+      const owner = entryOwner(event.state) ?? ownerRef.current
+      const kept = owner !== null ? visitViews().get(owner) : undefined
+      const saved = kept?.view ?? historyView(event.state)
+      const savedUid = kept ? kept.uid : historyViewUid(event.state)
       if (!saved) {
         show(target, "none")
-      } else if (historyViewUid(event.state) !== userIdRef.current) {
+      } else if (savedUid !== userIdRef.current) {
         show(refusedRestoreFallback[target] ?? target, "replace", initialView)
       } else {
         show(target, "none", { ...initialView, ...saved })
+        // Its entry takes that view too, if it was behind.
+        if (kept) afterSheetHistory(syncEntryView)
       }
     }
     window.addEventListener("popstate", onPopState)
     return () => window.removeEventListener("popstate", onPopState)
-  }, [show, syncEntryView])
+  }, [show, syncEntryView, visitViews])
 
   const openTrophyCase = useCallback(
     (tab: "medals" | "titles" = "medals") => show("trophy-case", "push", { trophyTab: tab }),

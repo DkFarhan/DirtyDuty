@@ -10,8 +10,9 @@ import { StrictMode, useState } from "react"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
 import { useBackCloses } from "@/components/chore-sync/use-back-closes"
 import { ChoreSyncProvider, useChoreSync } from "@/lib/chore-sync/store"
+import { VISIT_VIEWS_KEY } from "@/lib/chore-sync/visit-views"
 import { FakeHistory, seededRandom } from "@/test/fake-history"
-import { resetSheetHistory } from "./sheet-history"
+import { openSheetEntryIds, resetSheetHistory } from "./sheet-history"
 
 type Tab = "posts" | "lists"
 const SCREENS = ["dashboard", "my-chores", "board", "progress"] as const
@@ -161,8 +162,20 @@ function isUnstampedSheet(state: State) {
   return state?.ddSheet !== undefined && state.ddPos === undefined
 }
 
-/** A press: Back (the sheet on top then, if any), Forward, or a history-menu jump to a visit. */
-type Press = number | undefined | "forward" | "stay" | { jump: number }
+/**
+ * A press: Back (the sheet on top then, if any), Forward, or a history-menu jump to a visit, with
+ * the open sheets whose entries it passes (they close if it lands on their own visit).
+ */
+type Press = number | undefined | "forward" | "stay" | { jump: number; passed: number[] }
+
+type ViewOnEntry = NonNullable<State>["ddView"]
+
+/** The views the store keeps per visit (see lib/chore-sync/visit-views.ts), by owner key. */
+function recordedViews() {
+  const raw = window.sessionStorage.getItem(VISIT_VIEWS_KEY)
+  const items = (raw ? JSON.parse(raw) : []) as [string, { view: ViewOnEntry }][]
+  return new Map(items.map(([owner, { view }]) => [owner, view]))
+}
 
 class Harness {
   fake: FakeHistory
@@ -175,6 +188,18 @@ class Harness {
    * the earlier visit still shows. A change made on it now belongs to that visit, left already.
    */
   restoring = false
+  /** The visit still shown while {@link restoring}: a change made now is recorded for it. */
+  restoringFrom = 0
+  /**
+   * The visit a history-menu jump landed on (and whether it was another visit, shown anew), until
+   * the next settled check or the next change.
+   */
+  landedJump: { visit: number; restored: boolean } | null = null
+  /**
+   * The app changed screen while the person's jump was pending ({@link navigateWhileJumpPending}):
+   * until the jump lands, what shows is a visit the jump supersedes, which never gets an entry.
+   */
+  superseded = false
   /** Sheets opened while history was moving: their entries are pushed once it settles. */
   waitingPushes: number[] = []
   private uninstall: () => void
@@ -216,6 +241,7 @@ class Harness {
    * history, whose entries are now an earlier load's (retired sheet entries ahead included).
    */
   reload() {
+    this.landedJump = null
     this.drain()
     cleanup()
     resetSheetHistory()
@@ -233,22 +259,44 @@ class Harness {
   }
 
   navigate(screen: TestScreen) {
+    this.landedJump = null
     act(() => this.probe.store.navigate(screen))
     this.oracle.navigate(screen)
   }
 
   patch(tab: Tab) {
     act(() => this.probe.store.setBoardTab(tab))
-    if (!this.restoring) this.oracle.current.tab = tab
+    if (this.superseded) {
+      // On the superseded visit: recorded for nothing in history.
+    } else if (this.restoring) this.oracle.screens[this.restoringFrom].tab = tab
+    else {
+      this.oracle.current.tab = tab
+      this.landedJump = null
+    }
+  }
+
+  /**
+   * The app changes screen while the person's history-menu jump to another visit is still pending,
+   * with a sheet open: the screen change unmounts the sheet, and its entry write waits behind the
+   * app's step off the sheet's entry. The jump supersedes it: no visit is added, and the jump's
+   * target shows once it lands.
+   */
+  navigateWhileJumpPending(screen: TestScreen) {
+    this.landedJump = null
+    act(() => this.probe.store.navigate(screen))
+    this.oracle.sheets = []
+    this.superseded = true
   }
 
   startDraft(title: string) {
+    this.landedJump = null
     act(() => this.probe.store.startChoreDraft({ title, returnTo: "board" }))
     this.oracle.startDraft(title)
   }
 
   /** The form clears its draft on the way out, unrecorded, so Back reopens it. */
   clearDraft() {
+    this.landedJump = null
     act(() => this.probe.store.clearChoreDraft())
     this.oracle.liveDraft = null
   }
@@ -288,13 +336,19 @@ class Harness {
     if (this.fake.press(1)) this.presses.push(retired ? "stay" : "forward")
   }
 
-  /** The history menu: straight to entry {@link target}, with no sheet open. */
+  /** The history menu: straight to entry {@link target}, past any open sheet's entry. */
   jump(target: number) {
     const delta = target - this.fake.index
     let base = target
     while (this.state(base)?.ddSheet !== undefined) base -= 1
     const visit = this.screenEntries().findIndex((s) => s.index === base)
-    if (this.fake.press(delta)) this.presses.push({ jump: visit })
+    // Open sheets' entries are in stacking order; one still waiting for its entry is on top.
+    const live = new Set(openSheetEntryIds())
+    const liveEntries = this.fake.entries.flatMap((entry, index) =>
+      live.has(String((entry.state as State)?.ddSheet)) ? [index] : [],
+    )
+    const passed = this.oracle.sheets.filter((_, k) => (liveEntries[k] ?? Infinity) > target)
+    if (this.fake.press(delta)) this.presses.push({ jump: visit, passed })
   }
 
   deliver() {
@@ -306,18 +360,29 @@ class Harness {
       this.fake.deliver()
     })
     if (next.user) {
+      this.superseded = false
       const shown = this.oracle.index
       const press = this.presses.shift()
       if (press === "stay") {
         // Forward onto a retired entry: nothing changes.
       } else if (press === "forward") this.oracle.forward()
       else if (typeof press === "object") {
-        // Onto the shown visit's own retired entry: the app steps off it, and nothing is shown anew.
-        if (press.jump !== this.oracle.index) this.oracle.show(press.jump)
+        // Another visit shows with every sheet closed. Onto the shown visit's own entries, the
+        // sheets whose entries it passed close (with any opened from them) and the screen stays.
+        const restored = press.jump !== this.oracle.index
+        if (restored) this.oracle.show(press.jump)
+        else {
+          const lowest = this.oracle.sheets.findIndex((id) => press.passed.includes(id))
+          if (lowest !== -1) this.oracle.sheets.splice(lowest)
+        }
+        this.landedJump = { visit: press.jump, restored }
       } else this.oracle.back(press)
       // Another visit, shown once the app's step off a retired entry lands (a jump, or Back onto
       // an older version's sheet entry): until then the visit being left still shows.
-      if (this.oracle.index !== shown && !this.settled) this.restoring = true
+      if (this.oracle.index !== shown && !this.settled && !this.restoring) {
+        this.restoring = true
+        this.restoringFrom = shown
+      }
       // Traversals already queued behind the person's run right after it in a browser, before any
       // later tap could happen (an app step it made impossible does nothing then, not later).
       for (let left = behind; left > 0 && !this.settled; left -= 1) this.deliver()
@@ -387,13 +452,19 @@ class Harness {
       }
     })
 
-    // Screen entries: none lost or added except by the person, each with its own view.
-    const screens = this.screenEntries().map(({ index, state }) => ({
-      index,
-      screen: state?.ddScreen,
-      tab: state?.ddView?.boardTab,
-      draft: state?.ddView?.choreDraft?.title ?? null,
-    }))
+    // Screen entries: none lost or added except by the person, each with its own view: the one
+    // the store keeps for its visit, else its entry's (a visit's entry can't be rewritten while
+    // history is elsewhere, as after a jump past it with a sheet open).
+    const recorded = recordedViews()
+    const screens = this.screenEntries().map(({ index, state }) => {
+      const view = (state?.ddOwner && recorded.get(state.ddOwner)) || state?.ddView
+      return {
+        index,
+        screen: state?.ddScreen,
+        tab: view?.boardTab,
+        draft: view?.choreDraft?.title ?? null,
+      }
+    })
     expect(
       screens.map((s) => s.screen),
       at("screen entries"),
@@ -402,6 +473,20 @@ class Harness {
     while (this.state(base)?.ddSheet !== undefined) base -= 1
     const baseIndex = screens.findIndex((s) => s.index === base)
     expect(baseIndex, at("history is on the person's screen")).toBe(oracle.index)
+    // A settled history-menu jump shows its visit as the person last recorded it. (One that stays
+    // on the shown visit shows nothing anew: a draft cleared unrecorded stays cleared.)
+    if (this.landedJump !== null) {
+      const visit = oracle.screens[this.landedJump.visit]
+      expect(baseIndex, at("a jump lands on its visit")).toBe(this.landedJump.visit)
+      expect(probe.store.screen, at("a jump shows its visit's screen")).toBe(visit.screen)
+      expect(probe.store.boardTab, at("a jump shows its visit's view")).toBe(visit.tab)
+      if (this.landedJump.restored) {
+        expect(probe.store.choreDraft?.title ?? null, at("a jump shows its visit's draft")).toBe(
+          visit.draft,
+        )
+      }
+      this.landedJump = null
+    }
     screens.forEach((s, i) => {
       // With a sheet open, the screen's newest view is on the sheet's entry (checked above).
       if (i === baseIndex && oracle.sheets.length > 0) return
@@ -442,6 +527,7 @@ function start(navigationApi = true, legacy?: Legacy) {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear()
   resetSheetHistory()
   nextSheetId = 1
 })
@@ -849,6 +935,72 @@ describe("sheet history (F56)", () => {
     expect(h.probe.store.screen).toBe("board")
   })
 
+  it("the history menu onto an older screen entry with a sheet open shows that screen", () => {
+    const h = start(false, {
+      states: [legacyScreen("board", "lists"), legacyScreen("my-chores", "posts")],
+      index: 1,
+    })
+    h.open()
+    h.drain()
+    h.check("sheet open on My Chores")
+    h.jump(0) // past the sheet's entry and My Chores' own, onto the Board's older entry
+    h.drain()
+    h.check("jumped to the Board")
+    expect(h.probe.sheets).toEqual([])
+    expect(h.fake.index).toBe(0)
+    expect(h.probe.store.screen).toBe("board")
+    expect(h.probe.store.boardTab).toBe("lists")
+    h.pressForward()
+    h.drain()
+    h.check("Forward to My Chores")
+    expect(h.probe.store.screen).toBe("my-chores")
+  })
+
+  it("a view change made with a sheet open survives a jump past its screen, and a reload", () => {
+    const h = start()
+    h.navigate("board")
+    h.open()
+    h.drain()
+    h.patch("lists") // only on the sheet's entry: a page can replace only the current entry
+    h.jump(0)
+    h.drain()
+    h.check("jumped to Home past the Board")
+    expect(h.probe.sheets).toEqual([])
+    expect(h.probe.store.screen).toBe("dashboard")
+    expect(h.state(1)?.ddView?.boardTab).toBe("posts") // the Board's own entry is behind
+    h.reload()
+    h.jump(1)
+    h.drain()
+    h.check("jumped back to the Board")
+    expect(h.probe.store.boardTab).toBe("lists")
+    expect(h.state()?.ddView?.boardTab).toBe("lists") // its entry caught up
+  })
+
+  it("a screen change made while a jump to the start of history is pending never lands", () => {
+    const h = start(true, {
+      states: [legacyScreen("board", "lists"), legacyScreen("my-chores", "posts")],
+      index: 1,
+    })
+    h.open()
+    h.drain()
+    h.check("sheet open on My Chores")
+    h.jump(0) // to the Board's older entry, at the start of history
+    // Before it lands, the app moves to Progress: that write waits behind the app's step off the
+    // sheet's entry, which runs off the start of history once the jump has landed.
+    h.navigateWhileJumpPending("progress")
+    h.drain()
+    h.check("jumped to the Board")
+    expect(h.fake.index).toBe(0)
+    expect(h.probe.store.screen).toBe("board")
+    expect(h.probe.store.boardTab).toBe("lists")
+    // Forward history is still there: no stale write truncated it.
+    expect(h.screenEntries().map((s) => s.state?.ddScreen)).toEqual(["board", "my-chores"])
+    h.pressForward()
+    h.drain()
+    h.check("Forward to My Chores")
+    expect(h.probe.store.screen).toBe("my-chores")
+  })
+
   describe("randomized sequences", () => {
     const SEQUENCES = 300
     const STEPS = 40
@@ -858,6 +1010,8 @@ describe("sheet history (F56)", () => {
       jumps: 0,
       reloads: 0,
       drafts: 0,
+      jumpsWithSheet: 0,
+      navigateDuringJump: 0,
       unstampedWithSheet: 0,
       withOlderHistory: 0,
     }
@@ -869,9 +1023,13 @@ describe("sheet history (F56)", () => {
     })
 
     function runSequence(seed: number, navigationApi: boolean) {
+      window.sessionStorage.clear()
       resetSheetHistory()
       nextSheetId = 1
       const random = seededRandom(seed)
+      // Choices added after seeds were pinned draw from their own stream, so the main one (and the
+      // sequence a pinned seed replays) is unchanged unless such a choice is taken.
+      const extra = seededRandom(seed ^ 0x5eed)
       const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)]
       // Half the sequences start on history from before entries were stamped: screen entries with
       // no owner, and sheet entries with only a ddSheet marker, retired from the start.
@@ -892,17 +1050,11 @@ describe("sheet history (F56)", () => {
       }
       const h = start(navigationApi, legacy)
       const log: string[] = []
-      /** A history-menu jump made with a sheet open is in flight. */
-      let sheetJump = false
       const where = () =>
         `seed ${seed} (${navigationApi ? "Navigation API" : "fallback"}): ${log.join(", ")}`
       try {
         for (let step = 0; step < STEPS; step += 1) {
-          if (h.settled) sheetJump = false
-          if (sheetJump) {
-            log.push("deliver")
-            h.deliver()
-          } else if (h.restoring) {
+          if (h.restoring) {
             // A jump's restore is in flight: the earlier visit still shows and may change.
             if (random() < 0.5) {
               const tab = h.probe.store.boardTab === "posts" ? "lists" : "posts"
@@ -982,29 +1134,30 @@ describe("sheet history (F56)", () => {
               log.push(`jump ${target}`)
               h.jump(target)
               if (!navigationApi) h.drain()
-            } else if (action === "jump" && h.oracle.sheets.length > 0) {
-              // The history menu's Back with a sheet open, past the shown screen's entry, onto an
-              // older, unstamped sheet entry (written before entries carried a position).
-              // Only once the screen's entry holds the view shown, with no view change while the
-              // jump is in flight: a change made with a sheet open is on the sheet's entry until
-              // history settles back on the screen's, which this jump never does (a known limit).
+            } else if (action === "jump" && h.oracle.sheets.length > 0 && h.fake.index > 0) {
+              // The history menu's Back with a sheet open (a view change made on it is only on the
+              // sheet's entry yet): onto another of the visit's sheet entries, its screen's entry,
+              // or any older one (another visit, an older unstamped sheet entry).
+              let target = Math.floor(random() * h.fake.index)
+              // Sometimes to the start of history, from another visit, and the app changes screen
+              // before the jump lands (its entry write waits behind the app's step off the sheet's
+              // entry, which the jump makes run off history). Only with the Navigation API: without
+              // it, the person's jump can't be told from the app's own step then.
               let base = h.fake.index
               while (h.state(base)?.ddSheet !== undefined) base -= 1
-              const entryView = h.state(base)?.ddView
-              const viewOnEntry =
-                entryView?.boardTab === h.probe.store.boardTab &&
-                (entryView?.choreDraft?.title ?? null) === h.oracle.current.draft
-              const targets = h.fake.entries.flatMap((_, index) =>
-                index < base && isUnstampedSheet(h.state(index)) ? [index] : [],
-              )
-              if (viewOnEntry && targets.length > 0) {
-                const target = pick(targets)
-                log.push(`jump ${target} (sheet open)`)
-                totals.unstampedWithSheet += 1
-                sheetJump = true
-                h.jump(target)
-                if (!navigationApi) h.drain()
+              const navigateDuring = navigationApi && base > 0 && extra() < 0.25
+              if (navigateDuring) target = 0
+              log.push(`jump ${target} (sheet open)`)
+              totals.jumpsWithSheet += 1
+              if (isUnstampedSheet(h.state(target))) totals.unstampedWithSheet += 1
+              h.jump(target)
+              if (navigateDuring) {
+                const screen = pick(SCREENS.filter((s) => s !== h.probe.store.screen))
+                log.push(`navigate ${screen} (jump pending)`)
+                totals.navigateDuringJump += 1
+                h.navigateWhileJumpPending(screen)
               }
+              if (!navigationApi) h.drain()
             } else if (action === "draft") {
               const title = `draft ${step}`
               log.push(title)
@@ -1043,6 +1196,23 @@ describe("sheet history (F56)", () => {
         harness = null
       }
     }
+
+    // Found by these sequences once history-menu jumps could pass open sheets: a jump onto an older
+    // screen entry closed only the top sheet and kept the screen (10005), and a view change made
+    // with a sheet open was lost when a jump went past its screen's entry (10199, 28, 8). And by a
+    // 20,000-sequence sweep: the app closing sheets while such a jump was pending, onto an older
+    // entry, sent a step that landed past the person's (3085), and a screen shown before that step
+    // had landed took view changes meant for the visit being left (4904).
+    // Since the app may also change screen while a jump to the start of history is pending, 28 and
+    // 8 take that path too: the change's queued entry write must be dropped when the jump lands.
+    it.each([
+      [10005, false],
+      [10199, false],
+      [28, true],
+      [8, true],
+      [3085, true],
+      [4904, true],
+    ])("seed %i (Navigation API: %s)", (seed, navigationApi) => runSequence(seed, navigationApi))
 
     it(`${SEQUENCES} sequences with the Navigation API, popstates interleaved`, () => {
       for (let seed = 1; seed <= SEQUENCES; seed += 1) runSequence(seed, true)
