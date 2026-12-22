@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react"
 import {
-  ArrowLeft,
   ArrowRight,
   Bell,
   Check,
@@ -17,6 +16,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react"
+import { SubScreenBackButton, subScreenTitleClass } from "../sub-screen-header"
 import styles from "./household-secondary-design-preview.module.css"
 
 type SecondaryScreen = "manage-chores" | "household-settings" | "chore-form"
@@ -58,12 +58,10 @@ export function HouseholdLiveDesignHeader({
     <>
       <header className={styles.header}>
         <div className={styles.headerLine}>
-          <button aria-label="Back" className={styles.backButton} onClick={onBack} type="button">
-            <ArrowLeft aria-hidden="true" size={19} />
-          </button>
+          <SubScreenBackButton className={styles.backButton} onClick={onBack} />
           <div className={styles.identity}>
             <p>{eyebrow}</p>
-            <h1>{title}</h1>
+            <h1 className={subScreenTitleClass}>{title}</h1>
             <span>{household}</span>
           </div>
           {action && <div className={styles.headerAction}>{action}</div>}
@@ -216,17 +214,14 @@ function Header({
   return (
     <header className={styles.header}>
       <div className={styles.headerLine}>
-        <button
-          aria-label="Back to Household"
+        <SubScreenBackButton
           className={styles.backButton}
+          label="Back to Household"
           onClick={onBack}
-          type="button"
-        >
-          <ArrowLeft aria-hidden="true" size={19} />
-        </button>
+        />
         <div className={styles.identity}>
           <p>{eyebrow}</p>
-          <h1>{title}</h1>
+          <h1 className={subScreenTitleClass}>{title}</h1>
           <span>{household}</span>
         </div>
         {action && <div className={styles.headerAction}>{action}</div>}

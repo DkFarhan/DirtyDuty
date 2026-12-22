@@ -403,12 +403,13 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
             ) : (
               <div className={`${formStyles.footerButtons} ${styles.singleFooter}`}>
                 <button
-                  className={formStyles.primaryButton}
+                  className={`${formStyles.primaryButton} ${styles.iconButton}`}
                   disabled={busy !== null}
                   onClick={() => void run("got-it", () => boardApi.gotIt(id, post.id))}
                   type="button"
                 >
-                  <Check aria-hidden="true" size={17} /> Got it
+                  <Check aria-hidden="true" size={17} />
+                  Got it
                 </button>
               </div>
             )}

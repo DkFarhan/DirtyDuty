@@ -193,7 +193,7 @@ describe("chore management", () => {
     expect(await screen.findByRole("heading", { name: "Clean Kitchen" })).toBeTruthy()
     const choreCard = screen.getByRole("heading", { name: "Clean Kitchen" }).closest("article")
     expect(choreCard?.textContent).toContain("Weekly on Mon · 6:00 PM")
-    expect(screen.getByText("Fixed · Jahid · Effort 3/5 · ~20 min")).toBeTruthy()
+    expect(screen.getByText("Specific people · Jahid · Effort 3/5 · ~20 min")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Actions for Clean Kitchen" }))
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ token: "lifecycle-csrf", headerName: "X-CSRF-TOKEN" }))

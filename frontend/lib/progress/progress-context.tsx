@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { householdApi } from "@/lib/household/api"
-import { MEMBER_COLORS } from "@/lib/household/calendar"
+import { joinOrderColors } from "@/lib/household/calendar"
 import type { Household } from "@/lib/household/api"
 import { useHouseholds } from "@/lib/household/household-context"
 import { progressApi, type ProgressMe } from "./api"
@@ -166,19 +166,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       .then((members) => {
         if (!live) return
         // Join order, as the household calendar colours members.
-        const ordered = [...members].sort(
-          (a, b) =>
-            (a.joinedAt ?? "").localeCompare(b.joinedAt ?? "") || a.userId.localeCompare(b.userId),
-        )
-        setColors({
-          key,
-          byUser: new Map(
-            ordered.map((member, index) => [
-              member.userId,
-              MEMBER_COLORS[index % MEMBER_COLORS.length],
-            ]),
-          ),
-        })
+        setColors({ key, byUser: joinOrderColors(members) })
       })
       .catch(() => {
         // Neutral faces; everything else still works.

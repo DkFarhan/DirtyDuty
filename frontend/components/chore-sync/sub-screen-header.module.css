@@ -1,0 +1,37 @@
+/* The sub-screen header pieces every secondary screen shares (F27): Profile's destinations
+   (Notifications, Privacy & security, Help & support, …) and the household screens (Household
+   settings, Away mode, Manage chores, Board post, …). Colours come from the screen's own tokens
+   through the className each header passes; this file fixes size, shape and the chevron. */
+.backButton {
+  position: relative;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border-radius: 13px;
+  cursor: pointer;
+}
+
+/* A 44px hit area around the 40px tile. */
+.backButton::after {
+  position: absolute;
+  inset: -2px;
+  content: "";
+}
+
+.backIcon {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}

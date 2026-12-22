@@ -23,6 +23,7 @@ import {
   weeksLabel,
   withField,
   withParticipants,
+  WHO_LABELS,
   type Member,
   type QuickValues,
   type WhoChoice,
@@ -442,10 +443,10 @@ export function WhoSheet({
     disabled?: boolean
     chevron?: boolean
   }[] = [
-    { value: "ME", title: "Just me", hint: "Always you", icon: <UserRound size={18} /> },
+    { value: "ME", title: WHO_LABELS.ME, hint: "Always you", icon: <UserRound size={18} /> },
     {
       value: "TURNS",
-      title: "Take turns",
+      title: WHO_LABELS.TURNS,
       hint:
         values.often === "AS_NEEDED" || values.often === "AFTER_COMPLETION"
           ? "Whoever has done it least goes next"
@@ -456,7 +457,7 @@ export function WhoSheet({
       ? [
           {
             value: "WEEKS" as const,
-            title: "Week by week",
+            title: WHO_LABELS.WEEKS,
             hint: "One person owns it for a week or two, then the next",
             icon: <CalendarDays size={18} />,
           },
@@ -464,7 +465,7 @@ export function WhoSheet({
       : []),
     {
       value: "BALANCED",
-      title: "Balanced",
+      title: WHO_LABELS.BALANCED,
       hint: asNeeded
         ? "Not available for chores done when needed"
         : "Whoever has done the least work lately",
@@ -473,7 +474,7 @@ export function WhoSheet({
     },
     {
       value: "SOMEONE",
-      title: "Specific people",
+      title: WHO_LABELS.SOMEONE,
       hint:
         specific.length > 0
           ? specificLabel(values, members, viewerId)
@@ -485,7 +486,7 @@ export function WhoSheet({
     },
     {
       value: "RANDOM",
-      title: "Mix it up",
+      title: WHO_LABELS.RANDOM,
       hint: asNeeded ? "Not available for chores done when needed" : "Picked at random each time",
       icon: <Shuffle size={18} />,
       disabled: asNeeded,

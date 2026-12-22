@@ -435,13 +435,13 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
           </div>
         }
         {(actionError || (status === "loaded" && error)) && (
-          <div className="flex items-center gap-3 rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-            <p className="flex-1" role="alert">
+          <div className={`${profileStyles.uiPanel} flex items-center gap-3`}>
+            <p className={`${profileStyles.uiError} flex-1`} role="alert">
               {actionError || error}
             </p>
             {status === "loaded" && error && (
               <button
-                className="shrink-0 font-bold underline"
+                className={`${profileStyles.uiLink} shrink-0`}
                 onClick={() => void load()}
                 type="button"
               >
@@ -453,16 +453,16 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
         {status === "loading" && (
           <div
             aria-label="Loading notifications"
-            className="h-44 animate-pulse rounded-2xl bg-white"
+            className={`${profileStyles.uiPanel} h-44 animate-pulse`}
           />
         )}
         {status === "error" && (
-          <div className="rounded-2xl bg-white p-5 text-center">
-            <p role="alert" className="text-sm text-slate-600">
+          <div className={`${profileStyles.uiPanel} text-center`}>
+            <p role="alert" className={profileStyles.uiError}>
               {error}
             </p>
             <button
-              className="mt-3 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold"
+              className={`${profileStyles.uiSecondary} mt-3`}
               onClick={() => void load()}
               type="button"
             >
@@ -471,12 +471,12 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
           </div>
         )}
         {status === "loaded" && items.length === 0 && (
-          <div className="rounded-2xl border border-slate-100 bg-white px-5 py-9 text-center shadow-sm">
+          <div className={`${profileStyles.uiPanel} px-5 py-9 text-center`}>
             <div className="mb-2 text-3xl" aria-hidden="true">
               🔔
             </div>
-            <h2 className="font-bold text-slate-900">No notifications yet</h2>
-            <p className="mt-1 text-sm text-slate-400">Household updates will show up here.</p>
+            <h2 className={profileStyles.uiTitle}>No notifications yet</h2>
+            <p className={profileStyles.uiText}>Household updates will show up here.</p>
           </div>
         )}
         {status === "loaded" && items.length > 0 && (
@@ -576,22 +576,18 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
           </section>
         )}
 
-        <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-          <h2 className="font-display text-base font-extrabold text-slate-900">
-            Notification preferences
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Choose which household notifications you receive.
-          </p>
+        <section className={profileStyles.uiPanel}>
+          <h2 className={profileStyles.uiTitle}>Notification preferences</h2>
+          <p className={profileStyles.uiText}>Choose which household notifications you receive.</p>
           {!preferences && (
             <div className="mt-3">
               {preferencesError ? (
                 <>
-                  <p role="alert" className="text-xs text-rose-600">
+                  <p role="alert" className={profileStyles.uiError}>
                     {preferencesError}
                   </p>
                   <button
-                    className="mt-2 text-xs font-bold text-teal-700"
+                    className={profileStyles.uiLink}
                     onClick={() => void loadPreferences()}
                     type="button"
                   >
@@ -599,17 +595,19 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                   </button>
                 </>
               ) : (
-                <p className="mt-3 text-xs text-slate-400">Loading preferences…</p>
+                <p className={profileStyles.uiNote}>Loading preferences…</p>
               )}
             </div>
           )}
           {preferences && (
             <div className="mt-4">
-              <label className="flex flex-col gap-2 border-b border-slate-100 pb-4 text-sm font-semibold text-slate-800">
+              <label
+                className={`${profileStyles.uiLabel} ${profileStyles.uiDivider} flex flex-col gap-2 pb-4`}
+              >
                 <span>Notification style</span>
                 <select
                   aria-label="Notification style"
-                  className="w-full rounded-lg border border-slate-200 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                  className={profileStyles.uiInput}
                   onChange={(event) =>
                     updatePreference(
                       "notificationStyleOverride",
@@ -629,9 +627,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                   ))}
                 </select>
               </label>
-              <p className="pb-1 pt-4 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
-                Household activity
-              </p>
+              <p className={profileStyles.uiSettingsGroup}>Household activity</p>
               {preferenceLabels
                 .slice(0, 6)
                 .filter(([key]) => key !== "thanksEnabled" || progressEnabled)
@@ -640,21 +636,19 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                     <input
                       aria-label={label}
                       checked={preferences[key]}
-                      className="h-5 w-5 shrink-0 accent-teal-600"
+                      className={profileStyles.uiCheckbox}
                       onChange={(event) => updatePreference(key, event.target.checked)}
                       type="checkbox"
                     />
                   </SettingsRow>
                 ))}
-              <p className="pb-1 pt-4 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
-                Message preferences
-              </p>
+              <p className={profileStyles.uiSettingsGroup}>Message preferences</p>
               {preferenceLabels.slice(6).map(([key, label, detail]) => (
                 <SettingsRow description={detail} key={key} label={label}>
                   <input
                     aria-label={label}
                     checked={preferences[key]}
-                    className="h-5 w-5 shrink-0 accent-teal-600"
+                    className={profileStyles.uiCheckbox}
                     onChange={(event) => updatePreference(key, event.target.checked)}
                     type="checkbox"
                   />
@@ -667,7 +661,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                 <input
                   aria-label="Push notifications"
                   checked={preferences.pushEnabled}
-                  className="h-5 w-5 shrink-0 accent-teal-600"
+                  className={profileStyles.uiCheckbox}
                   onChange={(event) => updatePreference("pushEnabled", event.target.checked)}
                   type="checkbox"
                 />
@@ -675,12 +669,14 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
               {preferences.pushEnabled &&
                 savedPreferences?.pushEnabled &&
                 pushHealth.status !== "disabled" && (
-                  <div className="border-b border-slate-100 px-1 py-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                  <div
+                    className={`${profileStyles.uiDivider} px-1 py-3 text-xs text-[var(--ui-muted)]`}
+                  >
                     {(pushHealth.status === "loading" || pushHealth.status === "checking") && (
                       <p>Checking this browser’s push setup…</p>
                     )}
                     {pushHealth.status === "healthy" && (
-                      <p role="status" className="text-teal-700 dark:text-teal-300">
+                      <p role="status" className="text-[var(--ui-accent)]">
                         This browser’s push subscription is synchronized.
                       </p>
                     )}
@@ -691,7 +687,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                         </p>
                         {pushHealth.reason !== "unsupported" && (
                           <button
-                            className="mt-2 font-bold text-teal-700 underline-offset-2 hover:underline dark:text-teal-300"
+                            className={profileStyles.uiLink}
                             onClick={() => void recoverPush()}
                             type="button"
                           >
@@ -717,7 +713,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                 <input
                   aria-label="Quiet hours"
                   checked={preferences.quietHoursEnabled}
-                  className="h-5 w-5 shrink-0 accent-teal-600"
+                  className={profileStyles.uiCheckbox}
                   onChange={(event) => {
                     const on = event.target.checked
                     updatePreference("quietHoursEnabled", on)
@@ -733,13 +729,13 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                 />
               </SettingsRow>
               {preferences.quietHoursEnabled && (
-                <div className="border-b border-slate-100 py-3 dark:border-slate-700">
+                <div className={`${profileStyles.uiDivider} py-3`}>
                   <div className="grid grid-cols-2 gap-3">
-                    <label className="text-xs font-semibold text-slate-500">
+                    <label className={profileStyles.uiLabel}>
                       From
                       <input
                         aria-label="Quiet hours from"
-                        className="mt-1 h-11 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                        className={profileStyles.uiInput}
                         onChange={(event) =>
                           updatePreference(
                             "quietHoursStart",
@@ -750,11 +746,11 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                         value={preferences.quietHoursStart ?? DEFAULT_QUIET_START}
                       />
                     </label>
-                    <label className="text-xs font-semibold text-slate-500">
+                    <label className={profileStyles.uiLabel}>
                       To
                       <input
                         aria-label="Quiet hours to"
-                        className="mt-1 h-11 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                        className={profileStyles.uiInput}
                         onChange={(event) =>
                           updatePreference("quietHoursEnd", event.target.value || DEFAULT_QUIET_END)
                         }
@@ -763,22 +759,22 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                       />
                     </label>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                  <p className={profileStyles.uiNote}>
                     Times are in your time zone ({quietHoursZone}).
                   </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                  <p className={profileStyles.uiNote}>
                     Notifications wait until the end of quiet hours. They still appear in the app
                     right away.
                   </p>
                   {quietHoursInvalid && (
-                    <p className="mt-1 text-xs text-rose-600" role="alert">
+                    <p className={profileStyles.uiError} role="alert">
                       Quiet hours can&apos;t start and end at the same time.
                     </p>
                   )}
                 </div>
               )}
               <button
-                className="mt-3 w-full rounded-xl bg-teal-600 py-3 text-sm font-bold text-white disabled:opacity-50"
+                className={`${profileStyles.uiPrimary} ${profileStyles.uiWide} mt-3`}
                 disabled={preferencesBusy || !hasPreferencesChanges || quietHoursInvalid}
                 onClick={() => void savePreferences()}
                 type="button"
@@ -786,12 +782,12 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                 {preferencesBusy ? "Saving…" : "Save preferences"}
               </button>
               {preferencesSaved && (
-                <p role="status" className="mt-2 text-center text-xs font-medium text-teal-700">
+                <p role="status" className={`${profileStyles.uiNote} text-center`}>
                   Preferences saved.
                 </p>
               )}
               {preferencesError && (
-                <p role="alert" className="mt-2 text-xs text-rose-600">
+                <p role="alert" className={profileStyles.uiError}>
                   {preferencesError}
                 </p>
               )}

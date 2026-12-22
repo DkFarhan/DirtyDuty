@@ -4,6 +4,7 @@ import { useRef, type CSSProperties } from "react"
 import {
   Check,
   ChevronDown,
+  CircleAlert,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -15,6 +16,7 @@ import {
   dayDots,
   filterUndated,
   initial,
+  isLate,
   itemTime,
   itemsByDay,
   memberColor,
@@ -239,6 +241,7 @@ function WeekBody(props: BodyProps) {
                       members={calendar.members}
                       onOpen={props.onOpenItem}
                       timeZone={props.timeZone}
+                      today={today}
                     />
                   ))}
                 </ul>
@@ -269,14 +272,17 @@ function ChoreLine({
   item,
   members,
   timeZone,
+  today,
   onOpen,
 }: {
   item: CalendarItem
   members: CalendarMember[]
   timeZone: string
+  today: string
   onOpen: (id: string) => void
 }) {
   const done = item.status === "COMPLETED"
+  const late = isLate(item, today)
   const time = itemTime(item, timeZone)
   const content = (
     <>
@@ -308,18 +314,24 @@ function ChoreLine({
       <span className={styles.lineTitle}>{item.title}</span>
       {done ? (
         <Check aria-label="Done" className={styles.tick} size={13} strokeWidth={2.6} />
+      ) : late ? (
+        <span className={styles.lineLate}>
+          <CircleAlert aria-hidden="true" size={13} strokeWidth={2.2} />
+          Overdue
+        </span>
       ) : time ? (
         <span className={styles.lineTime}>{time}</span>
       ) : null}
     </>
   )
-  const label = `${item.title}, ${peopleLabel(item)}${done ? ", done" : time ? `, ${time}` : ""}${
-    item.projected ? ", planned" : ""
-  }`
+  const label = `${item.title}, ${peopleLabel(item)}${
+    done ? ", done" : late ? ", overdue" : time ? `, ${time}` : ""
+  }${item.projected ? ", planned" : ""}`
   return (
     <li
       className={styles.line}
       data-done={done || undefined}
+      data-late={late || undefined}
       data-projected={item.projected || undefined}
     >
       {item.id ? (
@@ -461,6 +473,7 @@ function MonthBody(props: BodyProps) {
                 members={calendar.members}
                 onOpen={props.onOpenItem}
                 timeZone={props.timeZone}
+                today={today}
               />
             ))}
           </ul>

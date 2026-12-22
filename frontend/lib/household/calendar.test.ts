@@ -8,6 +8,8 @@ import {
   isCurrentRange,
   itemTime,
   itemsByDay,
+  isLate,
+  MEMBER_COLORS,
   memberColor,
   monthGrid,
   personCounts,
@@ -137,8 +139,8 @@ describe("the month grid", () => {
     const { dots, more } = dayDots(three, members)
     expect(dots).toEqual([
       { color: "teal", projected: false },
-      { color: "amber", projected: true },
-      { color: "coral", projected: false },
+      { color: "sky", projected: true },
+      { color: "lime", projected: false },
     ])
     expect(more).toBe(1)
     expect(
@@ -150,11 +152,11 @@ describe("the month grid", () => {
 describe("people", () => {
   it("gives each member a stable colour from join order", () => {
     expect(memberColor(members, "farhan")).toBe("teal")
-    expect(memberColor(members, "rubayet")).toBe("amber")
+    expect(memberColor(members, "rubayet")).toBe("sky")
     expect(memberColor(members, "abubakar")).toBe("blue")
-    expect(memberColor(members, "sam")).toBe("coral")
+    expect(memberColor(members, "sam")).toBe("lime")
     // The same answer whatever order the list arrives in.
-    expect(memberColor([...members].reverse(), "sam")).toBe("coral")
+    expect(memberColor([...members].reverse(), "sam")).toBe("lime")
     expect(memberColor(members, "someone-who-left")).toBe("neutral")
   })
 
@@ -230,5 +232,40 @@ describe("adding from a day", () => {
   it("shows a tick, not a time, once a chore is done", () => {
     expect(itemTime(item({ status: "COMPLETED" }), "America/Halifax")).toBeNull()
     expect(itemTime(item({ dueAt: null }), "America/Halifax")).toBeNull()
+  })
+})
+
+describe("member palette (F26)", () => {
+  it("keeps 8 slots and has no amber or coral member colour (those mean waiting and late)", () => {
+    expect(MEMBER_COLORS).toEqual([
+      "teal",
+      "sky",
+      "blue",
+      "lime",
+      "violet",
+      "green",
+      "pink",
+      "sand",
+    ])
+    expect(MEMBER_COLORS).not.toContain("amber")
+    expect(MEMBER_COLORS).not.toContain("coral")
+  })
+})
+
+describe("late chores (F46)", () => {
+  const now = Date.parse("2026-11-26T18:00:00Z")
+  const base = { status: "PENDING" as const, projected: false, dueAt: null, date: "2026-11-26" }
+
+  it("is late once its deadline has passed, or its day is over without one", () => {
+    expect(isLate({ ...base, dueAt: "2026-11-26T17:00:00Z" }, "2026-11-26", now)).toBe(true)
+    expect(isLate({ ...base, dueAt: "2026-11-26T19:00:00Z" }, "2026-11-26", now)).toBe(false)
+    expect(isLate({ ...base, date: "2026-11-25" }, "2026-11-26", now)).toBe(true)
+    expect(isLate(base, "2026-11-26", now)).toBe(false)
+  })
+
+  it("is never late when done or only planned", () => {
+    const past = { ...base, dueAt: "2026-11-26T17:00:00Z" }
+    expect(isLate({ ...past, status: "COMPLETED" }, "2026-11-26", now)).toBe(false)
+    expect(isLate({ ...past, projected: true }, "2026-11-26", now)).toBe(false)
   })
 })

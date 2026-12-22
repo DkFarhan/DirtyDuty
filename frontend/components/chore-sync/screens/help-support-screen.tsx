@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
+import { CircleAlert, Lightbulb, Search } from "lucide-react"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { faqCategories, type FaqCategory } from "../help-support-faq"
 import {
@@ -61,10 +62,10 @@ function FormField({
 }) {
   return (
     <div>
-      <label className="mb-1.5 block text-sm font-semibold text-slate-700" htmlFor={id}>
+      <label className={`${profileStyles.uiLabel} mb-1.5`} htmlFor={id}>
         {label}
         {required && (
-          <span aria-hidden="true" className="ml-1 text-rose-600">
+          <span aria-hidden="true" className="ml-1">
             *
           </span>
         )}
@@ -196,11 +197,7 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
               <label className="sr-only" htmlFor="help-search">
                 Search help articles
               </label>
-              {
-                <span aria-hidden="true" className={profileStyles.helpSearchGlyph}>
-                  ⌕
-                </span>
-              }
+              {<Search aria-hidden="true" className={profileStyles.helpSearchGlyph} size={18} />}
               <input
                 autoComplete="off"
                 className={profileStyles.helpSearchInput}
@@ -318,7 +315,7 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
             <>
               <div className={profileStyles.helpCardHeading}>
                 <span aria-hidden="true" className={profileStyles.helpCardIconTile}>
-                  !
+                  <CircleAlert size={20} />
                 </span>
                 <div className={profileStyles.helpCardTitleGroup}>
                   <p className={profileStyles.helpReportEyebrow}>SOMETHING NOT WORKING?</p>
@@ -374,23 +371,16 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
             <MessagePreview>{problemMessage}</MessagePreview>
             <div className={profileStyles.helpActions}>
               {problemMailto ? (
-                <a
-                  className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-teal-700 px-4 py-3 text-center text-sm font-bold text-white transition-colors hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 dark:focus-visible:ring-teal-400 dark:focus-visible:ring-offset-slate-900 ${`${profileStyles.helpPrimaryAction} ${profileStyles.helpReportPrimaryAction}`}`}
-                  href={problemMailto}
-                >
+                <a className={profileStyles.uiPrimary} href={problemMailto}>
                   Open email app
                 </a>
               ) : (
-                <button
-                  className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-teal-700 px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 ${`${profileStyles.helpPrimaryAction} ${profileStyles.helpReportPrimaryAction}`}`}
-                  disabled
-                  type="button"
-                >
+                <button className={profileStyles.uiPrimary} disabled type="button">
                   Open email app
                 </button>
               )}
               <button
-                className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:focus-visible:ring-teal-400 dark:focus-visible:ring-offset-slate-900 ${profileStyles.helpSecondaryAction}`}
+                className={profileStyles.uiSecondary}
                 disabled={!problemReady}
                 onClick={() => void copyMessage("problem", problemMessage, problemReady)}
                 type="button"
@@ -404,13 +394,13 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
               </p>
             }
             {!supportEmail && (
-              <p className="text-sm text-amber-800 dark:text-amber-300" role="status">
+              <p className={profileStyles.uiNote} role="status">
                 Email support is not configured for this environment. You can still copy your
                 message.
               </p>
             )}
             {copyStatus?.form === "problem" && (
-              <p className="text-sm text-teal-800 dark:text-teal-300" role="status">
+              <p className={profileStyles.uiNote} role="status">
                 {copyStatus.message}
               </p>
             )}
@@ -426,7 +416,7 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
             <>
               <div className={profileStyles.helpCardHeading}>
                 <span aria-hidden="true" className={profileStyles.helpCardIconTile}>
-                  ✦
+                  <Lightbulb size={20} />
                 </span>
                 <div className={profileStyles.helpCardTitleGroup}>
                   <p className={profileStyles.helpFeedbackEyebrow}>GOT AN IDEA?</p>
@@ -502,23 +492,16 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
             <MessagePreview>{feedbackMessage}</MessagePreview>
             <div className={profileStyles.helpActions}>
               {feedbackMailto ? (
-                <a
-                  className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-violet-700 px-4 py-3 text-center text-sm font-bold text-white transition-colors hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-700 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ${`${profileStyles.helpPrimaryAction} ${profileStyles.helpFeedbackPrimaryAction}`}`}
-                  href={feedbackMailto}
-                >
+                <a className={profileStyles.uiPrimary} href={feedbackMailto}>
                   Open email app
                 </a>
               ) : (
-                <button
-                  className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-violet-700 px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 ${`${profileStyles.helpPrimaryAction} ${profileStyles.helpFeedbackPrimaryAction}`}`}
-                  disabled
-                  type="button"
-                >
+                <button className={profileStyles.uiPrimary} disabled type="button">
                   Open email app
                 </button>
               )}
               <button
-                className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:focus-visible:ring-offset-slate-900 ${profileStyles.helpSecondaryAction}`}
+                className={profileStyles.uiSecondary}
                 disabled={!feedbackReady}
                 onClick={() => void copyMessage("feedback", feedbackMessage, feedbackReady)}
                 type="button"
@@ -532,13 +515,13 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
               </p>
             }
             {!supportEmail && (
-              <p className="text-sm text-amber-800 dark:text-amber-300" role="status">
+              <p className={profileStyles.uiNote} role="status">
                 Email support is not configured for this environment. You can still copy your
                 message.
               </p>
             )}
             {copyStatus?.form === "feedback" && (
-              <p className="text-sm text-violet-800 dark:text-violet-300" role="status">
+              <p className={profileStyles.uiNote} role="status">
                 {copyStatus.message}
               </p>
             )}
@@ -554,16 +537,10 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
           </p>
           {supportEmail && <p className={profileStyles.helpStillEmail}>{supportEmail}</p>}
           <div className={profileStyles.helpStillActions}>
-            <a
-              className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-teal-700 px-4 py-3 text-center text-sm font-bold text-white hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 dark:focus-visible:ring-teal-400 dark:focus-visible:ring-offset-slate-900 ${profileStyles.helpStillPrimary}`}
-              href="#report-problem"
-            >
+            <a className={profileStyles.uiPrimary} href="#report-problem">
               Report a problem
             </a>
-            <a
-              className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-teal-200 bg-white px-4 py-3 text-center text-sm font-bold text-teal-800 hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 dark:border-teal-700 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-slate-700 dark:focus-visible:ring-teal-400 dark:focus-visible:ring-offset-slate-900 ${profileStyles.helpStillSecondary}`}
-              href="#send-feedback"
-            >
+            <a className={profileStyles.uiSecondary} href="#send-feedback">
               Send feedback
             </a>
           </div>

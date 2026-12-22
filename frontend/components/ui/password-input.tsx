@@ -3,6 +3,7 @@
 import { useState, type InputHTMLAttributes } from "react"
 import { Eye, EyeOff } from "lucide-react"
 import { cn } from "@/lib/utils"
+import styles from "./password-input.module.css"
 
 type PasswordInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">
 
@@ -19,8 +20,12 @@ export function PasswordInput({
   const label = visible ? "Hide password" : "Show password"
 
   return (
-    <div className="relative">
-      <input {...props} className={cn(className, "pr-12")} type={visible ? "text" : "password"} />
+    <div className={cn("relative", styles.field)}>
+      <input
+        {...props}
+        className={cn(className, styles.input)}
+        type={visible ? "text" : "password"}
+      />
       <button
         aria-label={label}
         aria-pressed={visible}

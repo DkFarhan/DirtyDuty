@@ -15,6 +15,7 @@ import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-c
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { describeChoreSchedule } from "@/lib/household/recurrence"
+import { choreWhoSummary } from "@/lib/household/chore-quick-form"
 import { useDialogFocus } from "../use-dialog-focus"
 import {
   HouseholdLiveDesignHeader,
@@ -166,9 +167,9 @@ export function AdminScreen({
     (chore) => chore.active && chore.schedule?.needsSomeone !== true,
   ).length
   const pausedChoreCount = visibleChores.filter((chore) => !chore.active).length
-  const routineCountLabel = `${visibleChores.length} ${
-    visibleChores.length === 1 ? "routine" : "routines"
-  }`
+  const choreCountLabel = `${visibleChores.length} ${visibleChores.length === 1 ? "chore" : "chores"}`
+  // Paused shows only when something is paused (F35: no "Paused 0 · Ready when you are").
+  const showPaused = visibleChoreState === "loaded" && pausedChoreCount > 0
 
   return (
     <div
@@ -186,8 +187,8 @@ export function AdminScreen({
               <Plus aria-hidden="true" size={17} /> Create chore
             </button>
           }
-          eyebrow="Household · Admin tools"
-          heroDescription="Keep routines clear, shared, and easy to adjust."
+          eyebrow="Household"
+          heroDescription="Keep chores clear, shared, and easy to adjust."
           heroEyebrow="A rhythm that works"
           heroIcon="repeat"
           heroTitle={
@@ -202,20 +203,22 @@ export function AdminScreen({
         />
       }
 
-      <div className={designStyles.liveContent}>
+      <main aria-label="Manage chores" className={designStyles.liveContent}>
         {
           <>
-            <div className={designStyles.summaryGrid}>
+            <div className={designStyles.summaryGrid} data-cards={showPaused ? 3 : 2}>
               <article className={designStyles.summaryCard}>
                 <span>Active</span>
                 <strong>{visibleChoreState === "loaded" ? activeChoreCount : "—"}</strong>
-                <small>Household routines</small>
+                <small>Scheduled now</small>
               </article>
-              <article className={designStyles.summaryCard}>
-                <span>Paused</span>
-                <strong>{visibleChoreState === "loaded" ? pausedChoreCount : "—"}</strong>
-                <small>Ready when you are</small>
-              </article>
+              {showPaused && (
+                <article className={designStyles.summaryCard}>
+                  <span>Paused</span>
+                  <strong>{pausedChoreCount}</strong>
+                  <small>Paused chores</small>
+                </article>
+              )}
               <article className={designStyles.summaryCard}>
                 <span>Household</span>
                 <strong>
@@ -227,7 +230,7 @@ export function AdminScreen({
               </article>
             </div>
             <HouseholdLiveDesignSectionHeading
-              detail={visibleChoreState === "loaded" ? routineCountLabel : "Routines"}
+              detail={visibleChoreState === "loaded" ? choreCountLabel : "Chores"}
               eyebrow="The shared rhythm"
               title="Household chores"
             />
@@ -305,33 +308,11 @@ export function AdminScreen({
               const categoryLabel = category?.name
               // Everyone who did it has left: it waits for someone to be chosen.
               const needsSomeone = chore.schedule?.needsSomeone === true
-              const peopleNeeded = chore.schedule?.peopleNeeded ?? 1
-              const participantCount = chore.schedule?.participantUserIds.length ?? 0
-              const fixedAssignee = managementOptions?.activeMembers.find(
-                (member) => member.userId === chore.schedule?.fixedAssigneeUserId,
-              )
-              const peopleLabel = `${participantCount} ${
-                participantCount === 1 ? "person" : "people"
-              }`
-              const assignment = needsSomeone
-                ? null
-                : chore.schedule?.assignmentStrategy === "FIXED"
-                  ? fixedAssignee
-                    ? `Fixed · ${fixedAssignee.displayName}`
-                    : "Fixed assignment"
-                  : chore.schedule?.assignmentStrategy === "ROUND_ROBIN"
-                    ? `Rotate · ${
-                        participantCount > 0
-                          ? peopleLabel
-                          : `${peopleNeeded} ${peopleNeeded === 1 ? "person" : "people"}`
-                      }`
-                    : chore.schedule?.assignmentStrategy === "RANDOM"
-                      ? `Random · ${peopleNeeded} of ${
-                          participantCount > 0 ? peopleLabel : "participants"
-                        }`
-                      : chore.schedule?.assignmentStrategy === "BALANCED"
-                        ? `Balanced · ${participantCount > 0 ? peopleLabel : "participants"}`
-                        : null
+              // Who does it, in the chore form's words; a group lists everyone (F34, F35).
+              const assignment =
+                needsSomeone || !chore.schedule
+                  ? null
+                  : choreWhoSummary(chore.schedule, managementOptions?.activeMembers ?? [])
               const scheduleDescription = chore.schedule
                 ? [
                     chore.schedule.recurrenceRule ||
@@ -372,9 +353,7 @@ export function AdminScreen({
                           designStyles.choreTitleLine
                         }`}
                       >
-                        <h3 className="min-w-0 break-words font-display text-base font-extrabold leading-snug text-slate-900">
-                          {chore.title}
-                        </h3>
+                        <h3 className="min-w-0 break-words leading-snug">{chore.title}</h3>
                         <span
                           className={`${designStyles.statusPill} ${
                             needsSomeone
@@ -450,20 +429,15 @@ export function AdminScreen({
                   </div>
                   {openMenuId === chore.id && (
                     <div
-                      className={`absolute right-4 top-12 z-10 w-36 overflow-hidden rounded-xl border border-slate-100 bg-white py-1 shadow-lg ${cn(
+                      className={cn(
                         designStyles.actionMenu,
                         openMenuPlacement === "above" && designStyles.actionMenuAbove,
-                      )}`}
+                      )}
                     >
-                      <button
-                        className="w-full px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
-                        onClick={() => editChore(chore.id)}
-                        type="button"
-                      >
+                      <button onClick={() => editChore(chore.id)} type="button">
                         Edit
                       </button>
                       <button
-                        className="w-full px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
                         onClick={() => {
                           setOpenMenuId(null)
                           startChoreDraft({ title: "", copyOf: chore.id, returnTo: "admin" })
@@ -473,7 +447,6 @@ export function AdminScreen({
                         Duplicate chore
                       </button>
                       <button
-                        className="w-full px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
                         onClick={() =>
                           void runLifecycleAction(chore, chore.active ? "pause" : "activate")
                         }
@@ -489,7 +462,7 @@ export function AdminScreen({
                             : "Activate"}
                       </button>
                       <button
-                        className="w-full px-3 py-2 text-left text-sm font-medium text-rose-600 hover:bg-rose-50"
+                        className={designStyles.menuDanger}
                         onClick={() => {
                           setArchiveChore(chore)
                           setOpenMenuId(null)
@@ -504,7 +477,7 @@ export function AdminScreen({
               )
             })}
         </div>
-      </div>
+      </main>
 
       {archiveChore && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">

@@ -4,6 +4,10 @@ import { CHORE_SUGGESTIONS } from "./chore-suggestions"
 import {
   addStep,
   allowsWeekByWeek,
+  choreWhoSummary,
+  groupNames,
+  turnChipLabel,
+  WHO_LABELS,
   applySuggestion,
   buildQuickRequest,
   clearSuggestedSteps,
@@ -915,5 +919,59 @@ describe("reminder levels (E13)", () => {
     expect(moreLabel(values, false)).toBe("Optional")
     // Still stored, so it applies if a deadline is turned on later.
     expect(requestFor(values).reminderMode).toBe("STANDARD")
+  })
+})
+
+describe("group chore labels (F34, F35, F37)", () => {
+  const people = ["olivia", "ben", "maya", "adam"].map((userId) => ({
+    userId,
+    displayName: userId[0].toUpperCase() + userId.slice(1),
+  }))
+  const fixed = {
+    assignmentStrategy: "FIXED" as const,
+    participantUserIds: [] as string[],
+    fixedAssigneeUserId: null,
+    peopleNeeded: 1,
+    everyone: false,
+    rotationWeeks: null,
+  }
+
+  it("names everyone who does a chore together, not just the first person", () => {
+    expect(
+      choreWhoSummary({ ...fixed, participantUserIds: ["olivia", "ben"], peopleNeeded: 2 }, people),
+    ).toBe("Olivia & Ben · together")
+    expect(
+      choreWhoSummary(
+        { ...fixed, participantUserIds: ["olivia", "ben", "maya", "adam"], peopleNeeded: 4 },
+        people,
+      ),
+    ).toBe("Olivia, Ben & 2 others · together")
+    expect(choreWhoSummary({ ...fixed, fixedAssigneeUserId: "ben" }, people)).toBe(
+      "Specific people · Ben",
+    )
+  })
+
+  it("uses the chore form's words for every way of choosing", () => {
+    const pool = { ...fixed, participantUserIds: ["olivia", "ben", "maya"] }
+    expect(choreWhoSummary({ ...pool, assignmentStrategy: "ROUND_ROBIN" }, people)).toBe(
+      "Take turns · 3 people",
+    )
+    expect(
+      choreWhoSummary({ ...pool, assignmentStrategy: "ROUND_ROBIN", rotationWeeks: 2 }, people),
+    ).toMatch(/^Week by week · /)
+    expect(choreWhoSummary({ ...pool, assignmentStrategy: "RANDOM", everyone: true }, people)).toBe(
+      "Mix it up · everyone",
+    )
+    const words = Object.values(WHO_LABELS).join(" ")
+    expect(words).not.toMatch(/Rotate|Fixed|Random/)
+  })
+
+  it("puts you first in the edit header chip for a shared turn", () => {
+    const [olivia, ben, maya] = people
+    expect(turnChipLabel([ben, olivia], ben, "olivia")).toBe("You and Ben · together")
+    expect(turnChipLabel([ben, maya], ben, "olivia")).toBe("Ben and Maya · together")
+    expect(turnChipLabel([ben], ben, "olivia")).toBe("Ben's turn")
+    expect(turnChipLabel([olivia], null, "olivia")).toBe("Your turn")
+    expect(groupNames(["A", "B", "C"])).toBe("A, B & C")
   })
 })

@@ -155,8 +155,13 @@ describe("help and support screen", () => {
     const services = screen.getByLabelText("Help desk services")
     expect(services.textContent).toContain("QUICK ANSWERSPROBLEM REPORTSIDEAS")
     expect(screen.getByText(/DIRTYDUTY\s+·\s+MADE FOR SHARED HOMES/)).toBeTruthy()
-    expect(report.textContent).toContain("!")
-    expect(feedback.textContent).toContain("✦")
+    // App icons, not unicode glyphs (⌕, !, ✦).
+    expect(report.querySelector("svg.lucide-circle-alert")).toBeTruthy()
+    expect(feedback.querySelector("svg.lucide-lightbulb")).toBeTruthy()
+    expect(
+      document.querySelector("#help-search")?.parentElement?.querySelector("svg.lucide-search"),
+    ).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/[⌕✦]/)
     expect(report.querySelector("details")).toBeTruthy()
     expect(feedback.querySelector("details")).toBeTruthy()
     expect(

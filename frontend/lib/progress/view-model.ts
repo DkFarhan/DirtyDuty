@@ -11,9 +11,9 @@ import { ORB_PALETTES, STREAK_LADDER, type StreakOrbName } from "./orbs"
 /** Face gradients for the member colour tokens (lib/household/calendar.ts MEMBER_COLORS). */
 export const MEMBER_FACES: Record<string, readonly [string, string]> = {
   teal: ["#5FDCCF", "#1A7F86"],
-  amber: ["#F4CB82", "#B57A2A"],
+  sky: ["#9AD8F5", "#3A8FB8"],
   blue: ["#A3BFF7", "#3F6CC2"],
-  coral: ["#FFA996", "#C75A43"],
+  lime: ["#D6EA97", "#7F9A2A"],
   violet: ["#CBB0F7", "#7652C4"],
   green: ["#AEE193", "#4D963A"],
   pink: ["#F7B0D4", "#C0548C"],

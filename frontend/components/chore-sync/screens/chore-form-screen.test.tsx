@@ -149,7 +149,7 @@ describe("ChoreFormScreen · quick create", () => {
     await renderForm()
     expect(screen.getByRole("heading", { name: "Create a chore" })).toBeTruthy()
     expect(screen.getByText("Real household")).toBeTruthy()
-    expect(screen.getByText("Household · New routine")).toBeTruthy()
+    expect(screen.getByText("Household · New chore")).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(nameInput()))
     expect(row("How often").textContent).toContain("Every week · Sat")
     expect(row("Who").textContent).toContain("Take turns · everyone")

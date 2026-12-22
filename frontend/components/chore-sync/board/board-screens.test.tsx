@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/auth/api"
 import type { Board, BoardPost } from "@/lib/board/api"
+import formStyles from "./board-post-form.module.css"
 
 const mocks = vi.hoisted(() => ({
   board: vi.fn(),
@@ -347,7 +348,11 @@ describe("Board", () => {
     await screen.findByRole("heading", { name: "Seen by 1 of 3" }, { timeout: 5_000 })
     expect(screen.queryByRole("button", { name: /Make it a chore/ })).toBeNull()
     expect(screen.queryByRole("button", { name: /Delete post/ })).toBeNull()
-    expect(screen.getByRole("button", { name: /Got it/ })).toBeTruthy()
+    // F41: icon and label sit on one line in an inline-flex button, as Home's "I did it".
+    const gotIt = screen.getByRole("button", { name: /Got it/ })
+    expect(gotIt.className).toContain(formStyles.iconButton)
+    expect(gotIt.querySelector("svg.lucide-check")).toBeTruthy()
+    expect(gotIt.textContent?.trim()).toBe("Got it")
     cleanup()
 
     const view = (viewerIsAdmin: boolean) =>

@@ -45,6 +45,105 @@ export type OftenChoice =
  */
 export type WhoChoice = "ME" | "TURNS" | "WEEKS" | "BALANCED" | "SOMEONE" | "RANDOM"
 
+/** The "Who" options' names: the form's words, used wherever a chore's "who" is described. */
+export const WHO_LABELS: Record<WhoChoice, string> = {
+  ME: "Just me",
+  TURNS: "Take turns",
+  WEEKS: "Week by week",
+  BALANCED: "Balanced",
+  SOMEONE: "Specific people",
+  RANDOM: "Mix it up",
+}
+
+/**
+ * Names in a list: "Olivia & Ben", "Olivia, Ben & Maya", "Olivia, Ben & 2 others" (four or more
+ * show the first two). `and` joins the last one ("&" or "and").
+ */
+export function groupNames(names: string[], and = "&"): string {
+  if (names.length <= 1) return names[0] ?? ""
+  if (names.length === 2) return `${names[0]} ${and} ${names[1]}`
+  if (names.length === 3) return `${names[0]}, ${names[1]} ${and} ${names[2]}`
+  return `${names[0]}, ${names[1]} ${and} ${names.length - 2} others`
+}
+
+/**
+ * Who does a saved chore, in one line and the form's words (F34, F35): "Olivia & Ben · together"
+ * for a group, "Specific people · Ben" for one person, "Take turns · 4 people", "Week by week ·
+ * 2 weeks", "Mix it up · 2 at a time". A group's people come from the participant list (the backend
+ * also fills fixedAssigneeUserId, with the first of them). Null when the schedule says nothing.
+ */
+export function choreWhoSummary(
+  schedule: Pick<
+    NonNullable<Chore["schedule"]>,
+    | "assignmentStrategy"
+    | "participantUserIds"
+    | "fixedAssigneeUserId"
+    | "peopleNeeded"
+    | "everyone"
+    | "rotationWeeks"
+  >,
+  members: Member[],
+): string | null {
+  const nameOf = (userId: string) => members.find((member) => member.userId === userId)?.displayName
+  const participants = schedule.participantUserIds ?? []
+  const peopleNeeded = Math.max(1, schedule.peopleNeeded ?? 1)
+  if (schedule.assignmentStrategy === "FIXED") {
+    const ids =
+      participants.length > 0
+        ? participants
+        : schedule.fixedAssigneeUserId
+          ? [schedule.fixedAssigneeUserId]
+          : []
+    const names = ids.map(nameOf).filter((name): name is string => Boolean(name))
+    if (names.length === 0) return WHO_LABELS.SOMEONE
+    if (names.length === 1) return `${WHO_LABELS.SOMEONE} · ${names[0]}`
+    return `${groupNames(names)} · together`
+  }
+  const count = participants.length
+  const pool =
+    peopleNeeded > 1
+      ? `${peopleNeeded} at a time`
+      : schedule.everyone
+        ? "everyone"
+        : count === 1
+          ? "1 person"
+          : `${count} people`
+  switch (schedule.assignmentStrategy) {
+    case "ROUND_ROBIN":
+      return schedule.rotationWeeks
+        ? `${WHO_LABELS.WEEKS} · ${weeksLabel(schedule.rotationWeeks)}`
+        : `${WHO_LABELS.TURNS} · ${pool}`
+    case "BALANCED":
+      return `${WHO_LABELS.BALANCED} · ${pool}`
+    case "RANDOM":
+      return `${WHO_LABELS.RANDOM} · ${pool}`
+    default:
+      return null
+  }
+}
+
+/**
+ * The chore form's edit header chip for whose turn it is (F37): "Your turn", "Ben's turn", or for
+ * people who do it together "You and Ben · together".
+ */
+export function turnChipLabel(
+  assignees: Member[],
+  turn: Member | null,
+  viewerId: string,
+): string | null {
+  if (assignees.length > 1) {
+    const ordered = [
+      ...assignees.filter((person) => person.userId === viewerId),
+      ...assignees.filter((person) => person.userId !== viewerId),
+    ]
+    const names = ordered.map((person) => (person.userId === viewerId ? "You" : person.displayName))
+    return `${groupNames(names, "and")} · together`
+  }
+  const person = turn ?? assignees[0] ?? null
+  if (!person) return null
+  return person.userId === viewerId ? "Your turn" : `${person.displayName}'s turn`
+}
+
 /** Week by week lengths: the "Custom" stepper goes from 1 to this many weeks. */
 export const MAX_ROTATION_WEEKS = 8
 export const DEFAULT_ROTATION_WEEKS = 2

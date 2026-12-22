@@ -394,6 +394,15 @@ h2.sheetTitle {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* An icon and its label centred on one line, like Home's "I did it" (F41). The shared
+   .primaryButton is display:block, which stacks the (block) SVG above the text. */
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 /* Progress phase 7: Thanks on a fixed problem, above the details. */
 .thanksRow {
   margin: 0 0 4px;

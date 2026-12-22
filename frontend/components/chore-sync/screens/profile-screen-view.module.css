@@ -246,14 +246,15 @@
   flex: 1;
 }
 
+/* The screen title: Libre Baskerville, like Home's greeting name. */
 .identityCopy h1 {
   overflow: hidden;
   margin: -5px 0 0;
   color: var(--text-primary);
-  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: 0;
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: -0.5px;
   line-height: 1.23;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -283,6 +284,7 @@
 }
 
 .editButton {
+  position: relative;
   display: grid;
   width: 38px;
   height: 38px;
@@ -293,6 +295,13 @@
   color: var(--accent-strong);
   background: var(--accent-wash);
   cursor: pointer;
+}
+
+/* 44px hit area around the 38px tile. */
+.editButton::after {
+  position: absolute;
+  inset: -3px;
+  content: "";
 }
 
 .editButton svg {
@@ -448,88 +457,6 @@
   flex: 0 0 auto;
 }
 
-.rewardsCard {
-  position: relative;
-  overflow: hidden;
-  min-height: 122px;
-  padding: 15px 16px;
-  border: 1px solid rgba(183, 156, 244, 0.4);
-  border-radius: 22px;
-  background: linear-gradient(146.2145deg, #203341 8.871%, #2d2d4f 47.581%, #342755 89.516%);
-}
-
-.light .rewardsCard {
-  border-color: #c4b1e4;
-  background: linear-gradient(134.2065deg, #f1eafb 5.3571%, #e0d6f0 50%, #d0c2e9 94.643%);
-}
-
-.rewardsHeading {
-  position: relative;
-  z-index: 1;
-}
-
-.rewardsHaze {
-  position: absolute;
-  top: 22px;
-  right: 12px;
-  width: 59px;
-  height: 72px;
-  pointer-events: none;
-}
-
-.rewardsHazeAsset {
-  position: absolute;
-  top: -19px;
-  right: -19px;
-  width: 97px;
-  height: 110px;
-}
-
-.rewardsMedal {
-  position: absolute;
-  top: 46px;
-  right: 13px;
-  display: block;
-  width: 38px;
-  height: 38px;
-}
-
-.comingSoon {
-  margin: 0 0 7px;
-  color: #d5beff;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.rewardsHeading h2 {
-  margin: 0;
-  color: #f7fcf7;
-  font-family: var(--font-household-serif, Georgia, serif);
-  font-size: 20px;
-  font-weight: 400;
-}
-
-.light .rewardsHeading h2 {
-  color: #604381;
-}
-
-.light .comingSoon {
-  color: #604381;
-}
-
-.rewardsCard > p {
-  position: relative;
-  z-index: 1;
-  margin: 10px 0 0;
-  color: #d7cfef;
-  font-size: 12px;
-  line-height: 1.23;
-}
-
-.light .rewardsCard > p {
-  color: #604381;
-}
-
 .helpButton {
   display: flex;
   min-height: 63px;
@@ -571,23 +498,23 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  border: 1px solid rgba(189, 119, 123, 0.46);
+  border: 1px solid rgba(71, 104, 117, 0.42);
   border-radius: 17px;
-  color: #ffb8b0;
-  background: rgba(42, 39, 48, 0.27);
+  color: var(--text-primary);
+  background: rgba(13, 44, 56, 0.8);
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
 }
 
+/* Neutral: signing out is not destructive (coral is for late, errors and Delete account). */
 .light .signOutButton {
-  border-color: #c9999c;
-  color: #9b4050;
-  background: #fff6f4;
+  border-color: #bddad4;
+  background: linear-gradient(151.9023deg, #fff 5.3571%, #f8fefb 50%, #ecf8f3 94.643%);
 }
 
 .signOutButton:hover {
-  background: rgba(156, 63, 63, 0.13);
+  background: var(--surface-raised);
 }
 
 .signOutButton:disabled {
@@ -628,17 +555,11 @@
   background: linear-gradient(180deg, rgba(54, 105, 101, 0.1), transparent);
 }
 
+/* Colours only: size, shape, hit area and chevron come from SubScreenBackButton. */
 .backButton {
-  display: grid;
-  width: 39px;
-  height: 39px;
-  flex: 0 0 auto;
-  place-items: center;
   border: 1px solid var(--border);
-  border-radius: 14px;
   color: var(--accent-strong);
   background: var(--surface-raised);
-  cursor: pointer;
 }
 
 .backIcon {
@@ -1765,9 +1686,13 @@
   color: #596f72;
 }
 
+/* Text-sized links with a 44px hit area (F11). */
 .notificationMarkRead {
-  display: block;
-  margin: 12px 0 0 auto;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  margin: 2px 0 0 auto;
+  padding: 0 4px;
   color: var(--accent-strong);
   font-size: 11px;
   font-weight: 700;
@@ -1815,7 +1740,7 @@
 }
 
 .route[data-destination="help-support"] .backButton {
-  position: static;
+  position: relative;
   width: 40px;
   height: 40px;
   border: 1px solid #2b4d56;
@@ -2353,11 +2278,11 @@
   padding: 0 13px;
   border: 0;
   color: #f6f8f2;
-  font-size: 10px;
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 15px;
+  line-height: 20px;
   text-align: left;
-  text-transform: uppercase;
 }
 
 .helpFaqCategory:not(:first-child) .helpCategoryToggle {
@@ -2585,28 +2510,14 @@
   line-height: 14px;
 }
 
-.helpReportEyebrow {
-  color: #ffb4a7;
-}
-
-.route[data-destination="help-support"] .helpReportEyebrow {
-  color: #ffb4a7;
-}
-
-.light.route[data-destination="help-support"] .helpReportEyebrow {
-  color: #9b4050;
-}
-
-.helpFeedbackEyebrow {
-  color: #cbb7ff;
-}
-
+.route[data-destination="help-support"] .helpReportEyebrow,
 .route[data-destination="help-support"] .helpFeedbackEyebrow {
-  color: #cbb7ff;
+  color: #7ae8da;
 }
 
+.light.route[data-destination="help-support"] .helpReportEyebrow,
 .light.route[data-destination="help-support"] .helpFeedbackEyebrow {
-  color: #6b5688;
+  color: #0d706c;
 }
 
 .helpCardTitleGroup h2 {
@@ -2819,84 +2730,11 @@
 }
 
 .route[data-destination="help-support"] .helpActions > a,
-.route[data-destination="help-support"] .helpActions > button {
+.route[data-destination="help-support"] .helpActions > button,
+.route[data-destination="help-support"] .helpStillActions > a {
   box-sizing: border-box;
   width: 100%;
-  min-height: 45px;
   flex: none;
-  padding: 0 10px;
-  border-radius: 13px;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpReportPrimaryAction {
-  border-color: #0d706c;
-  color: #fff;
-  background: #0d706c;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpReportPrimaryAction:hover {
-  border-color: #095e5a;
-  background: #095e5a;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpFeedbackPrimaryAction {
-  border-color: #6b5688;
-  color: #fff;
-  background: #6b5688;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpFeedbackPrimaryAction:hover {
-  border-color: #594472;
-  background: #594472;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpSecondaryAction:not(:disabled) {
-  border-color: #b7d2c8;
-  color: #355550;
-  background: #e8f1ec;
-}
-
-.light.route[data-destination="help-support"]
-  .helpActions
-  > .helpSecondaryAction:not(:disabled):hover {
-  background: #dceee6;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpPrimaryAction:focus-visible,
-.light.route[data-destination="help-support"] .helpActions > .helpSecondaryAction:focus-visible {
-  outline: 2px solid #0d706c;
-  outline-offset: 2px;
-}
-
-.route[data-destination="help-support"] .helpActions > button:disabled {
-  border: 1px solid #2b4d56;
-  color: #9ebbc0;
-  background: #214550;
-  opacity: 1;
-}
-
-.light.route[data-destination="help-support"] .helpActions > button:disabled {
-  border-color: #b7d2c8;
-  color: #4a6569;
-  background: #e1eee7;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpReportPrimaryAction:disabled {
-  border-color: #a8d1c3;
-  color: #416e66;
-  background: #cce5db;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpFeedbackPrimaryAction:disabled {
-  border-color: #c7b5df;
-  color: #6b5688;
-  background: #e3daf0;
-}
-
-.light.route[data-destination="help-support"] .helpActions > .helpSecondaryAction:disabled {
-  color: #718c8a;
 }
 
 .route[data-destination="help-support"] .helpForm [role="status"] {
@@ -2985,39 +2823,6 @@
   gap: 12px;
 }
 
-.route[data-destination="help-support"] .helpStillActions > a {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 45px;
-  flex: none;
-  padding: 0 10px;
-  border-radius: 13px;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.helpStillPrimary {
-  border: 1px solid #157c75;
-  background: #157c75;
-}
-
-.light .helpStillPrimary {
-  border-color: #0d706c;
-  background: #0d706c;
-}
-
-.helpStillSecondary {
-  border: 1px solid #2b4d56;
-  color: #f6f8f2;
-  background: #1b414a;
-}
-
-.light .helpStillSecondary {
-  border-color: #b7d2c8;
-  color: #17383d;
-  background: #dceee6;
-}
-
 .helpEndCaption {
   box-sizing: border-box;
   width: 100%;
@@ -3050,8 +2855,12 @@
   gap: 16px;
 }
 
-.route[data-destination] .destinationTitleRow .backButton {
-  position: static;
+/* Positioned, so the shared button's 44px hit area stays around the tile. */
+/* In the title row the Back sits in the flow: relative only to anchor its 44px hit area, so the
+   older per-destination absolute offsets (top/left) must not apply. */
+.route[data-destination] .destinationTitleRow .backButton.backButton {
+  position: relative;
+  inset: auto;
   flex: 0 0 auto;
 }
 
@@ -3359,4 +3168,350 @@
 
 .profile:has(.profileBackRow) .profileHeader {
   flex-basis: calc(178px + var(--tab-header-top));
+}
+
+/* ---- Settings form controls (Privacy & security, Help & support, Notification settings) ----
+   One set of controls in the app's own tokens, in place of legacy Tailwind colour classes that
+   the global .dark overrides turned grey/black. Inputs, lines and panels are the sign-up form's
+   (auth-screens.module.css); the primary button and the error/destructive coral are Home's
+   (chore-card-tokens.module.css --primary-bg, home-screen-view.module.css --danger).
+   .uiTheme / .uiLight carry the tokens outside .route (the portal-rendered delete dialog). */
+.route,
+.uiTheme {
+  --ui-panel: #102f39;
+  --ui-panel-inset: rgb(11 39 49 / 72%);
+  --ui-line: #2b4d56;
+  --ui-input: #0b2731;
+  --ui-ink: #f6f8f2;
+  --ui-muted: #a7bec0;
+  --ui-accent: #7ae8da;
+  --ui-accent-soft: rgb(34 77 84 / 72%);
+  --ui-primary-bg: #79e7de;
+  --ui-primary-text: #06222a;
+  --ui-secondary-bg: #163740;
+  --ui-error: #ffad99;
+  --ui-error-surface: color-mix(in srgb, #ffad99 18%, transparent);
+  --ui-destructive-bg: #ffad99;
+  --ui-destructive-text: #3a0f17;
+}
+
+.light,
+.uiTheme.uiLight {
+  --ui-panel: #f8fdfa;
+  --ui-panel-inset: #eff7f4;
+  --ui-line: #c7dfd8;
+  --ui-input: #fbfefc;
+  --ui-ink: #17383d;
+  --ui-muted: #4a6569;
+  --ui-accent: #0d706c;
+  --ui-accent-soft: #d3eee6;
+  --ui-primary-bg: #10756f;
+  --ui-primary-text: #ffffff;
+  --ui-secondary-bg: #eaf4f1;
+  --ui-error: #9b4050;
+  --ui-error-surface: #f9ddd8;
+  --ui-destructive-bg: #9b4050;
+  --ui-destructive-text: #ffffff;
+}
+
+.uiPanel {
+  padding: 16px;
+  border: 1px solid var(--ui-line);
+  border-radius: 20px;
+  color: var(--ui-ink);
+  background: var(--ui-panel);
+}
+
+/* A panel inside a panel (the delete-account steps). */
+.uiInset {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--ui-line);
+  border-radius: 16px;
+  color: var(--ui-ink);
+  background: var(--ui-panel-inset);
+}
+
+.route .uiTitle,
+.uiTheme .uiTitle {
+  margin: 0;
+  color: var(--ui-ink);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.route .uiText,
+.uiTheme .uiText {
+  margin: 6px 0 0;
+  color: var(--ui-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.route .uiLabel {
+  display: block;
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.uiInput {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 11px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 13px;
+  color: var(--ui-ink);
+  background: var(--ui-input);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  color-scheme: dark;
+}
+
+.light .uiInput {
+  color-scheme: light;
+}
+
+.uiInput::placeholder {
+  color: color-mix(in srgb, var(--ui-muted) 78%, transparent);
+  opacity: 1;
+}
+
+.uiInput:focus-visible {
+  border-color: var(--ui-accent);
+  outline: 3px solid color-mix(in srgb, var(--ui-accent) 28%, transparent);
+  outline-offset: 1px;
+}
+
+.uiToggle {
+  color: var(--ui-muted);
+}
+
+.uiToggle:hover {
+  color: var(--ui-accent);
+}
+
+.uiToggle:focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: -4px;
+}
+
+.uiPrimary,
+.uiSecondary,
+.uiDestructive {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.uiPrimary {
+  border-color: var(--ui-primary-bg);
+  color: var(--ui-primary-text);
+  background: var(--ui-primary-bg);
+}
+
+.uiPrimary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-primary-bg) 88%, var(--ui-ink));
+}
+
+.uiSecondary {
+  border-color: var(--ui-line);
+  color: var(--ui-ink);
+  background: var(--ui-secondary-bg);
+}
+
+.uiSecondary:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+}
+
+/* Destructive only (Delete account). */
+.uiDestructive {
+  border-color: var(--ui-destructive-bg);
+  color: var(--ui-destructive-text);
+  background: var(--ui-destructive-bg);
+}
+
+.uiDestructive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-destructive-bg) 88%, var(--ui-ink));
+}
+
+.uiPrimary:disabled,
+.uiSecondary:disabled,
+.uiDestructive:disabled,
+.uiPrimary[aria-disabled="true"] {
+  border-color: var(--ui-line);
+  color: var(--ui-muted);
+  background: var(--ui-secondary-bg);
+  cursor: not-allowed;
+}
+
+.uiPrimary:focus-visible,
+.uiSecondary:focus-visible,
+.uiDestructive:focus-visible,
+.uiLink:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ui-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.uiWide {
+  width: 100%;
+}
+
+.uiRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.uiRow > * {
+  flex: 1;
+}
+
+/* A text button in the accent colour, with a 44px hit area. */
+.uiLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  color: var(--ui-accent);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.route .uiError,
+.uiTheme .uiError {
+  margin: 12px 0 0;
+  color: var(--ui-error);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.route .uiError:first-child,
+.uiTheme .uiError:first-child {
+  margin-top: 0;
+}
+
+.route .uiStatus {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  color: var(--ui-ink);
+  background: var(--ui-accent-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.route .uiNote {
+  margin: 8px 0 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.route .uiCheckRow {
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  color: var(--ui-ink);
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+/* The native checkbox, tinted with the accent and sized for touch. */
+.uiCheckbox {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  margin: 1px 0 0;
+  accent-color: var(--ui-accent);
+  cursor: pointer;
+}
+
+.uiDialogBackdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(2 12 16 / 62%);
+}
+
+.uiDialog {
+  width: 100%;
+  max-width: 430px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 20px 20px max(24px, env(safe-area-inset-bottom));
+  border: 1px solid var(--ui-line);
+  border-radius: 24px 24px 0 0;
+  color: var(--ui-ink);
+  background: var(--ui-panel);
+  box-shadow: 0 -12px 40px rgb(0 0 0 / 28%);
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.uiDialogIcon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--ui-error);
+  background: var(--ui-error-surface);
+}
+
+.uiDialogActions {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+/* Notification settings rows (SettingsRow) and the list inside the preferences panel. */
+.route .uiSettingsGroup {
+  margin: 0;
+  padding: 16px 0 4px;
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.uiDivider {
+  border-bottom: 1px solid var(--ui-line);
 }

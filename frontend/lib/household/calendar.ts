@@ -210,7 +210,28 @@ export function selectedDayHeading(date: string, today: string) {
 // ---- People ----
 
 /** Member colours by join order; the same in both themes (each theme tunes the token). */
-export const MEMBER_COLORS = ["teal", "amber", "blue", "coral", "violet", "green", "pink", "sand"]
+/**
+ * Member identity colours, by join order. No coral or amber: those mean late and "someone is
+ * waiting on you" (F48). Same 8 slots and order as before; sky and lime took amber's and coral's.
+ * Values: calendar-view.module.css --member-* and lib/progress/view-model.ts MEMBER_FACES.
+ */
+export const MEMBER_COLORS = ["teal", "sky", "blue", "lime", "violet", "green", "pink", "sand"]
+
+/**
+ * Each member's colour token by join order (then id), as the calendar numbers them: Home, Progress
+ * and Household use this so a person has one colour everywhere.
+ */
+export function joinOrderColors(
+  members: { userId: string; joinedAt?: string | null }[],
+): Map<string, string> {
+  const ordered = [...members].sort(
+    (a, b) =>
+      (a.joinedAt ?? "").localeCompare(b.joinedAt ?? "") || a.userId.localeCompare(b.userId),
+  )
+  return new Map(
+    ordered.map((member, index) => [member.userId, MEMBER_COLORS[index % MEMBER_COLORS.length]]),
+  )
+}
 
 /** A member's colour token; former members (not in the list) are neutral. */
 export function memberColor(members: CalendarMember[], userId: string | null | undefined) {
@@ -226,6 +247,20 @@ export function initial(name: string) {
 /** First name ("Farhan Habib" → "Farhan"). */
 export function firstName(name: string) {
   return name.trim().split(/\s+/)[0] ?? name
+}
+
+/**
+ * Late: still to do and past its deadline (or, without a time, its day is over). Projected turns
+ * are never late. The calendar marks these with Home's coral "Overdue" (F46).
+ */
+export function isLate(
+  item: Pick<CalendarItem, "status" | "projected" | "dueAt" | "date">,
+  today: string,
+  now: number = Date.now(),
+) {
+  if (item.status !== "PENDING" || item.projected) return false
+  if (item.dueAt) return Date.parse(item.dueAt) < now
+  return item.date < today
 }
 
 export function canAddChores(viewerRole: string | null | undefined) {
