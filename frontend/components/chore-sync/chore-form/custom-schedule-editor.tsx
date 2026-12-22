@@ -36,14 +36,21 @@ const FREQUENCIES: [Repeating, string][] = [
 /**
  * The advanced calendar controls behind "Custom…": frequency, interval, weekdays, monthly modes,
  * a yearly date, active months, and an end date or count. The rule itself is built by
- * recurrence.ts.
+ * recurrence.ts. A repeating Board event (C1) uses it too, without a due time, a start date (the
+ * event's date is the start) or active months.
  */
 export function CustomScheduleEditor({
   draft,
   onChange,
+  showDueTime = true,
+  showStartsOn = true,
+  allowSeasonal = true,
 }: {
   draft: CustomDraft
   onChange: (draft: CustomDraft) => void
+  showDueTime?: boolean
+  showStartsOn?: boolean
+  allowSeasonal?: boolean
 }) {
   const { custom } = draft
   const recurrence = custom.recurrence
@@ -95,15 +102,17 @@ export function CustomScheduleEditor({
             value={recurrence.interval}
           />
         </div>
-        <label className={styles.customField}>
-          <span>Due time</span>
-          <input
-            className={styles.timeInput}
-            onChange={(event) => onChange({ ...draft, dueTime: event.target.value })}
-            type="time"
-            value={draft.dueTime}
-          />
-        </label>
+        {showDueTime && (
+          <label className={styles.customField}>
+            <span>Due time</span>
+            <input
+              className={styles.timeInput}
+              onChange={(event) => onChange({ ...draft, dueTime: event.target.value })}
+              type="time"
+              value={draft.dueTime}
+            />
+          </label>
+        )}
       </div>
 
       {frequency === "WEEKLY" && (
@@ -257,15 +266,17 @@ export function CustomScheduleEditor({
         </div>
       )}
 
-      <label className={styles.customField}>
-        <span>Starts</span>
-        <input
-          className={styles.dateInput}
-          onChange={(event) => onChange({ ...draft, startsOn: event.target.value })}
-          type="date"
-          value={draft.startsOn}
-        />
-      </label>
+      {showStartsOn && (
+        <label className={styles.customField}>
+          <span>Starts</span>
+          <input
+            className={styles.dateInput}
+            onChange={(event) => onChange({ ...draft, startsOn: event.target.value })}
+            type="date"
+            value={draft.startsOn}
+          />
+        </label>
+      )}
 
       <fieldset className={styles.customField}>
         <legend>Ends</legend>
@@ -311,7 +322,7 @@ export function CustomScheduleEditor({
         )}
       </fieldset>
 
-      {frequency !== "YEARLY" && (
+      {allowSeasonal && frequency !== "YEARLY" && (
         <div className={styles.customField}>
           <ToggleRow
             checked={custom.seasonal}
@@ -351,7 +362,7 @@ export function CustomScheduleEditor({
         <Sparkles aria-hidden="true" size={15} />
         <span>
           {summary}
-          {draft.dueTime ? ` at ${clockLabel(draft.dueTime)}` : ""}
+          {showDueTime && draft.dueTime ? ` at ${clockLabel(draft.dueTime)}` : ""}
         </span>
       </p>
     </div>

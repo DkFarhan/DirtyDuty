@@ -481,6 +481,18 @@
   color: var(--accent);
 }
 
+/* "Repeats every week" under an event's title: its own line, so long custom wording wraps. */
+.repeatChip {
+  max-width: 100%;
+  margin-top: 8px;
+  flex: 0 1 auto;
+  white-space: normal;
+}
+
+.repeatChip svg {
+  flex: none;
+}
+
 .when {
   color: var(--muted-text);
   font-size: 12px;

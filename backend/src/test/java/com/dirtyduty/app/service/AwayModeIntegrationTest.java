@@ -278,6 +278,41 @@ class AwayModeIntegrationTest {
         .containsExactlyInAnyOrder(ana, ben);
   }
 
+  @Test
+  void coveredTurnsCreditEveryAwayMemberOfAFixedGroupPastTheGenerationHorizon() {
+    // Generated 30 days ahead: the away days straddle the horizon (stored, then projected).
+    calendar("Dishes", AssignmentStrategy.FIXED, ana, List.of(ana, ben, cy), 3);
+    away(ana, ana, today.plusDays(26), today.plusDays(33));
+    away(ben, ben, today.plusDays(26), today.plusDays(33));
+
+    // Cy covers both on all 8 days; each of them is credited, not only the first away.
+    assertThat(awayModeService.status(householdId, ana, auth(ana)).coveredTurns()).isEqualTo(8);
+    assertThat(awayModeService.status(householdId, ben, auth(ben)).coveredTurns()).isEqualTo(8);
+
+    // The whole group away: the chore is skipped, and nobody covers anything.
+    away(cy, cy, today.plusDays(26), today.plusDays(33));
+    assertThat(awayModeService.status(householdId, ana, auth(ana)).coveredTurns()).isZero();
+    assertThat(awayModeService.status(householdId, cy, auth(cy)).coveredTurns()).isZero();
+  }
+
+  @Test
+  void coveredTurnsCountRotationTurnsWhollyBeyondTheGenerationHorizon() {
+    calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana, ben), 1);
+    away(ana, ana, today.plusDays(60), today.plusDays(69));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_assignments WHERE household_id=? AND scheduled_for>?",
+                Integer.class,
+                householdId,
+                today.plusDays(59)))
+        .isZero();
+
+    // Nothing is stored that far ahead, yet each away day after the first is hers (she has the
+    // fewest turns once Ben covers); the first is hers or Ben's by the rotation's tie-break.
+    assertThat(awayModeService.status(householdId, ana, auth(ana)).coveredTurns()).isIn(9, 10);
+    assertThat(awayModeService.status(householdId, ben, auth(ben)).coveredTurns()).isZero();
+  }
+
   // ---- Open copies
   // -------------------------------------------------------------------------------
 

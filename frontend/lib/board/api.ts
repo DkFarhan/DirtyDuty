@@ -26,6 +26,25 @@ export type BoardViewer = {
   remindAgainAt: string | null
 }
 
+/** The repeat a board event belongs to (C1), while it is still running. */
+export type BoardPostSeries = {
+  id: string
+  /** The normalized RRULE, counted from startsOn. */
+  rule: string
+  /** "YYYY-MM-DD". */
+  startsOn: string
+  endsOn: string | null
+  /** Dates still to come after this one, when it ends after a number of times. */
+  remainingCount: number | null
+  /** The viewer may change or end the whole series. */
+  canEdit: boolean
+}
+
+/** Which dates of a repeating event an edit changes. */
+export type EditScope = "THIS" | "ALL_FUTURE"
+/** Which dates of a repeating event a delete removes; STOP keeps this post and ends the series. */
+export type DeleteScope = "THIS" | "ALL_FUTURE" | "STOP"
+
 export type BoardPost = {
   id: string
   type: BoardPostType
@@ -59,6 +78,8 @@ export type BoardPost = {
   viewer: BoardViewer
   /** Thanks on a fixed problem while Progress is on (phase 7). */
   thanks?: ThanksSummary | null
+  /** Set while the post is a date of a running repeating event. Absent from older responses. */
+  series?: BoardPostSeries | null
 }
 
 export type BoardMember = { userId: string; displayName: string; role: string }
@@ -130,6 +151,11 @@ export type BoardPostInput = {
   recipientUserIds: string[]
   /** On create: notifies everyone even during quiet hours (one an hour per member). */
   urgent?: boolean
+  /** Events only: the repeat (null or absent: doesn't repeat) and its optional last date. */
+  repeatRule?: string | null
+  repeatEndsOn?: string | null
+  /** Editing a date of a repeating event: this one only, or the series too. */
+  scope?: EditScope
 }
 
 const base = (householdId: string) => `/api/households/${householdId}/board`
@@ -146,7 +172,16 @@ export const boardApi = {
     api.post<BoardPost>(`${base(householdId)}/posts`, input),
   update: (householdId: string, postId: string, input: BoardPostInput) =>
     api.put<BoardPost>(post(householdId, postId), input),
-  remove: (householdId: string, postId: string) => api.delete<void>(post(householdId, postId)),
+  /** {@code seriesId}: the repeat the person confirmed, for ALL_FUTURE and STOP. */
+  remove: (householdId: string, postId: string, scope?: DeleteScope, seriesId?: string) => {
+    const query = new URLSearchParams()
+    if (scope) query.set("scope", scope)
+    if (scope && scope !== "THIS" && seriesId) query.set("seriesId", seriesId)
+    const search = query.toString()
+    return api.delete<void>(
+      search ? `${post(householdId, postId)}?${search}` : post(householdId, postId),
+    )
+  },
   seen: (householdId: string, postIds: string[]) =>
     api.post<void>(`${base(householdId)}/seen`, { postIds }),
   gotIt: (householdId: string, postId: string) =>
