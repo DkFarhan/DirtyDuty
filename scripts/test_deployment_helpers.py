@@ -267,12 +267,20 @@ class ConfigFileValidationTests(unittest.TestCase):
                 volumes=[{"type": "bind", "source": "/", "target": "/host"}]
             ),
             lambda c: c["services"]["caddy"].update(volumes=[]),
+            # A "named volume" that is really a bind of the host's root.
+            lambda c: c.update(
+                volumes={"db": {"driver": "local", "driver_opts": {"type": "none", "o": "bind", "device": "/"}}}
+            ),
+            lambda c: c.update(volumes={"db": {"driver": "some-plugin"}}),
         ):
             config = release_config()
             change(config)
             with self.assertRaises(deploy.DeploymentError):
                 deploy.validate_compose_hardening(config)
         deploy.validate_compose_hardening(release_config())
+        plain = release_config()
+        plain["volumes"] = {"db": {"name": "dirtyduty_db"}, "caddy_data": {"driver": "local"}}
+        deploy.validate_compose_hardening(plain)
 
     def test_rejects_a_postgres_image_change(self):
         candidate = release_config()
@@ -466,6 +474,24 @@ class InstallAndRollbackTests(ServerFiles):
         self.assertFalse(deploy.backup_path(self.caddyfile).exists())
         self.assertFalse(any("caddy" in c.args[0] for c in run.call_args_list))
 
+    def test_caddy_is_recovered_even_when_the_apps_fail_to_restart(self):
+        plan = self.plan()
+
+        def run(arguments, **_):
+            if "backend" in arguments:
+                raise deploy.DeploymentError("Command failed: docker (exit 1).")
+            return ""
+
+        with mock.patch.object(deploy, "run", side_effect=run) as runner:
+            outcome = deploy.restore_previous_release(
+                plan, self.env_lines, self.old_images(), self.env.stat(), {}
+            )
+        plan.candidate_compose.unlink()
+
+        self.assertTrue(outcome.startswith("failed: apps:"))
+        self.assertTrue(any("caddy" in c.args[0] for c in runner.call_args_list))
+        self.assertEqual(self.caddyfile.read_bytes(), b"old caddy\n")
+
     def test_a_failed_rollback_is_reported_not_raised(self):
         plan = self.plan()
         with mock.patch.object(
@@ -478,8 +504,27 @@ class InstallAndRollbackTests(ServerFiles):
         self.assertTrue(outcome.startswith("failed:"))
 
 
+class RollbackGuardTests(unittest.TestCase):
+    def test_rolls_back_only_when_the_schema_history_is_unchanged(self):
+        self.assertTrue(deploy.rollback_allowed("54", "54"))
+        self.assertFalse(deploy.rollback_allowed("54", "55"))
+        self.assertFalse(deploy.rollback_allowed(None, None))
+        self.assertFalse(deploy.rollback_allowed("54", None))
+
+    def test_an_unreadable_schema_history_is_unknown(self):
+        with mock.patch.object(
+            deploy, "run", side_effect=deploy.DeploymentError("Command failed: docker (exit 2).")
+        ):
+            self.assertIsNone(deploy.schema_version("pg", {}))
+        with mock.patch.object(deploy, "run", return_value="55"):
+            self.assertEqual(deploy.schema_version("pg", {}), "55")
+
+
 class PruneTests(unittest.TestCase):
     def listing(self, arguments, **_):
+        if "dangling=true" in arguments:
+            # A dangling old image, and the kept previous backend (digest-pulled, so untagged).
+            return f"sha256:{'7' * 64}\nsha256:{'1' * 64}"
         if arguments[:3] == ["docker", "image", "ls"]:
             repository = arguments[-1]
             letter = "b" if repository.endswith("backend") else "c"
@@ -503,12 +548,19 @@ class PruneTests(unittest.TestCase):
 
         commands = [c.args[0] for c in run.call_args_list]
         removed = [command[-1] for command in commands if command[:3] == ["docker", "image", "rm"]]
-        # Backend keeps b (current) and 1 (previous); frontend keeps c and 2.
+        # Backend keeps b (current) and 1 (previous); frontend keeps c and 2; of the dangling
+        # ones only 7 goes, never the kept previous release.
         self.assertEqual(
             removed,
-            [f"sha256:{'2' * 64}", f"sha256:{'9' * 64}", f"sha256:{'1' * 64}", f"sha256:{'9' * 64}"],
+            [
+                f"sha256:{'2' * 64}",
+                f"sha256:{'9' * 64}",
+                f"sha256:{'1' * 64}",
+                f"sha256:{'9' * 64}",
+                f"sha256:{'7' * 64}",
+            ],
         )
-        self.assertIn(["docker", "image", "prune", "--force"], commands)
+        self.assertNotIn(["docker", "image", "prune", "--force"], commands)
         self.assertIn(["docker", "builder", "prune", "--force"], commands)
         for command in commands:
             joined = " ".join(command)
@@ -519,7 +571,7 @@ class PruneTests(unittest.TestCase):
 
     def test_a_prune_failure_only_warns(self):
         def failing(arguments, **kwargs):
-            if arguments[:3] == ["docker", "image", "prune"]:
+            if arguments[:3] == ["docker", "builder", "prune"]:
                 raise deploy.DeploymentError("Command failed: docker (exit 1).")
             return self.listing(arguments, **kwargs)
 

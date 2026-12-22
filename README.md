@@ -328,8 +328,8 @@ What the root entry point does with the release's config files:
   digest-pinned ARM64 images, a single backend, and the live PostgreSQL and
   Caddy volumes. It must not change PostgreSQL's image or storage (that stays an
   operator step), and no service may use privileged mode, added capabilities,
-  devices, host namespaces, or any host mount other than the read-only
-  Caddyfile. A changed Caddyfile is checked with `caddy validate` in the running
+  devices, host namespaces, any host mount other than the read-only
+  Caddyfile, or a volume with a non-local driver or driver options. A changed Caddyfile is checked with `caddy validate` in the running
   Caddy. Any failure stops the deploy with the server files untouched.
 - **Installs atomically.** Each changed file is written to a temporary file in
   its own directory (root-owned, `0644`, fsynced) and moved into place with
@@ -339,19 +339,25 @@ What the root entry point does with the release's config files:
   mount, so a replaced file is only seen by a new container: Caddy is recreated
   when the Caddyfile or its service settings changed, and otherwise left
   running (the deploy still checks it was not recreated).
-- **Rolls back together.** If the deploy fails after installing (health checks,
-  the image check, or the public HTTPS routes), the previous image lines,
-  Compose file and Caddyfile are restored together and the services restarted
-  on them. The result is recorded as `rollback` in the deployment history.
+- **Rolls back together, unless the database moved.** If the deploy fails after
+  installing (health checks, the image check, or the public HTTPS routes), the
+  previous image lines, Compose file and Caddyfile are restored together. Then
+  the apps and Caddy are restarted on them, each separately, so one failing
+  doesn't leave the other on the rejected release. Migrations are forward-only, so
+  if the newest applied Flyway migration changed during the deploy (or can't be
+  read), nothing is rolled back and the release is left running for a forward
+  fix. The result is recorded as `rollback` in the deployment history.
 - **Records what was deployed.** Each history record in
   `/var/lib/dirtyduty-deploy/releases.jsonl` includes the sha256 of the Compose
   file and Caddyfile deployed and of those they replaced, plus whether each
   changed. The workflow summary shows the release's hashes.
 - **Cleans up old images.** After a healthy, recorded deploy it removes
   first-party backend/frontend images except the current and the previous
-  release (kept for rollback), then dangling images and the build cache, and
-  logs disk free before and after. It never removes volumes and never runs
-  `docker system prune`. A cleanup failure is only a warning.
+  release (kept for rollback), then other dangling images one by one (never
+  `docker image prune`, which would take the untagged, digest-pulled previous
+  release too) and the build cache, and logs disk free before and after. It
+  never removes volumes and never runs `docker system prune`. A cleanup failure
+  is only a warning.
 
 Perform the rollout in this order:
 

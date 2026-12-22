@@ -361,6 +361,20 @@ def validate_compose_hardening(compose_config: dict[str, Any]) -> None:
             raise DeploymentError(
                 f"Production Compose {name} mounts something other than a named volume."
             )
+    # A named volume can still be a host bind (local driver with type=none, o=bind,
+    # device=/...): only plain local volumes are allowed.
+    volumes = compose_config.get("volumes") or {}
+    if not isinstance(volumes, dict):
+        raise DeploymentError("Production Compose volumes are invalid.")
+    for volume_name, volume in volumes.items():
+        if volume is None:
+            continue
+        if not isinstance(volume, dict):
+            raise DeploymentError("Production Compose volumes are invalid.")
+        if volume.get("driver") not in (None, "local") or volume.get("driver_opts"):
+            raise DeploymentError(
+                f"Production Compose volume {volume_name} sets a driver or driver options."
+            )
     caddy_mounts = services.get("caddy", {}).get("volumes") or []
     if not any(
         isinstance(mount, dict)
@@ -961,7 +975,7 @@ def prepare_config(
         raise
 
 
-def start_services(plan: ConfigPlan, environment: dict[str, str]) -> None:
+def start_apps(environment: dict[str, str]) -> None:
     run(
         compose_command(
             COMPOSE_FILE, ENV_FILE, "up", "--detach", "--no-build", "--no-deps", "backend", "frontend"
@@ -969,23 +983,31 @@ def start_services(plan: ConfigPlan, environment: dict[str, str]) -> None:
         environment=environment,
         timeout=600,
     )
+
+
+def recreate_caddy(environment: dict[str, str]) -> None:
     # The Caddyfile is a bind mount of one file: a replaced file is a new inode the running
     # container never sees, so Caddy is recreated (not reloaded) when it changed.
+    run(
+        compose_command(
+            COMPOSE_FILE,
+            ENV_FILE,
+            "up",
+            "--detach",
+            "--no-build",
+            "--no-deps",
+            "--force-recreate",
+            "caddy",
+        ),
+        environment=environment,
+        timeout=300,
+    )
+
+
+def start_services(plan: ConfigPlan, environment: dict[str, str]) -> None:
+    start_apps(environment)
     if plan.caddy_recreate:
-        run(
-            compose_command(
-                COMPOSE_FILE,
-                ENV_FILE,
-                "up",
-                "--detach",
-                "--no-build",
-                "--no-deps",
-                "--force-recreate",
-                "caddy",
-            ),
-            environment=environment,
-            timeout=300,
-        )
+        recreate_caddy(environment)
 
 
 def install_release(
@@ -1015,22 +1037,61 @@ def restore_previous_release(
     environment: dict[str, str],
 ) -> str:
     """After a failed deploy: the previous images, Compose file and Caddyfile together, and the
-    services restarted on them. Returns what happened, for the history; never raises."""
+    services restarted on them. The apps and Caddy are recovered independently, so a failure in
+    one never leaves the other on the rejected release. Returns what happened, for the history;
+    never raises."""
+
+    def describe(error: BaseException) -> str:
+        return str(error) if isinstance(error, DeploymentError) else type(error).__name__
+
+    failures: list[str] = []
     try:
         atomic_update_environment(lines, previous_images, environment_metadata)
         if plan.compose_changed:
             atomic_write_config(COMPOSE_FILE, plan.installed_compose)
         if plan.caddyfile_changed:
             atomic_write_config(CADDYFILE, plan.installed_caddyfile)
-        start_services(plan, environment)
+    except (DeploymentError, OSError) as error:
+        failures.append(f"files: {describe(error)}")
+    try:
+        start_apps(environment)
         wait_for_container_health("backend", environment)
         wait_for_container_health("frontend", environment)
-        return "restored"
     except (DeploymentError, OSError, subprocess.TimeoutExpired) as error:
-        message = (
-            str(error) if isinstance(error, DeploymentError) else type(error).__name__
+        failures.append(f"apps: {describe(error)}")
+    if plan.caddy_recreate:
+        try:
+            recreate_caddy(environment)
+        except (DeploymentError, OSError, subprocess.TimeoutExpired) as error:
+            failures.append(f"caddy: {describe(error)}")
+    return "restored" if not failures else "failed: " + "; ".join(failures)
+
+
+def schema_version(postgres_container_id: str, environment: dict[str, str]) -> str | None:
+    """The newest applied Flyway migration (installed_rank), or None when it can't be read."""
+    try:
+        value = run(
+            [
+                "docker",
+                "exec",
+                postgres_container_id,
+                "sh",
+                "-c",
+                'psql -X -q -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c '
+                '"SELECT COALESCE(MAX(installed_rank), 0) FROM flyway_schema_history"',
+            ],
+            environment=environment,
+            timeout=30,
         )
-        return f"failed: {message}"
+    except (DeploymentError, OSError, subprocess.TimeoutExpired):
+        return None
+    return value if value.isdigit() else None
+
+
+def rollback_allowed(before: str | None, after: str | None) -> bool:
+    """Migrations are forward-only: the previous backend goes back only when the database is
+    provably where it was. A changed (or unreadable) schema history means recovering forward."""
+    return before is not None and before == after
 
 
 def disk_free_bytes() -> int | None:
@@ -1047,11 +1108,12 @@ def format_bytes(value: int | None) -> str:
 
 def prune_images(keep: set[str], environment: dict[str, str]) -> list[str]:
     """After a healthy deploy: removes first-party backend/frontend images other than those in
-    keep (the current and previous release), then dangling images and the build cache. Never
-    touches volumes. Returns log lines; never raises (a failure is only a warning)."""
+    keep (the current and previous release), then other dangling images and the build cache.
+    Never touches volumes. Returns log lines; never raises (a failure is only a warning)."""
     log: list[str] = []
     before = disk_free_bytes()
     removed = 0
+    keep_ids: set[str] = set()
     try:
         for repository in (BACKEND_REPOSITORY, FRONTEND_REPOSITORY):
             listing = run(
@@ -1067,7 +1129,7 @@ def prune_images(keep: set[str], environment: dict[str, str]) -> list[str]:
                 ],
                 environment=environment,
             )
-            keep_ids: set[str] = set()
+            repository_keep: set[str] = set()
             all_ids: set[str] = set()
             for line in listing.splitlines():
                 image_id, _, digest = line.partition("\t")
@@ -1075,14 +1137,27 @@ def prune_images(keep: set[str], environment: dict[str, str]) -> list[str]:
                     continue
                 all_ids.add(image_id)
                 if f"{repository}@{digest}" in keep:
-                    keep_ids.add(image_id)
-            for image_id in sorted(all_ids - keep_ids):
+                    repository_keep.add(image_id)
+            keep_ids |= repository_keep
+            for image_id in sorted(all_ids - repository_keep):
                 try:
                     run(["docker", "image", "rm", image_id], environment=environment)
                     removed += 1
                 except DeploymentError:
                     log.append("Image cleanup: an old image could not be removed (in use?).")
-        run(["docker", "image", "prune", "--force"], environment=environment, timeout=300)
+        # Not `docker image prune`: an image pulled by digest has no tag, so it counts as dangling
+        # and the kept previous release would go with it. Dangling images go one by one instead,
+        # except the kept ones.
+        dangling = run(
+            ["docker", "image", "ls", "--no-trunc", "--quiet", "--filter", "dangling=true"],
+            environment=environment,
+        )
+        for image_id in sorted(set(dangling.split()) - keep_ids):
+            try:
+                run(["docker", "image", "rm", image_id], environment=environment)
+                removed += 1
+            except DeploymentError:
+                log.append("Image cleanup: a dangling image could not be removed (in use?).")
         run(["docker", "builder", "prune", "--force"], environment=environment, timeout=300)
     except (DeploymentError, OSError, subprocess.TimeoutExpired) as error:
         message = str(error) if isinstance(error, DeploymentError) else type(error).__name__
@@ -1236,6 +1311,7 @@ def execute_deployment(request: dict[str, Any]) -> dict[str, Any]:
                         service, image, request["release_sha"], docker_environment
                     )
 
+                schema_before = schema_version(baseline["postgres"], docker_environment)
                 installing = True
                 install_release(
                     plan, lines, images, environment_metadata, docker_environment
@@ -1262,9 +1338,16 @@ def execute_deployment(request: dict[str, Any]) -> dict[str, Any]:
                         raise DeploymentError(f"Production {service} was unexpectedly recreated.")
             except (DeploymentError, OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
                 if installing:
-                    record["rollback"] = restore_previous_release(
-                        plan, lines, current_images, environment_metadata, docker_environment
-                    )
+                    schema_after = schema_version(baseline["postgres"], docker_environment)
+                    if rollback_allowed(schema_before, schema_after):
+                        record["rollback"] = restore_previous_release(
+                            plan, lines, current_images, environment_metadata, docker_environment
+                        )
+                    else:
+                        record["rollback"] = (
+                            "skipped: the database schema changed (or could not be read); "
+                            "recover forward with a fixed release"
+                        )
                 raise
             finally:
                 if plan.candidate_compose.exists():
