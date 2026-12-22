@@ -84,6 +84,28 @@ class ProductEventsIntegrationTest {
     occurrenceService.complete(householdId, second, owner.auth());
     assertThat(events(owner.id(), "first_completion")).isEqualTo(1);
     assertThat(events(member.id(), "first_completion")).isZero();
+
+    // Callbacks can commit out of order: a later completion recorded first is corrected to the
+    // earliest one when that one's callback lands.
+    UUID earliest =
+        jdbc.queryForObject(
+            "SELECT id FROM chore_completions WHERE completed_by_user_id=?"
+                + " ORDER BY completed_at LIMIT 1",
+            UUID.class,
+            owner.id());
+    jdbc.update(
+        "UPDATE product_events SET occurred_at = occurred_at + INTERVAL '1 hour'"
+            + " WHERE user_id=? AND name='first_completion'",
+        owner.id());
+    productEvents.completed(earliest);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT e.occurred_at = c.completed_at FROM product_events e, chore_completions c"
+                    + " WHERE e.user_id=? AND e.name='first_completion' AND c.id=?",
+                Boolean.class,
+                owner.id(),
+                earliest))
+        .isTrue();
   }
 
   @Test

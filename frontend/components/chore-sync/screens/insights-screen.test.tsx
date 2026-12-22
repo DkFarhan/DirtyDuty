@@ -86,7 +86,7 @@ describe("Insights", () => {
     const before = screen.getByRole("region", { name: "Before sign-up" })
     expect(within(before).getAllByRole("listitem")).toHaveLength(2)
     expect(before.textContent).toContain("Started sign-up")
-    expect(before.textContent).toContain("8 of these visitors went on to create an account")
+    expect(before.textContent).toContain("8 of these browsers were later used to create an account")
 
     expect(screen.getByRole("region", { name: "Day by day" }).textContent).toContain("12")
 
@@ -124,6 +124,29 @@ describe("Insights", () => {
     expect(screen.getByRole("heading", { name: "Nothing to show yet" })).toBeTruthy()
     expect(screen.getByText("No visits or sign-ups in the last 7 days.")).toBeTruthy()
     expect(screen.queryByRole("region", { name: "After sign-up" })).toBeNull()
+    // Everyone's daily activity still shows when no one new signed up.
+    expect(screen.getByRole("region", { name: "Day by day" })).toBeTruthy()
+  })
+
+  it("drops the last filter's numbers when this filter's request fails", async () => {
+    vi.resetModules()
+    const funnel = vi.fn().mockResolvedValueOnce(sample).mockRejectedValueOnce(new Error("down"))
+    vi.doMock("@/lib/insights/api", () => ({ insightsApi: { funnel } }))
+    vi.doMock("@/lib/chore-sync/store", () => ({ useChoreSync: () => ({ navigate: vi.fn() }) }))
+    const { InsightsScreen } = await import("./insights-screen")
+    render(<InsightsScreen />)
+    expect(await screen.findByRole("region", { name: "After sign-up" })).toBeTruthy()
+
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Sign-up" })).getByRole("button", {
+        name: "Google",
+      }),
+    )
+    expect(await screen.findByRole("alert")).toBeTruthy()
+    expect(screen.queryByRole("region", { name: "After sign-up" })).toBeNull()
+    expect(funnel).toHaveBeenLastCalledWith(30, "GOOGLE", "ALL")
+    vi.doUnmock("@/lib/insights/api")
+    vi.doUnmock("@/lib/chore-sync/store")
   })
 
   it("shows an error with a retry", () => {

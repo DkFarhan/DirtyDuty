@@ -9,8 +9,14 @@ import { apiUrl } from "@/lib/auth/api"
 const ANON_ID_KEY = "dd.analytics.anonId"
 const VISIT_DAY_KEY = "dd.analytics.visitDay"
 const LINKED_KEY = "dd.analytics.linkedAnonId"
+/**
+ * A 204 doesn't confirm a link was stored (the beacon answers 204 to everything, rate-limited
+ * included), so linking is retried on later app loads, a few times; the server links an id once.
+ */
+const LINK_ATTEMPTS = 3
 
 let authStartSent = false
+let linkSentThisLoad = false
 
 function storage(): Storage | null {
   try {
@@ -141,8 +147,13 @@ export function linkUser() {
     if (trackingDeclined()) return
     const store = storage()
     const id = anonId(false)
-    if (!store || !id || store.getItem(LINKED_KEY) === id) return
-    store.setItem(LINKED_KEY, id)
+    if (!store || !id || linkSentThisLoad) return
+    // "<anonId>|<attempts>": once per app load, up to LINK_ATTEMPTS loads per anonymous id.
+    const [linkedId, count] = (store.getItem(LINKED_KEY) ?? "").split("|")
+    const attempts = linkedId === id ? Number(count) || LINK_ATTEMPTS : 0
+    if (attempts >= LINK_ATTEMPTS) return
+    linkSentThisLoad = true
+    store.setItem(LINKED_KEY, `${id}|${attempts + 1}`)
     send({ name: "link_user", anonId: id })
   } catch {
     // ignore
@@ -152,4 +163,5 @@ export function linkUser() {
 /** Tests only. */
 export function resetAnalyticsForTests() {
   authStartSent = false
+  linkSentThisLoad = false
 }

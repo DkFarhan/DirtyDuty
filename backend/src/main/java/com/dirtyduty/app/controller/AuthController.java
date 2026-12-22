@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -397,13 +398,16 @@ public class AuthController {
     java.time.LocalDate today = now.atOffset(java.time.ZoneOffset.UTC).toLocalDate();
     if (session != null
         && session.getAttribute(ACTIVE_DAY_ATTRIBUTE) instanceof String cached
-        && covers(cached, now, today)) {
+        && covers(cached, user.getId(), now, today)) {
       return;
     }
     ProductEvents.ActiveDay recorded = productEvents.active(user.getId());
     if (recorded != null && session != null) {
+      // Keyed by the person: a session can outlive a sign-in as someone else.
       String value =
-          recorded.day()
+          user.getId()
+              + "|"
+              + recorded.day()
               + "|"
               + (recorded.returnSettled()
                   ? "settled"
@@ -412,12 +416,14 @@ public class AuthController {
     }
   }
 
-  private static boolean covers(String cached, Instant now, java.time.LocalDate today) {
+  private static boolean covers(
+      String cached, UUID userId, Instant now, java.time.LocalDate today) {
     try {
-      String[] parts = cached.split("\\|", 2);
-      java.time.LocalDate day = java.time.LocalDate.parse(parts[0]);
-      boolean settled = parts[1].equals("settled");
-      Instant due = settled ? null : Instant.ofEpochMilli(Long.parseLong(parts[1]));
+      String[] parts = cached.split("\\|", 3);
+      if (!UUID.fromString(parts[0]).equals(userId)) return false;
+      java.time.LocalDate day = java.time.LocalDate.parse(parts[1]);
+      boolean settled = parts[2].equals("settled");
+      Instant due = settled ? null : Instant.ofEpochMilli(Long.parseLong(parts[2]));
       return new ProductEvents.ActiveDay(day, settled, due).coversNow(now, today);
     } catch (RuntimeException exception) {
       return false;

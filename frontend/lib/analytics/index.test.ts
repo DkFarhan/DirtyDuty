@@ -59,7 +59,7 @@ describe("usage analytics", () => {
     expect(localStorage.getItem("dd.analytics.anonId")).toBeNull()
   })
 
-  it("links the signed-in person once, and only if this browser sent a beacon", () => {
+  it("links once per app load, a few loads at most, and only if this browser sent a beacon", () => {
     linkUser()
     expect(fetchMock).not.toHaveBeenCalled()
 
@@ -68,6 +68,13 @@ describe("usage analytics", () => {
     linkUser()
     linkUser()
     expect(sentBodies(fetchMock).map((body) => body.name)).toEqual(["auth_start", "link_user"])
+
+    // A 204 doesn't prove the link was kept (e.g. rate-limited), so later loads try again.
+    for (let load = 0; load < 4; load++) {
+      resetAnalyticsForTests()
+      linkUser()
+    }
+    expect(sentBodies(fetchMock).filter((body) => body.name === "link_user")).toHaveLength(3)
   })
 
   it("never throws, whatever the network or storage does", () => {

@@ -193,44 +193,49 @@ export function InsightsView({
         </p>
       )}
 
-      {funnel && empty && (
-        <div className={styles.empty}>
-          <h2>Nothing to show yet</h2>
-          <p>No visits or sign-ups in the last {funnel.days} days.</p>
-        </div>
-      )}
-
-      {funnel && !empty && (
+      {funnel && (
         <div aria-busy={status === "loading"} className={styles.results}>
-          <section aria-labelledby="insights-before" className={styles.card}>
-            <h2 className={styles.sectionTitle} id="insights-before">
-              Before sign-up
-            </h2>
-            <p className={styles.sectionNote}>
-              Anonymous visits, so filters don&apos;t apply. {funnel.visitorsWhoSignedUp} of these
-              visitors went on to create an account.
-            </p>
-            <ol className={styles.steps}>
-              {funnel.beforeSignUp.map((step) => (
-                <StepRow key={step.key} quiet step={step} />
-              ))}
-            </ol>
-          </section>
+          {empty && (
+            <div className={styles.empty}>
+              <h2>Nothing to show yet</h2>
+              <p>No visits or sign-ups in the last {funnel.days} days.</p>
+            </div>
+          )}
+          {!empty && (
+            <>
+              <section aria-labelledby="insights-before" className={styles.card}>
+                <h2 className={styles.sectionTitle} id="insights-before">
+                  Before sign-up
+                </h2>
+                <p className={styles.sectionNote}>
+                  Anonymous visits by browser, so filters don&apos;t apply.{" "}
+                  {funnel.visitorsWhoSignedUp} of these browsers were later used to create an
+                  account.
+                </p>
+                <ol className={styles.steps}>
+                  {funnel.beforeSignUp.map((step) => (
+                    <StepRow key={step.key} quiet step={step} />
+                  ))}
+                </ol>
+              </section>
 
-          <section aria-labelledby="insights-funnel" className={styles.card}>
-            <h2 className={styles.sectionTitle} id="insights-funnel">
-              After sign-up
-            </h2>
-            <p className={styles.sectionNote}>
-              People who signed up in the last {funnel.days} days and how far they got.
-            </p>
-            <ol className={styles.steps}>
-              {funnel.steps.map((step) => (
-                <StepRow key={step.key} step={step} />
-              ))}
-            </ol>
-          </section>
+              <section aria-labelledby="insights-funnel" className={styles.card}>
+                <h2 className={styles.sectionTitle} id="insights-funnel">
+                  After sign-up
+                </h2>
+                <p className={styles.sectionNote}>
+                  People who signed up in the last {funnel.days} days and how far they got.
+                </p>
+                <ol className={styles.steps}>
+                  {funnel.steps.map((step) => (
+                    <StepRow key={step.key} step={step} />
+                  ))}
+                </ol>
+              </section>
+            </>
+          )}
 
+          {/* Everyone's activity: shown even when no one new signed up or matched the filters. */}
           <section aria-labelledby="insights-daily" className={styles.card}>
             <h2 className={styles.sectionTitle} id="insights-daily">
               Day by day
@@ -280,6 +285,8 @@ export function InsightsScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
       setStatus("ready")
     } catch (cause) {
       if (request !== sequence.current) return
+      // Don't leave another filter's numbers on screen under this filter's selection.
+      setFunnel(null)
       setStatus("error")
       setError(
         cause instanceof ApiError && cause.status === 404

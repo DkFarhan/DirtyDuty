@@ -4,6 +4,7 @@ import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -16,7 +17,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,23 +59,25 @@ public class ProductEventController {
   }
 
   @PostMapping("/api/events")
-  public ResponseEntity<Void> record(
-      @RequestBody(required = false) byte[] body,
-      HttpServletRequest request,
-      Authentication authentication) {
+  public ResponseEntity<Void> record(HttpServletRequest request, Authentication authentication) {
     try {
-      handle(body, request, authentication);
-    } catch (RuntimeException ignored) {
+      handle(request, authentication);
+    } catch (RuntimeException | IOException ignored) {
       // Never an error to the browser: a beacon is fire-and-forget.
     }
     return ResponseEntity.noContent().build();
   }
 
-  private void handle(byte[] body, HttpServletRequest request, Authentication authentication) {
+  private void handle(HttpServletRequest request, Authentication authentication)
+      throws IOException {
     if (!allowedOrigins.contains(request.getHeader("Origin"))) return;
     if (BeaconGuard.isBot(request.getHeader("User-Agent"))) return;
     if (!guard.allow(request.getRemoteAddr())) return;
-    if (body == null || body.length == 0 || body.length > MAX_BODY_BYTES) return;
+    // The body is read here, bounded, rather than bound by Spring (which buffers all of it first):
+    // an oversized beacon costs at most MAX_BODY_BYTES + 1 bytes, chunked or not.
+    if (request.getContentLengthLong() > MAX_BODY_BYTES) return;
+    byte[] body = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
+    if (body.length == 0 || body.length > MAX_BODY_BYTES) return;
     Map<?, ?> fields = jsonMapper.readValue(body, Map.class);
     if (!(fields.get("name") instanceof String name)) return;
     if (!(fields.get("anonId") instanceof String anonText)

@@ -66,6 +66,9 @@ class InsightsAndBeaconHttpTest {
     UUID anon = UUID.randomUUID();
     String id = anon.toString();
     beacon(Map.of("name", "chore_done", "anonId", id)).andExpect(status().isNoContent());
+    // Over the 1 KiB limit: read no further than the limit, and dropped.
+    beacon(Map.of("name", "visit", "anonId", id, "x", "a".repeat(2000)))
+        .andExpect(status().isNoContent());
     beacon(Map.of("name", "visit", "anonId", "not-a-uuid")).andExpect(status().isNoContent());
     beacon(Map.of("name", "visit", "anonId", id, "device", "fridge"))
         .andExpect(status().isNoContent());

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,6 +32,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ProductEventRollup {
   private static final Logger log = LoggerFactory.getLogger(ProductEventRollup.class);
   static final int ROLL_DAYS = 7;
+
+  /** How far back a missed rollup is caught up: inside the 180-day raw retention. */
+  static final int CATCH_UP_DAYS = 170;
 
   /** Advisory-lock namespace for the rollup ("C254"), one lock per day. */
   private static final int LOCK_NAMESPACE = 0x43323534;
@@ -64,18 +68,34 @@ public class ProductEventRollup {
     }
   }
 
-  /** Rolls up the last {@link #ROLL_DAYS} finished UTC days, then purges. Returns rows purged. */
+  /**
+   * Rolls up the last {@link #ROLL_DAYS} finished UTC days, and every day since the last one with
+   * totals if the job missed more nights than that (up to {@link #CATCH_UP_DAYS}, well inside the
+   * raw retention, so a caught-up day is never a partly purged one); then purges. Returns rows
+   * purged.
+   */
   public int run() {
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-    for (int back = ROLL_DAYS; back >= 1; back--) {
+    LocalDate lastRolled =
+        jdbc.queryForObject("SELECT MAX(day) FROM product_event_daily", LocalDate.class);
+    for (long back = daysBack(lastRolled, today); back >= 1; back--) {
       LocalDate day = today.minusDays(back);
       try {
         rollUp(day);
       } catch (RuntimeException exception) {
+        // Oldest first, and stop: rolling later days would move MAX(day) past this one, and the
+        // catch-up would never come back for it. It keeps its old totals and is retried tomorrow.
         log.warn("Product event rollup for {} failed: {}", day, exception.getClass().getName());
+        break;
       }
     }
     return purge();
+  }
+
+  /** How many finished days to roll: the usual window, or back to the last rolled day (capped). */
+  static long daysBack(LocalDate lastRolled, LocalDate today) {
+    long missed = lastRolled == null ? 0 : ChronoUnit.DAYS.between(lastRolled, today) - 1;
+    return Math.min(CATCH_UP_DAYS, Math.max(ROLL_DAYS, missed));
   }
 
   /** Replaces one UTC day's totals with a fresh count of its raw rows. */

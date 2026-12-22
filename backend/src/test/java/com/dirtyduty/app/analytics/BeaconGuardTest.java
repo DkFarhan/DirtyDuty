@@ -37,6 +37,24 @@ class BeaconGuardTest {
 
     now.set(Instant.parse("2030-01-01T10:01:00Z"));
     assertThat(guard.allow("10.0.0.1")).isTrue();
+    // A new minute forgets the last one's addresses: only this minute's caller is left.
+    assertThat(guard.trackedForTests()).isEqualTo(1);
+
+    // And with no traffic at all, the sweep drops them once their minute is over.
+    now.set(Instant.parse("2030-01-01T10:02:30Z"));
+    guard.sweepExpired();
+    assertThat(guard.trackedForTests()).isZero();
+  }
+
+  @Test
+  void aMissedRollupIsCaughtUpWithinTheRetention() {
+    java.time.LocalDate today = java.time.LocalDate.parse("2030-03-01");
+    assertThat(ProductEventRollup.daysBack(null, today)).isEqualTo(ProductEventRollup.ROLL_DAYS);
+    assertThat(ProductEventRollup.daysBack(today.minusDays(1), today))
+        .isEqualTo(ProductEventRollup.ROLL_DAYS);
+    assertThat(ProductEventRollup.daysBack(today.minusDays(20), today)).isEqualTo(19);
+    assertThat(ProductEventRollup.daysBack(today.minusDays(400), today))
+        .isEqualTo(ProductEventRollup.CATCH_UP_DAYS);
   }
 
   @Test

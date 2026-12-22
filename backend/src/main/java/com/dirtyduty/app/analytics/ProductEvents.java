@@ -205,7 +205,10 @@ public class ProductEvents {
         cutoff);
   }
 
-  /** first_completion, from a committed completion row (its completer and time). */
+  /**
+   * first_completion, from a committed completion row (its completer and time). Two completions'
+   * callbacks can commit in either order, so the earlier completion time wins.
+   */
   public void completed(UUID completionId) {
     afterCommit(
         "first_completion",
@@ -224,7 +227,13 @@ public class ProductEvents {
               JOIN users u ON u.id = c.completed_by_user_id
               WHERE c.id = ? AND u.account_status = 'ACTIVE' AND u.created_at > ?
               FOR SHARE OF u
-              ON CONFLICT DO NOTHING
+              ON CONFLICT (user_id, name)
+                WHERE name IN ('account_created', 'email_verified', 'first_household',
+                               'first_chore_setup', 'first_completion', 'has_housemate',
+                               'returned_week')
+              DO UPDATE SET occurred_at = EXCLUDED.occurred_at,
+                            household_id = EXCLUDED.household_id
+              WHERE product_events.occurred_at > EXCLUDED.occurred_at
               """,
               completionId,
               horizon());
