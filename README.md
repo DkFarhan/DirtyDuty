@@ -227,7 +227,8 @@ cd backend
 Use the Docker Compose setup in `backend/docker-compose.yml` for the local PostgreSQL 17 database. Tests refuse to run against the development database; see `backend/README.md`.
 Run `python3 -m unittest scripts.test_deployment_helpers` to check the
 deployment helper's input validation, image manifest, environment preservation,
-and backup evidence rules.
+backup evidence rules, release config-file checks and installation, rollback,
+and image cleanup.
 
 ## CI and image publication
 
@@ -259,6 +260,9 @@ has a successful push-triggered `CI` run, and has a successful `Publish ARM64
 images` run with an unexpired matching artifact. It accepts only the exact
 first-party backend/frontend digest references in that artifact. It checks out
 no release-controlled scripts and never builds or guesses an image reference.
+It reads `docker-compose.production.yml` and `caddy/Caddyfile.production` from
+that same validated release commit (never from a branch) and sends them, base64
+encoded, inside the deploy request.
 
 The job runs only when dispatched from `main`, targets the `production`
 environment, and uses a non-canceling concurrency group. Configure the
@@ -299,42 +303,61 @@ deployment credentials.
 
 #### Production deployment
 
-The deployment workflow updates the digest references in the server's
-`.env.production` and uses the `docker-compose.production.yml` already
-installed on the protected host. A routine release needs no host Compose or
-environment-file changes; do not edit or replace the protected host files as
-part of a frontend rollout. **Exception:** the first release with household
-invite links needs the one-time host preparation below before it is deployed.
+Each deploy installs the release's own config files: the workflow sends
+`docker-compose.production.yml` and `caddy/Caddyfile.production` from the
+release commit, and the root entry point updates the digest references in the
+server's `.env.production`. A Compose or Caddy change merged to `main` reaches
+production with the next deploy; nobody edits the server copies by hand.
 
-**One-time host preparation for household invite links.** That backend refuses
-to start without `HOUSEHOLD_INVITE_LINK_SECRET`. Setting it in `.env.production`
-alone is not enough: the workflow keeps the Compose file already installed on
-the host and changes only the two image lines, and the installed file from
-earlier releases does not pass this variable to the backend, so the new backend
-would start with an empty secret and fail. Before dispatching the deploy, as the
-operator on the protected host:
+`/opt/dirtyduty/.env.production` stays server-only: it is never sent, never
+logged, and the deploy changes only its two image lines. A release that needs a
+new setting (a new variable in the Compose file) still needs that line added to
+`.env.production` by hand **before** the deploy, keeping the file `root:root`
+and mode `0600`. Check it resolves without printing secrets, for example for
+`HOUSEHOLD_INVITE_LINK_SECRET`:
+`sudo docker compose -p dirtyduty -f /opt/dirtyduty/docker-compose.production.yml --env-file /opt/dirtyduty/.env.production config --format json | python3 -c 'import json,sys; v=json.load(sys.stdin)["services"]["backend"]["environment"].get("HOUSEHOLD_INVITE_LINK_SECRET") or ""; print("ok" if len(v) >= 32 else "missing or too short")'`
+(run it against the release's Compose file if the installed one predates the
+variable).
 
-1. Back up both protected files (`/opt/dirtyduty/docker-compose.production.yml`
-   and `/opt/dirtyduty/.env.production`), keeping owner `root:root` and the
-   `.env.production` mode `0600`.
-2. Install the reviewed `docker-compose.production.yml` from the release being
-   deployed, or add only this line to the `backend` service's `environment`
-   block of the installed file, next to `AUTH_RATE_LIMIT_HMAC_SECRET`:
-   `HOUSEHOLD_INVITE_LINK_SECRET: ${HOUSEHOLD_INVITE_LINK_SECRET:-}`. Keep it
-   root-owned and not writable by the deployment account.
-3. Append a new `HOUSEHOLD_INVITE_LINK_SECRET=` line to the existing
-   `.env.production` with a private, randomly generated value of at least 32
-   characters (for example from `openssl rand -base64 48`), different from every
-   other secret. Edit that one line only: keep every existing credential and
-   setting, and never replace the file with the template. Keep the value stable;
-   changing it later makes every household's current invite link stop working.
-4. Check that the variable resolves without printing secrets:
-   `sudo docker compose -p dirtyduty -f /opt/dirtyduty/docker-compose.production.yml --env-file /opt/dirtyduty/.env.production config --format json | python3 -c 'import json,sys; v=json.load(sys.stdin)["services"]["backend"]["environment"].get("HOUSEHOLD_INVITE_LINK_SECRET") or ""; print("ok" if len(v) >= 32 else "missing or too short")'`.
-   Proceed only on `ok`. Don't restart anything yet: the running backend ignores
-   the new variable, and the deploy recreates it with the new image.
+What the root entry point does with the release's config files:
 
-If the deploy needs recovery to an earlier backend image, these two additions
-are harmless to it and can stay.
+- **Checks before changing anything.** Each file must be non-empty UTF-8 of at
+  most 64 KiB. The Compose file is resolved with `docker compose config`, using
+  the candidate environment, from a temporary file next to the installed one.
+  It must still define the four reviewed services with the release's
+  digest-pinned ARM64 images, a single backend, and the live PostgreSQL and
+  Caddy volumes. It must not change PostgreSQL's image or storage (that stays an
+  operator step), and no service may use privileged mode, added capabilities,
+  devices, host namespaces, any host mount other than the read-only
+  Caddyfile, or a volume with a non-local driver or driver options. A changed Caddyfile is checked with `caddy validate` in the running
+  Caddy. Any failure stops the deploy with the server files untouched.
+- **Installs atomically.** Each changed file is written to a temporary file in
+  its own directory (root-owned, `0644`, fsynced) and moved into place with
+  `os.replace`. The version it replaces is kept beside it as
+  `docker-compose.production.yml.previous` / `Caddyfile.production.previous`.
+- **Recreates Caddy only when needed.** The Caddyfile is a single-file bind
+  mount, so a replaced file is only seen by a new container: Caddy is recreated
+  when the Caddyfile or its service settings changed, and otherwise left
+  running (the deploy still checks it was not recreated).
+- **Rolls back together, unless the database moved.** If the deploy fails after
+  installing (health checks, the image check, or the public HTTPS routes), the
+  previous image lines, Compose file and Caddyfile are restored together. Then
+  the apps and Caddy are restarted on them, each separately, so one failing
+  doesn't leave the other on the rejected release. Migrations are forward-only, so
+  if the newest applied Flyway migration changed during the deploy (or can't be
+  read), nothing is rolled back and the release is left running for a forward
+  fix. The result is recorded as `rollback` in the deployment history.
+- **Records what was deployed.** Each history record in
+  `/var/lib/dirtyduty-deploy/releases.jsonl` includes the sha256 of the Compose
+  file and Caddyfile deployed and of those they replaced, plus whether each
+  changed. The workflow summary shows the release's hashes.
+- **Cleans up old images.** After a healthy, recorded deploy it removes
+  first-party backend/frontend images except the current and the previous
+  release (kept for rollback), then other dangling images one by one (never
+  `docker image prune`, which would take the untagged, digest-pulled previous
+  release too) and the build cache, and logs disk free before and after. It
+  never removes volumes and never runs `docker system prune`. A cleanup failure
+  is only a warning.
 
 Perform the rollout in this order:
 
@@ -376,8 +399,9 @@ for comparison and operator-authorized recovery.
 
 **b. Deploy the reviewed release.** Dispatch the existing protected
 **Deploy production** workflow from approved `main` for the reviewed release
-SHA. It selects the CI-validated, digest-pinned images and updates only the two
-image lines; it does not edit the installed Compose file.
+SHA. It selects the CI-validated, digest-pinned images, updates only the two
+image lines in `.env.production`, and installs the release's Compose file and
+Caddyfile as described above.
 
 **c. Verify the release.** Wait for the protected workflow's health
 checks. Verify backend `/actuator/health`, frontend and public HTTPS routes,
@@ -407,10 +431,13 @@ unchanged.
 Before using the workflow, manually establish and verify the following on the
 existing Oracle VM. This repository does not connect to or configure the host:
 
-- Keep the reviewed production Compose tree at `/opt/dirtyduty`, owned by
-  `root:root` and not writable by the deployment account. The production
-  Compose file must resolve project name `dirtyduty` and exactly the four
-  services `backend`, `frontend`, `postgres`, and `caddy`.
+- Keep the production Compose tree at `/opt/dirtyduty`, owned by `root:root`
+  and not writable by the deployment account. `docker-compose.production.yml`
+  and `caddy/Caddyfile.production` must exist there as regular root-owned files
+  not writable by group or others (the deploy replaces them with the release's
+  versions). The production Compose file must resolve project name
+  `dirtyduty` and exactly the four services `backend`, `frontend`, `postgres`,
+  and `caddy`.
 - Provide Python 3.9 or newer, Docker Engine with the Compose v2 plugin, and
   host `curl`; the root entry point uses these fixed system tools.
 - Keep `/opt/dirtyduty/.env.production` root-owned with mode `0600`. Preserve
@@ -424,7 +451,9 @@ existing Oracle VM. This repository does not connect to or configure the host:
   to continue on any mismatch, and checks the PostgreSQL and Caddy container
   identities again after the app update.
 - Install `scripts/production-deploy.py` as the root-owned executable
-  `/usr/local/sbin/dirtyduty-deploy`. The deployment account must not belong
+  `/usr/local/sbin/dirtyduty-deploy`, and reinstall it whenever that script
+  changes, before the next deploy (the workflow and the entry point must agree
+  on the request format). The deployment account must not belong
   to the `docker` group, have Docker socket access, write to deployment files,
   or have general sudo rights. Docker daemon control is root-equivalent; the
   root-owned entry point is deliberately limited to fixed paths and only
