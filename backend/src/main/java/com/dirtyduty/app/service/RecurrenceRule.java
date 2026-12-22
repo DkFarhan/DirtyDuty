@@ -387,13 +387,15 @@ public final class RecurrenceRule {
 
   /**
    * The first produced date on or after {@code from} (COUNT honoured, so empty once the rule has
-   * made all its dates), searched up to {@link #FIRST_DATE_SEARCH_YEARS} after {@code from}.
+   * made all its dates). Searches the whole iteration range from {@code startsOn}, not just {@link
+   * #FIRST_DATE_SEARCH_YEARS}: an empty result means the rule really has no date left, which stops
+   * a repeating Board event (a sparse rule's next date can be more than ten years away).
    */
   public Optional<LocalDate> firstDateOnOrAfter(LocalDate startsOn, LocalDate from) {
     List<LocalDate> first = new ArrayList<>(1);
     forEachDate(
         startsOn,
-        maxDate(startsOn, from).plusYears(FIRST_DATE_SEARCH_YEARS),
+        startsOn.plusYears(ITERATION_LIMIT_YEARS),
         produced -> {
           if (produced.isBefore(from)) {
             return true;
@@ -500,10 +502,6 @@ public final class RecurrenceRule {
 
   private static LocalDate minDate(LocalDate first, LocalDate second) {
     return first.isBefore(second) ? first : second;
-  }
-
-  private static LocalDate maxDate(LocalDate first, LocalDate second) {
-    return first.isAfter(second) ? first : second;
   }
 
   private static int maxInterval(Frequency frequency) {

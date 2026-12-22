@@ -16,6 +16,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class RecurrenceRuleTest {
+  @Test
+  void firstDateOnOrAfterFindsADateMoreThanTenYearsAway() {
+    // Every 90 days, only in February: the second date is 12 years after the first.
+    RecurrenceRule rule = RecurrenceRule.parse("FREQ=DAILY;INTERVAL=90;BYMONTH=2;COUNT=2");
+    LocalDate start = LocalDate.of(2030, 2, 1);
+    assertThat(rule.firstDateOnOrAfter(start, start.plusDays(1))).isPresent();
+    assertThat(rule.firstDateOnOrAfter(start, start.plusDays(1)).get())
+        .isAfter(LocalDate.of(2040, 2, 1));
+  }
 
   // ---- parsing and normalization ----
 

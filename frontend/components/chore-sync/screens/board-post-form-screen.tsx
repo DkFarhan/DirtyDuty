@@ -199,7 +199,8 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
   const leave = () => (dirty ? setConfirmDiscard(true) : back())
 
   const update = (next: PostFormValues) => {
-    setValues(next)
+    // A repeating event can't be pinned, however it became one (a repeat, a type, a suggestion).
+    setValues(isRepeating(next) && next.pinned ? { ...next, pinned: false } : next)
     setFieldError(null)
     setSaveError(null)
   }

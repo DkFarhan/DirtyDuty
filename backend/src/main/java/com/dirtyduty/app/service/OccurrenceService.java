@@ -3260,6 +3260,13 @@ public class OccurrenceService {
     affected.addAll(completionUndo.thankers(completionId));
     affected.addAll(completionUndo.questOwnersCounting(householdId, assignmentId));
 
+    // Both group changes below (the removed copy's group, then the undone chore's notice) wait for
+    // their people's group locks: taken together first, in one order, so two undos never deadlock.
+    com.dirtyduty.app.notification.AssignmentNoticeGroups.lockGroupsForAssignments(
+        jdbc,
+        copyToRemove == null
+            ? java.util.List.of(assignmentId)
+            : java.util.List.of(assignmentId, copyToRemove));
     if (copyToRemove != null) {
       // It never happened: its "your turn" lines go too (deliveries cascade), as do its
       // assignees, step ticks and requests (ON DELETE CASCADE). Other chores grouped under its

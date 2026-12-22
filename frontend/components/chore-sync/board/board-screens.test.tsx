@@ -456,6 +456,14 @@ describe("Board", () => {
     expect((pin as HTMLButtonElement).disabled).toBe(true)
     expect(pin.textContent).toContain("A repeating event can't be pinned.")
 
+    // Heads-up (which can be pinned), pinned, then back to an event: the repeat is back, unpinned.
+    fireEvent.click(screen.getByRole("button", { name: "Heads-up" }))
+    fireEvent.click(screen.getByRole("switch", { name: /Pin to house info/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Event" }))
+    expect(
+      screen.getByRole("switch", { name: /Pin to house info/ }).getAttribute("aria-checked"),
+    ).toBe("false")
+
     fireEvent.click(screen.getByRole("button", { name: "Post" }))
     await waitFor(() => expect(mocks.create).toHaveBeenCalled())
     expect(mocks.create.mock.calls[0][1]).toMatchObject({
@@ -514,6 +522,24 @@ describe("Board", () => {
       repeatRule: "FREQ=MONTHLY;BYMONTHDAY=26",
     })
 
+    // Moving this one date keeps the repeat's rule, so "Just this one" still applies.
+    fireEvent.click(row("When"))
+    const move = screen.getByRole("dialog", { name: "When is it?" })
+    fireEvent.change(within(move).getByLabelText("Date"), { target: { value: "2026-11-27" } })
+    fireEvent.click(within(move).getByRole("button", { name: "Done" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const moved = screen.getByRole("dialog", { name: "Pest control visit" })
+    expect(
+      (within(moved).getByRole("button", { name: /Just this one/ }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+    fireEvent.click(within(moved).getByRole("button", { name: /Just this one/ }))
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
+    expect(mocks.update.mock.calls[1][2]).toMatchObject({
+      eventDate: "2026-11-27",
+      scope: "THIS",
+      repeatRule: "FREQ=MONTHLY;BYMONTHDAY=26",
+    })
+
     // A new repeat can only change this and all future dates.
     fireEvent.click(row("When"))
     const when = screen.getByRole("dialog", { name: "When is it?" })
@@ -525,10 +551,11 @@ describe("Board", () => {
       (within(scope).getByRole("button", { name: /Just this one/ }) as HTMLButtonElement).disabled,
     ).toBe(true)
     fireEvent.click(within(scope).getByRole("button", { name: /This and all future/ }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
-    expect(mocks.update.mock.calls[1][2]).toMatchObject({
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(3))
+    expect(mocks.update.mock.calls[2][2]).toMatchObject({
       scope: "ALL_FUTURE",
-      repeatRule: "FREQ=WEEKLY;BYDAY=TH",
+      // The preset follows the date it's chosen for: Friday the 27th now.
+      repeatRule: "FREQ=WEEKLY;BYDAY=FR",
     })
   })
 
@@ -581,7 +608,9 @@ describe("Board", () => {
       "",
     ])
     fireEvent.click(within(sheet).getByRole("button", { name: /Stop repeating/ }))
-    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("home-1", "post-1", "STOP"))
+    await waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith("home-1", "post-1", "STOP", "series-1"),
+    )
 
     fireEvent.click(screen.getByRole("button", { name: /Delete post/ }))
     fireEvent.click(
@@ -589,7 +618,9 @@ describe("Board", () => {
         name: /Delete just this one/,
       }),
     )
-    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("home-1", "post-1", "THIS"))
+    await waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith("home-1", "post-1", "THIS", "series-1"),
+    )
   })
 })
 

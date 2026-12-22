@@ -2,9 +2,11 @@ package com.dirtyduty.app.notification;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -119,6 +121,18 @@ public class AssignmentNoticeGroups {
    * again, so deleting one chore's notice never takes others with it.
    */
   public static void releaseGroupsLedBy(JdbcTemplate jdbc, UUID assignmentId) {
+    // Under the recipients' group locks, so a notice absorbed meanwhile can't join a group whose
+    // followers were already picked (it would stay cancelled once its leader goes).
+    lockGroupsOf(
+        jdbc,
+        jdbc.queryForList(
+            """
+                SELECT recipient_user_id FROM notifications
+                WHERE reference_type='CHORE_ASSIGNMENT' AND reference_id=? AND type=?
+                """,
+            UUID.class,
+            assignmentId,
+            TYPE));
     List<UUID> leaders =
         jdbc.queryForList(
             """
@@ -245,15 +259,13 @@ public class AssignmentNoticeGroups {
             assignmentId,
             TYPE);
     AssignmentNoticeGroups groups = new AssignmentNoticeGroups(jdbc);
+    // One group change at a time per person, as absorb does; this waits its turn rather than
+    // skipping, and reads each group again once it has the lock.
+    lockGroupsOf(
+        jdbc, notices.stream().map(notice -> (UUID) notice.get("recipient_user_id")).toList());
     for (Map<String, Object> notice : notices) {
       UUID id = (UUID) notice.get("id");
       UUID recipient = (UUID) notice.get("recipient_user_id");
-      // One group change at a time per person, as absorb does; this one waits its turn rather
-      // than skipping, and reads the group again once it has it.
-      jdbc.queryForObject(
-          "SELECT pg_advisory_xact_lock(hashtext(?), hashtext('assignment-notice-group'))::text",
-          String.class,
-          recipient.toString());
       Map<String, Object> fresh =
           jdbc.queryForMap(
               """
@@ -272,6 +284,48 @@ public class AssignmentNoticeGroups {
         showOnItsOwn(jdbc, id);
       }
     }
+  }
+
+  /**
+   * Waits for the group lock of each of these people, always in the same order, so two callers that
+   * share people never wait on each other. {@code absorb} only tries the lock, so it never waits.
+   * Re-entrant within a transaction.
+   */
+  private static void lockGroupsOf(JdbcTemplate jdbc, Collection<UUID> recipients) {
+    List<UUID> distinct = recipients.stream().distinct().toList();
+    if (distinct.isEmpty()) {
+      return;
+    }
+    // Ordered by the key that is actually locked (hashtext), so even two people whose keys collide
+    // are taken in the same order by every caller.
+    jdbc.query(
+        """
+            SELECT pg_advisory_xact_lock(k, hashtext('assignment-notice-group'))::text
+            FROM (SELECT DISTINCT hashtext(u::text) AS k FROM unnest(?::uuid[]) AS u) keys
+            ORDER BY k
+            """,
+        (rs, row) -> rs.getString(1),
+        distinct.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}")));
+  }
+
+  /**
+   * Takes the group locks of everyone with an "assigned" notice for these chores at once, so a
+   * caller that changes several of their groups in turn (Undo) holds them in one global order.
+   */
+  public static void lockGroupsForAssignments(JdbcTemplate jdbc, Collection<UUID> assignmentIds) {
+    List<UUID> recipients = new java.util.ArrayList<>();
+    for (UUID assignmentId : assignmentIds) {
+      recipients.addAll(
+          jdbc.queryForList(
+              """
+                  SELECT recipient_user_id FROM notifications
+                  WHERE reference_type='CHORE_ASSIGNMENT' AND reference_id=? AND type=?
+                  """,
+              UUID.class,
+              assignmentId,
+              TYPE));
+    }
+    lockGroupsOf(jdbc, recipients);
   }
 
   /** A notice that was grouped under another is shown, unread, as its own card again. */

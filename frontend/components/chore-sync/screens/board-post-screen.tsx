@@ -223,10 +223,12 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const repeatLabel = post.series ? seriesLabel(post.series) : null
   const removeScoped = (scope: DeleteScope) =>
     void run(scope === "STOP" ? "stop" : "delete", async () => {
-      if (scope !== "STOP") return boardApi.remove(id, post.id, scope)
-      await boardApi.remove(id, post.id, scope)
-      // Stopping keeps this post: show it again without its repeat.
-      return boardApi.get(id, post.id)
+      // Bound to the repeat on screen: one that changed meanwhile is refused, not ended.
+      await boardApi.remove(id, post.id, scope, post.series?.id)
+      if (scope !== "STOP") return
+      // Stopping worked and kept this post: show it without its repeat, refreshed if we can.
+      const stopped = { ...post, series: null }
+      return boardApi.get(id, post.id).catch(() => stopped)
     })
   const showActions = active && (admin || post.viewer.canEdit || (problem && post.handlerUserId))
 

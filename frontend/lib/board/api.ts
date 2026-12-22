@@ -172,10 +172,16 @@ export const boardApi = {
     api.post<BoardPost>(`${base(householdId)}/posts`, input),
   update: (householdId: string, postId: string, input: BoardPostInput) =>
     api.put<BoardPost>(post(householdId, postId), input),
-  remove: (householdId: string, postId: string, scope?: DeleteScope) =>
-    api.delete<void>(
-      scope ? `${post(householdId, postId)}?scope=${scope}` : post(householdId, postId),
-    ),
+  /** {@code seriesId}: the repeat the person confirmed, for ALL_FUTURE and STOP. */
+  remove: (householdId: string, postId: string, scope?: DeleteScope, seriesId?: string) => {
+    const query = new URLSearchParams()
+    if (scope) query.set("scope", scope)
+    if (scope && scope !== "THIS" && seriesId) query.set("seriesId", seriesId)
+    const search = query.toString()
+    return api.delete<void>(
+      search ? `${post(householdId, postId)}?${search}` : post(householdId, postId),
+    )
+  },
   seen: (householdId: string, postIds: string[]) =>
     api.post<void>(`${base(householdId)}/seen`, { postIds }),
   gotIt: (householdId: string, postId: string) =>

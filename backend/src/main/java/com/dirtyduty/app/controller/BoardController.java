@@ -91,8 +91,9 @@ public class BoardController {
       @PathVariable UUID householdId,
       @PathVariable UUID postId,
       @RequestParam(required = false) String scope,
+      @RequestParam(required = false) UUID seriesId,
       Authentication authentication) {
-    boardPostService.delete(householdId, postId, scope, authentication);
+    boardPostService.delete(householdId, postId, scope, seriesId, authentication);
   }
 
   /** Seen, in one batch for several posts. */

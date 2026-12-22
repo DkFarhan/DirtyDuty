@@ -160,6 +160,8 @@ export function WhenSheet({
   const [custom, setCustom] = useState<{ rule: string; endsOn: string } | null>(() =>
     values.repeatRule ? { rule: values.repeatRule, endsOn: values.repeatEndsOn } : null,
   )
+  /** Repeats was changed here; until then a saved repeat stays as it is when the date moves. */
+  const [repeatTouched, setRepeatTouched] = useState(false)
   const [draft, setDraft] = useState<CustomDraft | null>(null)
   const [draftError, setDraftError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -173,6 +175,7 @@ export function WhenSheet({
         endsOn: draft.custom.endMode === "DATE" ? draft.custom.endsOn : "",
       })
       setChoice("CUSTOM")
+      setRepeatTouched(true)
       setDraft(null)
       setDraftError(null)
       setError(null)
@@ -230,7 +233,14 @@ export function WhenSheet({
     if (!date) return setError("Choose a date.")
     if (!allDay && end && end <= start)
       return setError("The end time must be after the start time.")
-    const repeat = choice === "CUSTOM" ? custom : { rule: presetRule(choice, date), endsOn: "" }
+    // Moving one date of a saved repeat keeps its rule (a weekly Thursday event moved to a Friday
+    // still repeats on Thursdays); a preset follows the date only when it's chosen here.
+    const repeat =
+      !repeatTouched && values.repeatRule
+        ? { rule: values.repeatRule, endsOn: values.repeatEndsOn }
+        : choice === "CUSTOM"
+          ? custom
+          : { rule: presetRule(choice, date), endsOn: "" }
     if (repeat?.endsOn && repeat.endsOn < date) {
       return setError("The repeat can't end before the event's date.")
     }
@@ -267,7 +277,8 @@ export function WhenSheet({
           <span className={formStyles.panelLabel}>Date</span>
           <input
             className={formStyles.dateInput}
-            min={today}
+            // A repeat may start in the past (its first post is its first date from today on).
+            min={choice === "NONE" ? today : undefined}
             onChange={(event) => {
               setDate(event.target.value)
               setError(null)
@@ -324,6 +335,7 @@ export function WhenSheet({
               key={value}
               onClick={() => {
                 setChoice(value)
+                setRepeatTouched(true)
                 setError(null)
               }}
               selected={choice === value}

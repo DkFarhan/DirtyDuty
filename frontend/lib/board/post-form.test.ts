@@ -110,6 +110,10 @@ describe("post form values", () => {
     expect(error({ title: " " })).toBe("Enter what's happening.")
     expect(error({ type: "EVENT" })).toBe("Choose a date for this event.")
     expect(error({ type: "EVENT", eventDate: "2026-11-22" })).toBe("Choose today or a later date.")
+    // A new repeat may start in the past; its first post is its first date from today on.
+    expect(
+      error({ type: "EVENT", eventDate: "2026-11-01", repeatRule: "FREQ=MONTHLY;BYMONTHDAY=1" }),
+    ).toBeNull()
     expect(error({ type: "EVENT", eventDate: "2026-11-24", endTime: "12:00" })).toBe(
       "Add a start time first.",
     )

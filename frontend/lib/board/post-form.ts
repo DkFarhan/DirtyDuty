@@ -141,7 +141,9 @@ export function buildPostRequest(
       return { error: { field: "when", message: "Choose a date for this event." } }
     }
     const unchanged = original?.eventDate === values.eventDate
-    if (!unchanged && values.eventDate < todayIn(timeZone, now)) {
+    // A new repeat may start in the past: its first post is its first date from today on.
+    const startsARepeat = values.repeatRule !== null && !original?.series
+    if (!unchanged && !startsARepeat && values.eventDate < todayIn(timeZone, now)) {
       return { error: { field: "when", message: "Choose today or a later date." } }
     }
     if (values.endTime && !values.startTime) {

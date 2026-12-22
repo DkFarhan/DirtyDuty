@@ -377,7 +377,20 @@ public class CalendarService {
         from,
         until);
 
-    // Dates generation hasn't reached yet, simulated as the calendar does.
+    // Dates generation hasn't reached yet, simulated as the calendar does, and only as far as the
+    // calendar looks ahead (MAX_DAYS_AHEAD): the simulation replays every date from the last stored
+    // turn, so an away period years away would cost a long replay on every status read.
+    ZoneId zone =
+        ZoneId.of(
+            jdbc.queryForObject(
+                "SELECT timezone FROM households WHERE id=?", String.class, householdId));
+    LocalDate horizon = LocalDate.now(clock().withZone(zone)).plusDays(MAX_DAYS_AHEAD);
+    if (until.isAfter(horizon)) {
+      until = horizon;
+    }
+    if (until.isBefore(from)) {
+      return covered[0];
+    }
     Map<UUID, Set<LocalDate>> generated = generatedDates(householdId, until);
     Map<UUID, List<Turn>> history = rotationHistory(householdId);
     for (ChoreSchedule schedule : schedules) {

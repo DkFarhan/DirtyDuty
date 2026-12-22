@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dirtyduty.app.dto.board.BoardPostRequest;
 import com.dirtyduty.app.dto.board.BoardPostResponse;
+import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.notification.WebPushClient;
@@ -129,7 +130,7 @@ class BoardPostSeriesIntegrationTest {
     // household at a time; only this test's household is advanced, to keep other tests' data.)
     at(NEXT_WED.plusWeeks(1).plusDays(1), 3);
     assertThat(board.seriesHouseholdsDue(10_000)).contains(householdId);
-    board.advanceHousehold(householdId);
+    assertThat(board.advanceHousehold(householdId)).isTrue();
     assertThat(board.seriesHouseholdsDue(10_000)).doesNotContain(householdId);
     assertThat(upcoming()).containsExactly(NEXT_WED.plusWeeks(2));
   }
@@ -253,7 +254,7 @@ class BoardPostSeriesIntegrationTest {
       pool.shutdownNow();
     }
     board.board(householdId, auth(owner));
-    board.advanceHousehold(householdId);
+    assertThat(board.advanceHousehold(householdId)).isTrue();
     assertThat(upcoming()).containsExactly(NEXT_WED.plusWeeks(1));
     assertThat(
             count(
@@ -367,13 +368,13 @@ class BoardPostSeriesIntegrationTest {
     // The rule date has passed; the moved post hasn't: still one upcoming post.
     at(NEXT_WED.plusDays(1), 9);
     board.board(householdId, auth(owner));
-    board.advanceHousehold(householdId);
+    assertThat(board.advanceHousehold(householdId)).isTrue();
     assertThat(upcoming()).containsExactly(NEXT_WED.plusDays(1));
 
     // Once the moved post is Past, the next rule date appears (not the 20th again).
     at(NEXT_WED.plusDays(2), 9);
     assertThat(readUpcoming()).containsExactly(LocalDate.of(2030, 4, 20));
-    board.advanceHousehold(householdId);
+    assertThat(board.advanceHousehold(householdId)).isTrue();
     assertThat(upcoming()).containsExactly(LocalDate.of(2030, 4, 20));
   }
 
@@ -434,6 +435,37 @@ class BoardPostSeriesIntegrationTest {
                 "SELECT COUNT(*) FROM board_posts WHERE household_id=? AND past_at IS NOT NULL",
                 householdId))
         .isEqualTo(1);
+  }
+
+  @Test
+  void seriesDeletesActOnlyOnTheSeriesThatWasConfirmed() {
+    BoardPostResponse post =
+        board.create(householdId, repeating("Book club", NEXT_WED, WEEKLY_WED), auth(owner));
+    UUID confirmed = post.series().id();
+    board.delete(householdId, post.id(), "STOP", confirmed, auth(owner));
+    // A retried Stop (its answer was lost) keeps the post.
+    board.delete(householdId, post.id(), "STOP", confirmed, auth(owner));
+    assertThat(board.get(householdId, post.id(), auth(owner)).series()).isNull();
+    // "Delete this and all future" from a screen opened before the Stop doesn't delete it.
+    assertThatThrownBy(
+            () -> board.delete(householdId, post.id(), "ALL_FUTURE", confirmed, auth(owner)))
+        .isInstanceOf(DuplicateResourceException.class);
+    assertThat(board.get(householdId, post.id(), auth(owner))).isNotNull();
+
+    // Repeat turned on again: a new series, which that old confirmation doesn't end.
+    BoardPostResponse again =
+        board.update(
+            householdId,
+            post.id(),
+            repeating("Book club", NEXT_WED, WEEKLY_WED, null, "ALL_FUTURE"),
+            auth(owner));
+    assertThat(again.series().id()).isNotEqualTo(confirmed);
+    assertThatThrownBy(
+            () -> board.delete(householdId, post.id(), "ALL_FUTURE", confirmed, auth(owner)))
+        .isInstanceOf(DuplicateResourceException.class);
+    assertThat(board.get(householdId, post.id(), auth(owner)).series()).isNotNull();
+    board.delete(householdId, post.id(), "ALL_FUTURE", again.series().id(), auth(owner));
+    assertThat(upcoming()).isEmpty();
   }
 
   // ---- Pinning, permissions, people ------------------------------------------------------------

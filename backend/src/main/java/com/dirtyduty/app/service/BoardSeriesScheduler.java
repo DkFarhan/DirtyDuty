@@ -45,8 +45,9 @@ public class BoardSeriesScheduler {
     int handled = 0;
     for (UUID householdId : householdIds) {
       try {
-        boardPostService.advanceHousehold(householdId);
-        handled++;
+        if (boardPostService.advanceHousehold(householdId)) {
+          handled++;
+        }
       } catch (RuntimeException exception) {
         log.warn(
             "Repeating Board events could not advance for household {}", householdId, exception);

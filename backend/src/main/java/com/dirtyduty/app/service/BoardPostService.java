@@ -470,20 +470,40 @@ public class BoardPostService {
   /** Deletes a post that doesn't repeat, or "Just this one" of a repeating event. */
   @Transactional
   public void delete(UUID householdId, UUID postId, Authentication authentication) {
-    delete(householdId, postId, null, authentication);
+    delete(householdId, postId, null, null, authentication);
+  }
+
+  @Transactional
+  public void delete(UUID householdId, UUID postId, String scope, Authentication authentication) {
+    delete(householdId, postId, scope, null, authentication);
   }
 
   /**
    * Deletes a post. For a post of a repeating event, {@code scope} THIS (the default) deletes this
    * date and makes the next one straight away; ALL_FUTURE ends the series and deletes this post and
    * any upcoming one (Past posts stay); STOP ends the series and keeps this post on its own.
+   *
+   * <p>ALL_FUTURE and STOP act on a series, so they never delete a post that has none, and {@code
+   * seriesId}, the series the person confirmed, must still be the post's: a repeat that was stopped
+   * (or replaced) meanwhile is a conflict, not a different series to end. A STOP repeated after it
+   * worked (the post no longer repeats) changes nothing.
    */
   @Transactional
-  public void delete(UUID householdId, UUID postId, String scope, Authentication authentication) {
+  public void delete(
+      UUID householdId, UUID postId, String scope, UUID seriesId, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
     PostRow post = requirePost(householdId, postId, true);
     requireAuthorOrAdmin(post, actor, "delete");
     String chosen = scopeOf(scope, "THIS", "ALL_FUTURE", "STOP");
+    if (!"THIS".equals(chosen)) {
+      if ("STOP".equals(chosen) && post.seriesId() == null) {
+        return;
+      }
+      if (post.seriesId() == null || (seriesId != null && !seriesId.equals(post.seriesId()))) {
+        throw new DuplicateResourceException(
+            "This event's repeat has changed. Check it and try again.");
+      }
+    }
     SeriesRow series = post.seriesId() == null ? null : lockSeries(post.seriesId());
     if (series == null || "THIS".equals(chosen)) {
       cancelPendingNotifications(postId, null);
@@ -976,14 +996,19 @@ public class BoardPostService {
   public int runRetention() {
     OffsetDateTime now = now();
     OffsetDateTime purgeBefore = now.minus(PAST_RETENTION);
-    // Households with posts to expire or purge. Repeating events get their next date from the
-    // hourly series job (seriesHouseholdsDue, advanceHousehold), each household on its own.
+    // Households with posts to expire or purge, or a stopped series with no posts left (one that
+    // "Delete this and all future" emptied). Repeating events get their next date from the hourly
+    // series job (seriesHouseholdsDue, advanceHousehold), each household on its own.
     List<UUID> householdIds =
         jdbc.query(
-            "SELECT DISTINCT p.household_id FROM board_posts p JOIN households h"
+            "SELECT p.household_id FROM board_posts p JOIN households h"
                 + " ON h.id=p.household_id WHERE ("
                 + EXPIRED_PREDICATE
-                + ") OR p.past_at < ? ORDER BY 1",
+                + ") OR p.past_at < ?"
+                + " UNION SELECT s.household_id FROM board_post_series s"
+                + " WHERE s.stopped_at IS NOT NULL"
+                + " AND NOT EXISTS (SELECT 1 FROM board_posts p WHERE p.series_id=s.id)"
+                + " ORDER BY 1",
             (rs, row) -> rs.getObject("household_id", UUID.class),
             now,
             now,
@@ -1030,15 +1055,23 @@ public class BoardPostService {
   /**
    * One household's share of the series job: under its lock, moves posts whose time is up to Past
    * and creates each running series' next date (with its reminders). Its own transaction, so one
-   * household's failure or lock wait never holds up another's.
+   * household's failure never holds up another's, and a household someone else has locked is
+   * skipped (it stays due, so the next pass or a board read picks it up). Returns whether it ran.
    */
   @Transactional
-  public void advanceHousehold(UUID householdId) {
-    if (membershipLocks.lockExistingHouseholds(List.of(householdId)).isEmpty()) {
-      return;
+  public boolean advanceHousehold(UUID householdId) {
+    if (jdbc.query(
+            // NO KEY UPDATE: still waits out writers (FOR UPDATE) and board reads (FOR SHARE),
+            // but not the FOR KEY SHARE every insert referencing the household takes.
+            "SELECT id FROM households WHERE id=? FOR NO KEY UPDATE SKIP LOCKED",
+            (rs, row) -> rs.getObject("id", UUID.class),
+            householdId)
+        .isEmpty()) {
+      return false;
     }
     expire(householdId);
     materializeSeries(householdId, householdContext(householdId));
+    return true;
   }
 
   /** Sets {@code past_at} on this household's posts whose time is up. */
