@@ -138,7 +138,7 @@ public class ProgressPushService {
         continue;
       }
       try {
-        sent += recapAfterClose(householdId, week);
+        sent += recapAfterClose(householdId, week, maxPerRun - sent);
       } catch (RuntimeException exception) {
         log.warn(
             "Monday recap pushes failed for household {}: {}",
@@ -157,6 +157,11 @@ public class ProgressPushService {
    * transaction; a failure is logged and the others still go. Returns how many were sent.
    */
   public int recapAfterClose(UUID householdId, LocalDate week) {
+    return recapAfterClose(householdId, week, maxPerRun);
+  }
+
+  /** As above, sending at most {@code limit}; the rest stay for the next run. */
+  private int recapAfterClose(UUID householdId, LocalDate week, int limit) {
     Instant now = clock.instant();
     List<Map<String, Object>> households =
         jdbc.queryForList(
@@ -205,6 +210,9 @@ public class ProgressPushService {
             week);
     int sent = 0;
     for (Map<String, Object> row : results) {
+      if (sent >= limit) {
+        break;
+      }
       int ranked = number(row.get("ranked"));
       int counted = number(row.get("counted"));
       int points = number(row.get("points"));
@@ -314,7 +322,7 @@ public class ProgressPushService {
         continue;
       }
       try {
-        sent += sendStreakRisks(householdId, zone, week);
+        sent += sendStreakRisks(householdId, zone, week, maxPerRun - sent);
       } catch (RuntimeException exception) {
         log.warn(
             "Streak-at-risk pushes failed for household {}: {}",
@@ -331,7 +339,7 @@ public class ProgressPushService {
     return week.plusDays(5).atTime(STREAK_RISK_AT).atZone(zone).toInstant();
   }
 
-  private int sendStreakRisks(UUID householdId, ZoneId zone, LocalDate week) {
+  private int sendStreakRisks(UUID householdId, ZoneId zone, LocalDate week, int limit) {
     Instant now = clock.instant();
     // Opted in and not sent yet first (usually nobody: it's off by default), so most households
     // never need the live week read. Each candidate is checked again in its own transaction.
@@ -358,6 +366,9 @@ public class ProgressPushService {
     Map<UUID, Risk> risks = reads.execute(status -> risks(householdId, zone, week, now));
     int sent = 0;
     for (UUID userId : optedIn) {
+      if (sent >= limit) {
+        break;
+      }
       if (risks == null || !risks.containsKey(userId)) {
         continue;
       }
@@ -365,11 +376,17 @@ public class ProgressPushService {
         Boolean published =
             newTransaction.execute(
                 status -> {
+                  // A fresh clock, so a chore finished since the household's snapshot counts; and
+                  // nothing once the week has closed meanwhile (a long run across Monday noon).
+                  Instant at = clock.instant();
+                  if (!at.isBefore(ProgressWeeks.closesAt(week, zone))) {
+                    return false;
+                  }
                   Optional<UUID> sendId = take(householdId, userId, week, STREAK_RISK_KIND);
                   if (sendId.isEmpty()) {
                     return false;
                   }
-                  Optional<Composed> text = streakRiskText(householdId, userId, zone, week, now);
+                  Optional<Composed> text = streakRiskText(householdId, userId, zone, week, at);
                   // Done meanwhile, or switched off: nothing goes, and the week stays open.
                   if (text.isEmpty()
                       || !publish(
@@ -504,13 +521,16 @@ public class ProgressPushService {
   // ---- Shared ----------------------------------------------------------------------------------
 
   /**
-   * Takes the week's row for this push, or empty when it was already taken. The household row is
-   * key-share locked first (the documented order: households, then users), as the insert's foreign
-   * keys lock both. Joins the caller's transaction.
+   * Takes the week's row for this push, or empty when it was already taken or the household has
+   * Progress off now (switched off since the sweep read it). The household row is key-share locked
+   * first (the documented order: households, then users), as the insert's foreign keys lock both.
+   * Joins the caller's transaction.
    */
   private Optional<UUID> take(UUID householdId, UUID userId, LocalDate week, String kind) {
     if (jdbc.queryForList(
-            "SELECT id FROM households WHERE id=? FOR KEY SHARE", UUID.class, householdId)
+            "SELECT id FROM households WHERE id=? AND progress_enabled=TRUE FOR KEY SHARE",
+            UUID.class,
+            householdId)
         .isEmpty()) {
       return Optional.empty();
     }

@@ -213,4 +213,15 @@ describe("Progress tabs", () => {
     openTab("History")
     expect(screen.getByRole("alert")).toBeTruthy()
   })
+
+  it("keeps the focused tab focused when loading finishes", () => {
+    const props = viewProps("five")
+    const { rerender } = render(<ProgressScreenView {...props} state="loading" />)
+    const trophies = screen.getByRole("tab", { name: "Trophies" })
+    fireEvent.keyDown(screen.getByRole("tab", { name: "This week" }), { key: "ArrowRight" })
+    expect(document.activeElement).toBe(trophies)
+    rerender(<ProgressScreenView {...props} state="ready" />)
+    expect(document.activeElement).toBe(trophies)
+    expect(trophies.getAttribute("aria-selected")).toBe("true")
+  })
 })

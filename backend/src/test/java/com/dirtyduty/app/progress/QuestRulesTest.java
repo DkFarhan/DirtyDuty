@@ -57,8 +57,8 @@ class QuestRulesTest {
     List<Candidate> gap = QuestRules.generate(inputs(plain, 0, Set.of()));
     assertThat(gap).extracting(Candidate::type).containsExactly(Type.CLEAN_SWEEP);
     // Always true: nothing about the streak, which counts the chores at the close.
-    assertThat(gap.getFirst().reason()).isEqualTo("Finish all 3 this week.");
-    assertThat(QuestRules.cleanSweepReason(1)).isEqualTo("Finish your 1 chore this week.");
+    assertThat(gap.getFirst().reason())
+        .isEqualTo("Finish each of your chores before the week closes.");
     // A deadline already less than 12 hours away can't be beaten early.
     assertThat(
             QuestRules.ahead(

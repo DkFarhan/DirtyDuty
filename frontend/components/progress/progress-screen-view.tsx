@@ -102,28 +102,35 @@ export function ProgressScreenView(props: ProgressScreenViewProps) {
   const [ownTab, setOwnTab] = useState<ProgressTab>("week")
   const tab = props.tab ?? ownTab
   const onTabChange = props.onTabChange ?? setOwnTab
+  const ready = state === "ready" && me && household
+  // The entrance rise once ready: the header and switcher first, then ReadyContent from 2.
+  const headRise = (position: number) =>
+    ready && props.animateEntrance
+      ? {
+          className: styles.rise,
+          style: { "--rise-delay": `${position * 50}ms` } as CSSProperties,
+        }
+      : {}
   return (
     <div className={cn(styles.screen, theme === "dark" ? styles.dark : styles.light)}>
       <main aria-busy={state === "loading"} className={styles.scroll} data-scroll-container>
         <span aria-hidden="true" className={styles.atmosphereCyan} />
         <span aria-hidden="true" className={styles.atmosphereOrb} />
-        {state === "ready" && me && household ? (
-          <ReadyContent
-            {...props}
-            household={household}
-            me={me}
-            onTabChange={onTabChange}
-            tab={tab}
-          />
+        {/* The header and switcher stay mounted from loading to ready, so a tab focused while
+            loading keeps its focus. */}
+        <Section {...headRise(0)}>
+          <Header {...props} me={me} />
+        </Section>
+        <Section {...headRise(1)}>
+          <TabSwitcher onChange={onTabChange} tab={tab} />
+        </Section>
+        {ready ? (
+          <ReadyContent {...props} household={household} me={me} tab={tab} />
         ) : (
-          <>
-            <Header {...props} me={me} />
-            <TabSwitcher onChange={onTabChange} tab={tab} />
-            {/* Loading and failure look the same on every tab. */}
-            <TabPanel tab={tab}>
-              {state === "error" ? <ErrorCard onRetry={props.onRetry} /> : <Skeleton />}
-            </TabPanel>
-          </>
+          // Loading and failure look the same on every tab.
+          <TabPanel tab={tab}>
+            {state === "error" ? <ErrorCard onRetry={props.onRetry} /> : <Skeleton />}
+          </TabPanel>
         )}
       </main>
       <BottomNav active="progress" navigate={props.onNavigate} theme={theme} />
@@ -287,13 +294,12 @@ function ReadyContent(
     me: ProgressMe
     household: ProgressHousehold
     tab: ProgressTab
-    onTabChange: (tab: ProgressTab) => void
   },
 ) {
   const { me, household, viewerId, colorFor, seen, timeZone, animateEntrance, tab } = props
   const house = houseCard(household)
   const ranking = rankingLayout(household, viewerId, colorFor)
-  let index = 0
+  let index = 2 // after the header and switcher
   const rise = () => ({
     className: animateEntrance ? styles.rise : undefined,
     style: animateEntrance ? ({ "--rise-delay": `${index++ * 50}ms` } as CSSProperties) : undefined,
@@ -303,12 +309,6 @@ function ReadyContent(
 
   return (
     <>
-      <Section {...rise()}>
-        <Header {...props} />
-      </Section>
-      <Section {...rise()}>
-        <TabSwitcher onChange={props.onTabChange} tab={tab} />
-      </Section>
       <TabPanel tab={tab}>
         {tab === "week" && (
           <>
