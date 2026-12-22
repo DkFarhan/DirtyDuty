@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { trackAuthStart } from "@/lib/analytics"
 import { ApiError, registerFieldErrors, type RegisterField } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
 import { clearAuthDraft, handOffEmail, readAuthDraft, saveAuthDraft } from "@/lib/auth/auth-draft"
@@ -95,6 +96,10 @@ export function RegisterScreen() {
   const joinLink = useOptionalJoinLink()
   const joiningHousehold = joinLink?.pending ? joinLink.householdName : null
   const fromInvite = Boolean(joinLink?.pending)
+  // Usage analytics: opening sign-up starts it (fire-and-forget).
+  useEffect(() => {
+    trackAuthStart()
+  }, [])
   const [form, setForm] = useState<Form>(() => {
     const draft = readAuthDraft<{ name: string; email: string }>("register")
     return { name: draft.name ?? "", email: draft.email ?? "", password: "", confirm: "" }

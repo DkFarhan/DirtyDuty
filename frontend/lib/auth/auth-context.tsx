@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { linkUser } from "@/lib/analytics"
 import { notificationApi } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 import {
@@ -21,6 +22,8 @@ export type AuthUser = {
   authProviders: string[]
   legalAcceptanceRequired: boolean
   displayNamePersonalizationPending: boolean
+  /** Owner-only Insights (C2): a verified email on the server's admin list. */
+  insightsAdmin?: boolean
 }
 
 export type AuthFeatures = {
@@ -140,6 +143,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })
     return () => setSessionEndedHandler(null)
   }, [])
+
+  // Usage analytics: once signed in (password, sign-up or back from Google), this browser's earlier
+  // anonymous steps are linked to the person, once. Fire-and-forget.
+  const signedInUserId = user?.userId
+  useEffect(() => {
+    if (signedInUserId) linkUser()
+  }, [signedInUserId])
 
   useEffect(() => {
     Promise.allSettled([refreshUser(), api.get<AuthFeatures>("/api/auth/providers")]).then(

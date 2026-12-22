@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.repository.UserRepository;
@@ -30,10 +31,13 @@ public class GoogleIdentityService {
 
   private final UserRepository userRepository;
   private final JdbcTemplate jdbc;
+  private final ProductEvents productEvents;
 
-  public GoogleIdentityService(UserRepository userRepository, JdbcTemplate jdbc) {
+  public GoogleIdentityService(
+      UserRepository userRepository, JdbcTemplate jdbc, ProductEvents productEvents) {
     this.userRepository = userRepository;
     this.jdbc = jdbc;
+    this.productEvents = productEvents;
   }
 
   @Transactional
@@ -99,6 +103,7 @@ public class GoogleIdentityService {
         saved.getId(),
         subject,
         email);
+    productEvents.accountCreated(saved.getId(), ProductEvents.METHOD_GOOGLE);
     return new Result(ResultType.AUTHENTICATED, saved);
   }
 
@@ -126,6 +131,7 @@ public class GoogleIdentityService {
     if (user.getEmailVerifiedAt() == null) {
       user.setEmailVerifiedAt(OffsetDateTime.now(ZoneOffset.UTC));
       userRepository.saveAndFlush(user);
+      productEvents.emailVerified(user.getId());
     }
     return user;
   }

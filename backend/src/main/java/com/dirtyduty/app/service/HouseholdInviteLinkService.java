@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.dto.household.HouseholdInviteLinkResponse;
 import com.dirtyduty.app.dto.household.HouseholdLinkJoinResponse;
 import com.dirtyduty.app.dto.household.HouseholdLinkPreviewResponse;
@@ -66,6 +67,7 @@ public class HouseholdInviteLinkService {
   private final ObjectProvider<OccurrenceService> occurrenceService;
   private final MembershipNotices notices;
   private final PersistentAuthRateLimiter rateLimiter;
+  private final ProductEvents productEvents;
   private final byte[] secret;
   private final String appBaseUrl;
 
@@ -79,6 +81,7 @@ public class HouseholdInviteLinkService {
       ObjectProvider<OccurrenceService> occurrenceService,
       MembershipNotices notices,
       PersistentAuthRateLimiter rateLimiter,
+      ProductEvents productEvents,
       @Value("${app.households.invite-link-secret:}") String secret,
       @Value("${app.base-url}") String appBaseUrl) {
     if (secret == null || secret.length() < MIN_SECRET_LENGTH) {
@@ -96,6 +99,7 @@ public class HouseholdInviteLinkService {
     this.occurrenceService = occurrenceService;
     this.notices = notices;
     this.rateLimiter = rateLimiter;
+    this.productEvents = productEvents;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
     this.appBaseUrl =
         appBaseUrl.endsWith("/") ? appBaseUrl.substring(0, appBaseUrl.length() - 1) : appBaseUrl;
@@ -239,6 +243,7 @@ public class HouseholdInviteLinkService {
     householdMembershipRepository.save(membership);
     // In a household again: an earlier exit no longer explains anything.
     membershipExitCleanupService.clearExit(user.getId());
+    productEvents.joinedHousehold(user.getId(), householdId, false);
     // Chores shared with everyone take the new member in now (level), not on the next pass.
     // Anyone whose next turn moved because of that is told (not the person joining).
     householdMembershipRepository.flush();

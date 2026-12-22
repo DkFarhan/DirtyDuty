@@ -67,6 +67,7 @@ const restorableScreens = new Set<Screen>([
   "appearance",
   "privacy-security",
   "help-support",
+  "insights",
 ])
 
 /** The screen a reload starts on (see {@link restorableScreens} and refusedRestoreFallback). */

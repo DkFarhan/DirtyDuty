@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.dto.chore.ChoreCategoryOrderRequest;
 import com.dirtyduty.app.dto.chore.ChoreCategoryRequest;
 import com.dirtyduty.app.dto.chore.ChoreCategoryResponse;
@@ -74,6 +75,7 @@ public class ChoreService {
   private final OccurrenceService occurrenceService;
   private final ChoreStepService choreSteps;
   private final JdbcTemplate jdbc;
+  private final ProductEvents productEvents;
 
   public ChoreService(
       ChoreRepository choreRepository,
@@ -83,7 +85,8 @@ public class ChoreService {
       UserRepository userRepository,
       OccurrenceService occurrenceService,
       ChoreStepService choreSteps,
-      JdbcTemplate jdbc) {
+      JdbcTemplate jdbc,
+      ProductEvents productEvents) {
     this.choreRepository = choreRepository;
     this.choreCategoryRepository = choreCategoryRepository;
     this.choreScheduleRepository = choreScheduleRepository;
@@ -92,6 +95,7 @@ public class ChoreService {
     this.occurrenceService = occurrenceService;
     this.choreSteps = choreSteps;
     this.jdbc = jdbc;
+    this.productEvents = productEvents;
   }
 
   // Defaults are seeded only when a household is created (HouseholdService), never on read, so a
@@ -234,6 +238,7 @@ public class ChoreService {
     choreRepository.save(chore);
     applySchedule(chore, household, householdId, request.schedule());
     choreSteps.replace(chore.getId(), request.steps());
+    productEvents.choreActive(householdId);
     return toResponse(chore);
   }
 
@@ -356,6 +361,7 @@ public class ChoreService {
             });
     chore.setActive(true);
     bumpVersion(chore);
+    productEvents.choreActive(householdId);
     return toResponse(chore);
   }
 

@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
 import com.dirtyduty.app.dto.household.HouseholdRemovalResponse;
@@ -43,6 +44,7 @@ public class HouseholdService {
   private final JdbcTemplate jdbc;
   private final PasswordEncoder passwordEncoder;
   private final MembershipNotices notices;
+  private final ProductEvents productEvents;
 
   public HouseholdService(
       HouseholdRepository householdRepository,
@@ -52,7 +54,8 @@ public class HouseholdService {
       MembershipExitCleanupService membershipExitCleanupService,
       JdbcTemplate jdbc,
       PasswordEncoder passwordEncoder,
-      MembershipNotices notices) {
+      MembershipNotices notices,
+      ProductEvents productEvents) {
     this.householdRepository = householdRepository;
     this.householdMembershipRepository = householdMembershipRepository;
     this.choreCategoryRepository = choreCategoryRepository;
@@ -61,6 +64,7 @@ public class HouseholdService {
     this.jdbc = jdbc;
     this.passwordEncoder = passwordEncoder;
     this.notices = notices;
+    this.productEvents = productEvents;
   }
 
   @Transactional(readOnly = true)
@@ -135,6 +139,7 @@ public class HouseholdService {
     householdMembershipRepository.save(ownerMembership);
     // In a household again: an earlier exit no longer explains anything.
     membershipExitCleanupService.clearExit(user.getId());
+    productEvents.joinedHousehold(user.getId(), household.getId(), true);
 
     return HouseholdMapper.toResponse(household, HouseholdRole.OWNER);
   }

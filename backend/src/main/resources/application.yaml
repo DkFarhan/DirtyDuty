@@ -95,6 +95,15 @@ app:
       # Completions scored (or checked for Clutch Save) before closing, per run; a big backlog
       # is spread over runs and no week closes before its scoring has been attempted.
       max-scoring: ${PROGRESS_WEEK_CLOSE_MAX_SCORING:2000}
+  insights:
+    # Verified emails (comma-separated, case-insensitive) that may open Insights. Empty: nobody.
+    admin-emails: ${INSIGHTS_ADMIN_EMAILS:}
+    # Anonymous usage beacons accepted per IP per minute (in memory; the IP is never stored).
+    beacon-per-minute: ${INSIGHTS_BEACON_PER_MINUTE:30}
+    rollup:
+      # Nightly daily totals and the 180-day purge of raw usage events. Spring cron, UTC.
+      enabled: ${INSIGHTS_ROLLUP_ENABLED:true}
+      cron: ${INSIGHTS_ROLLUP_CRON:0 35 0 * * *}
   security:
     session-cookie-secure: ${SESSION_COOKIE_SECURE:true}
   notifications:

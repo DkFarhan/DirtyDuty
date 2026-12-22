@@ -90,7 +90,11 @@ public class SecurityConfig {
                     // depend on a signed-out visitor's session having settled.
                     .ignoringRequestMatchers(
                         PathPatternRequestMatcher.withDefaults()
-                            .matcher(HttpMethod.POST, "/api/household-links/preview")))
+                            .matcher(HttpMethod.POST, "/api/household-links/preview"),
+                        // The usage beacon: a token would need a session (a cookie) for every
+                        // anonymous visitor. It checks the request's Origin instead.
+                        PathPatternRequestMatcher.withDefaults()
+                            .matcher(HttpMethod.POST, "/api/events")))
         // Same anchor, so these run in this order: a stale session is signed out before anything
         // else answers it.
         .addFilterBefore(
@@ -135,6 +139,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/auth/google/link")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/household-links/preview")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/events")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/register")
                     .permitAll()

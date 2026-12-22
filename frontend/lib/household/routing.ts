@@ -24,6 +24,7 @@ const authenticatedScreens = new Set<Screen>([
   "appearance",
   "privacy-security",
   "help-support",
+  "insights",
 ])
 
 export function getHouseholdRedirect(

@@ -38,6 +38,10 @@ The deployment file contains:
 - `DOMAIN=dirtyduty.app`, `APP_BASE_URL=https://dirtyduty.app`,
   `FRONTEND_ORIGINS=https://dirtyduty.app`, and
   `SERVER_FORWARD_HEADERS_STRATEGY=framework`.
+- `INSIGHTS_ADMIN_EMAILS`: the verified account emails (comma-separated,
+  case-insensitive) that see the owner-only Insights page in Profile. Empty means
+  nobody; anyone else gets 404 from `/api/insights/*`. Not a secret, but keep it
+  out of logs and support requests like the rest of the file.
 
 The production Compose file deliberately fails if the database password or
 either image reference is missing. For a new database choose a unique generated

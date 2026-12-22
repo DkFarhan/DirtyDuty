@@ -343,7 +343,8 @@
   background: rgba(131, 105, 166, 0.14);
 }
 
-.preferenceIcon.away {
+.preferenceIcon.away,
+.preferenceIcon.insights {
   color: var(--accent-strong);
 }
 

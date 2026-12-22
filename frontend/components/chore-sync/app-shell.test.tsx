@@ -8,6 +8,14 @@ import authStyles from "./screens/auth-screens.module.css"
 import { clearCsrfToken } from "../../lib/auth/api"
 import { stubAuthFeatures } from "../../test/stub-auth-features"
 
+// Usage beacons are fire-and-forget and covered in lib/analytics; keep them out of the request
+// counts these tests assert.
+vi.mock("@/lib/analytics", () => ({
+  linkUser: vi.fn(),
+  trackAuthStart: vi.fn(),
+  trackVisit: vi.fn(),
+}))
+
 vi.mock("@/lib/notifications/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/notifications/api")>()
   return {

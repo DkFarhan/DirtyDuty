@@ -21,6 +21,37 @@ const profile: Profile = {
 describe("ProfileScreenView", () => {
   afterEach(cleanup)
 
+  it("shows the Insights row only to an Insights admin", () => {
+    const onNavigate = vi.fn()
+    const view = (showInsights?: boolean) => (
+      <ProfileScreenView
+        error=""
+        initials="R"
+        isSubmitting={false}
+        notificationError=""
+        onEdit={vi.fn()}
+        onNavigate={onNavigate}
+        onNotifications={vi.fn()}
+        onPrimaryNavigate={vi.fn()}
+        onRetryNotifications={vi.fn()}
+        onRetryProfile={vi.fn()}
+        onSignOut={vi.fn()}
+        profile={profile}
+        showInsights={showInsights}
+        theme="light"
+        unreadCount={0}
+      />
+    )
+    const { rerender } = render(view())
+    expect(screen.queryByRole("button", { name: /Insights/ })).toBeNull()
+    rerender(view(false))
+    expect(screen.queryByRole("button", { name: /Insights/ })).toBeNull()
+
+    rerender(view(true))
+    fireEvent.click(screen.getByRole("button", { name: /Insights/ }))
+    expect(onNavigate).toHaveBeenCalledWith("insights")
+  })
+
   it("renders account details and preserves the profile destinations and primary navigation", () => {
     const onEdit = vi.fn()
     const onNotifications = vi.fn()

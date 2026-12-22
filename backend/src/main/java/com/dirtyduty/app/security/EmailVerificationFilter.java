@@ -78,6 +78,10 @@ public class EmailVerificationFilter extends OncePerRequestFilter {
         || uri.equals("/api/auth/password-reset/confirm")
         || uri.equals("/api/auth/password-reset/check")
         || uri.equals("/api/auth/google/link")
+        // The usage beacon (link_user right after sign-up) and Insights, which answers 404 to
+        // anyone whose email isn't verified, like everyone else it isn't for.
+        || uri.equals("/api/events")
+        || uri.startsWith("/api/insights/")
         || uri.startsWith("/api/auth/oauth2/")
         || uri.startsWith("/api/auth/email-verification/")) {
       return true;

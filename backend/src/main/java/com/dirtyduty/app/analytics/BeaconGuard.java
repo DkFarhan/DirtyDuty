@@ -1,0 +1,83 @@
+package com.dirtyduty.app.analytics;
+
+import java.time.Clock;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * Keeps the anonymous beacon cheap to abuse-proof: a per-IP fixed window in memory (the address is
+ * only a map key for the current minute, never stored or logged) and a user-agent check that drops
+ * obvious bots (the agent is not stored either). Past minutes' addresses are dropped when a new
+ * minute starts and by a sweep every minute, so none outlives its window even when traffic stops.
+ */
+@Component
+public class BeaconGuard {
+  static final long WINDOW_MILLIS = 60_000;
+  private static final int MAX_TRACKED = 50_000;
+  private static final Pattern BOT =
+      Pattern.compile(
+          "bot|crawl|spider|slurp|scrape|headless|lighthouse|pagespeed|preview|monitor|curl|wget"
+              + "|python|httpclient|okhttp|java/|go-http|axios|node-fetch|postman|insomnia|phantom",
+          Pattern.CASE_INSENSITIVE);
+
+  private final int perMinute;
+  private final Clock clock;
+  private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
+  private final AtomicLong sweptWindow = new AtomicLong();
+
+  public BeaconGuard(@Value("${app.insights.beacon-per-minute:30}") int perMinute, Clock clock) {
+    this.perMinute = perMinute;
+    this.clock = clock;
+  }
+
+  /** True when this request may be recorded: under the IP's limit for the current minute. */
+  public boolean allow(String ip) {
+    long now = clock.millis();
+    long windowStart = now - (now % WINDOW_MILLIS);
+    sweep(windowStart);
+    if (windows.size() > MAX_TRACKED) {
+      // Still full of this minute's addresses: refuse rather than grow without bound.
+      if (windows.size() > MAX_TRACKED) return false;
+    }
+    String key = ip == null ? "" : ip;
+    Window window =
+        windows.compute(
+            key,
+            (ignored, current) ->
+                current == null || current.start != windowStart
+                    ? new Window(windowStart, 1)
+                    : new Window(windowStart, current.count + 1));
+    return window.count <= perMinute;
+  }
+
+  /** Drops every address from a past minute, whether or not beacons are still arriving. */
+  @Scheduled(fixedDelay = WINDOW_MILLIS, initialDelay = WINDOW_MILLIS)
+  void sweepExpired() {
+    long now = clock.millis();
+    sweep(now - (now % WINDOW_MILLIS));
+  }
+
+  /** Once per new minute (whoever gets there first): forget the previous minutes' addresses. */
+  private void sweep(long windowStart) {
+    long swept = sweptWindow.get();
+    if (swept < windowStart && sweptWindow.compareAndSet(swept, windowStart)) {
+      windows.values().removeIf(window -> window.start < windowStart);
+    }
+  }
+
+  int trackedForTests() {
+    return windows.size();
+  }
+
+  public static boolean isBot(String userAgent) {
+    if (userAgent == null || userAgent.isBlank()) return true;
+    return BOT.matcher(userAgent.toLowerCase(Locale.ROOT)).find();
+  }
+
+  private record Window(long start, int count) {}
+}

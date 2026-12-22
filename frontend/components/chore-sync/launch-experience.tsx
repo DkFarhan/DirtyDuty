@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { trackVisit } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useHouseholds } from "@/lib/household/household-context"
 import styles from "./launch-experience.module.css"
@@ -103,6 +104,11 @@ export function AppLaunchGate({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth()
   const { status: householdStatus } = useHouseholds()
   const isReady = !isLoading && (!isAuthenticated || householdStatus !== "loading")
+  // Usage analytics: a signed-out visitor reached the app (at most once a day, fire-and-forget).
+  const signedOutVisit = !isLoading && !isAuthenticated
+  useEffect(() => {
+    if (signedOutVisit) trackVisit()
+  }, [signedOutVisit])
 
   return <LaunchExperience isReady={isReady}>{children}</LaunchExperience>
 }
