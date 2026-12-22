@@ -277,13 +277,32 @@ describe("Household jobs", () => {
     const mine = a("mine", { kind: "AS_NEEDED", turn: ME, title: "Recycling" })
     const kazi = a("kazi", { kind: "AS_NEEDED", turn: KAZI, assignees: [KAZI], title: "Bins" })
     const summary = jobsSummary(input({ jobs: [kazi, mine] }))!
+    // F55: a fresh job isn't waiting on anyone until it's asked for or past its backstop.
     expect(summary).toMatchObject({
       count: 1,
+      label: "1 JOB",
+      line: "1 when needed · Bins (Kazi)",
+    })
+    expect(summary.rows.map((row) => [row.id, row.meta])).toEqual([
+      ["kazi", "When needed"],
+      ["mine", "When needed"],
+    ])
+    expect(jobsSummary(input({ jobs: [mine] }))).toBeNull()
+
+    const asked = {
+      ...kazi,
+      flag: { at: new Date(NOW).toISOString(), byUserId: "me", byDisplayName: "Alex" },
+    }
+    expect(jobsSummary(input({ jobs: [asked, mine] }))).toMatchObject({
       label: "1 WAITING",
       line: "1 waiting · Bins (Kazi)",
     })
-    expect(summary.rows.map((row) => row.id)).toEqual(["kazi", "mine"])
-    expect(jobsSummary(input({ jobs: [mine] }))).toBeNull()
+    expect(jobsSummary(input({ jobs: [{ ...kazi, overdue: true }] }))?.label).toBe("1 WAITING")
+    // A backstop that passes after load turns it waiting with no refetch (overdue still false).
+    const passed = { ...kazi, overdue: false, dueAt: new Date(NOW - 60_000).toISOString() }
+    const late = jobsSummary(input({ jobs: [passed] }))!
+    expect(late.label).toBe("1 WAITING")
+    expect(late.rows[0].meta).not.toBe("When needed")
   })
 })
 
@@ -298,6 +317,13 @@ describe("the housemate sheet", () => {
     })
   const sheet = (assignment: AssignmentDTO) =>
     housemateSheetView(assignment, ME.userId, "UTC", NOW, (item) => item.title)
+
+  it("gives a timed chore's time and an all-day chore's day", () => {
+    const later = (dueAt: string | null, kind?: AssignmentDTO["kind"]) =>
+      sheet({ ...flaggable(null), dueAt, overdue: false, kind })
+    expect(later("2026-12-04T22:00:00Z").statusText).toBe("Due by 10:00 PM today")
+    expect(later("2026-12-04T23:59:00Z", "AFTER_COMPLETION").statusText).toBe("Due today")
+  })
 
   it("offers only Needs doing on an overdue chore, then Reminder sent until the 2-hour window ends", () => {
     expect(sheet(flaggable(null))).toMatchObject({

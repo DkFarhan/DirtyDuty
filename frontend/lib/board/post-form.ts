@@ -1,5 +1,6 @@
 import { clockIn, todayIn } from "@/lib/datetime"
 import { clockLabel, shortDate } from "@/lib/household/chore-quick-form"
+import { firstName } from "@/lib/names"
 import type { BoardMember, BoardPost, BoardPostInput, BoardPostType, NotifyMode } from "./api"
 import type { PostSuggestion } from "./post-suggestions"
 
@@ -173,6 +174,7 @@ export function notifyLabel(values: PostFormValues, members: BoardMember[]) {
   if (values.notifyMode === "EVERYONE") return "Everyone"
   const names = values.recipients
     .map((userId) => members.find((member) => member.userId === userId)?.displayName)
+    .map((name) => (name ? firstName(name) : name))
     .filter((name): name is string => Boolean(name))
   if (names.length === 0) return "Pick people"
   return names.length <= 2 ? joinNames(names) : `${names[0]} and ${names.length - 1} others`
@@ -227,6 +229,7 @@ export function postSummary(
   const others = members.filter((member) => member.userId !== viewerId)
   const picked = values.recipients
     .map((userId) => others.find((member) => member.userId === userId)?.displayName)
+    .map((name) => (name ? firstName(name) : name))
     .filter((name): name is string => Boolean(name))
   const parts: SummaryPart[] = []
   const reminders = type === "EVENT" ? reminderPhrase(values.eventDate, timeZone, now) : null

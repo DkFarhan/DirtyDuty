@@ -1,4 +1,5 @@
 import type { HouseholdMemberDTO } from "@/lib/household/api"
+import { firstName } from "@/lib/names"
 
 export type MemberAction = "away" | "promote" | "demote" | "remove" | "transfer"
 
@@ -40,6 +41,12 @@ export function getMemberActionOptions({
   return actions
 }
 
+/** Transfer is confirmed by typing the household's name or the new owner's name (F69). */
+export function transferConfirmed(typed: string, householdName: string, memberName: string) {
+  const value = typed.trim()
+  return value !== "" && (value === householdName.trim() || value === memberName.trim())
+}
+
 export function getMemberActionCopy(
   action: MemberAction,
   member: HouseholdMemberDTO,
@@ -49,22 +56,26 @@ export function getMemberActionCopy(
     case "promote":
       return {
         title: `Promote ${member.displayName} to admin?`,
-        description: `${member.displayName} will be able to manage household members and chores.`,
+        description: `${firstName(member.displayName)} will be able to manage household members and chores.`,
+        confirm: `Make ${firstName(member.displayName)} admin`,
       }
     case "demote":
       return {
         title: `Remove admin access from ${member.displayName}?`,
-        description: `${member.displayName} will lose admin access.`,
+        description: `${firstName(member.displayName)} will lose admin access.`,
+        confirm: "Remove admin access",
       }
     case "remove":
       return {
         title: `Remove ${member.displayName} from ${householdName}?`,
-        description: `${member.displayName} will lose access to future chores and assignments. Their history will remain.`,
+        description: `${firstName(member.displayName)} will lose access to future chores and assignments. Their history will remain.`,
+        confirm: `Remove ${firstName(member.displayName)}`,
       }
     case "transfer":
       return {
         title: `Transfer ownership to ${member.displayName}?`,
-        description: `${member.displayName} will become the new owner. This is permanent and requires confirmation.`,
+        description: `${firstName(member.displayName)} will become the new owner. This is permanent and requires confirmation.`,
+        confirm: `Make ${firstName(member.displayName)} owner`,
       }
     default:
       return null

@@ -280,7 +280,12 @@ export function welcomeStartCopy(start: NonNullable<ProgressWelcome["start"]>) {
         start.medalsUnlocked > 0
           ? `${start.medalsUnlocked} ${plural(start.medalsUnlocked, "medal")} unlocked`
           : "No medals yet",
-      detail: start.rarest ? `Rarest: ${start.rarest.name}` : "Your first one is close",
+      // "Close" only once there's something done to be close with (F50).
+      detail: start.rarest
+        ? `Rarest: ${start.rarest.name}`
+        : start.totalChores > 0
+          ? "Your first one is close"
+          : "Finish chores to earn your first",
       earned: start.medalsUnlocked > 0,
     },
     titleLine: start.title
@@ -335,6 +340,6 @@ export function riskBanner(me: ProgressMe | null, now: number): RiskBanner {
 export function riskCopy(banner: Extract<RiskBanner, { show: true }>) {
   return {
     title: `Your ${banner.streak}-week streak is at risk`,
-    line: `${banner.left} ${plural(banner.left, "chore")} left. The week closes Monday at noon.`,
+    line: `${banner.left} ${plural(banner.left, "chore")} left. Closes Mon at noon.`,
   }
 }

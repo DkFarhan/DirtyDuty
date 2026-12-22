@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     maxWorkers: 4,
     // Progress is off unless a test turns it on, and the launch splash has no minimum (see the files).
-    setupFiles: ["./test/progress-off.ts", "./test/fast-launch.ts"],
+    setupFiles: ["./test/progress-off.ts", "./test/fast-launch.ts", "./test/fresh-page.ts"],
   },
   resolve: {
     alias: {

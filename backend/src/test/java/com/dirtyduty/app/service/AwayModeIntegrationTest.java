@@ -666,8 +666,8 @@ class AwayModeIntegrationTest {
                 """,
             ana);
     assertThat(post.get("author_user_id")).isEqualTo(ana);
-    assertThat((String) post.get("title")).startsWith("Away Ana is away ");
-    assertThat((String) post.get("details")).endsWith("My turns are covered by the app.");
+    assertThat((String) post.get("title")).startsWith("Ana is away ");
+    assertThat((String) post.get("details")).endsWith("Their turns are covered.");
     assertThat(post.get("notify_mode")).isEqualTo("NONE");
     assertThat(post.get("type")).isEqualTo("HEADS_UP");
     assertThat(((java.sql.Date) post.get("active_until")).toLocalDate())
@@ -691,7 +691,7 @@ class AwayModeIntegrationTest {
                 """,
             ben);
     assertThat(forBen.get("author_user_id")).isEqualTo(owner);
-    assertThat((String) forBen.get("title")).startsWith("Away Ben is away ");
+    assertThat((String) forBen.get("title")).startsWith("Ben is away ");
   }
 
   // ---- Helpers
@@ -861,7 +861,7 @@ class AwayModeIntegrationTest {
         "INSERT INTO users (id, email, password_hash, display_name) VALUES (?, ?, 'test-hash', ?)",
         id,
         "away-" + name.toLowerCase() + "-" + id + "@example.test",
-        "Away " + name);
+        name + " Away");
     return id;
   }
 

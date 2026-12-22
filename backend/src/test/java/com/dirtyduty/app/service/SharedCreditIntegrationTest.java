@@ -199,7 +199,7 @@ class SharedCreditIntegrationTest {
 
     assertThat(notice(turn, ben))
         .containsEntry("title", "Farhan marked Bins done with you")
-        .containsEntry("message", "Thanks for pitching in");
+        .containsEntry("message", "Done together. Thanks for pitching in");
   }
 
   @Test
@@ -377,6 +377,67 @@ class SharedCreditIntegrationTest {
                 Integer.class,
                 ben))
         .isZero();
+  }
+
+  @Test
+  void twoPeopleTappingWeDidItTogetherAtOnceEachGetAtMostOneMessage() {
+    at(MON.atTime(12, 0));
+    UUID turn = occurrence(MON.atTime(18, 0), 2, farhan, ben);
+
+    // Both tap "We did it together" at nearly the same moment. The household lock serialises the
+    // two requests, so they land one after the other, as here: the second finds it done.
+    occurrenceService.complete(householdId, turn, List.of(farhan, ben), auth(farhan));
+    occurrenceService.complete(householdId, turn, List.of(ben, farhan), auth(ben));
+
+    assertThat(notices(turn, ben)).containsExactly("CHORE_DONE_WITH_YOU");
+    assertThat(notices(turn, farhan)).isEmpty();
+    assertThat(notices(turn, sam)).containsExactly("CHORE_COMPLETED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_completions WHERE assignment_id=?",
+                Integer.class,
+                turn))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void undoCancelsTheCompletionPushStillHeldOrWaitingToRetry() {
+    quiet(sam);
+    quiet(kazi);
+    at(MON.atTime(23, 0));
+    UUID turn = occurrence(MON.plusDays(1).atTime(18, 0), 2, farhan);
+    occurrenceService.complete(householdId, turn, auth(farhan));
+    assertThat(completionPush(turn, sam)).containsEntry("status", "PENDING");
+    // Kazi's had a failed try and waits to retry.
+    jdbc.update(
+        """
+            UPDATE notification_deliveries d SET status='FAILED' FROM notifications n
+            WHERE d.notification_id=n.id AND d.channel='WEB_PUSH' AND n.reference_id=?
+              AND n.recipient_user_id=? AND n.type='CHORE_COMPLETED'
+            """,
+        turn,
+        kazi);
+
+    occurrenceService.uncomplete(householdId, turn, auth(farhan));
+
+    assertThat(completionPush(turn, sam)).containsEntry("status", "CANCELLED");
+    assertThat(completionPush(turn, kazi)).containsEntry("status", "CANCELLED");
+    at(MON.plusDays(1).atTime(8, 0));
+    quietRelease.releaseDue(List.of(sam, kazi));
+    scheduler.run();
+    assertThat(pushesSent()).isZero();
+  }
+
+  private Map<String, Object> completionPush(UUID turn, UUID recipient) {
+    return jdbc.queryForMap(
+        """
+            SELECT d.status FROM notification_deliveries d
+            JOIN notifications n ON n.id=d.notification_id
+            WHERE d.channel='WEB_PUSH' AND n.reference_id=? AND n.recipient_user_id=?
+              AND n.type='CHORE_COMPLETED'
+            """,
+        turn,
+        recipient);
   }
 
   // ---- Helpers ---------------------------------------------------------------------------------

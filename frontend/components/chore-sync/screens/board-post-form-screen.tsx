@@ -31,6 +31,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react"
+import { useUnsavedChangesWarning } from "@/lib/use-unsaved-changes-warning"
 import { ApiError } from "@/lib/auth/api"
 import { boardApi, type BoardMember, type BoardPost, type BoardPostType } from "@/lib/board/api"
 import {
@@ -178,6 +179,7 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
     if (editing && editingBoardPostId) openBoardPost(editingBoardPostId)
     else navigate("board")
   }
+  useUnsavedChangesWarning(dirty)
   const leave = () => (dirty ? setConfirmDiscard(true) : back())
 
   const update = (next: PostFormValues) => {

@@ -129,7 +129,7 @@ describe("first date", () => {
   // Saturday, November 14 2026 in Halifax.
   const at = (now: string): QuickContext => ({ ...context, now })
 
-  it("starts today while 6 PM is still ahead, and on the next matching date after it", () => {
+  it("starts today while 6:00 PM is still ahead, and on the next matching date after it", () => {
     expect(initialQuickValues(at("17:59")).startsOn).toBe("2026-11-14")
     const late = initialQuickValues(at("18:00"))
     expect(late.startsOn).toBe("2026-11-15")
@@ -266,22 +266,22 @@ describe("summary", () => {
   it("describes every kind of schedule and person", () => {
     const base = named()
     expect(text(base)).toBe(
-      "Every week on Saturday by 6 PM. Turns between you, Rubayet and Abubakar.",
+      "Every week on Saturday by 6:00 PM. Turns between you, Rubayet and Abubakar.",
     )
     expect(text(withOften(base, "DAILY"))).toBe(
-      "Every day by 6 PM. Turns between you, Rubayet and Abubakar.",
+      "Every day by 6:00 PM. Turns between you, Rubayet and Abubakar.",
     )
     expect(text(withOften({ ...base, who: "ME" }, "MONTHLY"))).toBe(
-      "Every month on the 14th by 6 PM. You do it.",
+      "Every month on the 14th by 6:00 PM. You do it.",
     )
     expect(
       text(withOften({ ...base, who: "SOMEONE", specificPeople: ["rubayet"] }, "AFTER_COMPLETION")),
-    ).toBe("Every 3 days after it's done, by 6 PM. Rubayet always does it.")
+    ).toBe("Every 3 days after it's done, by 6:00 PM. Rubayet always does it.")
     expect(text(withOften({ ...base, backstopEnabled: false }, "AS_NEEDED"))).toBe(
       "When it's needed, with no deadline. Turns between you, Rubayet and Abubakar.",
     )
     expect(text(withOften({ ...base, who: "RANDOM" }, "ONCE"))).toBe(
-      "Once on Sat, Nov 14 by 6 PM. Picked at random from you, Rubayet and Abubakar.",
+      "Once on Sat, Nov 14 by 6:00 PM. Picked at random from you, Rubayet and Abubakar.",
     )
   })
 })
@@ -291,7 +291,7 @@ describe("group wording", () => {
     const turns = withField(named(), "who", { peopleNeeded: 2 })
     expect(whoLabel(turns, members, "farhan")).toBe("Take turns · 2 at a time")
     expect(text(turns)).toBe(
-      "Every week on Saturday by 6 PM. Two people each time, taking turns between you, Rubayet and Abubakar.",
+      "Every week on Saturday by 6:00 PM. Two people each time, taking turns between you, Rubayet and Abubakar.",
     )
     const mix = withField(named(), "who", { who: "RANDOM", peopleNeeded: 2 })
     expect(whoLabel(mix, members, "farhan")).toBe("Mix it up · 2 at a time")
@@ -300,7 +300,7 @@ describe("group wording", () => {
     expect(whoLabel(specific(["rubayet"]), members, "farhan")).toBe("Rubayet")
     expect(whoLabel(specific(["farhan", "rubayet"]), members, "farhan")).toBe("Farhan & Rubayet")
     expect(text(specific(["rubayet", "abu"]))).toBe(
-      "Every week on Saturday by 6 PM. Rubayet and Abubakar do it together.",
+      "Every week on Saturday by 6:00 PM. Rubayet and Abubakar do it together.",
     )
     const four = [...members, { userId: "sam", displayName: "Sam" }]
     expect(whoLabel(specific(["farhan", "rubayet", "abu"]), four, "farhan")).toBe(
@@ -308,7 +308,7 @@ describe("group wording", () => {
     )
     const all = specific(["farhan", "rubayet", "abu"])
     expect(whoLabel(all, members, "farhan")).toBe("Everyone together")
-    expect(text(all)).toBe("Every week on Saturday by 6 PM. Everyone does it together.")
+    expect(text(all)).toBe("Every week on Saturday by 6:00 PM. Everyone does it together.")
   })
 })
 
@@ -692,12 +692,12 @@ describe("Balanced", () => {
         .map((part) => part.text)
         .join(""),
     ).toBe(
-      "Every week on Saturday by 6 PM. Goes to whoever has done the least work lately, among Farhan, Rubayet, Abubakar and Sam.",
+      "Every week on Saturday by 6:00 PM. Goes to whoever has done the least work lately, among Farhan, Rubayet, Abubakar and Sam.",
     )
     const two = withField(balanced, "who", { peopleNeeded: 2 })
     expect(whoLabel(two, four, "farhan")).toBe("Balanced · 2 at a time")
     expect(text(two, four)).toBe(
-      "Every week on Saturday by 6 PM. Goes to the two who have done the least work lately, among you, Rubayet, Abubakar and Sam.",
+      "Every week on Saturday by 6:00 PM. Goes to the two who have done the least work lately, among you, Rubayet, Abubakar and Sam.",
     )
   })
 
@@ -781,7 +781,7 @@ describe("Week by week and everyone", () => {
 
   it("says who has it and for how long", () => {
     expect(text(weekly())).toBe(
-      "Every day by 9 PM. Week by week: each person has it for 2 weeks, between you, Rubayet and Abubakar.",
+      "Every day by 9:00 PM. Week by week: each person has it for 2 weeks, between you, Rubayet and Abubakar.",
     )
     expect(weeksExplanation(1)).toEqual({
       title: "One person all week, then the next",

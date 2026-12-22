@@ -10,6 +10,7 @@ import {
   itemsByDay,
   isLate,
   MEMBER_COLORS,
+  joinOrderColors,
   memberColor,
   monthGrid,
   personCounts,
@@ -92,9 +93,9 @@ describe("weeks, Monday to Sunday in the household's time zone", () => {
   })
 
   it("shows due times in the household's zone on both sides of the change", () => {
-    // 9 PM in Halifax: UTC-3 after March 14, UTC-4 before.
-    expect(itemTime(item({ dueAt: "2027-03-14T01:00:00Z" }), "America/Halifax")).toBe("9 PM")
-    expect(itemTime(item({ dueAt: "2027-03-16T00:00:00Z" }), "America/Halifax")).toBe("9 PM")
+    // 9:00 PM in Halifax: UTC-3 after March 14, UTC-4 before.
+    expect(itemTime(item({ dueAt: "2027-03-14T01:00:00Z" }), "America/Halifax")).toBe("9:00 PM")
+    expect(itemTime(item({ dueAt: "2027-03-16T00:00:00Z" }), "America/Halifax")).toBe("9:00 PM")
     expect(itemTime(item({ dueAt: "2027-03-16T00:30:00Z" }), "America/Halifax")).toBe("9:30 PM")
   })
 
@@ -139,8 +140,8 @@ describe("the month grid", () => {
     const { dots, more } = dayDots(three, members)
     expect(dots).toEqual([
       { color: "teal", projected: false },
-      { color: "sky", projected: true },
-      { color: "lime", projected: false },
+      { color: "pink", projected: true },
+      { color: "violet", projected: false },
     ])
     expect(more).toBe(1)
     expect(
@@ -152,11 +153,11 @@ describe("the month grid", () => {
 describe("people", () => {
   it("gives each member a stable colour from join order", () => {
     expect(memberColor(members, "farhan")).toBe("teal")
-    expect(memberColor(members, "rubayet")).toBe("sky")
-    expect(memberColor(members, "abubakar")).toBe("blue")
-    expect(memberColor(members, "sam")).toBe("lime")
+    expect(memberColor(members, "rubayet")).toBe("pink")
+    expect(memberColor(members, "abubakar")).toBe("lime")
+    expect(memberColor(members, "sam")).toBe("violet")
     // The same answer whatever order the list arrives in.
-    expect(memberColor([...members].reverse(), "sam")).toBe("lime")
+    expect(memberColor([...members].reverse(), "sam")).toBe("violet")
     expect(memberColor(members, "someone-who-left")).toBe("neutral")
   })
 
@@ -235,17 +236,30 @@ describe("adding from a day", () => {
   })
 })
 
+describe("join order colours (backend order)", () => {
+  it("orders by joined time as instants, then created time, then id", () => {
+    const colors = joinOrderColors([
+      { userId: "b", joinedAt: "2026-01-01T10:00:00.500Z" },
+      { userId: "a", joinedAt: "2026-01-01T10:00:00Z" },
+      { userId: "d", joinedAt: "2026-01-02T00:00:00Z", createdAt: "2025-01-02T00:00:00Z" },
+      { userId: "c", joinedAt: "2026-01-02T00:00:00Z", createdAt: "2025-01-01T00:00:00Z" },
+    ])
+    expect([...colors.keys()]).toEqual(["a", "b", "c", "d"])
+  })
+})
+
 describe("member palette (F26)", () => {
   it("keeps 8 slots and has no amber or coral member colour (those mean waiting and late)", () => {
+    // Neighbours in join order contrast (F63).
     expect(MEMBER_COLORS).toEqual([
       "teal",
-      "sky",
-      "blue",
+      "pink",
       "lime",
       "violet",
-      "green",
-      "pink",
+      "sky",
       "sand",
+      "blue",
+      "green",
     ])
     expect(MEMBER_COLORS).not.toContain("amber")
     expect(MEMBER_COLORS).not.toContain("coral")

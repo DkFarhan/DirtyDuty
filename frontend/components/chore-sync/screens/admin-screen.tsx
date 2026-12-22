@@ -6,6 +6,7 @@ import { useChoreSync } from "@/lib/chore-sync/store"
 import { ApiError } from "@/lib/auth/api"
 import {
   categoryIcon,
+  DEFAULT_CATEGORY_ICON,
   choreApi,
   type Chore,
   type ChoreManagementOptions,
@@ -345,7 +346,8 @@ export function AdminScreen({
                 >
                   <div className={"contents"}>
                     <span aria-hidden="true" className={designStyles.choreIcon}>
-                      {categoryIcon(category?.iconKey)}
+                      {/* No category: the General category's icon, the picker's default. */}
+                      {categoryIcon(category ? category.iconKey : DEFAULT_CATEGORY_ICON)}
                     </span>
                     <div className={`min-w-0 flex-1 ${designStyles.choreInfo}`}>
                       <div

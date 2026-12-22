@@ -358,7 +358,10 @@ public class ChoreRequestService {
       recordGiveAway(householdId, request.swapOccurrenceId(), actor.userId(), acceptedAt);
     }
     Map<String, String> variables = variables(request);
-    variables.put("request_summary", acceptedSummary(request, actor.displayName()));
+    variables.put(
+        "request_summary",
+        acceptedSummary(
+            request, com.dirtyduty.app.notification.PersonNames.firstName(actor.displayName())));
     publish("REQUEST_ACCEPTED", actor.userId(), request, variables, List.of(request.requesterId()));
     return response(load(request.id()));
   }
@@ -955,10 +958,21 @@ public class ChoreRequestService {
 
   private String when(Occurrence occurrence) {
     String day = occurrence.scheduledFor().format(DAY);
-    if (occurrence.dueAt() == null) {
+    if (occurrence.dueAt() == null || "AS_NEEDED".equals(occurrence.kind())) {
       return day;
     }
-    return day + " by " + occurrence.dueAt().atZoneSameInstant(occurrence.zone()).format(TIME);
+    java.time.LocalTime due = occurrence.dueAt().atZoneSameInstant(occurrence.zone()).toLocalTime();
+    // An open copy with no due time gets the end of its day as its deadline: no time to show. A
+    // calendar chore without a time has no deadline at all, so its 11:59 PM is a real time.
+    if (isOpenCopy(occurrence.kind()) && due.equals(OccurrenceService.END_OF_DAY)) {
+      return day;
+    }
+    return day + " by " + due.format(TIME);
+  }
+
+  /** A missing kind is an older calendar row. */
+  private static boolean isOpenCopy(String kind) {
+    return kind != null && !"CALENDAR".equals(kind);
   }
 
   private static String shortDay(Occurrence occurrence) {

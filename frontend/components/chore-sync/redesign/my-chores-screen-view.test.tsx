@@ -361,7 +361,7 @@ describe("MyChoresScreenView", () => {
   it("keeps the fixed navigation outside the scroll container and marks My Chores active", () => {
     const { container } = renderScreen()
     const main = screen.getByRole("main")
-    const navigation = screen.getByRole("navigation", { name: "Preview navigation" })
+    const navigation = screen.getByRole("navigation", { name: "Main" })
 
     expect(main.hasAttribute("data-scroll-container")).toBe(true)
     expect(main.nextElementSibling).toBe(navigation)

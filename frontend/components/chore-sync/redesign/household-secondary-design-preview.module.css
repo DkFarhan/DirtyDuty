@@ -406,7 +406,9 @@
   width: 43px;
   height: 43px;
   border-radius: 14px;
-  font-size: 13px;
+  /* A category emoji at a readable size (it was a 13px speck). */
+  font-size: 21px;
+  line-height: 1;
 }
 
 .choreInfo {
@@ -1595,6 +1597,7 @@
     width: 37px;
     height: 37px;
     border-radius: 12px;
+    font-size: 18px;
   }
 
   .metaLine {

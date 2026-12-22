@@ -122,7 +122,8 @@ export function WhoSheet({
     return (
       <FormSheet
         footer={
-          <button className={styles.sheetPrimary} onClick={() => setPanel("main")} type="button">
+          // One Done finishes the whole sheet (F38); Back returns to the first level.
+          <button className={styles.sheetPrimary} onClick={onClose} type="button">
             Done
           </button>
         }
@@ -215,7 +216,14 @@ export function WhoSheet({
     return (
       <FormSheet
         footer={
-          <button className={styles.sheetPrimary} onClick={() => setPanel("main")} type="button">
+          <button
+            className={styles.sheetPrimary}
+            onClick={() => {
+              if (specific.length === 0) setPeopleError("Tick at least one person.")
+              else onClose()
+            }}
+            type="button"
+          >
             Done
           </button>
         }
@@ -523,7 +531,7 @@ export function WhoSheet({
               key={option.value}
             >
               <button
-                aria-pressed={option.chevron ? undefined : selected}
+                aria-pressed={selected}
                 aria-haspopup={option.chevron ? "dialog" : undefined}
                 className={styles.option}
                 disabled={option.disabled}

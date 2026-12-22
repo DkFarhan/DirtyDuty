@@ -1,5 +1,11 @@
-import { formatClockTime, formatWeekdayDate, formatWeekdayShort } from "@/lib/datetime"
+import {
+  dueClockTime,
+  formatClockTime,
+  formatWeekdayDate,
+  formatWeekdayShort,
+} from "@/lib/datetime"
 import { api } from "@/lib/auth/api"
+import { firstName } from "@/lib/names"
 import { householdPath, type AssignmentDTO, type AssignmentRequests } from "./chores"
 
 /**
@@ -106,33 +112,31 @@ export function dayShort(date: string) {
   return day ? formatWeekdayDate(day, "UTC") : date
 }
 
-/** "6 PM", "4:30 PM" in the household's time zone. */
+/** "6:00 PM", "4:30 PM" in the household's time zone. */
 export function clockLabel(iso: string, timeZone: string) {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ""
-  return formatClockTime(date, timeZone).replace(":00 ", " ")
+  return formatClockTime(date, timeZone)
 }
 
 function weekdayAt(iso: string, timeZone: string) {
   return formatWeekdayShort(iso, timeZone)
 }
 
-/** "Thu, Nov 27 by 6 PM", or "Thu, Nov 27" with no due time. */
-export function whenLabel(
-  occurrence: { scheduledFor: string; dueAt: string | null },
-  timeZone: string,
-) {
+type WhenOccurrence = { scheduledFor: string; dueAt: string | null; kind?: string | null }
+
+/** "Thu, Nov 27 by 6:00 PM", or "Thu, Nov 27" for an all-day chore or a job's backstop. */
+export function whenLabel(occurrence: WhenOccurrence, timeZone: string) {
   const day = dayShort(occurrence.scheduledFor)
-  return occurrence.dueAt ? `${day} by ${clockLabel(occurrence.dueAt, timeZone)}` : day
+  const time = dueClockTime(occurrence.dueAt, timeZone, occurrence.kind)
+  return time ? `${day} by ${time}` : day
 }
 
-/** "Mon, Nov 24 · by 8 PM" for a swap option. */
-export function optionDetail(
-  occurrence: { scheduledFor: string; dueAt: string | null },
-  timeZone: string,
-) {
+/** "Mon, Nov 24 · by 8:00 PM" for a swap option; the day alone for an all-day chore. */
+export function optionDetail(occurrence: WhenOccurrence, timeZone: string) {
   const day = dayShort(occurrence.scheduledFor)
-  return occurrence.dueAt ? `${day} · by ${clockLabel(occurrence.dueAt, timeZone)}` : day
+  const time = dueClockTime(occurrence.dueAt, timeZone, occurrence.kind)
+  return time ? `${day} · by ${time}` : day
 }
 
 function initial(name: string) {
@@ -161,6 +165,25 @@ export function requestMenuItems(
     items.push({ kind: "swap", title: "Swap with someone", hint: "Trade for one of their chores" })
   }
   return items
+}
+
+/**
+ * Why the chore menu offers only "Move to another day" (F7): a short line under it, so the missing
+ * hand-off and swap don't look like a bug.
+ */
+export function moveOnlyReason(
+  assignment: Pick<AssignmentDTO, "assignees" | "dueAt" | "requests">,
+  viewerId: string,
+  now: number = Date.now(),
+) {
+  if (assignment.requests?.open)
+    return "It's part of an open request, so it can't be passed on now."
+  if (!assignment.assignees.some((person) => person.userId === viewerId))
+    return "Only the people doing it can hand it off or swap it."
+  const due = assignment.dueAt ? Date.parse(assignment.dueAt) : Number.NaN
+  if (!Number.isNaN(due) && due <= now)
+    return "It's already due, so it's too late to hand off or swap. You can still move it."
+  return "Handing off and swapping aren't available for this chore."
 }
 
 export const REQUEST_MENU_FOOTNOTE =
@@ -248,7 +271,7 @@ export function swapSummary(
   theirs: { title: string; scheduledFor: string },
   name: string,
 ) {
-  return `You do ${theirs.title} on ${weekdayShort(theirs.scheduledFor)}. ${name} does ${
+  return `You do ${theirs.title} on ${weekdayShort(theirs.scheduledFor)}. ${firstName(name)} does ${
     mine.title
   } on ${weekdayShort(mine.scheduledFor)}.`
 }
@@ -278,7 +301,10 @@ export type RequestItemView = {
 }
 
 export function requestItem(request: ChoreRequestDTO, timeZone: string): RequestItemView {
-  const name = request.requester.displayName
+  // The card asks the viewer to act, so its bold name identifies the requester in full; the
+  // detail line after it can say just the first name.
+  const name = request.requester.displayName.trim() || "Someone"
+  const first = firstName(request.requester.displayName)
   const mine = request.occurrence
   if (request.type === "SWAP" && request.swapOccurrence) {
     return {
@@ -288,7 +314,7 @@ export function requestItem(request: ChoreRequestDTO, timeZone: string): Request
       initial: initial(name),
       title: mine.title,
       sentence: " wants to swap",
-      detail: `You do ${mine.title} (${weekdayShort(mine.scheduledFor)}), ${name} does ${
+      detail: `You do ${mine.title} (${weekdayShort(mine.scheduledFor)}), ${first} does ${
         request.swapOccurrence.title
       } (${weekdayShort(request.swapOccurrence.scheduledFor)})`,
       acceptLabel: "Swap",
@@ -322,7 +348,7 @@ export function waitingLabel(requests: AssignmentRequests | null | undefined) {
   const open = requests?.open
   if (!open?.mine) return null
   return open.waitingFor
-    ? `Waiting for ${open.waitingFor.displayName}`
+    ? `Waiting for ${firstName(open.waitingFor.displayName)}`
     : "Waiting for anyone to take it"
 }
 
@@ -338,7 +364,7 @@ export function requestNoteLabel(
 ) {
   const note = requests?.note
   if (!note) return null
-  const name = note.with.userId === viewerId ? "you" : note.with.displayName
+  const name = note.with.userId === viewerId ? "you" : firstName(note.with.displayName)
   return note.type === "TAKEN_OVER" ? `Taken over from ${name}` : `Swapped with ${name}`
 }
 

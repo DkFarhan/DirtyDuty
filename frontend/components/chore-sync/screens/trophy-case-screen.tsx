@@ -53,7 +53,7 @@ function useHouseholdLoad<T>(
 
 /** The trophy case: medals and the title picker, loaded for the current household. */
 export function TrophyCaseScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
-  const { navigate, trophyTab, openTrophyCase } = useChoreSync()
+  const { navigate, redirect, trophyTab, openTrophyCase } = useChoreSync()
   const progress = useProgress()
   const { status, householdId, viewerId, refresh } = progress
   const enabled = status === "enabled"
@@ -64,8 +64,9 @@ export function TrophyCaseScreen({ theme = "light" }: { theme?: Exclude<Theme, "
   const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (status === "disabled") navigate("dashboard")
-  }, [navigate, status])
+    // Replaces the entry, so a reload restoring this screen adds no history entry.
+    if (status === "disabled") redirect("dashboard")
+  }, [redirect, status])
 
   const { replace: replaceTitles } = titles
   const wear = useCallback(() => {

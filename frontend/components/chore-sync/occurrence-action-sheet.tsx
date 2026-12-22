@@ -24,11 +24,13 @@ import {
 } from "@/lib/household/occurrence-actions"
 import {
   dayShort,
+  moveOnlyReason,
   REQUEST_MENU_FOOTNOTE,
   requestMenuItems,
   whenLabel,
   type ChoreRequestDTO,
 } from "@/lib/household/requests"
+import { firstName } from "@/lib/names"
 import { HandoffPanel, SwapPanel } from "./requests/request-panels"
 import { useDialogFocus } from "./use-dialog-focus"
 import { useBackCloses } from "./use-back-closes"
@@ -172,7 +174,7 @@ export function OccurrenceActionSheet({
   const requestPanel = panel === "handoff" || panel === "swap"
   const myOpenRequest = assignment.requests?.open?.mine ? assignment.requests.open : null
   const names = assignment.assignees
-    .map((assignee) => (assignee.userId === viewerId ? "You" : assignee.displayName))
+    .map((assignee) => (assignee.userId === viewerId ? "You" : firstName(assignee.displayName)))
     .join(" and ")
   const turnOwner =
     assignment.assignees.length === 1 && assignment.assignees[0].userId === viewerId
@@ -181,6 +183,14 @@ export function OccurrenceActionSheet({
         ? `${names}'s`
         : "this"
   const moved = movedFromLabel(assignment)
+  const moveOnly =
+    actions.canMove &&
+    requestItems.length === 0 &&
+    !myOpenRequest &&
+    !actions.canReassign &&
+    !actions.canSkip &&
+    !actions.canUnskip &&
+    !(onOpenSteps && assignment.status === "PENDING" && assignment.steps?.items)
 
   const submitMove = () => {
     if (!date) {
@@ -299,7 +309,7 @@ export function OccurrenceActionSheet({
                     <span>Cancel request</span>
                     <span className={styles.menuHint}>
                       {myOpenRequest.waitingFor
-                        ? `Waiting for ${myOpenRequest.waitingFor.displayName}`
+                        ? `Waiting for ${firstName(myOpenRequest.waitingFor.displayName)}`
                         : "Waiting for anyone to take it"}
                     </span>
                   </span>
@@ -372,6 +382,9 @@ export function OccurrenceActionSheet({
         )}
         {panel === "menu" && requestItems.length > 0 && (
           <p className={styles.menuFootnote}>{REQUEST_MENU_FOOTNOTE}</p>
+        )}
+        {panel === "menu" && moveOnly && (
+          <p className={styles.menuFootnote}>{moveOnlyReason(assignment, viewerId ?? "")}</p>
         )}
 
         {panel === "handoff" && (

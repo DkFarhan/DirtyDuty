@@ -199,7 +199,7 @@ export const faqCategories: FaqCategory[] = [
         id: "change-password",
         question: "How do I change my password?",
         answer:
-          "Open Privacy & Security from your profile and use Change password. After a successful change, you are signed out of active sessions and need to sign in again with your new password.",
+          "Open Privacy & security from your profile and use Change password. After a successful change, you are signed out of active sessions and need to sign in again with your new password.",
       },
       {
         id: "delete-account",

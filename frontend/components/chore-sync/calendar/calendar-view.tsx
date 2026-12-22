@@ -1,5 +1,6 @@
 "use client"
 
+import { memberInitials } from "@/lib/names"
 import { useRef, type CSSProperties } from "react"
 import {
   Check,
@@ -47,6 +48,8 @@ export interface CalendarViewProps {
   anchor: string
   /** Today in the household's time zone. */
   today: string
+  /** The screen's clock (epoch ms), so "Overdue" appears when a deadline passes; defaults to now. */
+  now?: number
   timeZone: string
   calendar: CalendarDTO | null
   status: CalendarStatus
@@ -242,6 +245,7 @@ function WeekBody(props: BodyProps) {
                       onOpen={props.onOpenItem}
                       timeZone={props.timeZone}
                       today={today}
+                      now={props.now}
                     />
                   ))}
                 </ul>
@@ -273,16 +277,18 @@ function ChoreLine({
   members,
   timeZone,
   today,
+  now,
   onOpen,
 }: {
   item: CalendarItem
   members: CalendarMember[]
   timeZone: string
   today: string
+  now?: number
   onOpen: (id: string) => void
 }) {
   const done = item.status === "COMPLETED"
-  const late = isLate(item, today)
+  const late = isLate(item, today, now)
   const time = itemTime(item, timeZone)
   const content = (
     <>
@@ -375,7 +381,7 @@ function MemberAvatar({
       data-projected={projected || undefined}
       title={person.displayName}
     >
-      {initial(person.displayName)}
+      {memberInitials(members).get(person.userId) ?? initial(person.displayName)}
     </span>
   )
 }
@@ -474,6 +480,7 @@ function MonthBody(props: BodyProps) {
                 onOpen={props.onOpenItem}
                 timeZone={props.timeZone}
                 today={today}
+                now={props.now}
               />
             ))}
           </ul>
@@ -572,7 +579,8 @@ function FilterSheet({
                     data-color={memberColor(members, option.member.userId)}
                     style={tint(memberColor(members, option.member.userId))}
                   >
-                    {initial(option.member.displayName)}
+                    {memberInitials(members).get(option.member.userId) ??
+                      initial(option.member.displayName)}
                   </span>
                 ) : (
                   <span aria-hidden="true" className={styles.everyoneIcon}>

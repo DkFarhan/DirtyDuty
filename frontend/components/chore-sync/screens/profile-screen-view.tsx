@@ -102,7 +102,7 @@ const preferences = [
     tone: "notifications",
   },
   {
-    title: "Privacy & Security",
+    title: "Privacy & security",
     icon: "settings-privacy",
     destination: "privacy-security" as const,
     tone: "privacySecurity",
@@ -289,7 +289,7 @@ export function ProfileScreenView({
               type="button"
             >
               <ProfileAsset className={styles.helpIconAsset} name="support" theme={theme} />
-              <span>Help &amp; Support</span>
+              <span>Help &amp; support</span>
               <ProfileAsset className={styles.chevronAsset} name="support-chevron" theme={theme} />
             </button>
 

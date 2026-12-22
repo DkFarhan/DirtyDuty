@@ -302,7 +302,7 @@ export type MyWeek = {
   next: { userId: string; displayName: string } | null
 }
 
-export { categoryIcon } from "./category-icons"
+export { categoryIcon, DEFAULT_CATEGORY_ICON } from "./category-icons"
 
 export function householdPath(householdId: string) {
   return `/api/households/${encodeURIComponent(householdId)}`

@@ -70,6 +70,9 @@ const EXACT: Readonly<Record<string, string>> = {
   ...Object.fromEntries(CATEGORY_ICON_OPTIONS.map((option) => [option.key, option.emoji])),
 }
 
+/** The icon for a chore with no category: General's, the picker's default (see pickerKeyFor). */
+export const DEFAULT_CATEGORY_ICON = "general"
+
 /** Renders any stored icon key, including legacy emoji and keyword values, as an emoji. */
 export function categoryIcon(iconKey: string | null | undefined) {
   if (!iconKey) return "🧹"

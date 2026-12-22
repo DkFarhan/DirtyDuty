@@ -1,5 +1,6 @@
 "use client"
 
+import { memberInitials } from "@/lib/names"
 import { useId, useRef, type CSSProperties } from "react"
 import { createPortal } from "react-dom"
 import { Crown, Plane, ShieldCheck, ShieldMinus, UserMinus, X, type LucideIcon } from "lucide-react"
@@ -7,7 +8,12 @@ import type { HouseholdMemberDTO } from "@/lib/household/api"
 import { useBackCloses } from "../use-back-closes"
 import { useDialogFocus } from "../use-dialog-focus"
 import sheetStyles from "../occurrence-action-sheet.module.css"
-import { getMemberActionCopy, getMemberActionOptions, type MemberAction } from "../member-card"
+import {
+  getMemberActionCopy,
+  getMemberActionOptions,
+  transferConfirmed,
+  type MemberAction,
+} from "../member-card"
 import { BottomNav } from "../bottom-nav"
 import { HeaderProgressRing } from "@/components/progress/header-ring"
 import { joinOrderColors } from "@/lib/household/calendar"
@@ -176,6 +182,7 @@ function MemberActionsSheet({
 }
 
 function MemberRow({
+  initials,
   member,
   colorToken,
   viewModel,
@@ -185,6 +192,8 @@ function MemberRow({
   member: HouseholdMemberViewModel
   /** The member's colour token (lib/household/calendar.ts MEMBER_COLORS). */
   colorToken: string
+  /** Avatar letters, two when housemates share an initial (F63). */
+  initials?: string
   viewModel: HouseholdScreenViewModel
   openMemberMenuId: string | null
   onToggleMemberMenu: (memberId: string) => void
@@ -215,7 +224,7 @@ function MemberRow({
         className={styles.avatarDisc}
         style={{ backgroundImage: `linear-gradient(135deg, ${faceFrom}, ${faceTo})` }}
       >
-        {member.displayName.trim().slice(0, 1).toUpperCase() || "?"}
+        {initials ?? (member.displayName.trim().slice(0, 1).toUpperCase() || "?")}
       </span>
       <div className={styles.memberIdentity}>
         <div className={styles.memberNameLine}>
@@ -301,6 +310,8 @@ function MemberActionSheet({
   const copy = getMemberActionCopy(memberAction.action, memberAction.member, householdName)
   if (!copy) return null
   const isTransfer = memberAction.action === "transfer"
+  const confirmed =
+    !isTransfer || transferConfirmed(confirmText, householdName, memberAction.member.displayName)
 
   return (
     <div className={styles.dialogBackdrop}>
@@ -334,7 +345,7 @@ function MemberActionSheet({
               autoFocus
               className={styles.confirmInput}
               onChange={(event) => onChangeConfirmText(event.currentTarget.value)}
-              placeholder={householdName}
+              placeholder={`Type ${householdName}`}
               type="text"
               value={confirmText}
             />
@@ -353,11 +364,11 @@ function MemberActionSheet({
             className={
               memberAction.action === "remove" ? styles.dangerButton : styles.primaryButton
             }
-            disabled={busy}
+            disabled={busy || !confirmed}
             onClick={onConfirm}
             type="button"
           >
-            {busy ? "Working…" : "Confirm"}
+            {busy ? "Working…" : copy.confirm}
           </button>
         </div>
       </section>
@@ -614,6 +625,7 @@ function LeaveSheet({ props }: { props: HouseholdScreenViewProps }) {
 export function HouseholdScreenView(props: HouseholdScreenViewProps) {
   const { theme, phonePreview = false, viewModel } = props
   const memberColors = joinOrderColors(viewModel.members)
+  const initials = memberInitials(viewModel.members)
   return (
     <div
       className={`${styles.screen} ${phonePreview ? styles.phonePreview : ""} ${
@@ -685,6 +697,7 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
               viewModel.members.map((member) => (
                 <MemberRow
                   colorToken={memberColors.get(member.userId) ?? "neutral"}
+                  initials={initials.get(member.userId)}
                   key={member.userId}
                   member={member}
                   onToggleMemberMenu={props.onToggleMemberMenu}

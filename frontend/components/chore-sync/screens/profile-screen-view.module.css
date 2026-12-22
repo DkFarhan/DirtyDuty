@@ -1170,7 +1170,9 @@
 .privacySignOut {
   display: flex;
   width: 100%;
-  min-height: 24px;
+  /* A 44px hit area (F21); the negative margin keeps the row where the 24px one was. */
+  min-height: 44px;
+  margin-block: -10px;
   align-items: center;
   gap: 16px;
   padding: 0 1px;

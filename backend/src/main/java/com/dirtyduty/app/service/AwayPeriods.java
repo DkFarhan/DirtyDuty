@@ -31,10 +31,17 @@ public class AwayPeriods {
           "CHORE_OCCURRENCE_SKIPPED",
           "CHORE_DONE_WITH_YOU",
           // Membership notices about turns (a summary over several chores, so they carry the
-          // household reference): not sent on an away delivery day, like the other chore types
-          // (dropped, not deferred until they are back).
+          // household reference): not sent on an away delivery day. Unlike the other chore types
+          // they are deferred to the morning the person is back (see deferUntil), then dropped if
+          // a turn they name is over by then.
           "CHORE_TURN_MOVED",
           "CHORE_COVERING");
+
+  /** Notices about turns still to come, kept for the person's return instead of dropped. */
+  static final Set<String> DEFERRED_TYPES = Set.of("CHORE_TURN_MOVED", "CHORE_COVERING");
+
+  /** When a deferred notice goes: this time on the day the person is back, household time. */
+  static final java.time.LocalTime BACK_AT = java.time.LocalTime.of(8, 0);
 
   public record Period(
       UUID id, UUID userId, LocalDate startsOn, LocalDate endsOn, boolean levelled) {
@@ -91,6 +98,65 @@ public class AwayPeriods {
         .filter(period -> period.userId().equals(userId) && period.covers(day))
         .findFirst()
         .orElse(null);
+  }
+
+  /**
+   * For a covering or "your turn moved" notice (F32) to someone away on the day it would be
+   * delivered: when to deliver it instead, 8:00 AM household time on the day they're back. Null
+   * when it isn't such a notice or they aren't away then.
+   */
+  public OffsetDateTime deferUntil(
+      String type, String referenceType, UUID referenceId, UUID recipient, OffsetDateTime at) {
+    if (!DEFERRED_TYPES.contains(type)
+        || !"HOUSEHOLD".equals(referenceType)
+        || referenceId == null
+        || recipient == null) {
+      return null;
+    }
+    List<String> zones =
+        jdbc.queryForList("SELECT timezone FROM households WHERE id=?", String.class, referenceId);
+    if (zones.isEmpty()) {
+      return null;
+    }
+    ZoneId zone = ZoneId.of(zones.getFirst());
+    Period period = covering(referenceId, recipient, at.atZoneSameInstant(zone).toLocalDate());
+    if (period == null) {
+      return null;
+    }
+    // Back-to-back periods: the day after the last one.
+    LocalDate back = period.returnsOn();
+    for (Period next = covering(referenceId, recipient, back);
+        next != null;
+        next = covering(referenceId, recipient, back)) {
+      back = next.returnsOn();
+    }
+    return back.atTime(BACK_AT).atZone(zone).toOffsetDateTime();
+  }
+
+  /**
+   * After a member's away period changes (ended early, shortened, extended, set): their turn
+   * notices kept for their return (F32) go at the new return morning, or now if they're back.
+   */
+  public void rescheduleDeferred(UUID householdId, UUID userId) {
+    OffsetDateTime now = OffsetDateTime.now(java.time.ZoneOffset.UTC);
+    List<Object[]> rows =
+        jdbc.query(
+            """
+                SELECT id, type FROM notifications
+                WHERE recipient_user_id=? AND reference_type='HOUSEHOLD' AND reference_id=?
+                  AND status='PENDING' AND type IN ('CHORE_TURN_MOVED', 'CHORE_COVERING')
+                  AND scheduled_at > NOW()
+                """,
+            (rs, row) -> new Object[] {rs.getObject("id", UUID.class), rs.getString("type")},
+            userId,
+            householdId);
+    for (Object[] row : rows) {
+      OffsetDateTime back = deferUntil((String) row[1], "HOUSEHOLD", householdId, userId, now);
+      jdbc.update(
+          "UPDATE notifications SET scheduled_at=? WHERE id=? AND status='PENDING'",
+          back != null ? back : now,
+          row[0]);
+    }
   }
 
   /**

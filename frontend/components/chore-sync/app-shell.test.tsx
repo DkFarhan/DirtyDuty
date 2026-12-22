@@ -153,7 +153,7 @@ describe("authentication screens", () => {
     expect(window.location.search).toBe("")
   })
 
-  it("restores Privacy & Security only after auth is ready and removes the consumed screen parameter", async () => {
+  it("restores Privacy & security only after auth is ready and removes the consumed screen parameter", async () => {
     let resolveMe!: (response: Response) => void
     fetchMock.mockReturnValueOnce(new Promise((resolve) => (resolveMe = resolve)))
     fetchMock.mockResolvedValueOnce(
@@ -172,13 +172,13 @@ describe("authentication screens", () => {
     render(<AppShell />)
     expect(screen.getByRole("status", { name: "Starting DirtyDuty" })).toBeTruthy()
     expect(screen.getByText("Loading…").closest('[aria-hidden="true"]')).toBeTruthy()
-    expect(screen.queryByRole("heading", { name: "Privacy & Security" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Privacy & security" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull()
 
     resolveMe(jsonResponse(user))
 
     expect(
-      await screen.findByRole("heading", { name: "Privacy & Security" }, { timeout: 3_000 }),
+      await screen.findByRole("heading", { name: "Privacy & security" }, { timeout: 3_000 }),
     ).toBeTruthy()
     expect(screen.queryByText("Welcome!")).toBeNull()
     expect(window.location.search).toBe("")
@@ -271,7 +271,7 @@ describe("authentication screens", () => {
     expect(screen.getByRole("img", { name: "DirtyDuty" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Account & Privacy" }))
     expect(
-      await screen.findByRole("heading", { name: "Privacy & Security" }, { timeout: 3_000 }),
+      await screen.findByRole("heading", { name: "Privacy & security" }, { timeout: 3_000 }),
     ).toBeTruthy()
     expect(fetchMock).toHaveBeenCalledWith(
       "http://localhost:8080/api/auth/me",

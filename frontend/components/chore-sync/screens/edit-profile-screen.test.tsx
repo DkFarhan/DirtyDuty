@@ -53,9 +53,7 @@ describe("EditProfileScreen", () => {
     expect(screen.getByRole("heading", { name: "Edit profile", level: 1 })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "The name everyone sees." })).toBeTruthy()
     expect(screen.getByText("Update your display name across your shared home.")).toBeTruthy()
-    expect(
-      screen.getByText("Avatar uploads are coming soon. Your initial appears in the meantime."),
-    ).toBeTruthy()
+    expect(screen.queryByText(/Avatar uploads are coming soon/)).toBeNull()
     expect(screen.getByText("Email is read-only.")).toBeTruthy()
     expect(screen.getByText("Changes appear in your household after saving.")).toBeTruthy()
     const displayNameInput = screen.getByRole("textbox", { name: "Display name" })

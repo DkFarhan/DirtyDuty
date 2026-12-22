@@ -39,7 +39,8 @@ import org.springframework.stereotype.Service;
  *       themselves are then never sent.
  * </ol>
  *
- * The in-app rows are untouched throughout; grouped pushes are push-only.
+ * Grouped pushes are push-only. The in-app rows are untouched, except that a chore reminder that
+ * goes as itself is worded from the chore as it is then ({@link #currentWording}).
  */
 @Service
 public class QuietHoursRelease {
@@ -158,12 +159,16 @@ public class QuietHoursRelease {
     if (remaining.isEmpty()) {
       return;
     }
+    if (remaining.size() == 2) {
+      // The second goes later as itself through the retry path, which reads the row: word it now.
+      reword(remaining.get(1).item(), now);
+    }
     if (remaining.size() <= 2) {
       // The first goes now, in this run (the window has ended, so delivery doesn't hold it
       // again); the second 5 minutes after the window's end, or after now when released early.
       Held first = remaining.getFirst().item();
       OffsetDateTime base = first.heldUntil().isBefore(now) ? first.heldUntil() : now;
-      sendNow(first);
+      sendNow(first, now);
       if (remaining.size() == 2) {
         release(remaining.get(1).item(), base.plus(SECOND_PUSH_DELAY));
       }
@@ -273,7 +278,7 @@ public class QuietHoursRelease {
     }
     return switch (item.referenceType()) {
       case "CHORE_ASSIGNMENT" ->
-          DONE_WITH_YOU.equals(item.type())
+          DONE_WITH_YOU.equals(item.type()) || "CHORE_COMPLETED".equals(item.type())
               ? !choreStillDone(item)
               : isChore(item) && !choreStillTheirs(item);
       case "BOARD_POST" ->
@@ -308,7 +313,12 @@ public class QuietHoursRelease {
    * reassigned, moved again, done or cancelled), the push would be wrong, so it doesn't go.
    */
   private boolean namedChoreChanged(Held item) {
-    if (item.eventId() == null) {
+    return namedChoreChanged(item.eventId(), item.recipientId());
+  }
+
+  /** As above, for a notice's event and recipient (also used for notices kept until F32). */
+  boolean namedChoreChanged(UUID eventId, UUID recipientId) {
+    if (eventId == null) {
       return false;
     }
     return Boolean.TRUE.equals(
@@ -342,11 +352,14 @@ public class QuietHoursRelease {
                                          =CAST(ref->>'awayFrom' AS uuid))))))
                 """,
             Boolean.class,
-            item.eventId(),
-            item.recipientId()));
+            eventId,
+            recipientId));
   }
 
-  /** A "done with you" push applies while the chore is still done (Undo deletes it anyway). */
+  /**
+   * A "done" or "done with you" push applies while the chore is still done: one held overnight is
+   * dropped if the completion was undone (Undo also cancels it outright).
+   */
   private boolean choreStillDone(Held item) {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
@@ -494,8 +507,13 @@ public class QuietHoursRelease {
 
   // ---- Send ------------------------------------------------------------------------------------
 
-  /** It goes as itself, now, through the usual Web Push delivery. */
-  private void sendNow(Held item) {
+  /**
+   * It goes as itself, now, through the usual Web Push delivery, worded from the chore as it is now
+   * ({@link #currentWording}).
+   */
+  private void sendNow(Held item, OffsetDateTime now) {
+    // Stored on the row, so a retry of this push (which reads the row) says the same.
+    reword(item, now);
     jdbc.update(
         """
             UPDATE notification_deliveries
@@ -526,6 +544,94 @@ public class QuietHoursRelease {
                     java.util.Optional.ofNullable(rs.getObject("event_id", UUID.class))),
             item.id())
         .forEach(entry -> webPush.deliver(entry.getKey(), entry.getValue().orElse(null)));
+  }
+
+  /** Push-only wording for a held chore reminder, from the chore's state at release. */
+  record Wording(String title, String message) {}
+
+  /**
+   * A chore reminder held overnight is worded from the chore as it is when it goes, not as it was
+   * when it was held: past its deadline it says so ("Dishes is overdue"), and past a deadline set
+   * by "Needs doing" it still needs doing (F53). Null keeps the push's own wording. {@link #reword}
+   * stores it on the row (push and in-app card say the same).
+   */
+  Wording currentWording(Held item, OffsetDateTime now) {
+    if (!"CHORE_ASSIGNMENT".equals(item.referenceType())
+        || item.referenceId() == null
+        || !Set.of("CHORE_DUE_SOON", "CHORE_DUE_NOW", "CHORE_OVERDUE").contains(item.type())) {
+      return null;
+    }
+    Map<String, Object> chore = chore(item);
+    if (chore.isEmpty()
+        || chore.get("due_at") == null
+        || instant(chore.get("due_at")).isAfter(now)) {
+      return null;
+    }
+    String title = (String) chore.get("title_snapshot");
+    if (deadlineFromFlag(chore)) {
+      return new Wording(
+          title + " still needs doing",
+          flaggedBy(chore, item.recipientId()) + " asked for this to be done.");
+    }
+    return "CHORE_OVERDUE".equals(item.type())
+        ? null
+        : new Wording("Chore overdue", title + " is overdue.");
+  }
+
+  /** Stores the current wording on a push that will be sent later from its row. */
+  private void reword(Held item, OffsetDateTime now) {
+    Wording wording = currentWording(item, now);
+    if (wording == null) {
+      return;
+    }
+    // Push-only: the delivery goes from this row, so its text is set to what it will say. The
+    // in-app card shows the same, current, words.
+    jdbc.update(
+        "UPDATE notifications SET title=?, message=? WHERE id=?",
+        wording.title(),
+        wording.message(),
+        item.id());
+  }
+
+  /** "You", the flagger's first name, or "Someone" once they've left. */
+  private String flaggedBy(Map<String, Object> chore, UUID recipient) {
+    Object by = chore.get("flagged_by_user_id");
+    if (by == null) {
+      return "Someone";
+    }
+    if (recipient.equals(by)) {
+      return "You";
+    }
+    return jdbc
+        .queryForList(
+            """
+                SELECT u.display_name FROM users u
+                JOIN household_memberships m ON m.user_id=u.id AND m.status='ACTIVE'
+                JOIN chore_assignments a ON a.household_id=m.household_id AND a.id=?
+                WHERE u.id=?
+                """,
+            String.class,
+            chore.get("id"),
+            by)
+        .stream()
+        .findFirst()
+        .map(PersonNames::firstName)
+        .orElse("Someone");
+  }
+
+  private Map<String, Object> chore(Held item) {
+    return jdbc
+        .queryForList(
+            """
+                SELECT a.id, a.title_snapshot, a.due_at, h.timezone, a.kind_snapshot, a.status,
+                       a.flagged_at, a.flagged_by_user_id, a.metadata->>'flagDueAt' flag_due_at
+                FROM chore_assignments a
+                JOIN households h ON h.id=a.household_id WHERE a.id=?
+                """,
+            item.referenceId())
+        .stream()
+        .findFirst()
+        .orElse(Map.of());
   }
 
   /** It goes as itself at {@code at} (the retry path sends it then; it's no longer held). */
@@ -589,31 +695,45 @@ public class QuietHoursRelease {
 
   // ---- Grouped wording -------------------------------------------------------------------------
 
-  /** "Take out organic is overdue · Dishes due by 6 PM", or "…, plus 2 more chores today". */
+  /**
+   * The grouped chores push, most pressing first: overdue (or still needing doing), then due now,
+   * then due today by time, then newly assigned, then "done with you" news (F30). One or two are
+   * named in full ("Bins is overdue · Dishes due by 6:00 PM"); more name the first and count the
+   * rest ("Wash the dishes and 2 more today", "Bins is overdue, and 2 more today").
+   */
   String choresMessage(List<Held> chores) {
-    List<String> phrases = chores.stream().map(this::chorePhrase).toList();
-    if (phrases.size() <= 2) {
-      return String.join(" · ", phrases);
+    OffsetDateTime now = quietHours.now();
+    List<ChoreLine> lines =
+        chores.stream()
+            .map(item -> choreLine(item, now))
+            .sorted(
+                Comparator.comparingInt(ChoreLine::rank)
+                    .thenComparing(
+                        ChoreLine::dueAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(line -> line.item().createdAt()))
+            .toList();
+    int total = lines.stream().mapToInt(ChoreLine::count).sum();
+    if (lines.size() <= 2 && total == lines.size()) {
+      return String.join(" · ", lines.stream().map(ChoreLine::phrase).toList());
     }
-    return phrases.getFirst() + ", plus " + (phrases.size() - 1) + " more chores today";
+    if (lines.size() == 1) {
+      return lines.getFirst().phrase();
+    }
+    ChoreLine first = lines.getFirst();
+    String more = (total - 1) + " more today";
+    return first.rank() == 0 ? first.phrase() + ", and " + more : first.title() + " and " + more;
   }
 
-  private String chorePhrase(Held item) {
-    Map<String, Object> chore =
-        item.referenceId() == null
-            ? Map.of()
-            : jdbc
-                .queryForList(
-                    """
-                        SELECT a.title_snapshot, a.due_at, h.timezone, a.kind_snapshot, a.status,
-                               a.flagged_at, a.metadata->>'flagDueAt' flag_due_at
-                        FROM chore_assignments a
-                        JOIN households h ON h.id=a.household_id WHERE a.id=?
-                        """,
-                    item.referenceId())
-                .stream()
-                .findFirst()
-                .orElse(Map.of());
+  /** One chore in the grouped push: its name, how it's worded, and where it sorts. */
+  record ChoreLine(
+      Held item, String title, String phrase, int rank, OffsetDateTime dueAt, int count) {
+    ChoreLine(Held item, String title, String phrase, int rank, OffsetDateTime dueAt) {
+      this(item, title, phrase, rank, dueAt, 1);
+    }
+  }
+
+  private ChoreLine choreLine(Held item, OffsetDateTime now) {
+    Map<String, Object> chore = item.referenceId() == null ? Map.of() : chore(item);
     String title =
         !chore.isEmpty()
             ? (String) chore.get("title_snapshot")
@@ -630,20 +750,50 @@ public class QuietHoursRelease {
                     .findFirst()
                     .orElse(item.title())
                 : item.title();
-    return switch (item.type()) {
+    OffsetDateTime dueAt = chore.get("due_at") == null ? null : instant(chore.get("due_at"));
+    // Worded from the chore as it is now: a reminder held overnight may be past its deadline.
+    String type = item.type();
+    if (dueAt != null
+        && !dueAt.isAfter(now)
+        && ("CHORE_DUE_SOON".equals(type) || "CHORE_DUE_NOW".equals(type))) {
+      type = "CHORE_OVERDUE";
+    }
+    return switch (type) {
       // F53: a job whose deadline is when someone pressed "Needs doing" isn't late, it's wanted.
       case "CHORE_OVERDUE" ->
-          deadlineFromFlag(chore) ? title + " still needs doing" : title + " is overdue";
-      case "CHORE_DUE_NOW" -> title + " is due now";
-      case "CHORE_NEEDS_DOING" -> title + " needs doing";
+          new ChoreLine(
+              item,
+              title,
+              deadlineFromFlag(chore) ? title + " still needs doing" : title + " is overdue",
+              0,
+              dueAt);
+      case "CHORE_DUE_NOW" -> new ChoreLine(item, title, title + " is due now", 1, dueAt);
+      case "CHORE_NEEDS_DOING" -> new ChoreLine(item, title, title + " needs doing", 1, dueAt);
       // The notice's own title names who tapped: "Farhan marked Bins done with you".
       case DONE_WITH_YOU ->
-          item.title() != null && !item.title().isBlank() ? item.title() : title + " done with you";
+          new ChoreLine(
+              item,
+              title,
+              item.title() != null && !item.title().isBlank()
+                  ? item.title()
+                  : title + " done with you",
+              4,
+              null);
       case "CHORE_DUE_SOON" -> {
         String by = dueTime(chore);
-        yield by == null ? title + " is due soon" : title + " due by " + by;
+        yield new ChoreLine(
+            item, title, by == null ? title + " is due today" : title + " due by " + by, 2, dueAt);
       }
-      default -> title + " assigned to you";
+      default -> {
+        // A grouped "assigned" notice (F13) stands for every chore under it.
+        int followers =
+            AssignmentNoticeGroups.TYPE.equals(item.type())
+                ? AssignmentNoticeGroups.followers(jdbc, item.id())
+                : 0;
+        yield followers > 0
+            ? new ChoreLine(item, title, item.title(), 3, dueAt, 1 + followers)
+            : new ChoreLine(item, title, title + " assigned to you", 3, dueAt);
+      }
     };
   }
 
@@ -663,14 +813,21 @@ public class QuietHoursRelease {
         : (OffsetDateTime) value;
   }
 
+  /** "6:00 PM"; null when there's no time to show (an all-day chore or a job's backstop). */
   private static String dueTime(Map<String, Object> chore) {
     Object due = chore.get("due_at");
-    if (due == null) {
+    if (due == null || "AS_NEEDED".equals(chore.get("kind_snapshot"))) {
       return null;
     }
     OffsetDateTime at = instant(due);
     String zone = (String) chore.get("timezone");
-    return clock(at.atZoneSameInstant(ZoneId.of(zone == null ? "UTC" : zone)).toLocalTime());
+    LocalTime time = at.atZoneSameInstant(ZoneId.of(zone == null ? "UTC" : zone)).toLocalTime();
+    // Only an open copy's fallback deadline (no due time set) is the end of its day.
+    boolean fallback =
+        chore.get("kind_snapshot") != null
+            && !"CALENDAR".equals(chore.get("kind_snapshot"))
+            && time.equals(LocalTime.of(23, 59));
+    return fallback ? null : clock(time);
   }
 
   /** "6:00 PM", "6:30 PM": the shared reminder clock. */

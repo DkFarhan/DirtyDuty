@@ -1064,15 +1064,13 @@ export function buildQuickRequest(
 // ---------------------------------------------------------------------------------------------
 // Labels
 
-/** "8 PM", "8:30 PM". */
+/** "8:00 PM", "8:30 PM" for a wall-clock "20:00", as formatClockTime words a time. */
 export function clockLabel(time: string) {
   const [hour, minute] = time.split(":").map(Number)
   if (!Number.isInteger(hour) || !Number.isInteger(minute)) return time
   const suffix = hour < 12 ? "AM" : "PM"
   const twelve = hour % 12 === 0 ? 12 : hour % 12
-  return minute === 0
-    ? `${twelve} ${suffix}`
-    : `${twelve}:${String(minute).padStart(2, "0")} ${suffix}`
+  return `${twelve}:${String(minute).padStart(2, "0")} ${suffix}`
 }
 
 export function ordinalDay(day: number) {

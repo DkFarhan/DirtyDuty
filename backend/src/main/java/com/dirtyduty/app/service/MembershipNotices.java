@@ -283,7 +283,10 @@ public class MembershipNotices {
           String awayName =
               jdbc.query(
                   "SELECT display_name FROM users WHERE id=?",
-                  rs -> rs.next() ? rs.getString(1) : MemberNames.FORMER_MEMBER,
+                  rs ->
+                      rs.next()
+                          ? com.dirtyduty.app.notification.PersonNames.firstName(rs.getString(1))
+                          : MemberNames.FORMER_MEMBER,
                   awayUserId);
           covering(householdId, awayUserId, awayName, previous, covers, actorId);
         });

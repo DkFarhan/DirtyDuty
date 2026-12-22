@@ -23,12 +23,25 @@ public class NotificationEngine {
   }
 
   public void process(NotificationEvent event, UUID eventId) {
-    for (NotificationMessage message : generator.generate(event, eventId)) {
+    for (NotificationMessage generated : generator.generate(event, eventId)) {
+      NotificationMessage message = generated;
       // Away mode: no chore notifications for an away member's away days (E10).
       OffsetDateTime at =
           message.scheduledAt() == null
               ? OffsetDateTime.now(ZoneOffset.UTC)
               : message.scheduledAt();
+      // Except covering and "your turn moved": those wait for the morning they're back (F32).
+      OffsetDateTime back =
+          awayPeriods.deferUntil(
+              message.type(),
+              message.referenceType(),
+              message.referenceId(),
+              message.recipientUserId(),
+              at);
+      if (back != null) {
+        message = message.scheduledFor(back);
+        at = back;
+      }
       if (awayPeriods.suppresses(
           message.type(),
           message.referenceType(),

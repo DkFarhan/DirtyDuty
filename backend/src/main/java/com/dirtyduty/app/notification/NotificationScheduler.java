@@ -844,12 +844,18 @@ public class NotificationScheduler {
 
     for (PendingNotification item : pending) {
       NotificationMessage message = item.toMessage();
+      // A notice kept for someone's return (F32) whose away period was extended waits for the new
+      // return morning instead of being dropped.
+      if (!turnNoticeOutdated(item) && deferAgain(item)) {
+        continue;
+      }
       if (!isEnabled(item)
           || !isAssignmentActive(item)
           || !isBoardReminderLive(item)
           || !isBoardListPushLive(item)
           || !membershipExitCleanupService.isRecipientActiveForNotification(item.id())
-          || isHeldForAway(item)) {
+          || isHeldForAway(item)
+          || turnNoticeOutdated(item)) {
         cancelNotification(item.id());
         continue;
       }
@@ -1110,6 +1116,55 @@ public class NotificationScheduler {
   }
 
   /** An away member gets no chore notifications for their away days (E10). */
+  /**
+   * A covering or "your turn moved" notice kept for the person's return (F32) goes only while every
+   * turn it names is still theirs to do; otherwise (done, over, given back, moved again) it's
+   * dropped.
+   */
+  private boolean turnNoticeOutdated(PendingNotification item) {
+    if (!"CHORE_TURN_MOVED".equals(item.type()) && !"CHORE_COVERING".equals(item.type())) {
+      return false;
+    }
+    if (quietHoursRelease.namedChoreChanged(item.eventId(), item.recipientUserId())) {
+      return true;
+    }
+    // A calendar turn whose day has already passed in the household's zone is over, done or not.
+    // An open copy ("when needed", after completion) stays open past its day until it's done,
+    // and a done or moved one is caught by namedChoreChanged above.
+    return item.eventId() != null
+        && Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                """
+                    SELECT EXISTS (
+                        SELECT 1 FROM notification_events e
+                        CROSS JOIN LATERAL jsonb_array_elements(e.chore_refs) ref
+                        JOIN chore_assignments a ON a.id=CAST(ref->>'occurrenceId' AS uuid)
+                        JOIN households h ON h.id=a.household_id
+                        WHERE e.id=? AND e.chore_refs IS NOT NULL
+                          AND COALESCE(a.kind_snapshot, 'CALENDAR')='CALENDAR'
+                          AND a.scheduled_for < CAST(NOW() AT TIME ZONE h.timezone AS date))
+                    """,
+                Boolean.class,
+                item.eventId()));
+  }
+
+  /** Moves a deferred turn notice to the recipient's new return morning, if they're still away. */
+  private boolean deferAgain(PendingNotification item) {
+    OffsetDateTime back =
+        awayPeriods.deferUntil(
+            item.type(),
+            item.referenceType(),
+            item.referenceId(),
+            item.recipientUserId(),
+            OffsetDateTime.now(ZoneOffset.UTC));
+    if (back == null) {
+      return false;
+    }
+    jdbc.update(
+        "UPDATE notifications SET scheduled_at=? WHERE id=? AND status='PENDING'", back, item.id());
+    return true;
+  }
+
   private boolean isHeldForAway(PendingNotification item) {
     return awayPeriods.suppresses(
         item.type(),

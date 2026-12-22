@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   clockIn,
   dayKeyIn,
+  dueClockTime,
   formatClockTime,
   formatDateTime,
   formatHour,
@@ -10,6 +11,7 @@ import {
   formatMonthYear,
   formatRelativeDays,
   formatShortDate,
+  formatTimeZoneName,
   formatWeekdayDate,
   formatWeekdayShort,
   hourIn,
@@ -113,5 +115,40 @@ describe("bad input", () => {
     expect(formatMediumDate("2026-13-01", "UTC")).toBe("2026-13-01")
     expect(formatMediumDate("2026-02-30", "UTC")).toBe("2026-02-30")
     expect(formatMediumDate("2026-02-28", "UTC")).toBe("Feb 28, 2026")
+  })
+})
+
+describe("dueClockTime", () => {
+  const zone = "America/Los_Angeles"
+
+  it("words a set due time with minutes", () => {
+    expect(dueClockTime("2026-12-16T04:00:00Z", zone)).toBe("8:00 PM")
+    expect(dueClockTime("2026-12-16T15:30:00Z", zone, "CALENDAR")).toBe("7:30 AM")
+  })
+
+  it("shows no time for an all-day chore: no deadline, or an open copy's end-of-day fallback", () => {
+    expect(dueClockTime(null, zone, "CALENDAR")).toBeNull()
+    expect(dueClockTime("2026-12-17T07:59:00Z", zone, "AFTER_COMPLETION")).toBeNull()
+  })
+
+  it("shows a calendar chore's explicit 11:59 PM", () => {
+    expect(dueClockTime("2026-12-17T07:59:00Z", zone, "CALENDAR")).toBe("11:59 PM")
+    expect(dueClockTime("2026-12-17T07:59:00Z", zone)).toBe("11:59 PM")
+  })
+
+  it("shows no time for a When needed backstop", () => {
+    expect(dueClockTime("2026-12-16T19:47:00Z", zone, "AS_NEEDED")).toBeNull()
+  })
+})
+
+describe("formatTimeZoneName", () => {
+  it("names a zone the way people say it", () => {
+    expect(formatTimeZoneName("America/Los_Angeles")).toBe("Pacific Time (Los Angeles)")
+    expect(formatTimeZoneName("Europe/London")).toMatch(/\(London\)$/)
+  })
+
+  it("falls back to the IANA id", () => {
+    expect(formatTimeZoneName("Not/AZone")).toBe("Not/AZone")
+    expect(formatTimeZoneName("")).toBe("")
   })
 })

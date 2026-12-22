@@ -1286,11 +1286,6 @@ public class OccurrenceService {
                 schedule.getHousehold().getId()));
     List<UUID> recipients =
         participantIds(schedule).stream().filter(activeMembers::contains).distinct().toList();
-    boolean rotating =
-        schedule.getAssignmentStrategy() == AssignmentStrategy.ROUND_ROBIN
-            || schedule.getAssignmentStrategy() == AssignmentStrategy.RANDOM
-            || schedule.getAssignmentStrategy() == AssignmentStrategy.BALANCED;
-
     for (UUID userId : recipients) {
       int inserted =
           jdbc.update(
@@ -1303,25 +1298,9 @@ public class OccurrenceService {
       if (inserted == 1) {
         Map<String, String> variables = new LinkedHashMap<>();
         variables.put("chore_name", schedule.getChore().getTitle());
-        if (schedule.getKind() == ScheduleKind.AS_NEEDED) {
-          variables.put("notification_title", "New shared job");
-          variables.put(
-              "notification_message",
-              schedule.getChore().getTitle()
-                  + " is now a shared household job. We'll let you know when it's your turn and it needs doing.");
-        } else if (schedule.getAssignmentStrategy() == AssignmentStrategy.FIXED) {
-          variables.put("notification_title", fixedRecurringAnnouncementTitle(schedule));
-          variables.put(
-              "notification_message",
-              schedule.getChore().getTitle()
-                  + " has been added to your recurring chores. You'll receive reminders before each due date.");
-        } else if (rotating) {
-          variables.put("notification_title", "New rotating chore assigned");
-          variables.put(
-              "notification_message",
-              schedule.getChore().getTitle()
-                  + " has been added to your rotating chores. We'll remind you when it's your turn.");
-        }
+        AssignmentNotice notice = assignmentNotice(schedule);
+        variables.put("notification_title", notice.title());
+        variables.put("notification_message", notice.message());
         notificationEventService.publish(
             new NotificationEvent(
                 "CHORE_ASSIGNED",
@@ -1336,7 +1315,56 @@ public class OccurrenceService {
     }
   }
 
-  private String fixedRecurringAnnouncementTitle(ChoreSchedule schedule) {
+  /** The wording of a recurring chore's "assigned to you" notice. */
+  record AssignmentNotice(String title, String message) {}
+
+  /**
+   * "New … chore assigned" worded by how the chore is assigned (F12), in one voice ("We'll remind
+   * you…"): a shared job, specific people, take turns, week by week, mix it up or balanced.
+   */
+  static AssignmentNotice assignmentNotice(ChoreSchedule schedule) {
+    String chore = schedule.getChore().getTitle();
+    if (schedule.getKind() == ScheduleKind.AS_NEEDED) {
+      return new AssignmentNotice(
+          "New shared job",
+          chore
+              + " is now a shared household job. We'll let you know when it's your turn and it"
+              + " needs doing.");
+    }
+    AssignmentStrategy strategy = schedule.getAssignmentStrategy();
+    if (strategy == AssignmentStrategy.ROUND_ROBIN
+        && RotationConfig.weeks(schedule.getStrategyConfig()) != null) {
+      return new AssignmentNotice(
+          "New week-by-week chore",
+          "You're in the week-by-week rotation for "
+              + chore
+              + ". We'll remind you when it's your week.");
+    }
+    return switch (strategy) {
+      case ROUND_ROBIN ->
+          new AssignmentNotice(
+              "New chore to take turns on",
+              "You're taking turns on " + chore + ". We'll remind you when it's your turn.");
+      case RANDOM ->
+          new AssignmentNotice(
+              "New mix-it-up chore",
+              "You're in the mix for "
+                  + chore
+                  + ". Each time it's picked at random; we'll remind you when it's yours.");
+      case BALANCED ->
+          new AssignmentNotice(
+              "New balanced chore",
+              "You're in the rotation for "
+                  + chore
+                  + ". It goes to whoever has done least lately; we'll remind you when it's yours.");
+      default ->
+          new AssignmentNotice(
+              fixedRecurringAnnouncementTitle(schedule),
+              "You're on " + chore + ". We'll remind you before each due date.");
+    };
+  }
+
+  private static String fixedRecurringAnnouncementTitle(ChoreSchedule schedule) {
     if (schedule.getKind() != ScheduleKind.CALENDAR) {
       return "New repeating chore assigned";
     }
@@ -3011,7 +3039,10 @@ public class OccurrenceService {
   }
 
   static String doneWithYouTitle(String tapper, String chore) {
-    return tapper + " marked " + chore + " done with you";
+    return com.dirtyduty.app.notification.PersonNames.firstName(tapper)
+        + " marked "
+        + chore
+        + " done with you";
   }
 
   /**
@@ -3020,7 +3051,7 @@ public class OccurrenceService {
    */
   static String doneWithYouMessage(int credited, boolean progressEnabled) {
     if (!progressEnabled) {
-      return "Thanks for pitching in";
+      return "Done together. Thanks for pitching in";
     }
     return credited > 2 ? "You all got the points" : "You both got the points";
   }
@@ -3230,7 +3261,9 @@ public class OccurrenceService {
 
     if (copyToRemove != null) {
       // It never happened: its "your turn" lines go too (deliveries cascade), as do its
-      // assignees, step ticks and requests (ON DELETE CASCADE).
+      // assignees, step ticks and requests (ON DELETE CASCADE). Other chores grouped under its
+      // "assigned" notice (F13) show on their own again.
+      com.dirtyduty.app.notification.AssignmentNoticeGroups.releaseGroupsLedBy(jdbc, copyToRemove);
       jdbc.update(
           "DELETE FROM notifications WHERE reference_type='CHORE_ASSIGNMENT' AND reference_id=?",
           copyToRemove);
@@ -4486,6 +4519,8 @@ public class OccurrenceService {
   }
 
   private void cancelPendingNotifications(UUID assignmentId) {
+    // A grouped "assigned" push not yet sent goes on for the chores still to do (F13).
+    com.dirtyduty.app.notification.AssignmentNoticeGroups.handOverUnsentPush(jdbc, assignmentId);
     jdbc.update(
         """
                 UPDATE notifications SET status='CANCELLED'
@@ -4494,10 +4529,11 @@ public class OccurrenceService {
         assignmentId);
     jdbc.update(
         """
-                UPDATE notification_deliveries d SET status='CANCELLED'
+                UPDATE notification_deliveries d
+                SET status='CANCELLED', quiet_held_until=NULL, next_attempt_at=NULL
                 FROM notifications n
                 WHERE d.notification_id=n.id AND n.reference_type='CHORE_ASSIGNMENT'
-                  AND n.reference_id=? AND d.status='PENDING'
+                  AND n.reference_id=? AND d.status IN ('PENDING','FAILED')
                 """,
         assignmentId);
     jdbc.update(

@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useClearErrorOnReconnect } from "@/lib/household/use-clear-error-on-reconnect"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useProgressMoments } from "@/lib/progress/moments-context"
 import { ApiError } from "@/lib/auth/api"
@@ -78,6 +79,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [notificationCountError, setNotificationCountError] = useState<string | null>(null)
   const [cardFeedbackState, setCardFeedback] = useState<CardFeedback | null>(null)
+  useClearErrorOnReconnect(cardFeedbackState, setCardFeedback)
   const [completingIds, setCompletingIds] = useState<Set<string>>(() => new Set())
   const [flaggingIds, setFlaggingIds] = useState<Set<string>>(() => new Set())
   const [inviteHousehold, setInviteHousehold] = useState<Household | null>(null)

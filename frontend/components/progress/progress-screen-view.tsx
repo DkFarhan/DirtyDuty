@@ -17,6 +17,7 @@ import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useCountUp, useFillFrom } from "@/lib/progress/motion"
 import {
   closesLabel,
+  WEEK_CLOSES,
   faceFor,
   formatThousands,
   headerEyebrow,
@@ -116,7 +117,7 @@ function Header({
         {weekStart ? headerEyebrow(householdName, weekStart) : householdName.toUpperCase()}
       </p>
       <h1 className={styles.title}>Progress.</h1>
-      <p className={styles.subtitle}>This week closes Monday at noon.</p>
+      <p className={styles.subtitle}>{WEEK_CLOSES}.</p>
       {me && (
         <HeaderRing
           counted={me.thisWeek.counted}
@@ -767,7 +768,7 @@ function FirstMedalCard({ trophy }: { trophy: ProgressTrophyCase }) {
     <EmptyCard
       art={<MedalArt className={styles.trophyLocked} icon={Lock} locked size={48} />}
       body={body}
-      title="Your first medal is close"
+      title={closest && closest.current > 0 ? "Your first medal is close" : "Your first medal"}
     />
   )
 }

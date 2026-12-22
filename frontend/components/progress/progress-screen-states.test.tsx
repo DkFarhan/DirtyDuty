@@ -60,7 +60,8 @@ describe("Progress tab states", () => {
   it("a new member's first week shows the empty ranking, medal and history cards", () => {
     renderScenario("new-member")
     expect(screen.getByText("You’re not on the board yet")).toBeTruthy()
-    expect(screen.getByText("Your first medal is close")).toBeTruthy()
+    expect(screen.getByText("Your first medal")).toBeTruthy()
+    expect(screen.queryByText("Your first medal is close")).toBeNull()
     expect(screen.getByText("Your history starts this week")).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Better together" })).toBeNull()
   })
