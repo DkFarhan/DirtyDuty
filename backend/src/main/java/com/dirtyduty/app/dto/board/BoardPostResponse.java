@@ -11,7 +11,8 @@ import java.util.UUID;
  * A board post as one viewer sees it. {@code authorDisplayName} is "Former member" once the author
  * has left or deleted their account. Seen counts leave the author out: {@code audienceCount} is the
  * active members other than the author. {@code thanks} (Progress phase 7) is set on a fixed problem
- * while the household has Progress on.
+ * while the household has Progress on. {@code series} is set while the post belongs to a repeating
+ * event that is still running (null once it was stopped, and for posts that don't repeat).
  */
 public record BoardPostResponse(
     UUID id,
@@ -40,7 +41,8 @@ public record BoardPostResponse(
     int audienceCount,
     List<BoardReaderResponse> readers,
     Viewer viewer,
-    ThanksSummary thanks) {
+    ThanksSummary thanks,
+    BoardPostSeriesResponse series) {
 
   /**
    * What the viewer has done and may do. {@code remindAgainAt} is set while Remind is cooling down.

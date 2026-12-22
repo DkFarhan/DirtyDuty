@@ -302,6 +302,76 @@ class QuietHoursIntegrationTest {
   }
 
   @Test
+  void undoingTheChoreThatHandedItsGroupOverNamesItAgainInTheNewLeader() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID first = assignment("Wash the dishes", ana, null);
+    UUID second = assignment("Mop floors", ana, null);
+    new TransactionTemplate(transactionManager)
+        .executeWithoutResult(
+            status -> {
+              assigned(first, ana);
+              assigned(second, ana);
+            });
+    // Done overnight: the held push and the group go to Mop floors, which only names itself.
+    occurrenceService.complete(householdId, first, auth(ana));
+    assertThat(inApp(second, ana)).isEqualTo("SENT");
+    assertThat(groupedInto(first, ana)).isEqualTo(notice(second, ana));
+
+    occurrenceService.uncomplete(householdId, first, auth(ana));
+    assertThat(
+            jdbc.queryForMap(
+                "SELECT title, message FROM notifications WHERE id=?", notice(second, ana)))
+        .containsEntry("title", "2 new chores assigned to you")
+        .containsEntry(
+            "message",
+            "Mop floors and Wash the dishes. We'll remind you when each one is yours to do.");
+    assertThat(inApp(first, ana)).isEqualTo("CANCELLED");
+  }
+
+  @Test
+  void undoingAChoreWhoseGroupHasNoLiveLeaderShowsItsNoticeOnItsOwn() {
+    at(LocalDateTime.of(2030, 3, 13, 12, 0), TORONTO);
+    UUID first = assignment("Wash the dishes", ana, null);
+    UUID second = assignment("Mop floors", ana, null);
+    new TransactionTemplate(transactionManager)
+        .executeWithoutResult(
+            status -> {
+              assigned(first, ana);
+              assigned(second, ana);
+            });
+    assertThat(groupedInto(second, ana)).isEqualTo(notice(first, ana));
+    occurrenceService.complete(householdId, second, auth(ana));
+    // Its leader is no longer shown (cancelled since).
+    jdbc.update("UPDATE notifications SET status='CANCELLED' WHERE id=?", notice(first, ana));
+
+    occurrenceService.uncomplete(householdId, second, auth(ana));
+    assertThat(
+            jdbc.queryForMap(
+                "SELECT status, grouped_into_id, read_at FROM notifications WHERE id=?",
+                notice(second, ana)))
+        .containsEntry("status", "SENT")
+        .containsEntry("grouped_into_id", null)
+        .containsEntry("read_at", null);
+  }
+
+  private UUID notice(UUID chore, UUID recipient) {
+    return jdbc.queryForObject(
+        "SELECT id FROM notifications WHERE reference_id=? AND recipient_user_id=?"
+            + " AND type='CHORE_ASSIGNED'",
+        UUID.class,
+        chore,
+        recipient);
+  }
+
+  private UUID groupedInto(UUID chore, UUID recipient) {
+    return jdbc.queryForObject(
+        "SELECT grouped_into_id FROM notifications WHERE id=?",
+        UUID.class,
+        notice(chore, recipient));
+  }
+
+  @Test
   void aSingleAssignmentIsNotGrouped() {
     at(LocalDateTime.of(2030, 3, 13, 12, 0), TORONTO);
     assigned(assignment("Wash the dishes", ana, null), ana);

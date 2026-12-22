@@ -6,16 +6,19 @@ import { useEffect, useId, useRef, useState } from "react"
 import {
   Bell,
   BellRing,
+  CalendarX2,
   Check,
   ChevronRight,
   Eye,
   Hand,
   ListChecks,
   Pencil,
+  Repeat,
   Trash2,
 } from "lucide-react"
 import { ApiError } from "@/lib/auth/api"
-import { boardApi, type BoardPost } from "@/lib/board/api"
+import { boardApi, type BoardPost, type DeleteScope } from "@/lib/board/api"
+import { seriesLabel } from "@/lib/board/repeat"
 import {
   heroEyebrow,
   initialOf,
@@ -25,6 +28,7 @@ import {
   unseenReaders,
 } from "@/lib/board/board-view"
 import { choreDueForEvent } from "@/lib/board/post-form"
+import { shortDate } from "@/lib/household/chore-quick-form"
 import { TYPE_LABELS } from "@/lib/board/post-suggestions"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { householdBoardResource, useDataSync } from "@/lib/data-sync/data-sync-context"
@@ -33,6 +37,7 @@ import { finishedLine } from "@/lib/progress/thanks"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import { useHouseholds } from "@/lib/household/household-context"
 import { TYPE_ICONS } from "../board/post-sheets"
+import { ScopeSheet } from "../board/scope-sheet"
 import {
   HouseholdLiveDesignHeader,
   type PreviewTheme,
@@ -42,7 +47,7 @@ import designStyles from "../redesign/household-secondary-design-preview.module.
 import formStyles from "../chore-form/chore-form.module.css"
 import styles from "../board/board-post-form.module.css"
 
-type Action = "got-it" | "handle" | "release" | "fix" | "remind" | "delete"
+type Action = "got-it" | "handle" | "release" | "fix" | "remind" | "delete" | "stop"
 
 /** Board details (B4): what was posted, who has seen it, and what can be done with it. */
 export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
@@ -69,7 +74,7 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
 
   useDialogFocus(
     deleteRef,
-    confirmDelete,
+    confirmDelete && !post?.series,
     () => setConfirmDelete(false),
     () => document.querySelector<HTMLElement>("[data-board-delete]"),
   )
@@ -215,6 +220,14 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
       </button>
     </div>
   )
+  const repeatLabel = post.series ? seriesLabel(post.series) : null
+  const removeScoped = (scope: DeleteScope) =>
+    void run(scope === "STOP" ? "stop" : "delete", async () => {
+      if (scope !== "STOP") return boardApi.remove(id, post.id, scope)
+      await boardApi.remove(id, post.id, scope)
+      // Stopping keeps this post: show it again without its repeat.
+      return boardApi.get(id, post.id)
+    })
   const showActions = active && (admin || post.viewer.canEdit || (problem && post.handlerUserId))
 
   return (
@@ -258,6 +271,14 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
             )}
             summary={post.thanks}
           />
+        )}
+        {repeatLabel && (
+          <p className={styles.detailRepeat}>
+            <span className={styles.repeatChip} data-testid="board-repeat-chip">
+              <Repeat aria-hidden="true" size={13} strokeWidth={2.2} />
+              {repeatLabel}
+            </span>
+          </p>
         )}
         {post.details && (
           <section aria-label="Details" className={formStyles.card}>
@@ -419,7 +440,46 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         </div>
       )}
 
-      {confirmDelete && (
+      {confirmDelete && post.series && (
+        <ScopeSheet<DeleteScope>
+          busy={busy !== null}
+          eyebrow={`Repeating event${post.eventDate ? ` · ${shortDate(post.eventDate)}` : ""}`}
+          onChoose={removeScoped}
+          onClose={() => setConfirmDelete(false)}
+          options={[
+            {
+              value: "THIS",
+              icon: <CalendarX2 size={20} />,
+              title: "Delete just this one",
+              hint: "The next date appears on the board.",
+              danger: true,
+            },
+            ...(post.series.canEdit
+              ? [
+                  {
+                    value: "ALL_FUTURE" as const,
+                    icon: <Trash2 size={20} />,
+                    title: "Delete this and all future",
+                    hint: "The repeat ends. Past dates stay.",
+                    danger: true,
+                  },
+                  {
+                    value: "STOP" as const,
+                    icon: <Repeat size={20} />,
+                    title: "Stop repeating",
+                    hint: "This post stays. No more dates after it.",
+                  },
+                ]
+              : []),
+          ]}
+          returnFocusTo={() => document.querySelector<HTMLElement>("[data-board-delete]")}
+          subtitle="This event repeats. Delete this date only, or end the repeat?"
+          theme={theme}
+          title={post.title}
+        />
+      )}
+
+      {confirmDelete && !post.series && (
         <div className={formStyles.dialogBackdrop} role="presentation">
           <section
             aria-labelledby="board-delete-title"

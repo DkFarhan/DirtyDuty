@@ -25,6 +25,9 @@ export type PostFormValues = {
   pinned: boolean
   /** New posts only: notifies everyone even during quiet hours. */
   urgent: boolean
+  /** Events only: the repeat's rule (null: doesn't repeat) and its last date ("" when none). */
+  repeatRule: string | null
+  repeatEndsOn: string
   touched: PostField[]
 }
 
@@ -40,6 +43,8 @@ export function initialPostValues(): PostFormValues {
     recipients: [],
     pinned: false,
     urgent: false,
+    repeatRule: null,
+    repeatEndsOn: "",
     touched: [],
   }
 }
@@ -61,6 +66,8 @@ export function valuesFromPost(post: BoardPost): PostFormValues {
     recipients: post.recipientUserIds,
     pinned: post.pinned,
     urgent: post.urgent ?? false,
+    repeatRule: post.series?.rule ?? null,
+    repeatEndsOn: post.series?.endsOn ?? "",
     // An existing post's fields are the author's own: suggestions never overwrite them.
     touched: ["type", "details"],
   }
@@ -96,6 +103,25 @@ export function applyPostSuggestion(
 
 export type PostFormError = { field: "title" | "when" | "notify"; message: string }
 
+/** The event repeats (only events can). */
+export function isRepeating(values: Pick<PostFormValues, "type" | "repeatRule">) {
+  return values.type === "EVENT" && values.repeatRule !== null
+}
+
+/**
+ * An edit that only "This and all future" can make for a date of a repeating event: a new repeat
+ * or end, turning it off, or no longer an event.
+ */
+export function changesTheSeries(values: PostFormValues, original: BoardPost | null) {
+  const series = original?.series
+  if (!series) return false
+  return (
+    values.type !== "EVENT" ||
+    values.repeatRule !== series.rule ||
+    values.repeatEndsOn !== (series.endsOn ?? "")
+  )
+}
+
 /** The request for the form, or the first thing to fix. */
 export function buildPostRequest(
   values: PostFormValues,
@@ -129,6 +155,7 @@ export function buildPostRequest(
     return { error: { field: "notify", message: "Pick at least one person to notify." } }
   }
   const details = values.details.trim()
+  const repeating = event && values.repeatRule !== null
   return {
     request: {
       type,
@@ -137,11 +164,19 @@ export function buildPostRequest(
       eventDate: event ? values.eventDate : null,
       startTime: event && values.startTime ? values.startTime : null,
       endTime: event && values.startTime && values.endTime ? values.endTime : null,
-      pinned: values.pinned,
+      // A repeating event can't be pinned.
+      pinned: values.pinned && !repeating,
       notifyMode: values.notifyMode,
       recipientUserIds: values.notifyMode === "PICKED" ? values.recipients : [],
       // Urgent is about the creation push, so it's set once, when posting.
       ...(original ? {} : { urgent: values.urgent }),
+      // Sent when it repeats, or to stop a series ("Doesn't repeat"); absent means no repeat.
+      ...(repeating || original?.series
+        ? {
+            repeatRule: repeating ? values.repeatRule : null,
+            repeatEndsOn: repeating && values.repeatEndsOn ? values.repeatEndsOn : null,
+          }
+        : {}),
     },
   }
 }

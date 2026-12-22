@@ -11,6 +11,7 @@ import {
   Phone,
   Pin,
   Plus,
+  Repeat,
   Siren,
   StickyNote,
   Trash2,
@@ -18,6 +19,7 @@ import {
   Wrench,
 } from "lucide-react"
 import type { BoardPost } from "@/lib/board/api"
+import { seriesLabel } from "@/lib/board/repeat"
 import {
   dateBlock,
   eventEyebrow,
@@ -156,6 +158,20 @@ function UrgentChip({ post }: { post: BoardPost }) {
   ) : null
 }
 
+/** "Repeats every month on the 1st": shown on a date of a repeating event (C1). */
+export function RepeatChip({ post, className }: { post: BoardPost; className?: string }) {
+  const label = post.series ? seriesLabel(post.series) : null
+  return label ? (
+    <span
+      className={className ? `${styles.chip} ${className}` : `${styles.chip} ${styles.repeatChip}`}
+      data-testid="board-repeat-chip"
+    >
+      <Repeat aria-hidden="true" size={13} strokeWidth={2.2} />
+      {label}
+    </span>
+  ) : null
+}
+
 function Edited({ post }: { post: BoardPost }) {
   return post.editedAt ? <span className={styles.edited}> · Edited</span> : null
 }
@@ -282,6 +298,7 @@ function EventCard(props: CardProps) {
           </div>
           <Title onOpenPost={onOpenPost} post={post} />
           {post.details && <p className={styles.details}>{post.details}</p>}
+          <RepeatChip post={post} />
         </div>
       </div>
       <div className={styles.meta}>

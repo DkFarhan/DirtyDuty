@@ -2751,7 +2751,7 @@ public class OccurrenceService {
         weekSnapshots.readLive(householdId, zone, ProgressWeeks.openWeek(now, zone), now);
     return jdbc.query(
         """
-            SELECT m.user_id, u.display_name, m.role, m.joined_at,
+            SELECT m.user_id, u.display_name, m.role, m.joined_at, m.created_at,
                 aw.starts_on away_starts_on, aw.ends_on away_ends_on
             FROM household_memberships m JOIN users u ON u.id=m.user_id
             LEFT JOIN LATERAL (
@@ -2769,6 +2769,7 @@ public class OccurrenceService {
               rs.getString("display_name"),
               HouseholdRole.valueOf(rs.getString("role")),
               rs.getObject("joined_at", OffsetDateTime.class),
+              rs.getObject("created_at", OffsetDateTime.class),
               counts.assignedCount(),
               counts.completedCount(),
               rs.getObject("away_starts_on", LocalDate.class),
@@ -3287,6 +3288,8 @@ public class OccurrenceService {
         householdId);
     // "Done" notifications still waiting (quiet hours) never go; reminders are planned again.
     cancelPendingNotifications(assignmentId);
+    // To do again: its "assigned" notice names it again, in its group or on its own (F13).
+    com.dirtyduty.app.notification.AssignmentNoticeGroups.renameAfterUndo(jdbc, assignmentId);
     // "Done with you" didn't happen either: its in-app line goes too, with any push not yet sent
     // (deliveries and push targets cascade).
     jdbc.update(

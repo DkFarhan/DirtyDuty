@@ -82,16 +82,17 @@ class DefaultNotificationGeneratorTest {
     UUID userId = UUID.randomUUID();
     NotificationEvent event =
         new NotificationEvent(
-            "INVITE_ACCEPTED",
+            "BOARD_POST_REMIND",
             UUID.randomUUID(),
             null,
-            "INVITATION",
+            "BOARD_POST",
             UUID.randomUUID(),
-            "HOUSEHOLD_UPDATE",
+            "BOARD",
             Map.of(),
             List.of(userId));
     when(resolver.resolve(event, userId))
-        .thenReturn(new NotificationTemplateResolver.ResolvedTemplate("Accepted", "Accepted"));
+        .thenReturn(
+            new NotificationTemplateResolver.ResolvedTemplate("Have you seen this?", "Read it"));
 
     assertThat(generator.generate(event, UUID.randomUUID()).getFirst().deduplicationKey())
         .isEqualTo(generator.generate(event, UUID.randomUUID()).getFirst().deduplicationKey());

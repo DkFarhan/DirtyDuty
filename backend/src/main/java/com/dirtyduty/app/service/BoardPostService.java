@@ -3,6 +3,7 @@ package com.dirtyduty.app.service;
 import com.dirtyduty.app.dto.board.BoardMemberResponse;
 import com.dirtyduty.app.dto.board.BoardPostRequest;
 import com.dirtyduty.app.dto.board.BoardPostResponse;
+import com.dirtyduty.app.dto.board.BoardPostSeriesResponse;
 import com.dirtyduty.app.dto.board.BoardReaderResponse;
 import com.dirtyduty.app.dto.board.BoardResponse;
 import com.dirtyduty.app.dto.progress.ThanksSummary;
@@ -53,8 +54,16 @@ import org.springframework.transaction.annotation.Transactional;
  * Past for 30 days. Away mode's heads-up stays until its {@code active_until} day has ended instead
  * of for 7 days.
  *
+ * <p>Repeating events (C1). A series ({@code board_post_series}) holds what its dates look like;
+ * only its next date exists as a post. When a series has no post that isn't Past (its post went
+ * Past, or was deleted with "Just this one"), the first rule date after {@code current_on} that
+ * isn't behind today becomes its post: on every board read and in the hourly {@link
+ * BoardSeriesScheduler}, so a missed run never leaves a gap. Those later posts send no "new post"
+ * push, only the event reminders.
+ *
  * <p>Lock order matches the rest of the app: the household row first (FOR UPDATE for writes, FOR
- * SHARE for reads so they still wait for a member exit), then post rows, then notification rows.
+ * SHARE for reads so they still wait for a member exit), then post rows, then series rows, then
+ * notification rows.
  */
 @Service
 public class BoardPostService {
@@ -83,7 +92,15 @@ public class BoardPostService {
       """
       p.id, p.household_id, p.author_user_id, p.type, p.title, p.details, p.event_date,
       p.start_time, p.end_time, p.pinned, p.notify_mode, p.handler_user_id, p.fixed_at,
-      p.fixed_by_user_id, p.last_reminded_at, p.past_at, p.edited_at, p.created_at, p.urgent
+      p.fixed_by_user_id, p.last_reminded_at, p.past_at, p.edited_at, p.created_at, p.urgent,
+      p.series_id
+      """;
+
+  /** The series columns every series read selects. */
+  private static final String SERIES_COLUMNS =
+      """
+      id, household_id, author_user_id, title, details, start_time, end_time, notify_mode,
+      recurrence_rule, starts_on, ends_on, current_on, stopped_at
       """;
 
   /** Active, unpinned posts whose time is up (household {@code h} joined on {@code p}). */
@@ -135,7 +152,7 @@ public class BoardPostService {
   @Transactional
   public BoardResponse board(UUID householdId, Authentication authentication) {
     Actor actor = readActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     List<PostRow> rows =
         jdbc.query(
             "SELECT "
@@ -167,7 +184,7 @@ public class BoardPostService {
   @Transactional
   public List<BoardPostResponse> past(UUID householdId, Authentication authentication) {
     Actor actor = readActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     List<PostRow> rows =
         jdbc.query(
             "SELECT "
@@ -183,7 +200,7 @@ public class BoardPostService {
   @Transactional
   public int unseenCount(UUID householdId, Authentication authentication) {
     Actor actor = readActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     Integer count =
         jdbc.queryForObject(
             """
@@ -204,7 +221,7 @@ public class BoardPostService {
   @Transactional
   public BoardPostResponse get(UUID householdId, UUID postId, Authentication authentication) {
     Actor actor = readActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     return response(requirePost(householdId, postId, false), actor);
   }
 
@@ -214,19 +231,49 @@ public class BoardPostService {
   public BoardPostResponse create(
       UUID householdId, BoardPostRequest request, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    Draft draft = validate(request, actor, null);
+    Draft draft = validate(request, actor, null, true);
     UUID postId = UUID.randomUUID();
     OffsetDateTime now = now();
     boolean urgent = request != null && Boolean.TRUE.equals(request.urgent());
     if (urgent) {
       requireUrgentAllowance(actor, now);
     }
+    UUID seriesId = null;
+    if (draft.repeat() != null) {
+      // The first post is the first date on or after the chosen one that isn't already behind.
+      LocalDate first = firstSeriesDate(draft, today(actor));
+      seriesId = UUID.randomUUID();
+      jdbc.update(
+          """
+              INSERT INTO board_post_series
+                  (id, household_id, author_user_id, title, details, start_time, end_time,
+                   notify_mode, recurrence_rule, starts_on, ends_on, current_on, created_at,
+                   updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              """,
+          seriesId,
+          householdId,
+          actor.userId(),
+          draft.title(),
+          draft.details(),
+          draft.startTime(),
+          draft.endTime(),
+          draft.notifyMode(),
+          draft.repeat().toString(),
+          draft.eventDate(),
+          draft.repeatEndsOn(),
+          first,
+          now,
+          now);
+      replaceSeriesRecipients(seriesId, draft.recipients());
+      draft = draft.on(first);
+    }
     jdbc.update(
         """
             INSERT INTO board_posts
                 (id, household_id, author_user_id, type, title, details, event_date, start_time,
-                 end_time, pinned, notify_mode, created_at, updated_at, urgent)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 end_time, pinned, notify_mode, created_at, updated_at, urgent, series_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
         postId,
         householdId,
@@ -241,9 +288,11 @@ public class BoardPostService {
         draft.notifyMode(),
         now,
         now,
-        urgent);
+        urgent,
+        seriesId);
     replaceRecipients(postId, draft.recipients());
     PostRow post = requirePost(householdId, postId, false);
+    // Creating a series sends the usual "new post" push, once; later dates only get reminders.
     for (UUID recipient : notifyRecipients(post, actor.members().keySet(), Set.of())) {
       publish(
           "BOARD_POST_NEW",
@@ -257,15 +306,99 @@ public class BoardPostService {
     return response(post, actor);
   }
 
+  /**
+   * Edits a post. For a post of a repeating event, {@code scope} THIS (the default) changes only
+   * this date, which stays part of the series; ALL_FUTURE changes the series and this post. With
+   * ALL_FUTURE, a new repeat or a new date restarts the series from the chosen date (this post
+   * moves to its first date), and "Doesn't repeat" stops it (this post stays, on its own).
+   */
   @Transactional
   public BoardPostResponse update(
       UUID householdId, UUID postId, BoardPostRequest request, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     PostRow before = requirePost(householdId, postId, true);
     requireAuthorOrAdmin(before, actor, "edit");
     requireActive(before, "edited");
-    Draft draft = validate(request, actor, before);
+    String scope = scopeOf(request == null ? null : request.scope(), "THIS", "ALL_FUTURE");
+    SeriesRow series = before.seriesId() == null ? null : lockSeries(before.seriesId());
+    boolean allFuture = series != null && "ALL_FUTURE".equals(scope);
+    if (allFuture) {
+      requireSeriesManager(series, actor);
+    }
+    // The repeat fields count when changing the whole series, or turning repeat on.
+    Draft draft = validate(request, actor, before, series == null || allFuture);
+    if (series != null && !allFuture && !"EVENT".equals(draft.type())) {
+      throw new InvalidHouseholdException(
+          "A repeating event stays an event. Stop repeating it first.");
+    }
+    OffsetDateTime now = now();
+    UUID seriesId = before.seriesId();
+    if (series == null && draft.repeat() != null) {
+      // Turning repeat on: a new series from the chosen date; this post becomes its first date.
+      LocalDate first = firstSeriesDate(draft, today(actor));
+      seriesId = UUID.randomUUID();
+      jdbc.update(
+          """
+              INSERT INTO board_post_series
+                  (id, household_id, author_user_id, title, details, start_time, end_time,
+                   notify_mode, recurrence_rule, starts_on, ends_on, current_on, created_at,
+                   updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              """,
+          seriesId,
+          householdId,
+          before.authorUserId(),
+          draft.title(),
+          draft.details(),
+          draft.startTime(),
+          draft.endTime(),
+          draft.notifyMode(),
+          draft.repeat().toString(),
+          draft.eventDate(),
+          draft.repeatEndsOn(),
+          first,
+          now,
+          now);
+      replaceSeriesRecipients(seriesId, draft.recipients());
+      draft = draft.on(first);
+    } else if (allFuture && draft.repeat() == null) {
+      // "Doesn't repeat" for all future: the series stops and this post stays on its own.
+      stopSeries(series.id(), now);
+      seriesId = null;
+    } else if (allFuture) {
+      RecurrenceRule current = RecurrenceRule.parse(series.rule());
+      boolean restart =
+          !draft.repeat().equals(current) || !draft.eventDate().equals(before.eventDate());
+      LocalDate startsOn = series.startsOn();
+      LocalDate currentOn = series.currentOn();
+      RecurrenceRule rule = draft.repeat();
+      if (restart) {
+        rule = carriedCount(rule, current, series);
+        startsOn = draft.eventDate();
+        currentOn = firstSeriesDate(draft.withRepeat(rule), today(actor));
+        draft = draft.on(currentOn);
+      }
+      jdbc.update(
+          """
+              UPDATE board_post_series
+              SET title=?, details=?, start_time=?, end_time=?, notify_mode=?, recurrence_rule=?,
+                  starts_on=?, ends_on=?, current_on=?, updated_at=?
+              WHERE id=?
+              """,
+          draft.title(),
+          draft.details(),
+          draft.startTime(),
+          draft.endTime(),
+          draft.notifyMode(),
+          rule.toString(),
+          startsOn,
+          draft.repeatEndsOn(),
+          currentOn,
+          now,
+          series.id());
+      replaceSeriesRecipients(series.id(), draft.recipients());
+    }
     boolean wasEvent = "EVENT".equals(before.type());
     boolean isEvent = "EVENT".equals(draft.type());
     boolean whenChanged =
@@ -275,7 +408,6 @@ public class BoardPostService {
                 || !java.util.Objects.equals(before.startTime(), draft.startTime())
                 || !java.util.Objects.equals(before.endTime(), draft.endTime()));
     boolean problem = "PROBLEM".equals(draft.type());
-    OffsetDateTime now = now();
     jdbc.update(
         """
             UPDATE board_posts
@@ -284,7 +416,7 @@ public class BoardPostService {
                 handler_user_id=CASE WHEN ? THEN handler_user_id END,
                 fixed_at=CASE WHEN ? THEN fixed_at END,
                 fixed_by_user_id=CASE WHEN ? THEN fixed_by_user_id END,
-                edited_at=?, updated_at=?
+                series_id=?, edited_at=?, updated_at=?
             WHERE id=?
             """,
         draft.type(),
@@ -298,6 +430,7 @@ public class BoardPostService {
         problem,
         problem,
         problem,
+        seriesId,
         now,
         now,
         postId);
@@ -334,13 +467,266 @@ public class BoardPostService {
     return response(after, actor);
   }
 
+  /** Deletes a post that doesn't repeat, or "Just this one" of a repeating event. */
   @Transactional
   public void delete(UUID householdId, UUID postId, Authentication authentication) {
+    delete(householdId, postId, null, authentication);
+  }
+
+  /**
+   * Deletes a post. For a post of a repeating event, {@code scope} THIS (the default) deletes this
+   * date and makes the next one straight away; ALL_FUTURE ends the series and deletes this post and
+   * any upcoming one (Past posts stay); STOP ends the series and keeps this post on its own.
+   */
+  @Transactional
+  public void delete(UUID householdId, UUID postId, String scope, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
     PostRow post = requirePost(householdId, postId, true);
     requireAuthorOrAdmin(post, actor, "delete");
-    cancelPendingNotifications(postId, null);
-    jdbc.update("DELETE FROM board_posts WHERE id=?", postId);
+    String chosen = scopeOf(scope, "THIS", "ALL_FUTURE", "STOP");
+    SeriesRow series = post.seriesId() == null ? null : lockSeries(post.seriesId());
+    if (series == null || "THIS".equals(chosen)) {
+      cancelPendingNotifications(postId, null);
+      jdbc.update("DELETE FROM board_posts WHERE id=?", postId);
+      if (series != null) {
+        advanceSeries(series.id(), actor);
+      }
+      return;
+    }
+    requireSeriesManager(series, actor);
+    OffsetDateTime now = now();
+    if ("STOP".equals(chosen)) {
+      stopSeries(series.id(), now);
+      return;
+    }
+    List<UUID> doomed =
+        jdbc.query(
+            "SELECT id FROM board_posts WHERE series_id=? AND (past_at IS NULL OR id=?)"
+                + " ORDER BY id FOR UPDATE",
+            (rs, row) -> rs.getObject("id", UUID.class),
+            series.id(),
+            postId);
+    jdbc.update(
+        "UPDATE board_post_series SET stopped_at=?, updated_at=? WHERE id=?",
+        now,
+        now,
+        series.id());
+    for (UUID id : doomed) {
+      cancelPendingNotifications(id, null);
+      jdbc.update("DELETE FROM board_posts WHERE id=?", id);
+    }
+  }
+
+  // ---- Repeating events (C1) -------------------------------------------------------------------
+
+  /**
+   * Makes sure every running series of this household has its next post: one whose series has no
+   * post that isn't Past gets the first rule date after its {@code current_on} that isn't behind
+   * today. Idempotent; the series row lock (taken under the household lock, as every caller holds
+   * it) makes concurrent readers create it once, and the (series_id, event_date) unique index backs
+   * that up (a reader that finds the series locked leaves it to the one holding it). Cheap when
+   * nothing is due: one indexed query.
+   */
+  private void materializeSeries(UUID householdId, Actor context) {
+    List<UUID> due =
+        jdbc.query(
+            """
+                SELECT s.id FROM board_post_series s
+                WHERE s.household_id=? AND s.stopped_at IS NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM board_posts p WHERE p.series_id=s.id AND p.past_at IS NULL)
+                ORDER BY s.id
+                """,
+            (rs, row) -> rs.getObject("id", UUID.class),
+            householdId);
+    for (UUID seriesId : due) {
+      advanceSeries(seriesId, context);
+    }
+  }
+
+  /**
+   * Creates the series' next post, if it has none that isn't Past. The new post sends no "new post"
+   * push: only the usual event reminders to the series' Notify audience (any already behind are
+   * skipped). A series with no dates left stops.
+   */
+  private void advanceSeries(UUID seriesId, Actor context) {
+    // Skipped when another board read holds it: that one is making the post. Waiting could
+    // deadlock with that reader's own post locks (expiry, Got it).
+    SeriesRow series = lockSeries(seriesId, true);
+    if (series == null || series.stoppedAt() != null) {
+      return;
+    }
+    Integer live =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM board_posts WHERE series_id=? AND past_at IS NULL",
+            Integer.class,
+            seriesId);
+    if (live != null && live > 0) {
+      return;
+    }
+    RecurrenceRule rule = RecurrenceRule.parse(series.rule());
+    LocalDate today = today(context);
+    LocalDate after = series.currentOn();
+    OffsetDateTime now = now();
+    // A date can only be taken by an older post of the series (its unique index); then the one
+    // after it is next. Bounded, so a surprise can never loop.
+    for (int attempt = 0; attempt < 3; attempt++) {
+      LocalDate from = after.plusDays(1).isAfter(today) ? after.plusDays(1) : today;
+      LocalDate next =
+          rule.firstDateOnOrAfter(series.startsOn(), from)
+              .filter(date -> series.endsOn() == null || !date.isAfter(series.endsOn()))
+              .orElse(null);
+      if (next == null) {
+        jdbc.update(
+            "UPDATE board_post_series SET stopped_at=?, updated_at=? WHERE id=?",
+            now,
+            now,
+            seriesId);
+        return;
+      }
+      jdbc.update(
+          "UPDATE board_post_series SET current_on=?, updated_at=? WHERE id=?",
+          next,
+          now,
+          seriesId);
+      UUID postId = UUID.randomUUID();
+      int inserted =
+          jdbc.update(
+              """
+                  INSERT INTO board_posts
+                      (id, household_id, author_user_id, type, title, details, event_date,
+                       start_time, end_time, pinned, notify_mode, created_at, updated_at, urgent,
+                       series_id)
+                  VALUES (?, ?, ?, 'EVENT', ?, ?, ?, ?, ?, FALSE, ?, ?, ?, FALSE, ?)
+                  ON CONFLICT (series_id, event_date) WHERE series_id IS NOT NULL DO NOTHING
+                  """,
+              postId,
+              series.householdId(),
+              series.authorUserId(),
+              series.title(),
+              series.details(),
+              next,
+              series.startTime(),
+              series.endTime(),
+              series.notifyMode(),
+              now,
+              now,
+              seriesId);
+      if (inserted == 0) {
+        after = next;
+        continue;
+      }
+      // The picked people who are still members.
+      jdbc.update(
+          """
+              INSERT INTO board_post_recipients (post_id, user_id)
+              SELECT ?, r.user_id FROM board_post_series_recipients r
+              JOIN household_memberships m
+                ON m.user_id=r.user_id AND m.household_id=? AND m.status='ACTIVE'
+              WHERE r.series_id=?
+              """,
+          postId,
+          series.householdId(),
+          seriesId);
+      planEventReminders(requirePost(series.householdId(), postId, false), context);
+      return;
+    }
+  }
+
+  /** The series' first post date: on or after the chosen date, and not behind today. */
+  private LocalDate firstSeriesDate(Draft draft, LocalDate today) {
+    LocalDate from = draft.eventDate().isBefore(today) ? today : draft.eventDate();
+    return draft
+        .repeat()
+        .firstDateOnOrAfter(draft.eventDate(), from)
+        .filter(date -> draft.repeatEndsOn() == null || !date.isAfter(draft.repeatEndsOn()))
+        .orElseThrow(
+            () ->
+                new InvalidHouseholdException(
+                    "This repeat has no dates left. Choose a later start or end."));
+  }
+
+  /**
+   * "Ends after N times" when All future restarts the series: an unchanged count carries over as
+   * the dates still to come, this one included (a series 2 of 6 in that moves keeps 5); a count the
+   * person changed counts from the new start date.
+   */
+  private static RecurrenceRule carriedCount(
+      RecurrenceRule requested, RecurrenceRule current, SeriesRow series) {
+    if (requested.count().isEmpty() || !requested.count().equals(current.count())) {
+      return requested;
+    }
+    int done = current.countBefore(series.startsOn(), series.currentOn());
+    int remaining = Math.max(1, current.count().get() - done);
+    return RecurrenceRule.parse(requested.withoutCount() + ";COUNT=" + remaining);
+  }
+
+  /**
+   * Ends a series: no more dates. Its upcoming post stays, on its own; Past posts keep the link.
+   */
+  private void stopSeries(UUID seriesId, OffsetDateTime now) {
+    jdbc.update(
+        "UPDATE board_post_series SET stopped_at=COALESCE(stopped_at, ?), updated_at=? WHERE id=?",
+        now,
+        now,
+        seriesId);
+    jdbc.update(
+        "UPDATE board_posts SET series_id=NULL, updated_at=? WHERE series_id=? AND past_at IS NULL",
+        now,
+        seriesId);
+  }
+
+  private SeriesRow lockSeries(UUID seriesId) {
+    return lockSeries(seriesId, false);
+  }
+
+  private SeriesRow lockSeries(UUID seriesId, boolean skipLocked) {
+    List<SeriesRow> rows =
+        jdbc.query(
+            "SELECT "
+                + SERIES_COLUMNS
+                + " FROM board_post_series WHERE id=? FOR UPDATE"
+                + (skipLocked ? " SKIP LOCKED" : ""),
+            this::seriesRow,
+            seriesId);
+    return rows.isEmpty() ? null : rows.getFirst();
+  }
+
+  private static void requireSeriesManager(SeriesRow series, Actor actor) {
+    if (!actor.userId().equals(series.authorUserId()) && !actor.admin()) {
+      throw new HouseholdAccessDeniedException(
+          "Only the person who posted it or an owner or admin can change all future dates.");
+    }
+  }
+
+  private static String scopeOf(String scope, String... allowed) {
+    if (scope == null || scope.isBlank()) {
+      return allowed[0];
+    }
+    if (!List.of(allowed).contains(scope)) {
+      throw new InvalidHouseholdException("Choose which dates to change.");
+    }
+    return scope;
+  }
+
+  private void replaceSeriesRecipients(UUID seriesId, List<UUID> recipients) {
+    jdbc.update("DELETE FROM board_post_series_recipients WHERE series_id=?", seriesId);
+    for (UUID userId : recipients) {
+      jdbc.update(
+          "INSERT INTO board_post_series_recipients (series_id, user_id) VALUES (?, ?)",
+          seriesId,
+          userId);
+    }
+  }
+
+  private LocalDate today(Actor actor) {
+    return LocalDate.now(clock.withZone(actor.zone()));
+  }
+
+  /** Expires this household's posts whose time is up, then makes any series' next post. */
+  private void refresh(UUID householdId, Actor actor) {
+    expire(householdId);
+    materializeSeries(householdId, actor);
   }
 
   // ---- Away mode's heads-up (E10) ---------------------------------------------------------------
@@ -447,7 +833,7 @@ public class BoardPostService {
   @Transactional
   public BoardPostResponse gotIt(UUID householdId, UUID postId, Authentication authentication) {
     Actor actor = readActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     PostRow post = requirePost(householdId, postId, true);
     requireActive(post, "confirmed");
     if (!actor.userId().equals(post.authorUserId())) {
@@ -473,7 +859,7 @@ public class BoardPostService {
   @Transactional
   public BoardPostResponse handle(UUID householdId, UUID postId, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     PostRow post = requireOpenProblem(householdId, postId);
     if (post.handlerUserId() != null && !post.handlerUserId().equals(actor.userId())) {
       Member handler = actor.members().get(post.handlerUserId());
@@ -492,7 +878,7 @@ public class BoardPostService {
   @Transactional
   public BoardPostResponse release(UUID householdId, UUID postId, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     requireOpenProblem(householdId, postId);
     jdbc.update(
         "UPDATE board_posts SET handler_user_id=NULL, updated_at=? WHERE id=?", now(), postId);
@@ -502,7 +888,7 @@ public class BoardPostService {
   @Transactional
   public BoardPostResponse fix(UUID householdId, UUID postId, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     PostRow post = requirePost(householdId, postId, true);
     if (!"PROBLEM".equals(post.type())) {
       throw new InvalidHouseholdException("Only a problem can be marked fixed.");
@@ -539,7 +925,7 @@ public class BoardPostService {
   @Transactional
   public BoardPostResponse remind(UUID householdId, UUID postId, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    expire(householdId);
+    refresh(householdId, actor);
     PostRow post = requirePost(householdId, postId, true);
     if (!actor.userId().equals(post.authorUserId()) && !actor.admin()) {
       throw new HouseholdAccessDeniedException(
@@ -590,12 +976,14 @@ public class BoardPostService {
   public int runRetention() {
     OffsetDateTime now = now();
     OffsetDateTime purgeBefore = now.minus(PAST_RETENTION);
+    // Households with posts to expire or purge. Repeating events get their next date from the
+    // hourly series job (seriesHouseholdsDue, advanceHousehold), each household on its own.
     List<UUID> householdIds =
         jdbc.query(
             "SELECT DISTINCT p.household_id FROM board_posts p JOIN households h"
                 + " ON h.id=p.household_id WHERE ("
                 + EXPIRED_PREDICATE
-                + ") OR p.past_at < ? ORDER BY p.household_id",
+                + ") OR p.past_at < ? ORDER BY 1",
             (rs, row) -> rs.getObject("household_id", UUID.class),
             now,
             now,
@@ -608,8 +996,49 @@ public class BoardPostService {
               "DELETE FROM board_posts WHERE household_id=? AND past_at < ?",
               householdId,
               purgeBefore);
+      // A stopped series is only kept for its posts.
+      jdbc.update(
+          """
+              DELETE FROM board_post_series s WHERE s.household_id=? AND s.stopped_at IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM board_posts p WHERE p.series_id=s.id)
+              """,
+          householdId);
     }
     return purged;
+  }
+
+  /**
+   * Households with a running series whose next date is due: it has no post that isn't Past, or its
+   * only live post's time is up. At most {@code limit}, in id order.
+   */
+  @Transactional(readOnly = true)
+  public List<UUID> seriesHouseholdsDue(int limit) {
+    OffsetDateTime now = now();
+    return jdbc.query(
+        "SELECT DISTINCT s.household_id FROM board_post_series s"
+            + " WHERE s.stopped_at IS NULL AND NOT EXISTS ("
+            + " SELECT 1 FROM board_posts p JOIN households h ON h.id=p.household_id"
+            + " WHERE p.series_id=s.id AND p.past_at IS NULL AND NOT COALESCE(("
+            + EXPIRED_PREDICATE
+            + "), false)) ORDER BY 1 LIMIT ?",
+        (rs, row) -> rs.getObject("household_id", UUID.class),
+        now,
+        now,
+        limit);
+  }
+
+  /**
+   * One household's share of the series job: under its lock, moves posts whose time is up to Past
+   * and creates each running series' next date (with its reminders). Its own transaction, so one
+   * household's failure or lock wait never holds up another's.
+   */
+  @Transactional
+  public void advanceHousehold(UUID householdId) {
+    if (membershipLocks.lockExistingHouseholds(List.of(householdId)).isEmpty()) {
+      return;
+    }
+    expire(householdId);
+    materializeSeries(householdId, householdContext(householdId));
   }
 
   /** Sets {@code past_at} on this household's posts whose time is up. */
@@ -812,7 +1241,13 @@ public class BoardPostService {
 
   // ---- Validation ------------------------------------------------------------------------------
 
-  private Draft validate(BoardPostRequest request, Actor actor, PostRow before) {
+  /**
+   * Checks a post's fields. {@code allowRepeat}: the request's repeat fields count (creating,
+   * changing all future dates, or turning repeat on); otherwise a post of a series keeps repeating
+   * and only this date changes.
+   */
+  private Draft validate(
+      BoardPostRequest request, Actor actor, PostRow before, boolean allowRepeat) {
     if (request == null) {
       throw new InvalidHouseholdException("Enter what's happening.");
     }
@@ -834,6 +1269,20 @@ public class BoardPostService {
     if (!Set.of("EVENT", "PROBLEM", "HEADS_UP").contains(type)) {
       throw new InvalidHouseholdException("Choose Event, Problem or Heads-up.");
     }
+    RecurrenceRule repeat = null;
+    LocalDate repeatEndsOn = null;
+    if (allowRepeat && request.repeatRule() != null && !request.repeatRule().isBlank()) {
+      if (!"EVENT".equals(type)) {
+        throw new InvalidHouseholdException("Only events can repeat.");
+      }
+      repeat = RecurrenceRule.parse(request.repeatRule());
+      if (repeat.isOneTime()) {
+        throw new InvalidHouseholdException("Choose how often it repeats.");
+      }
+      repeatEndsOn = request.repeatEndsOn();
+    }
+    boolean repeating =
+        repeat != null || (!allowRepeat && before != null && before.seriesId() != null);
     LocalDate eventDate = null;
     LocalTime startTime = null;
     LocalTime endTime = null;
@@ -845,8 +1294,13 @@ public class BoardPostService {
         throw new InvalidHouseholdException("Choose a date for this event.");
       }
       boolean unchangedDate = before != null && eventDate.equals(before.eventDate());
-      if (!unchangedDate && eventDate.isBefore(LocalDate.now(clock.withZone(actor.zone())))) {
+      // A repeat may start in the past ("Rent due on the 1st", added on the 15th): its first post
+      // is then its first date that isn't behind today.
+      if (!unchangedDate && repeat == null && eventDate.isBefore(today(actor))) {
         throw new InvalidHouseholdException("Choose today or a later date.");
+      }
+      if (repeatEndsOn != null && repeatEndsOn.isBefore(eventDate)) {
+        throw new InvalidHouseholdException("The end date cannot be before the start date.");
       }
       if (endTime != null && startTime == null) {
         throw new InvalidHouseholdException("Add a start time first.");
@@ -858,6 +1312,9 @@ public class BoardPostService {
     boolean pinned =
         request.pinned() == null ? before != null && before.pinned() : request.pinned();
     boolean wasPinned = before != null && before.pinned();
+    if (pinned && repeating) {
+      throw new InvalidHouseholdException("A repeating event can't be pinned.");
+    }
     if (pinned != wasPinned && !actor.admin()) {
       throw new HouseholdAccessDeniedException("Only owners and admins can pin posts.");
     }
@@ -888,7 +1345,17 @@ public class BoardPostService {
       recipients = picked;
     }
     return new Draft(
-        type, title, details, eventDate, startTime, endTime, pinned, notifyMode, recipients);
+        type,
+        title,
+        details,
+        eventDate,
+        startTime,
+        endTime,
+        pinned,
+        notifyMode,
+        recipients,
+        repeat,
+        repeatEndsOn);
   }
 
   private void replaceRecipients(UUID postId, List<UUID> recipients) {
@@ -968,6 +1435,20 @@ public class BoardPostService {
 
   /** Non-members get 404, so a board's existence isn't revealed. */
   private Actor actor(UUID householdId, User user) {
+    Actor household = householdContext(householdId);
+    Member self = household.members().get(user.getId());
+    if (self == null) {
+      throw new ResourceNotFoundException("Household was not found.");
+    }
+    return new Actor(
+        user.getId(),
+        "OWNER".equals(self.role()) || "ADMIN".equals(self.role()),
+        household.zone(),
+        household.members());
+  }
+
+  /** The household's members and zone, for work nobody in particular does (the series job). */
+  private Actor householdContext(UUID householdId) {
     Map<UUID, Member> members = new LinkedHashMap<>();
     jdbc.query(
         """
@@ -982,18 +1463,10 @@ public class BoardPostService {
               userId, new Member(userId, rs.getString("display_name"), rs.getString("role")));
         },
         householdId);
-    Member self = members.get(user.getId());
-    if (self == null) {
-      throw new ResourceNotFoundException("Household was not found.");
-    }
     String timezone =
         jdbc.queryForObject(
             "SELECT timezone FROM households WHERE id=?", String.class, householdId);
-    return new Actor(
-        user.getId(),
-        "OWNER".equals(self.role()) || "ADMIN".equals(self.role()),
-        ZoneId.of(timezone == null ? "UTC" : timezone),
-        members);
+    return new Actor(null, false, ZoneId.of(timezone == null ? "UTC" : timezone), members);
   }
 
   private PostRow requirePost(UUID householdId, UUID postId, boolean forUpdate) {
@@ -1081,6 +1554,25 @@ public class BoardPostService {
         fixed.isEmpty()
             ? Map.of()
             : thanks.forBoardPosts(posts.getFirst().householdId(), actor.userId(), fixed);
+    // Running series, for the "Repeats …" chip.
+    List<UUID> seriesIds =
+        posts.stream()
+            .map(PostRow::seriesId)
+            .filter(java.util.Objects::nonNull)
+            .distinct()
+            .toList();
+    Map<UUID, BoardPostSeriesResponse> seriesById = new HashMap<>();
+    if (!seriesIds.isEmpty()) {
+      jdbc.query(
+          "SELECT "
+              + SERIES_COLUMNS
+              + " FROM board_post_series WHERE id = ANY(?) AND stopped_at IS NULL",
+          ps -> ps.setArray(1, uuidArray(ps.getConnection(), seriesIds)),
+          rs -> {
+            SeriesRow series = seriesRow(rs, 0);
+            seriesById.put(series.id(), seriesResponse(series, actor));
+          });
+    }
     OffsetDateTime now = now();
     return posts.stream()
         .map(
@@ -1091,8 +1583,27 @@ public class BoardPostService {
                     recipients.getOrDefault(post.id(), List.of()),
                     reads.getOrDefault(post.id(), Map.of()),
                     now,
-                    thanksByPost.get(post.id())))
+                    thanksByPost.get(post.id()),
+                    post.seriesId() == null ? null : seriesById.get(post.seriesId())))
         .toList();
+  }
+
+  private static BoardPostSeriesResponse seriesResponse(SeriesRow series, Actor actor) {
+    RecurrenceRule rule = RecurrenceRule.parse(series.rule());
+    Integer remaining =
+        rule.count()
+            .map(
+                count ->
+                    Math.max(
+                        0, count - rule.countBefore(series.startsOn(), series.currentOn()) - 1))
+            .orElse(null);
+    return new BoardPostSeriesResponse(
+        series.id(),
+        series.rule(),
+        series.startsOn(),
+        series.endsOn(),
+        remaining,
+        actor.userId().equals(series.authorUserId()) || actor.admin());
   }
 
   private BoardPostResponse toResponse(
@@ -1101,7 +1612,8 @@ public class BoardPostService {
       List<UUID> recipients,
       Map<UUID, Read> reads,
       OffsetDateTime now,
-      ThanksSummary thanksSummary) {
+      ThanksSummary thanksSummary,
+      BoardPostSeriesResponse series) {
     Map<UUID, Member> members = actor.members();
     List<BoardReaderResponse> readers = new ArrayList<>();
     int seenCount = 0;
@@ -1175,7 +1687,8 @@ public class BoardPostService {
             manage && active,
             post.lastRemindedAt(),
             remindAgainAt),
-        thanksSummary);
+        thanksSummary,
+        series);
   }
 
   private PostRow postRow(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
@@ -1198,7 +1711,25 @@ public class BoardPostService {
         rs.getObject("past_at", OffsetDateTime.class),
         rs.getObject("edited_at", OffsetDateTime.class),
         rs.getObject("created_at", OffsetDateTime.class),
-        rs.getBoolean("urgent"));
+        rs.getBoolean("urgent"),
+        rs.getObject("series_id", UUID.class));
+  }
+
+  private SeriesRow seriesRow(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+    return new SeriesRow(
+        rs.getObject("id", UUID.class),
+        rs.getObject("household_id", UUID.class),
+        rs.getObject("author_user_id", UUID.class),
+        rs.getString("title"),
+        rs.getString("details"),
+        rs.getObject("start_time", LocalTime.class),
+        rs.getObject("end_time", LocalTime.class),
+        rs.getString("notify_mode"),
+        rs.getString("recurrence_rule"),
+        rs.getObject("starts_on", LocalDate.class),
+        rs.getObject("ends_on", LocalDate.class),
+        rs.getObject("current_on", LocalDate.class),
+        rs.getObject("stopped_at", OffsetDateTime.class));
   }
 
   private static Array uuidArray(java.sql.Connection connection, List<UUID> ids)
@@ -1225,7 +1756,8 @@ public class BoardPostService {
       OffsetDateTime pastAt,
       OffsetDateTime editedAt,
       OffsetDateTime createdAt,
-      boolean urgent) {}
+      boolean urgent,
+      UUID seriesId) {}
 
   private record Member(UUID userId, String name, String role) {}
 
@@ -1242,5 +1774,54 @@ public class BoardPostService {
       LocalTime endTime,
       boolean pinned,
       String notifyMode,
-      List<UUID> recipients) {}
+      List<UUID> recipients,
+      RecurrenceRule repeat,
+      LocalDate repeatEndsOn) {
+
+    /** The same draft on another date (a series' first date). */
+    Draft on(LocalDate date) {
+      return new Draft(
+          type,
+          title,
+          details,
+          date,
+          startTime,
+          endTime,
+          pinned,
+          notifyMode,
+          recipients,
+          repeat,
+          repeatEndsOn);
+    }
+
+    Draft withRepeat(RecurrenceRule rule) {
+      return new Draft(
+          type,
+          title,
+          details,
+          eventDate,
+          startTime,
+          endTime,
+          pinned,
+          notifyMode,
+          recipients,
+          rule,
+          repeatEndsOn);
+    }
+  }
+
+  record SeriesRow(
+      UUID id,
+      UUID householdId,
+      UUID authorUserId,
+      String title,
+      String details,
+      LocalTime startTime,
+      LocalTime endTime,
+      String notifyMode,
+      String rule,
+      LocalDate startsOn,
+      LocalDate endsOn,
+      LocalDate currentOn,
+      OffsetDateTime stoppedAt) {}
 }

@@ -386,6 +386,25 @@ public final class RecurrenceRule {
   }
 
   /**
+   * The first produced date on or after {@code from} (COUNT honoured, so empty once the rule has
+   * made all its dates), searched up to {@link #FIRST_DATE_SEARCH_YEARS} after {@code from}.
+   */
+  public Optional<LocalDate> firstDateOnOrAfter(LocalDate startsOn, LocalDate from) {
+    List<LocalDate> first = new ArrayList<>(1);
+    forEachDate(
+        startsOn,
+        maxDate(startsOn, from).plusYears(FIRST_DATE_SEARCH_YEARS),
+        produced -> {
+          if (produced.isBefore(from)) {
+            return true;
+          }
+          first.add(produced);
+          return false;
+        });
+    return first.stream().findFirst();
+  }
+
+  /**
    * Walks produced dates from {@code startsOn} in order until {@code untilExclusive}, the COUNT
    * limit, or the consumer returning false. Steps by period (day, week, month or year), so cost
    * grows with the number of periods, not the number of calendar days.
@@ -481,6 +500,10 @@ public final class RecurrenceRule {
 
   private static LocalDate minDate(LocalDate first, LocalDate second) {
     return first.isBefore(second) ? first : second;
+  }
+
+  private static LocalDate maxDate(LocalDate first, LocalDate second) {
+    return first.isAfter(second) ? first : second;
   }
 
   private static int maxInterval(Frequency frequency) {
