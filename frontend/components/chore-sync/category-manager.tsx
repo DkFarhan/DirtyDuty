@@ -260,35 +260,32 @@ export function CategoryManager({ householdId }: { householdId: string }) {
 
       {deleteTarget && (
         <div
-          className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 ${designStyles.safeDialogBackdrop}`}
+          className={`fixed inset-0 z-50 flex items-center justify-center ${designStyles.dialogScrim} ${designStyles.safeDialogBackdrop}`}
           role="presentation"
         >
           <section
             aria-describedby="delete-category-message"
             aria-labelledby="delete-category-title"
             aria-modal="true"
-            className={`w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl ${designStyles.safeDialog} ${designStyles.categoryDialog}`}
+            className={`w-full max-w-sm rounded-2xl p-5 ${designStyles.compactDialog} ${designStyles.safeDialog} ${designStyles.categoryDialog}`}
             ref={deleteDialogRef}
             role="dialog"
             tabIndex={-1}
           >
-            <h2
-              className="font-display text-lg font-black text-slate-900"
-              id="delete-category-title"
-            >
+            <h2 className="text-lg" id="delete-category-title">
               Delete {deleteTarget.name}?
             </h2>
-            <p className="mt-2 text-sm text-slate-500" id="delete-category-message">
+            <p className="mt-2 text-sm" id="delete-category-message">
               {deleteCategoryMessage(deleteTarget)}
             </p>
             {deleteError && (
-              <p className="mt-3 text-sm text-rose-600" role="alert">
+              <p className={`mt-3 text-sm ${designStyles.fieldError}`} role="alert">
                 {deleteError}
               </p>
             )}
             <div className="mt-5 flex gap-2">
               <button
-                className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700"
+                className={`min-h-11 flex-1 rounded-xl px-3 py-2.5 text-sm font-bold ${designStyles.toneSecondary}`}
                 disabled={busy}
                 onClick={() => setDeleteTarget(null)}
                 type="button"
@@ -296,7 +293,7 @@ export function CategoryManager({ householdId }: { householdId: string }) {
                 Cancel
               </button>
               <button
-                className="min-h-11 flex-1 rounded-xl bg-rose-600 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                className={`min-h-11 flex-1 rounded-xl px-3 py-2.5 text-sm font-bold disabled:opacity-60 ${designStyles.toneDanger}`}
                 disabled={busy}
                 onClick={() => void remove()}
                 type="button"

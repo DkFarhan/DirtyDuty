@@ -8,7 +8,8 @@ import styles from "./password-input.module.css"
 type PasswordInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">
 
 type PasswordInputWithToggleStyle = PasswordInputProps & {
-  toggleClassName?: string
+  /** The reveal button's colours, from the screen's own tokens. */
+  toggleClassName: string
 }
 
 export function PasswordInput({
@@ -31,7 +32,7 @@ export function PasswordInput({
         aria-pressed={visible}
         className={cn(
           "absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl transition-colors focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset",
-          toggleClassName ?? "text-slate-500 hover:text-slate-800 focus-visible:ring-teal-500",
+          toggleClassName,
         )}
         onClick={() => setVisible((current) => !current)}
         type="button"

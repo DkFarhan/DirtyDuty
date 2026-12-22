@@ -101,14 +101,15 @@ export function CategoryDialog({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 ${designStyles.safeDialogBackdrop}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center ${designStyles.dialogScrim} ${designStyles.safeDialogBackdrop}`}
       role="presentation"
     >
       <section
         aria-labelledby={titleId}
         aria-modal="true"
         className={cn(
-          "w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl",
+          "w-full max-w-sm rounded-2xl p-5",
+          designStyles.compactDialog,
           designStyles.safeDialog,
           designStyles.categoryDialog,
         )}
@@ -116,12 +117,12 @@ export function CategoryDialog({
         role="dialog"
         tabIndex={-1}
       >
-        <h2 className="font-display text-lg font-black text-slate-900" id={titleId}>
+        <h2 className="text-lg" id={titleId}>
           {editing ? "Edit category" : "New category"}
         </h2>
         <form className="mt-4 space-y-4" noValidate onSubmit={(event) => void submit(event)}>
           <div>
-            <label className="mb-1.5 block text-sm font-semibold text-slate-700" htmlFor={nameId}>
+            <label className="mb-1.5 block text-sm font-semibold" htmlFor={nameId}>
               Name
             </label>
             <input
@@ -130,10 +131,8 @@ export function CategoryDialog({
               autoComplete="off"
               autoFocus
               className={cn(
-                "w-full rounded-xl border bg-white px-3.5 py-3 text-[15px] text-slate-900 outline-none transition focus:ring-2",
-                errors.name
-                  ? "border-rose-400 focus:border-rose-400 focus:ring-rose-100"
-                  : "border-slate-200 focus:border-teal-400 focus:ring-teal-100",
+                "w-full rounded-xl border px-3.5 py-3 text-[15px] outline-none transition",
+                designStyles.dialogInput,
               )}
               id={nameId}
               maxLength={MAX_CATEGORY_NAME_LENGTH}
@@ -147,13 +146,20 @@ export function CategoryDialog({
               value={name}
             />
             {errors.name && (
-              <p className="mt-1.5 text-sm font-medium text-rose-600" id={nameErrorId} role="alert">
+              <p
+                className={`mt-1.5 text-sm font-medium ${designStyles.fieldError}`}
+                id={nameErrorId}
+                role="alert"
+              >
                 {errors.name}
               </p>
             )}
           </div>
           <div>
-            <p className="mb-2 text-sm font-semibold text-slate-700" id={iconLabelId}>
+            <p
+              className={`mb-2 text-sm font-semibold ${designStyles.dialogFieldLabel}`}
+              id={iconLabelId}
+            >
               Icon
             </p>
             <div
@@ -170,9 +176,7 @@ export function CategoryDialog({
                     aria-pressed={selected}
                     className={cn(
                       "flex aspect-square min-h-11 w-full items-center justify-center rounded-2xl text-xl transition",
-                      selected
-                        ? "bg-teal-50 ring-2 ring-teal-500"
-                        : "bg-slate-100 hover:bg-slate-200",
+                      designStyles.iconChoice,
                     )}
                     data-icon={option.key}
                     key={option.key}
@@ -188,14 +192,18 @@ export function CategoryDialog({
               })}
             </div>
             {errors.icon && (
-              <p className="mt-1.5 text-sm font-medium text-rose-600" id={iconErrorId} role="alert">
+              <p
+                className={`mt-1.5 text-sm font-medium ${designStyles.fieldError}`}
+                id={iconErrorId}
+                role="alert"
+              >
                 {errors.icon}
               </p>
             )}
           </div>
           {errors.form && (
             <p
-              className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+              className={`rounded-xl px-3 py-2.5 text-sm ${designStyles.errorNotice}`}
               role="alert"
             >
               {errors.form}
@@ -203,7 +211,7 @@ export function CategoryDialog({
           )}
           <div className="flex gap-2 pt-1">
             <button
-              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700"
+              className={`min-h-11 flex-1 rounded-xl px-3 py-2.5 text-sm font-bold ${designStyles.toneSecondary}`}
               disabled={saving}
               onClick={onCancel}
               type="button"
@@ -211,7 +219,7 @@ export function CategoryDialog({
               Cancel
             </button>
             <button
-              className="min-h-11 flex-1 rounded-xl bg-teal-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-teal-700 disabled:opacity-60"
+              className={`min-h-11 flex-1 rounded-xl px-3 py-2.5 text-sm font-bold disabled:opacity-60 ${designStyles.tonePrimary}`}
               disabled={saving}
               type="submit"
             >
