@@ -57,7 +57,7 @@ public class BeaconGuard {
 
   /** Drops every address from a past minute, whether or not beacons are still arriving. */
   @Scheduled(fixedDelay = WINDOW_MILLIS, initialDelay = WINDOW_MILLIS)
-  void sweepExpired() {
+  public void sweepExpired() {
     long now = clock.millis();
     sweep(now - (now % WINDOW_MILLIS));
   }

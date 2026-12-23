@@ -41,7 +41,7 @@ class RequestHardeningIntegrationTest {
       mockMvc
           .perform(
               post("/api/csp-report")
-                  .with(remote("203.0.113.7"))
+                  .with(remote(randomTestAddress()))
                   .contentType(type)
                   .content(LEGACY_REPORT))
           .andExpect(r -> assertThat(r.getResponse().getStatus()).isEqualTo(204));
@@ -49,7 +49,7 @@ class RequestHardeningIntegrationTest {
     mockMvc
         .perform(
             post("/api/csp-report")
-                .with(remote("203.0.113.8"))
+                .with(remote(randomTestAddress()))
                 .contentType(MediaType.parseMediaType("application/reports+json"))
                 .content(
                     """
@@ -75,34 +75,22 @@ class RequestHardeningIntegrationTest {
               assertThat(v.directive()).isEqualTo("style-src-elem");
               assertThat(v.blockedHost()).isEqualTo("inline");
             });
-    assertThat(summary.toString()).doesNotContain("alert(1)", "q=1", "x=1", "203.0.113");
+    assertThat(summary.toString()).doesNotContain("alert(1)", "q=1", "x=1", "198.51.100");
   }
 
   @Test
-  void cspReportsAreRateLimitedPerAddressAndSizeCapped() throws Exception {
-    // The limit is a fixed one-minute window: start well inside a minute so the loop can't span
-    // two.
-    while (System.currentTimeMillis() % 60_000 > 50_000) Thread.sleep(500);
-    long before = cspReports.summary().total();
-    for (int i = 0; i < 30; i++) {
-      mockMvc.perform(
-          post("/api/csp-report")
-              .with(remote("198.51.100.9"))
-              .contentType(APPLICATION_JSON)
-              .content(LEGACY_REPORT));
-    }
-    assertThat(cspReports.summary().total() - before).isEqualTo(20);
-
+  void oversizedCspReportsAreIgnored() throws Exception {
+    // The per-address limit is in CspReportsTest (with a test clock).
     String huge = "{\"csp-report\":{\"blocked-uri\":\"" + "a".repeat(9000) + "\"}}";
-    long beforeHuge = cspReports.summary().total();
+    long before = cspReports.summary().total();
     mockMvc
         .perform(
             post("/api/csp-report")
-                .with(remote("198.51.100.10"))
+                .with(remote(randomTestAddress()))
                 .contentType(APPLICATION_JSON)
                 .content(huge))
         .andExpect(r -> assertThat(r.getResponse().getStatus()).isEqualTo(204));
-    assertThat(cspReports.summary().total()).isEqualTo(beforeHuge);
+    assertThat(cspReports.summary().total()).isEqualTo(before);
   }
 
   @Test
@@ -137,6 +125,11 @@ class RequestHardeningIntegrationTest {
     assertThat(result.getResponse().getStatus()).isEqualTo(400);
     assertThat(result.getResponse().getContentAsString())
         .doesNotContain("Exception", "jackson", "at [Source", "line:");
+  }
+
+  /** A fresh documentation-range address, so a rerun never meets an earlier run's limit. */
+  private static String randomTestAddress() {
+    return "198.51.100." + java.util.concurrent.ThreadLocalRandom.current().nextInt(1, 255);
   }
 
   private static org.springframework.test.web.servlet.request.RequestPostProcessor remote(

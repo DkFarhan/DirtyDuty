@@ -47,6 +47,16 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
     chain.doFilter(new Limited(request), response);
   }
 
+  /**
+   * Thrown while a body without a declared length is read past the cap. The JSON reader wraps it;
+   * GlobalExceptionHandler finds it in the cause chain and answers 413.
+   */
+  public static final class BodyTooLargeException extends IOException {
+    BodyTooLargeException() {
+      super("Request body exceeds " + MAX_BYTES + " bytes.");
+    }
+  }
+
   /** Counts bytes read from a body of unknown length and stops at the cap. */
   private static final class Limited extends HttpServletRequestWrapper {
     private ServletInputStream stream;
@@ -72,7 +82,7 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
 
     private void count(long n) throws IOException {
       if (n > 0 && (read += n) > MAX_BYTES) {
-        throw new IOException("Request body exceeds " + MAX_BYTES + " bytes.");
+        throw new BodyTooLargeException();
       }
     }
 
@@ -88,6 +98,11 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
       int n = delegate.read(buffer, offset, length);
       count(n);
       return n;
+    }
+
+    @Override
+    public void close() throws IOException {
+      delegate.close();
     }
 
     @Override

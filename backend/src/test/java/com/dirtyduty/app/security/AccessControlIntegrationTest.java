@@ -251,6 +251,17 @@ class AccessControlIntegrationTest {
     }
   }
 
+  @Test
+  void aRequestOverTheWriteLimitGets429() throws Exception {
+    // The limits themselves are in WriteRateLimitsTest (with a test clock); this checks the 429.
+    Session person = login("ratelimit");
+    int last = 0;
+    for (int i = 0; i < 12 && last != 429; i++) {
+      last = status(person, post("/api/notifications/push-subscriptions/test"));
+    }
+    assertThat(last).isEqualTo(429);
+  }
+
   // --- the victim household and its ids ---
 
   private record Victim(Session owner, Session member, UUID householdId, Map<String, String> ids) {}

@@ -25,6 +25,7 @@ import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.exception.PasswordResetRateLimitedException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.SecurityEvents;
 import com.dirtyduty.app.security.SessionCredentials;
 import com.dirtyduty.app.service.AccountRecoveryService;
 import com.dirtyduty.app.service.AuthService;
@@ -337,6 +338,7 @@ public class AuthController {
         userRepository
             .findByEmailIgnoreCase(normalizedEmail)
             .orElseThrow(() -> new IllegalStateException("Authenticated user is unavailable"));
+    SecurityEvents.loginSucceeded(user.getId());
     return loginResponse(user);
   }
 
