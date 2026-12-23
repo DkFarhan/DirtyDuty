@@ -1,0 +1,139 @@
+package com.dirtyduty.app.analytics;
+
+import java.net.URI;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * Content-Security-Policy violation reports, counted in memory while the policy runs in Report-Only
+ * mode. Keeps only the directive, the blocked host (or keyword such as inline or eval), the
+ * document's path, counts and first/last seen; never the reporter's IP, full URLs, query strings or
+ * script samples. Bounded: past {@link #MAX_KEYS} distinct violations new ones are only counted in
+ * {@link Summary#dropped()}. Reset on restart, which is fine for deciding when the policy can be
+ * enforced.
+ */
+@Component
+public class CspReports {
+  static final int MAX_KEYS = 200;
+  private static final int MAX_FIELD = 100;
+  private static final Pattern SAFE = Pattern.compile("[^A-Za-z0-9._:/@*+-]");
+
+  private final Clock clock;
+  private final Instant since;
+
+  /** Per-IP limit for the collector: 20 reports a minute, IP kept only for the current minute. */
+  private final BeaconGuard guard;
+
+  private final ConcurrentHashMap<Key, Entry> entries = new ConcurrentHashMap<>();
+  private final AtomicLong total = new AtomicLong();
+  private final AtomicLong dropped = new AtomicLong();
+
+  public CspReports(Clock clock) {
+    this.clock = clock;
+    this.since = clock.instant();
+    this.guard = new BeaconGuard(20, clock);
+  }
+
+  boolean allow(String ip) {
+    return guard.allow(ip);
+  }
+
+  @Scheduled(fixedDelay = BeaconGuard.WINDOW_MILLIS, initialDelay = BeaconGuard.WINDOW_MILLIS)
+  void sweepExpired() {
+    guard.sweepExpired();
+  }
+
+  /** Records one violation; inputs are untrusted report fields. */
+  void record(String directive, String blocked, String document) {
+    Key key = new Key(directiveName(directive), blockedHost(blocked), documentPath(document));
+    if (key.directive().isEmpty()) return;
+    total.incrementAndGet();
+    Instant now = clock.instant();
+    if (!entries.containsKey(key) && entries.size() >= MAX_KEYS) {
+      dropped.incrementAndGet();
+      return;
+    }
+    entries.merge(
+        key,
+        new Entry(1, now, now),
+        (current, ignored) -> new Entry(current.count() + 1, current.firstSeen(), now));
+  }
+
+  public Summary summary() {
+    List<Violation> list = new ArrayList<>();
+    entries.forEach(
+        (key, entry) ->
+            list.add(
+                new Violation(
+                    key.directive(),
+                    key.blockedHost(),
+                    key.documentPath(),
+                    entry.count(),
+                    entry.firstSeen(),
+                    entry.lastSeen())));
+    list.sort(Comparator.comparingLong(Violation::count).reversed());
+    return new Summary(true, since, total.get(), dropped.get(), list);
+  }
+
+  static String directiveName(String value) {
+    if (value == null) return "";
+    String first = value.trim().split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+    return clean(first);
+  }
+
+  /** Host of a blocked URL, or the keyword browsers send instead (inline, eval, data, blob…). */
+  static String blockedHost(String value) {
+    if (value == null || value.isBlank()) return "(none)";
+    String trimmed = value.trim();
+    if (!trimmed.contains("://")) {
+      // "inline", "eval", "data", "blob", "self", "wasm-eval", "trusted-types-policy"...
+      return clean(trimmed.split("[:\\s]", 2)[0].toLowerCase(Locale.ROOT));
+    }
+    try {
+      String host = URI.create(trimmed).getHost();
+      return host == null ? "(unknown)" : clean(host.toLowerCase(Locale.ROOT));
+    } catch (IllegalArgumentException exception) {
+      return "(unknown)";
+    }
+  }
+
+  /** Only the path of the page (no query, no fragment): which screen hit the policy. */
+  static String documentPath(String value) {
+    if (value == null || value.isBlank()) return "(unknown)";
+    try {
+      String path = URI.create(value.trim()).getPath();
+      return path == null || path.isEmpty() ? "/" : clean(path);
+    } catch (IllegalArgumentException exception) {
+      return "(unknown)";
+    }
+  }
+
+  private static String clean(String value) {
+    String safe = SAFE.matcher(value).replaceAll("");
+    return safe.length() > MAX_FIELD ? safe.substring(0, MAX_FIELD) : safe;
+  }
+
+  private record Key(String directive, String blockedHost, String documentPath) {}
+
+  private record Entry(long count, Instant firstSeen, Instant lastSeen) {}
+
+  public record Violation(
+      String directive,
+      String blockedHost,
+      String documentPath,
+      long count,
+      Instant firstSeen,
+      Instant lastSeen) {}
+
+  public record Summary(
+      boolean reportOnly, Instant since, long total, long dropped, List<Violation> violations) {}
+}

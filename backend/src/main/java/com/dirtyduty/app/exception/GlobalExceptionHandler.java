@@ -213,6 +213,33 @@ public class GlobalExceptionHandler {
         HttpStatus.NOT_FOUND, "Not Found", "This page isn't available.", request.getRequestURI());
   }
 
+  /**
+   * A body that isn't valid JSON for the endpoint (bad syntax, an unknown enum value, a wrong type)
+   * or a malformed/missing parameter is the client's mistake: 400, with no parser detail echoed.
+   */
+  @ExceptionHandler({
+    org.springframework.http.converter.HttpMessageNotReadableException.class,
+    org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+    org.springframework.web.bind.MissingServletRequestParameterException.class
+  })
+  public ResponseEntity<ApiErrorResponse> handleUnreadableRequest(HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.BAD_REQUEST,
+        "Bad Request",
+        "The request couldn't be read.",
+        request.getRequestURI());
+  }
+
+  /** A body in a format the endpoint doesn't take (it takes JSON): 415. */
+  @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+  public ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+        "Unsupported Media Type",
+        "Send this request as JSON.",
+        request.getRequestURI());
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiErrorResponse> handleGeneralException(
       Exception ex, HttpServletRequest request) {

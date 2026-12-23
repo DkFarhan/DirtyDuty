@@ -115,6 +115,12 @@ app:
 
 server:
   port: 8080
+  # No stack traces, exception names or messages in error responses.
+  error:
+    include-stacktrace: never
+    include-exception: false
+    include-message: never
+    include-binding-errors: never
   forward-headers:
     strategy: framework
   servlet:
