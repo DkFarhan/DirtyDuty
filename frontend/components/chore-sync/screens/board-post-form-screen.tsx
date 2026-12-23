@@ -283,6 +283,7 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
                 aria-label="Loading"
                 className={`${formStyles.card} h-36 animate-pulse`}
                 key={item}
+                role="status"
               />
             ))
           )}

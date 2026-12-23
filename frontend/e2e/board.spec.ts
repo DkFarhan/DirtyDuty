@@ -61,14 +61,19 @@ test("Lists: add an item, then mark it bought", async ({ signIn }, testInfo) => 
   await add.fill("Oat milk")
   await page.getByRole("button", { name: "Add item" }).click()
 
-  const item = page
-    .getByRole("button", { name: /Bought: Oat milk|Mark Oat milk bought|Oat milk/ })
-    .first()
   await expect(page.getByText("Oat milk", { exact: true }).first()).toBeVisible()
+  // The screen marks it bought straight away; wait for the server to confirm, then reload.
+  const bought = page.waitForResponse(
+    (r) => /\/buy$/.test(r.url()) && r.request().method() === "POST",
+  )
+  await page.getByRole("button", { name: "Mark bought: Oat milk" }).click()
+  expect((await bought).ok()).toBe(true)
+
+  await page.reload()
+  await page.getByRole("tab", { name: /^Lists/ }).click()
   await page
-    .getByRole("checkbox", { name: /Oat milk/ })
-    .or(item)
-    .first()
+    .locator("button[aria-expanded]")
+    .filter({ hasText: /bought/i })
     .click()
-  await expect(page.getByText(/bought/i).first()).toBeVisible()
+  await expect(page.getByRole("list", { name: "Bought today" }).getByText("Oat milk")).toBeVisible()
 })

@@ -373,7 +373,7 @@ function ManageChoresPreview({
           </p>
         )}
         {listState === "loading" && (
-          <div aria-label="Loading chores" className={styles.choreList}>
+          <div aria-label="Loading chores" className={styles.choreList} role="status">
             {[0, 1, 2].map((item) => (
               <div className={`${styles.card} ${styles.skeleton}`} key={item} />
             ))}

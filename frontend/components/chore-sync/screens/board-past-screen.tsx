@@ -72,6 +72,7 @@ export function BoardPastScreen({ theme = "light" }: { theme?: PreviewTheme }) {
           <div
             aria-label="Loading past posts"
             className={`${formStyles.card} h-36 animate-pulse`}
+            role="status"
           />
         )}
         {posts?.length === 0 && <p className={formStyles.card}>Nothing in Past yet.</p>}

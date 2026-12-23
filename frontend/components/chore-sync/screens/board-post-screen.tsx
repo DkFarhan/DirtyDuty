@@ -174,7 +174,11 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
               </button>
             </>
           ) : (
-            <div aria-label="Loading post" className={`${formStyles.card} h-36 animate-pulse`} />
+            <div
+              aria-label="Loading post"
+              className={`${formStyles.card} h-36 animate-pulse`}
+              role="status"
+            />
           )}
         </div>
       </div>

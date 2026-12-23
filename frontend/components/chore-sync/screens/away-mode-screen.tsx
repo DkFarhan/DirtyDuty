@@ -190,6 +190,7 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
             <div
               aria-label="Loading away mode"
               className={`${formStyles.card} h-40 animate-pulse`}
+              role="status"
             />
           )}
         </div>
@@ -560,6 +561,7 @@ function AwaySetDates({
             <div
               aria-label="Loading the preview"
               className={`${styles.effectSkeleton} animate-pulse`}
+              role="status"
             />
           )}
           {chores !== null && chores.length === 0 && (

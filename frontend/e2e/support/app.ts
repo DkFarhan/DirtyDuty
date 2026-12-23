@@ -10,6 +10,18 @@ export async function openScreen(page: Page, screen: string) {
   await dismissMoments(page)
 }
 
+/**
+ * Waits until nothing on screen is still loading: skeletons (role="status" with an aria-label
+ * starting "Loading") and inline "Loading…" notes are gone. Then a short settle for animations.
+ */
+export async function expectLoaded(page: Page) {
+  await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0, {
+    timeout: 30_000,
+  })
+  await expect(page.getByText(/^Loading.*…$/)).toHaveCount(0, { timeout: 30_000 })
+  await page.waitForTimeout(300)
+}
+
 /** Progress celebrations (a new medal, a quest done) can open over any screen after sign-in. */
 export async function dismissMoments(page: Page) {
   for (let i = 0; i < 6; i++) {
@@ -35,7 +47,7 @@ const allowlist: AllowEntry[] = JSON.parse(
  * allowlist names them (rule + a CSS target fragment, with the reason a fix needs a visual change).
  */
 export async function expectAccessible(page: Page, label: string, testInfo: TestInfo) {
-  await page.waitForTimeout(300)
+  await expectLoaded(page)
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze()

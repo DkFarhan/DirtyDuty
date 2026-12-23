@@ -79,6 +79,7 @@ export function EditProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, 
           <div
             aria-label="Loading profile"
             className="h-52 animate-pulse rounded-2xl bg-[var(--ui-panel)]"
+            role="status"
           />
         )}
         {status === "error" && (

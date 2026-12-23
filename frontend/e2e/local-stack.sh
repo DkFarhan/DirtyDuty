@@ -27,14 +27,19 @@ PG_NAME=dirtyduty-e2e-postgres
 MAIL_NAME=dirtyduty-e2e-mailpit
 mkdir -p "$STATE_DIR"
 
+# Stops a process this script started and everything it started (mvnw forks the JVM, pnpm forks
+# next). Only PIDs from our own pidfiles: nothing else listening on these ports is touched.
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$child"; done
+  kill "$1" 2>/dev/null || true
+}
+
 stop_stack() {
   for pidfile in "$STATE_DIR"/*.pid; do
     [ -f "$pidfile" ] || continue
-    kill "$(cat "$pidfile")" 2>/dev/null || true
+    kill_tree "$(cat "$pidfile")"
     rm -f "$pidfile"
-  done
-  for port in $API_PORT $WEB_PORT; do
-    lsof -tiTCP:$port -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true
   done
   docker rm -f "$PG_NAME" "$MAIL_NAME" >/dev/null 2>&1 || true
   # Processes take a moment to let go of their ports.
@@ -82,12 +87,24 @@ if [ -z "$DB_URL" ]; then
   docker run -d --name "$PG_NAME" -p "127.0.0.1:$PG_PORT:5432" \
     -e POSTGRES_DB=dirtyduty_e2e -e POSTGRES_USER="$DB_USERNAME" -e POSTGRES_PASSWORD="$DB_PASSWORD" \
     postgres:17-alpine >/dev/null
-  until docker exec "$PG_NAME" pg_isready -U "$DB_USERNAME" -d dirtyduty_e2e >/dev/null 2>&1; do sleep 1; done
+  for attempt in $(seq 1 60); do
+    docker exec "$PG_NAME" pg_isready -U "$DB_USERNAME" -d dirtyduty_e2e >/dev/null 2>&1 && break
+    if [ "$(docker inspect -f '{{.State.Running}}' "$PG_NAME" 2>/dev/null)" != "true" ] || [ "$attempt" = 60 ]; then
+      echo "Postgres did not start; its log:" >&2
+      docker logs "$PG_NAME" >&2 || true
+      exit 1
+    fi
+    sleep 1
+  done
   DB_URL="jdbc:postgresql://localhost:$PG_PORT/dirtyduty_e2e"
 fi
 
 echo "Starting the backend on :$API_PORT (log: e2e/.stack/backend.log)..."
-TRUST="-Djavax.net.ssl.trustStore=$CERT_DIR/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=$STORE_PASS"
+TRUST=(
+  "-Djavax.net.ssl.trustStore=$CERT_DIR/truststore.p12"
+  "-Djavax.net.ssl.trustStoreType=PKCS12"
+  "-Djavax.net.ssl.trustStorePassword=$STORE_PASS"
+)
 (
   cd "$BACKEND_DIR"
   export SPRING_PROFILES_ACTIVE=ci DB_URL DB_USERNAME DB_PASSWORD \
@@ -96,10 +113,10 @@ TRUST="-Djavax.net.ssl.trustStore=$CERT_DIR/truststore.p12 -Djavax.net.ssl.trust
     MAIL_HOST=localhost MAIL_PORT=$SMTP_PORT MAIL_USERNAME=e2e MAIL_PASSWORD="$SMTP_PASS" \
     MAIL_FROM_ADDRESS=noreply@e2e.test
   if [ -n "${E2E_BACKEND_JAR:-}" ]; then
-    # shellcheck disable=SC2086 # TRUST is a list of JVM flags
-    exec java $TRUST -jar "$E2E_BACKEND_JAR"
+    exec java "${TRUST[@]}" -jar "$E2E_BACKEND_JAR"
   else
-    exec ./mvnw -q spring-boot:run -Dspring-boot.run.jvmArguments="$TRUST"
+    # spring-boot:run takes the JVM flags as one space-separated string.
+    exec ./mvnw -q spring-boot:run -Dspring-boot.run.jvmArguments="${TRUST[*]}"
   fi
 ) >"$STATE_DIR/backend.log" 2>&1 &
 echo $! >"$STATE_DIR/backend.pid"
