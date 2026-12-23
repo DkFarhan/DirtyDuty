@@ -7,10 +7,9 @@ import com.dirtyduty.app.dto.notification.PushTestNotificationResponse;
 import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
+import com.dirtyduty.app.notification.PushEndpointPolicy;
 import com.dirtyduty.app.notification.WebPushNotificationProvider;
 import com.dirtyduty.app.repository.UserRepository;
-import java.net.InetAddress;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.OffsetDateTime;
@@ -307,27 +306,12 @@ public class PushSubscriptionService {
   }
 
   private void validateEndpoint(String endpoint) {
-    try {
-      URI uri = URI.create(endpoint);
-      if (!"https".equalsIgnoreCase(uri.getScheme())
-          || uri.getHost() == null
-          || (uri.getPort() != -1 && uri.getPort() != 443)
-          || uri.getUserInfo() != null
-          || uri.getHost().equalsIgnoreCase("localhost")
-          || uri.getHost().endsWith(".local")) {
-        throw new InvalidHouseholdException("Push endpoints must be public HTTPS URLs.");
-      }
-      for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
-        if (address.isAnyLocalAddress()
-            || address.isLoopbackAddress()
-            || address.isLinkLocalAddress()
-            || address.isSiteLocalAddress()
-            || address.isMulticastAddress()) {
-          throw new InvalidHouseholdException("Push endpoints must resolve to a public address.");
-        }
-      }
-    } catch (IllegalArgumentException | java.net.UnknownHostException exception) {
-      throw new InvalidHouseholdException("A valid public HTTPS push endpoint is required.");
+    if (!PushEndpointPolicy.isAllowedUrl(endpoint)) {
+      throw new InvalidHouseholdException(
+          "Push endpoints must be a browser push service's HTTPS address.");
+    }
+    if (!PushEndpointPolicy.allowsDelivery(endpoint)) {
+      throw new InvalidHouseholdException("Push endpoints must resolve to a public address.");
     }
   }
 

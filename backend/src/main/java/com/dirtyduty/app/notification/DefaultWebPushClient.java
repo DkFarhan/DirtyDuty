@@ -31,6 +31,11 @@ public class DefaultWebPushClient implements WebPushClient {
           JoseException,
           ExecutionException,
           InterruptedException {
+    // Checked again at send time: a saved endpoint's host could have been re-pointed since.
+    // 410 Gone makes the caller deactivate the subscription, as for one the service dropped.
+    if (!PushEndpointPolicy.allowsDelivery(endpoint)) {
+      return 410;
+    }
     FcmCompatiblePushService pushService;
     try {
       pushService = new FcmCompatiblePushService(publicKey, privateKey, subject);
