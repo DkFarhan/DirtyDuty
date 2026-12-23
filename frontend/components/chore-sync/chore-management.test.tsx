@@ -231,13 +231,13 @@ describe("chore management", () => {
     await enterChores()
     await screen.findByText("No shared chores yet.")
 
-    fireEvent.click(screen.getByRole("button", { name: "Create a chore" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
     await screen.findByRole("heading", { name: "Create a chore" })
     fireEvent.change(await screen.findByLabelText("What needs doing?"), {
       target: { value: "  Clean Kitchen  " },
     })
     // The name already guessed Kitchen; picking it keeps it whatever the name says.
-    fireEvent.click(screen.getByRole("button", { name: /^Category:/ }))
+    fireEvent.click(screen.getByRole("button", { name: /^Category/ }))
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Category" })).getByRole("button", {
         name: /Kitchen/,
@@ -337,7 +337,7 @@ describe("chore management", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit" }))
 
     await screen.findByRole("heading", { name: "Edit a chore" })
-    fireEvent.click(await screen.findByRole("button", { name: /^How often:/ }))
+    fireEvent.click(await screen.findByRole("button", { name: /^How often/ }))
     fireEvent.click(screen.getByRole("button", { name: /Just once/ }))
     fireEvent.click(screen.getByRole("button", { name: "Done" }))
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
@@ -347,7 +347,7 @@ describe("chore management", () => {
       "This chore has recurring assignment history and can't be changed to a one-time chore. Keep its recurring schedule or create a new one-time chore.",
     )
     expect(screen.getByRole("heading", { name: "Edit a chore" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: /^How often:/ }).textContent).toContain("Just once")
+    expect(screen.getByRole("button", { name: /^How often/ }).textContent).toContain("Just once")
     const updateRequest = fetchMock.mock.calls.find(
       ([url, request]) =>
         url === "http://localhost:8080/api/households/home-1/chores/chore-1" &&
@@ -395,7 +395,7 @@ describe("chore management", () => {
     await enterChores()
     await screen.findByText("No shared chores yet.")
     fetchMock.mockResolvedValueOnce(jsonResponse(options))
-    fireEvent.click(screen.getByRole("button", { name: "Create a chore" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
     await screen.findByRole("heading", { name: "Create a chore" })
 
     fireEvent.change(await screen.findByLabelText("What needs doing?"), {
@@ -440,7 +440,7 @@ describe("chore recurrence form", () => {
       .mockResolvedValueOnce(jsonResponse(options))
     await enterChores()
     await screen.findByText("No shared chores yet.")
-    fireEvent.click(screen.getByRole("button", { name: "Create a chore" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
     await screen.findByRole("heading", { name: "Create a chore" })
     fireEvent.change(await screen.findByLabelText("What needs doing?"), {
       target: { value: "Recycling" },
@@ -479,7 +479,7 @@ describe("chore recurrence form", () => {
     await screen.findByDisplayValue("Clean Kitchen")
   }
 
-  const howOften = () => screen.getByRole("button", { name: /^How often:/ })
+  const howOften = () => screen.getByRole("button", { name: /^How often/ })
 
   function openCustom() {
     fireEvent.click(howOften())

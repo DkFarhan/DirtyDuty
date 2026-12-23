@@ -509,7 +509,7 @@ export function BoardScreenView(props: BoardScreenViewProps) {
               </button>
 
               {status === "loading" && (
-                <div aria-label="Loading the board" className={styles.list}>
+                <div aria-label="Loading the board" className={styles.list} role="status">
                   {[0, 1].map((item) => (
                     <div className={styles.skeleton} key={item} />
                   ))}

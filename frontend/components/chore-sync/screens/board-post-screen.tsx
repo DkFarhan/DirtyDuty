@@ -204,13 +204,7 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     data?: string,
   ) => (
     <div className={formStyles.rowWrap}>
-      <button
-        aria-label={value ? `${label}: ${value}` : label}
-        className={formStyles.row}
-        data-board-action={data}
-        onClick={onClick}
-        type="button"
-      >
+      <button className={formStyles.row} data-board-action={data} onClick={onClick} type="button">
         <span aria-hidden="true" className={formStyles.tile}>
           {icon}
         </span>

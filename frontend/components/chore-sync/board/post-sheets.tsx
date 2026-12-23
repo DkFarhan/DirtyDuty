@@ -61,7 +61,7 @@ function Option({
   role?: "radio"
 }) {
   return (
-    <li className={formStyles.optionItem} data-selected={selected}>
+    <li className={formStyles.optionItem} role="none" data-selected={selected}>
       <button
         aria-checked={selected}
         className={formStyles.option}
@@ -343,7 +343,7 @@ export function WhenSheet({
             />
           )
         })}
-        <li className={formStyles.optionItem} data-selected={choice === "CUSTOM"}>
+        <li className={formStyles.optionItem} role="none" data-selected={choice === "CUSTOM"}>
           <button
             aria-checked={choice === "CUSTOM"}
             aria-haspopup="dialog"
@@ -448,7 +448,7 @@ export function NotifySheet({
           title="Pick people"
         />
         {nextMode === "PICKED" && (
-          <li className={styles.pickList}>
+          <li className={styles.pickList} role="none">
             <div aria-label="People to notify" role="group">
               {members.map((member) => {
                 const checked = picked.includes(member.userId)

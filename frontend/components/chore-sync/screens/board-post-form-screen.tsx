@@ -465,7 +465,6 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
   const row = (id: Sheet, icon: ReactNode, label: string, value: string, onClick: () => void) => (
     <button
       aria-haspopup="dialog"
-      aria-label={`${label}: ${value}`}
       className={formStyles.row}
       data-board-form-row={id}
       onClick={onClick}

@@ -180,7 +180,6 @@ export function AdminScreen({
         <HouseholdLiveDesignHeader
           action={
             <button
-              aria-label="Create a chore"
               className={designStyles.primaryButton}
               onClick={() => navigate("create-chore")}
               type="button"

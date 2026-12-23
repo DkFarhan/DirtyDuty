@@ -218,9 +218,9 @@ describe("admin screen household isolation", () => {
     expect(pausedCard?.querySelector("[class*=pausedPill]")?.className).not.toContain(
       "bg-slate-100",
     )
-    expect(screen.getAllByRole("button", { name: "Create a chore" })).toHaveLength(1)
+    expect(screen.getAllByRole("button", { name: "Create chore" })).toHaveLength(1)
 
-    fireEvent.click(screen.getByRole("button", { name: "Create a chore" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
     expect(mocks.navigate).toHaveBeenCalledWith("create-chore")
   })
 

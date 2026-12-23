@@ -452,7 +452,14 @@ function StreakHero({ streak }: { streak: ProgressMe["streak"] }) {
 
   return (
     <section aria-label="Your streak" className={styles.hero}>
-      <div className={styles.orbRow} ref={scroller}>
+      {/* Scrolls sideways, so keyboard users can focus it and scroll with the arrow keys. */}
+      <div
+        aria-label="Streak levels"
+        className={styles.orbRow}
+        ref={scroller}
+        role="group"
+        tabIndex={0}
+      >
         {row.cells.map((cell, index) => {
           const isCurrent = index === row.currentIndex
           return (
