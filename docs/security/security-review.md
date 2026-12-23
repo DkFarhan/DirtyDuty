@@ -140,7 +140,24 @@ list in **Insights → Security** (`GET /api/insights/csp`, 404 for others).
 
 ## Scanner results
 
-RESULTS_PLACEHOLDER
+| Scanner | Scope | Before | After |
+|---|---|---|---|
+| OSV-Scanner 2.8.1 | frontend/pnpm-lock.yaml (534 packages) | 19 (pnpm 10.0, cross-spawn 9.2, ip-address, semver, vite) | 0 |
+| OSV-Scanner 2.8.1 | backend resolved tree, CycloneDX (131 packages) | 14 (async-http-client: 1 critical, 5 high) | 0 |
+| Trivy 0.77.0 | backend image (fixable critical/high) | 0 | 0 |
+| Trivy 0.77.0 | frontend image (fixable critical/high) | 39 (1 critical, 38 high: npm, corepack, busybox) | 0 |
+| actionlint | .github/workflows | — | 0 errors (shellcheck style notes only: unused loop counters, `ls \| grep`) |
+| zizmor 1.33.1 | .github/workflows | 1 high | 0 (one annotated, guarded `workflow_run`) |
+| ZAP baseline | frontend :3002 (no Caddy) | — | 0 High; Medium/Low are the headers Caddy adds in production, plus "CSP not enforced" (Report-Only by design) |
+| ZAP active, authenticated | 108 API routes with real ids + frontend spider, 20 min | — | 0 High, 0 Medium; no 500s in the backend log during the scan; the new write limits answered 429 to ZAP's floods |
+
+**CSP report-only violations** in the e2e runs (every page and sheet the suite opens, light and dark): **0**.
+
+**Local e2e** (machine heavily loaded by unrelated system processes, load average 24–36 on 8 cores; it also slept once mid-run): runs failed on timeouts and on a stale-DB-connection pool after the sleep. These are not app failures. CI's e2e job is the reference; it passed 13/13 on E5. The browser console showed no errors beyond expected 401s (sign-in checks before signing in, and after sign-out).
+
+**Behind Caddy:** the built frontend image, served through this Caddyfile (local HTTP site address, same header snippet), sent every header above exactly once, the Report-Only CSP passed through, and Server, Via and X-Powered-By were gone. `caddy validate` passes with caddy:2.11.9.
+
+**Tests:** backend 862 passed (incl. the new access-control, rate-limit, body-limit, CSP and push-policy tests); frontend unit 1120 passed; lint 0 errors, typecheck, Prettier clean; deploy helpers + Caddyfile header tests pass.
 
 ## Server hardening checklist (Oracle Linux, ARM)
 
@@ -215,6 +232,7 @@ card.
 
 | Item | Why deferred |
 |---|---|
+| Local e2e reliability on a loaded machine | Timeouts here only; CI is the reference run. |
 | Enforce the CSP | Needs production Report-Only data first (see above). |
 | Board `seen` deadlock (finding 15) | Not security; a separate concurrency fix. |
 | COEP / full cross-origin isolation | Nothing needs SharedArrayBuffer; would risk breaking images/fonts. |
