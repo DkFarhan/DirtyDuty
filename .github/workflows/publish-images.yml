@@ -96,6 +96,7 @@ jobs:
           FRONTEND_REF: ghcr.io/dkfarhan/dirtyduty-frontend@${{ steps.frontend.outputs.digest }}
         run: |
           mkdir -p "$RUNNER_TEMP/security"
+          # The images are arm64-only; Trivy looks for linux/amd64 unless told otherwise.
           trivy() {
             docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD \
               -v "$RUNNER_TEMP/security:/out" -v trivy-cache:/root/.cache "$TRIVY_IMAGE" "$@"
@@ -103,10 +104,10 @@ jobs:
           status=0
           for name in backend frontend; do
             if [ "$name" = backend ]; then ref="$BACKEND_REF"; else ref="$FRONTEND_REF"; fi
-            trivy image --quiet --format cyclonedx --output "/out/$name-sbom.cdx.json" "$ref"
-            trivy image --quiet --format table --output "/out/$name-vulnerabilities.txt" \
+            trivy image --quiet --platform linux/arm64 --format cyclonedx --output "/out/$name-sbom.cdx.json" "$ref"
+            trivy image --quiet --platform linux/arm64 --format table --output "/out/$name-vulnerabilities.txt" \
               --severity CRITICAL,HIGH,MEDIUM "$ref"
-            trivy image --quiet --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH \
+            trivy image --quiet --platform linux/arm64 --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH \
               --format table "$ref" || status=1
           done
           exit "$status"
