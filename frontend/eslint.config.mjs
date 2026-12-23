@@ -7,7 +7,8 @@ import tseslint from "typescript-eslint"
 import globals from "globals"
 
 // React Compiler-style rules from eslint-plugin-react-hooks 7 report as warnings for now; rules-of-
-// hooks stays an error. package.json's lint script caps warnings at today's count, so none are added.
+// hooks stays an error. package.json's lint script caps the total warning count at today's 91 (a
+// ratchet on the total, not a per-warning baseline: fixing one frees a slot for another).
 const reactHooksRules = Object.fromEntries(
   Object.keys(reactHooks.configs["recommended-latest"].rules).map((rule) => [rule, "warn"]),
 )
