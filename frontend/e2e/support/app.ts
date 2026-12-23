@@ -1,0 +1,79 @@
+import AxeBuilder from "@axe-core/playwright"
+import { expect, type Page, type TestInfo } from "@playwright/test"
+import { readFileSync } from "node:fs"
+import path from "node:path"
+
+/** Opens a screen through the app's deep link (/?screen=…) and waits for its title. */
+export async function openScreen(page: Page, screen: string) {
+  await page.goto(`/?screen=${screen}`)
+  await expect(page.locator("h1").first()).toBeVisible({ timeout: 30_000 })
+  await dismissMoments(page)
+}
+
+/** Progress celebrations (a new medal, a quest done) can open over any screen after sign-in. */
+export async function dismissMoments(page: Page) {
+  for (let i = 0; i < 6; i++) {
+    const button = page
+      .getByRole("button", { name: /^(Keep it going|Nice|Got it|Continue|Done)$/ })
+      .last()
+    if (!(await button.isVisible().catch(() => false))) return
+    await button.click()
+    await page.waitForTimeout(400)
+  }
+}
+
+type AllowEntry = { rule: string; target: string; reason: string }
+const allowlist: AllowEntry[] = JSON.parse(
+  readFileSync(path.join(__dirname, "..", "a11y-allowlist.json"), "utf8").replace(
+    /^\s*\/\/.*$/gm,
+    "",
+  ),
+).entries
+
+/**
+ * axe scan of what is on screen now. Serious and critical violations fail the test unless the
+ * allowlist names them (rule + a CSS target fragment, with the reason a fix needs a visual change).
+ */
+export async function expectAccessible(page: Page, label: string, testInfo: TestInfo) {
+  await page.waitForTimeout(300)
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze()
+  const blocking = results.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => ({
+      ...v,
+      nodes: v.nodes.filter(
+        (n) => !allowlist.some((a) => a.rule === v.id && n.target.join(" ").includes(a.target)),
+      ),
+    }))
+    .filter((v) => v.nodes.length > 0)
+  if (blocking.length) {
+    await testInfo.attach(`axe-${label}.json`, {
+      body: JSON.stringify(blocking, null, 2),
+      contentType: "application/json",
+    })
+  }
+  const summary = blocking.map(
+    (v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`,
+  )
+  expect.soft(summary, `axe serious/critical on ${label}`).toEqual([])
+}
+
+/** Steps through Progress's one-time welcome story (if it shows) until the tabs are reachable. */
+export async function passProgressWelcome(page: Page) {
+  const tabs = page.getByRole("tab", { name: "This week", exact: true })
+  const next = page
+    .getByRole("dialog")
+    .last()
+    .getByRole("button", { name: /^(Show my progress|Open Progress|Next|Continue|Done|Close)$/ })
+    .last()
+  for (let i = 0; i < 15; i++) {
+    await expect(tabs.or(next).first()).toBeVisible({ timeout: 20_000 })
+    if (!(await page.getByRole("dialog").count())) break
+    await next.click()
+    await page.waitForTimeout(300)
+  }
+  await dismissMoments(page)
+  await expect(tabs).toBeVisible()
+}
