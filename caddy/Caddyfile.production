@@ -7,6 +7,8 @@
 # it carries a per-request nonce.
 (security_headers) {
   header {
+    # Applied after the upstream answers, so these replace the backend's own copies.
+    defer
     Strict-Transport-Security "max-age=31536000; includeSubDomains"
     X-Content-Type-Options "nosniff"
     Referrer-Policy "strict-origin-when-cross-origin"
@@ -17,6 +19,7 @@
     X-XSS-Protection "0"
     -Server
     -X-Powered-By
+    -Via
   }
 }
 
@@ -30,10 +33,10 @@ dirtyduty.app {
   import security_headers
 
   @api path /api/*
-  header @api Cross-Origin-Resource-Policy "same-origin"
+  header @api >Cross-Origin-Resource-Policy "same-origin"
 
   @authApi path /api/auth/*
-  header @authApi Cache-Control "no-store"
+  header @authApi >Cache-Control "no-store"
 
   handle @api {
     reverse_proxy backend:8080 {

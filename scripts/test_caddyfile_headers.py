@@ -29,11 +29,16 @@ class CaddyfileHeadersTest(unittest.TestCase):
     def test_server_identification_is_removed(self):
         self.assertRegex(self.text, r"\n\s*-Server\n")
         self.assertRegex(self.text, r"\n\s*-X-Powered-By\n")
+        self.assertRegex(self.text, r"\n\s*-Via\n")
+
+    def test_headers_replace_the_upstreams_copies(self):
+        block = self.text.split("(security_headers) {", 1)[1].split("\n}\n", 1)[0]
+        self.assertRegex(block, r"\n\s*defer\n")
 
     def test_api_gets_corp_and_auth_api_no_store(self):
-        self.assertIn('header @api Cross-Origin-Resource-Policy "same-origin"', self.text)
+        self.assertIn('header @api >Cross-Origin-Resource-Policy "same-origin"', self.text)
         self.assertIn("@authApi path /api/auth/*", self.text)
-        self.assertIn('header @authApi Cache-Control "no-store"', self.text)
+        self.assertIn('header @authApi >Cache-Control "no-store"', self.text)
 
     def test_both_sites_import_the_headers(self):
         for site in ("www.dirtyduty.app {", "dirtyduty.app {"):
