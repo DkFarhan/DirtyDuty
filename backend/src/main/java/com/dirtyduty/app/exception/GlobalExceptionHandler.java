@@ -2,6 +2,8 @@ package com.dirtyduty.app.exception;
 
 import com.dirtyduty.app.dto.ApiErrorResponse;
 import com.dirtyduty.app.dto.auth.AccountDeletionConflictResponse;
+import com.dirtyduty.app.security.RequestBodyLimitFilter;
+import com.dirtyduty.app.security.SecurityEvents;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.time.OffsetDateTime;
@@ -76,6 +78,16 @@ public class GlobalExceptionHandler {
         HttpStatus.NOT_FOUND, "Not Found", ex.getMessage(), request.getRequestURI());
   }
 
+  @ExceptionHandler(WriteRateLimitException.class)
+  public ResponseEntity<ApiErrorResponse> handleWriteRateLimit(
+      WriteRateLimitException ex, HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.TOO_MANY_REQUESTS,
+        "Too Many Requests",
+        ex.getMessage(),
+        request.getRequestURI());
+  }
+
   @ExceptionHandler(HouseholdLinkRateLimitException.class)
   public ResponseEntity<ApiErrorResponse> handleHouseholdLinkRateLimit(
       HouseholdLinkRateLimitException ex, HttpServletRequest request) {
@@ -89,6 +101,7 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(HouseholdAccessDeniedException.class)
   public ResponseEntity<ApiErrorResponse> handleHouseholdAccessDenied(
       HouseholdAccessDeniedException ex, HttpServletRequest request) {
+    SecurityEvents.accessDenied(request.getRequestURI());
     return buildResponse(
         HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage(), request.getRequestURI());
   }
@@ -113,6 +126,7 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(AuthenticationException.class)
   public ResponseEntity<ApiErrorResponse> handleAuthenticationFailure(
       AuthenticationException ex, HttpServletRequest request) {
+    SecurityEvents.authenticationFailed();
     return buildResponse(
         HttpStatus.UNAUTHORIZED,
         "Unauthorized",
@@ -123,6 +137,7 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(LoginTemporarilyThrottledException.class)
   public ResponseEntity<ApiErrorResponse> handleLoginTemporarilyThrottled(
       LoginTemporarilyThrottledException ex, HttpServletRequest request) {
+    SecurityEvents.loginThrottled();
     return buildResponse(
         HttpStatus.TOO_MANY_REQUESTS,
         "Too Many Requests",
@@ -211,6 +226,43 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiErrorResponse> handleNoResource(HttpServletRequest request) {
     return buildResponse(
         HttpStatus.NOT_FOUND, "Not Found", "This page isn't available.", request.getRequestURI());
+  }
+
+  /**
+   * A body that isn't valid JSON for the endpoint (bad syntax, an unknown enum value, a wrong type)
+   * or a malformed/missing parameter is the client's mistake: 400, with no parser detail echoed.
+   */
+  @ExceptionHandler({
+    org.springframework.http.converter.HttpMessageNotReadableException.class,
+    org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+    org.springframework.web.bind.MissingServletRequestParameterException.class
+  })
+  public ResponseEntity<ApiErrorResponse> handleUnreadableRequest(
+      Exception ex, HttpServletRequest request) {
+    for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+      if (cause instanceof RequestBodyLimitFilter.BodyTooLargeException) {
+        return buildResponse(
+            HttpStatus.CONTENT_TOO_LARGE,
+            "Payload Too Large",
+            "The request is too large.",
+            request.getRequestURI());
+      }
+    }
+    return buildResponse(
+        HttpStatus.BAD_REQUEST,
+        "Bad Request",
+        "The request couldn't be read.",
+        request.getRequestURI());
+  }
+
+  /** A body in a format the endpoint doesn't take (it takes JSON): 415. */
+  @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+  public ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+        "Unsupported Media Type",
+        "Send this request as JSON.",
+        request.getRequestURI());
   }
 
   @ExceptionHandler(Exception.class)

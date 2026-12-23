@@ -7,6 +7,7 @@ import com.dirtyduty.app.dto.household.HouseholdRemovalResponse;
 import com.dirtyduty.app.dto.household.HouseholdResponse;
 import com.dirtyduty.app.dto.household.RemoveMemberResponse;
 import com.dirtyduty.app.dto.household.UpdateMemberRoleRequest;
+import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.service.HouseholdInviteLinkService;
 import com.dirtyduty.app.service.HouseholdService;
 import com.dirtyduty.app.service.RecentReauthenticationService;
@@ -125,7 +126,8 @@ public class HouseholdController {
       Authentication authentication) {
     UUID userId = payload.get("userId");
     if (userId == null) {
-      throw new IllegalArgumentException("userId is required.");
+      // A client mistake, not a server error: 400 like any other invalid request.
+      throw new InvalidHouseholdException("userId is required.");
     }
     householdService.transferOwnership(householdId, userId, authentication);
   }

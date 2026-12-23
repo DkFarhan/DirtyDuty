@@ -1,7 +1,9 @@
 name: Publish ARM64 images
 
 on:
-  workflow_run:
+  # Guarded below: only CI runs for pushes to main in this repository, built from the exact
+  # CI-validated commit, with no untrusted code or artifacts from a pull request.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["CI"]
     types: [completed]
     branches: [main]
@@ -28,16 +30,16 @@ jobs:
       packages: write
     steps:
       - name: Check out the exact CI-validated commit
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -54,7 +56,7 @@ jobs:
 
       - name: Build and publish backend image
         id: backend
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./backend
           platforms: linux/arm64
@@ -68,7 +70,7 @@ jobs:
 
       - name: Build and publish frontend image
         id: frontend
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./frontend
           platforms: linux/arm64
@@ -82,6 +84,41 @@ jobs:
             NEXT_PUBLIC_SUPPORT_EMAIL=${{ vars.NEXT_PUBLIC_SUPPORT_EMAIL }}
           provenance: mode=max
           sbom: true
+
+      # Before the image references below: a build that fails here never becomes deployable.
+      # Trivy runs from its official image, pinned by digest (no third-party action).
+      - name: Scan images (fail on fixable critical/high) and write CycloneDX SBOMs
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          BACKEND_REF: ghcr.io/dkfarhan/dirtyduty-backend@${{ steps.backend.outputs.digest }}
+          FRONTEND_REF: ghcr.io/dkfarhan/dirtyduty-frontend@${{ steps.frontend.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/security"
+          trivy() {
+            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD \
+              -v "$RUNNER_TEMP/security:/out" -v trivy-cache:/root/.cache "$TRIVY_IMAGE" "$@"
+          }
+          status=0
+          for name in backend frontend; do
+            if [ "$name" = backend ]; then ref="$BACKEND_REF"; else ref="$FRONTEND_REF"; fi
+            trivy image --quiet --format cyclonedx --output "/out/$name-sbom.cdx.json" "$ref"
+            trivy image --quiet --format table --output "/out/$name-vulnerabilities.txt" \
+              --severity CRITICAL,HIGH,MEDIUM "$ref"
+            trivy image --quiet --exit-code 1 --ignore-unfixed --severity CRITICAL,HIGH \
+              --format table "$ref" || status=1
+          done
+          exit "$status"
+
+      - name: Save SBOMs and scan reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/security/
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Prepare immutable image references
         env:
@@ -105,7 +142,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save image references as a workflow artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deployment-images-${{ github.event.workflow_run.head_sha }}
           path: ${{ runner.temp }}/deployment-images.txt

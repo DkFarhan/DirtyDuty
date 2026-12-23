@@ -1,4 +1,4 @@
-FROM maven:3.9.9-eclipse-temurin-21 AS build
+FROM maven:3.9.16-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320 AS build
 WORKDIR /workspace
 
 COPY .mvn/ .mvn/
@@ -8,7 +8,8 @@ RUN chmod +x mvnw && ./mvnw -q -DskipTests dependency:go-offline
 COPY src ./src
 RUN ./mvnw -q -DskipTests package
 
-FROM eclipse-temurin:21-jre-jammy
+# Temurin 21.0.13.1+2 JRE; Dependabot (docker) keeps the digest current.
+FROM eclipse-temurin:21-jre-jammy@sha256:c49679030e6d840bd2ec87f6f0fe4bef44f788db4b80128c2b09f71563aa1a7f
 WORKDIR /app
 
 RUN apt-get update \

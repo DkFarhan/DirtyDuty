@@ -81,6 +81,7 @@ public class EmailVerificationFilter extends OncePerRequestFilter {
         // The usage beacon (link_user right after sign-up) and Insights, which answers 404 to
         // anyone whose email isn't verified, like everyone else it isn't for.
         || uri.equals("/api/events")
+        || uri.equals("/api/csp-report")
         || uri.startsWith("/api/insights/")
         || uri.startsWith("/api/auth/oauth2/")
         || uri.startsWith("/api/auth/email-verification/")) {

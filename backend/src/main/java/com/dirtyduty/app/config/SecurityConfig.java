@@ -94,7 +94,11 @@ public class SecurityConfig {
                         // The usage beacon: a token would need a session (a cookie) for every
                         // anonymous visitor. It checks the request's Origin instead.
                         PathPatternRequestMatcher.withDefaults()
-                            .matcher(HttpMethod.POST, "/api/events")))
+                            .matcher(HttpMethod.POST, "/api/events"),
+                        // CSP violation reports: browsers send them with no cookie or token. The
+                        // collector only bumps in-memory counters (size-capped, rate-limited).
+                        PathPatternRequestMatcher.withDefaults()
+                            .matcher(HttpMethod.POST, "/api/csp-report")))
         // Same anchor, so these run in this order: a stale session is signed out before anything
         // else answers it.
         .addFilterBefore(
@@ -141,6 +145,13 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/household-links/preview")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/events")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/csp-report")
+                    .permitAll()
+                    // Error dispatches: without this, an exception inside a public endpoint (e.g.
+                    // login) is re-dispatched to /error, which then answers a misleading 401.
+                    // Error bodies carry no stack trace or exception details (server.error.*).
+                    .requestMatchers("/error")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/register")
                     .permitAll()

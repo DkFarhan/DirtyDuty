@@ -106,6 +106,8 @@ app:
       cron: ${INSIGHTS_ROLLUP_CRON:0 35 0 * * *}
   security:
     session-cookie-secure: ${SESSION_COOKIE_SECURE:true}
+    # True once frontend/proxy.ts sends the enforcing CSP header (docs/security, "Enforcing the CSP").
+    csp-enforced: ${CSP_ENFORCED:false}
   notifications:
     scheduler-delay: ${NOTIFICATION_SCHEDULER_DELAY:60000}
     web-push:
@@ -115,6 +117,12 @@ app:
 
 server:
   port: 8080
+  # No stack traces, exception names or messages in error responses.
+  error:
+    include-stacktrace: never
+    include-exception: false
+    include-message: never
+    include-binding-errors: never
   forward-headers:
     strategy: framework
   servlet:

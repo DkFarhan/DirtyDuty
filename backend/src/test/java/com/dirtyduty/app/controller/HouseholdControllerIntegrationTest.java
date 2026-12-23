@@ -702,8 +702,8 @@ class HouseholdControllerIntegrationTest {
       throws Exception {
     WebSession owner = login("pushowner");
     WebSession other = login("pushother");
-    String firstEndpoint = "https://8.8.8.8/device-one";
-    String secondEndpoint = "https://8.8.8.8/device-two";
+    String firstEndpoint = "https://fcm.googleapis.com/fcm/send/device-one";
+    String secondEndpoint = "https://fcm.googleapis.com/fcm/send/device-two";
     String key = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[65]);
     String auth = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]);
 
@@ -805,7 +805,9 @@ class HouseholdControllerIntegrationTest {
                 .cookie(owner.cookie())
                 .header(owner.csrfHeader(), owner.csrfToken())
                 .contentType(APPLICATION_JSON)
-                .content(pushSubscriptionJson("https://8.8.8.8/invalid-key", "short", auth)))
+                .content(
+                    pushSubscriptionJson(
+                        "https://fcm.googleapis.com/fcm/send/invalid-key", "short", auth)))
         .andExpect(status().isBadRequest());
   }
 
@@ -814,8 +816,8 @@ class HouseholdControllerIntegrationTest {
       throws Exception {
     WebSession owner = login("pushhealthowner");
     WebSession other = login("pushhealthother");
-    String ownerEndpoint = "https://8.8.8.8/health-owner";
-    String otherEndpoint = "https://8.8.8.8/health-other";
+    String ownerEndpoint = "https://fcm.googleapis.com/fcm/send/health-owner";
+    String otherEndpoint = "https://fcm.googleapis.com/fcm/send/health-other";
     String key = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[65]);
     String auth = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]);
     String ownerHealth = pushSubscriptionHealthJson(ownerEndpoint, key, auth);
@@ -895,7 +897,9 @@ class HouseholdControllerIntegrationTest {
                 .cookie(owner.cookie())
                 .header(owner.csrfHeader(), owner.csrfToken())
                 .contentType(APPLICATION_JSON)
-                .content(pushSubscriptionHealthJson("https://8.8.8.8/unknown", key, auth)))
+                .content(
+                    pushSubscriptionHealthJson(
+                        "https://fcm.googleapis.com/fcm/send/unknown", key, auth)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("SYNC_REQUIRED"));
 
@@ -936,7 +940,7 @@ class HouseholdControllerIntegrationTest {
     WebSession owner = login("pushtestowner");
     WebSession other = login("pushtestother");
     UUID ownerId = UUID.fromString(owner.userId());
-    String endpoint = "https://8.8.8.8/test-device-" + UUID.randomUUID();
+    String endpoint = "https://fcm.googleapis.com/fcm/send/test-device-" + UUID.randomUUID();
     addPushSubscription(ownerId, endpoint);
     jdbcTemplate.update(
         """
@@ -1212,8 +1216,8 @@ class HouseholdControllerIntegrationTest {
                 VALUES (?, TRUE) ON CONFLICT (user_id) DO UPDATE SET push_enabled=TRUE
                 """,
         userId);
-    String staleEndpoint = "https://8.8.8.8/stale-" + UUID.randomUUID();
-    String liveEndpoint = "https://8.8.8.8/live-" + UUID.randomUUID();
+    String staleEndpoint = "https://fcm.googleapis.com/fcm/send/stale-" + UUID.randomUUID();
+    String liveEndpoint = "https://fcm.googleapis.com/fcm/send/live-" + UUID.randomUUID();
     addPushSubscription(userId, staleEndpoint);
     addPushSubscription(userId, liveEndpoint);
     NotificationMessage successfulMessage = insertPushNotification(userId, "CHORE_OVERDUE");
@@ -1275,7 +1279,7 @@ class HouseholdControllerIntegrationTest {
             any(byte[].class));
 
     jdbcTemplate.update("UPDATE push_subscriptions SET active=FALSE WHERE user_id=?", userId);
-    String transientEndpoint = "https://8.8.8.8/transient-" + UUID.randomUUID();
+    String transientEndpoint = "https://fcm.googleapis.com/fcm/send/transient-" + UUID.randomUUID();
     addPushSubscription(userId, transientEndpoint);
     NotificationMessage retryMessage = insertPushNotification(userId, "HOUSEHOLD_JOINED");
     when(webPushClient.send(
@@ -1491,8 +1495,8 @@ class HouseholdControllerIntegrationTest {
                 VALUES (?, TRUE) ON CONFLICT (user_id) DO UPDATE SET push_enabled=TRUE
                 """,
         userId);
-    String iphoneEndpoint = "https://8.8.8.8/iphone-" + UUID.randomUUID();
-    String androidEndpoint = "https://8.8.8.8/android-" + UUID.randomUUID();
+    String iphoneEndpoint = "https://fcm.googleapis.com/fcm/send/iphone-" + UUID.randomUUID();
+    String androidEndpoint = "https://fcm.googleapis.com/fcm/send/android-" + UUID.randomUUID();
     addPushSubscription(userId, iphoneEndpoint);
     addPushSubscription(userId, androidEndpoint);
     NotificationMessage notification = insertPushNotification(userId, "HOUSEHOLD_JOINED");
@@ -1583,9 +1587,9 @@ class HouseholdControllerIntegrationTest {
                 VALUES (?, TRUE) ON CONFLICT (user_id) DO UPDATE SET push_enabled=TRUE
                 """,
         userId);
-    String acceptedEndpoint = "https://8.8.8.8/accepted-" + UUID.randomUUID();
-    String eligibleEndpoint = "https://8.8.8.8/eligible-" + UUID.randomUUID();
-    String exhaustedEndpoint = "https://8.8.8.8/exhausted-" + UUID.randomUUID();
+    String acceptedEndpoint = "https://fcm.googleapis.com/fcm/send/accepted-" + UUID.randomUUID();
+    String eligibleEndpoint = "https://fcm.googleapis.com/fcm/send/eligible-" + UUID.randomUUID();
+    String exhaustedEndpoint = "https://fcm.googleapis.com/fcm/send/exhausted-" + UUID.randomUUID();
     addPushSubscription(userId, acceptedEndpoint);
     addPushSubscription(userId, eligibleEndpoint);
     addPushSubscription(userId, exhaustedEndpoint);
@@ -1688,7 +1692,7 @@ class HouseholdControllerIntegrationTest {
                 VALUES (?, TRUE) ON CONFLICT (user_id) DO UPDATE SET push_enabled=TRUE
                 """,
         userId);
-    String endpoint = "https://8.8.8.8/expiry-" + UUID.randomUUID();
+    String endpoint = "https://fcm.googleapis.com/fcm/send/expiry-" + UUID.randomUUID();
     addPushSubscription(userId, endpoint);
     NotificationMessage notification = insertPushNotification(userId, "CHORE_DUE_SOON");
     when(webPushClient.send(
@@ -1725,7 +1729,7 @@ class HouseholdControllerIntegrationTest {
     WebSession owner = login("pushmembercleanup");
     UUID userId = UUID.fromString(owner.userId());
     UUID householdId = createHousehold(owner, "Push Cleanup Home", "UTC");
-    String endpoint = "https://8.8.8.8/member-cleanup-" + UUID.randomUUID();
+    String endpoint = "https://fcm.googleapis.com/fcm/send/member-cleanup-" + UUID.randomUUID();
     addPushSubscription(userId, endpoint);
     UUID notificationId = UUID.randomUUID();
     String deduplicationKey = "push-member-cleanup-" + UUID.randomUUID();

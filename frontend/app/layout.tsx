@@ -1,3 +1,4 @@
+import { headers } from "next/headers"
 import type { Viewport } from "next"
 import { Inter, Libre_Baskerville } from "next/font/google"
 import "./globals.css"
@@ -29,11 +30,13 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // Per-request CSP nonce from proxy.ts (also what makes every page render per request).
+  const nonce = (await headers()).get("x-nonce") ?? undefined
   return (
     <html
       lang="en"
@@ -42,6 +45,7 @@ export default function RootLayout({
     >
       <head>
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `(function(){var t;try{t=localStorage.getItem("dirtyduty-theme")}catch{}var d=t==="dark"||(t!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.toggle("dark",d);r.classList.toggle("light",!d);r.dataset.theme=d?"dark":"light";r.style.colorScheme=d?"dark":"light";var c=d?"#061923":"#edf8f4";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=c})})()`,
           }}

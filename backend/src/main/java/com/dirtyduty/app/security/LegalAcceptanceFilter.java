@@ -61,6 +61,7 @@ public class LegalAcceptanceFilter extends OncePerRequestFilter {
     // The usage beacon isn't business data; it answers 204 whatever happens.
     return path.startsWith("/api/")
         && !path.startsWith("/api/auth/")
-        && !path.equals("/api/events");
+        && !path.equals("/api/events")
+        && !path.equals("/api/csp-report");
   }
 }

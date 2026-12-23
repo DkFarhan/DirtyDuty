@@ -1,0 +1,8 @@
+# OSV-Scanner configuration (CI: "Scan dependencies for known vulnerabilities (OSV)").
+# Ignore an advisory only when the vulnerable code can't be reached, with a reason and an expiry
+# date so it gets looked at again, e.g.:
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-03-01
+# reason = "Only reachable through PushAsyncService, which the app doesn't use."

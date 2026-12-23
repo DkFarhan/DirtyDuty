@@ -1,0 +1,10 @@
+# ZAP baseline rules (CI "E2E + accessibility" job, and frontend/e2e/zap/README section in
+# docs/security/security-review.md). Format: rule id <TAB> IGNORE|WARN|FAIL <TAB> note.
+# The job fails only on High-risk alerts (frontend/e2e/zap/high-alerts.mjs); everything else is
+# reported in the HTML artifact. In CI the stack runs without Caddy, so headers Caddy adds in
+# production are missing here; scripts/test_caddyfile_headers.py checks those instead.
+10020	IGNORE	(Anti-clickjacking header) X-Frame-Options DENY is set by Caddy in production
+10021	IGNORE	(X-Content-Type-Options) nosniff is set by Caddy in production
+10035	IGNORE	(Strict-Transport-Security) HSTS is set by Caddy in production (CI is plain HTTP)
+10063	IGNORE	(Permissions Policy) set by Caddy in production
+90004	IGNORE	(Cross-Origin isolation) COOP is set by Caddy in production; COEP isn't used

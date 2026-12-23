@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./support/fixtures"
 import { createHousehold, newPassword, signUp, uniqueEmail, verificationCode } from "./support/api"
 import { expectAccessible } from "./support/app"
 

@@ -28,7 +28,26 @@ export type InsightsFunnel = {
   daily: InsightsDay[]
 }
 
+export type CspViolation = {
+  directive: string
+  blockedHost: string
+  documentPath: string
+  count: number
+  firstSeen: string
+  lastSeen: string
+}
+
+/** Content-Security-Policy reports counted since the backend started (Report-Only mode). */
+export type CspSummary = {
+  reportOnly: boolean
+  since: string
+  total: number
+  dropped: number
+  violations: CspViolation[]
+}
+
 export const insightsApi = {
+  csp: () => api.get<CspSummary>("/api/insights/csp"),
   funnel: (days: InsightsWindow, method: InsightsMethod, path: InsightsPath) =>
     api.get<InsightsFunnel>(`/api/insights/funnel?days=${days}&method=${method}&path=${path}`),
 }

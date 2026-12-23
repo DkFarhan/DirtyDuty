@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { InsightsFunnel } from "@/lib/insights/api"
-import { formatChange, formatMedian, InsightsView } from "./insights-screen"
+import { formatChange, formatMedian, InsightsView, SecurityCard } from "./insights-screen"
 
 const step = (
   key: string,
@@ -131,7 +131,8 @@ describe("Insights", () => {
   it("drops the last filter's numbers when this filter's request fails", async () => {
     vi.resetModules()
     const funnel = vi.fn().mockResolvedValueOnce(sample).mockRejectedValueOnce(new Error("down"))
-    vi.doMock("@/lib/insights/api", () => ({ insightsApi: { funnel } }))
+    const csp = vi.fn().mockRejectedValue(new Error("not found"))
+    vi.doMock("@/lib/insights/api", () => ({ insightsApi: { funnel, csp } }))
     vi.doMock("@/lib/chore-sync/store", () => ({ useChoreSync: () => ({ navigate: vi.fn() }) }))
     const { InsightsScreen } = await import("./insights-screen")
     render(<InsightsScreen />)
@@ -168,5 +169,32 @@ describe("Insights", () => {
     expect(formatChange(null)).toBeNull()
     expect(formatChange(1)).toBe("No drop from previous")
     expect(formatChange(0.4)).toBe("−60% from previous")
+  })
+
+  it("lists the CSP violations browsers reported, or says there are none", () => {
+    const csp = {
+      reportOnly: true,
+      since: "2026-12-20T10:00:00Z",
+      total: 3,
+      dropped: 0,
+      violations: [
+        {
+          directive: "script-src-elem",
+          blockedHost: "inline",
+          documentPath: "/",
+          count: 3,
+          firstSeen: "2026-12-20T10:00:00Z",
+          lastSeen: "2026-12-21T10:00:00Z",
+        },
+      ],
+    }
+    render(<SecurityCard csp={csp} />)
+    const card = screen.getByRole("region", { name: "Security" })
+    expect(within(card).getByText(/report-only mode/)).toBeTruthy()
+    expect(within(card).getByText("script-src-elem · inline · / · 3×")).toBeTruthy()
+    cleanup()
+
+    render(<SecurityCard csp={{ ...csp, total: 0, violations: [] }} />)
+    expect(screen.getByText("No violations reported.")).toBeTruthy()
   })
 })
