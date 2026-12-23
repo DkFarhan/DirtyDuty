@@ -180,7 +180,6 @@ export function AdminScreen({
         <HouseholdLiveDesignHeader
           action={
             <button
-              aria-label="Create a chore"
               className={designStyles.primaryButton}
               onClick={() => navigate("create-chore")}
               type="button"
@@ -257,7 +256,7 @@ export function AdminScreen({
             </div>
           )}
           {visibleChoreState === "loading" && (
-            <div aria-label="Loading chores" className={designStyles.choreList}>
+            <div aria-label="Loading chores" className={designStyles.choreList} role="status">
               {[0, 1, 2].map((item) => (
                 <div className={`${designStyles.choreCard} ${designStyles.skeleton}`} key={item} />
               ))}

@@ -150,7 +150,11 @@ export function CalendarView(props: CalendarViewProps) {
         </div>
       )}
       {props.status === "loading" && !calendar && (
-        <div aria-label="Loading the calendar" className={`${styles.card} ${styles.skeleton}`} />
+        <div
+          aria-label="Loading the calendar"
+          className={`${styles.card} ${styles.skeleton}`}
+          role="status"
+        />
       )}
       {calendar && props.status !== "error" && (
         <div aria-busy={props.status === "loading"} className={styles.body}>

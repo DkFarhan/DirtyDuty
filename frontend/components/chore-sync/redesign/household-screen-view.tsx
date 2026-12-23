@@ -664,7 +664,11 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
           </div>
           <div className={styles.memberList}>
             {viewModel.status === "loading" && (
-              <div aria-label="Loading household members" className={styles.loadingState}>
+              <div
+                aria-label="Loading household members"
+                className={styles.loadingState}
+                role="status"
+              >
                 {[0, 1, 2].map((item) => (
                   <div className={styles.memberSkeleton} key={item} />
                 ))}

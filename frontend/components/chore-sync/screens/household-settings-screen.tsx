@@ -419,6 +419,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
           <div
             aria-label="Loading household settings"
             className={`h-48 animate-pulse rounded-2xl shadow-sm ${designStyles.statePanel}`}
+            role="status"
           />
         )}
         {visibleStatus === "error" && (

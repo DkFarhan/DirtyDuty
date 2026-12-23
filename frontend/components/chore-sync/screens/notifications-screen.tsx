@@ -470,6 +470,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
           <div
             aria-label="Loading notifications"
             className={`${profileStyles.uiPanel} h-44 animate-pulse`}
+            role="status"
           />
         )}
         {status === "error" && (
@@ -575,7 +576,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                       )}
                       {!read && (
                         <button
-                          aria-label={`Mark ${item.title} as read`}
+                          aria-label={`Mark as read: ${item.title}`}
                           className={profileStyles.notificationMarkRead}
                           disabled={busyIds.has(item.id) || markAllBusy}
                           onClick={() => void markRead(item)}

@@ -91,7 +91,7 @@ function optionsWith(activeMembers = threeMembers) {
 
 const nameInput = () => screen.getByLabelText("What needs doing?") as HTMLInputElement
 const createButton = () => screen.getByRole("button", { name: "Create chore" }) as HTMLButtonElement
-const row = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}:`) })
+const row = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) })
 const sentRequest = () => mocks.create.mock.calls[0][1]
 
 async function renderForm() {

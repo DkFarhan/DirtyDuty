@@ -328,7 +328,7 @@ describe("household onboarding", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Manage chores/ }))
     expect(await screen.findByRole("heading", { name: "Manage chores" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Create a chore" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Create chore" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: /Invite housemates/ })).toBeNull()
   })
 

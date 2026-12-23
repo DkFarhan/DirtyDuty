@@ -139,7 +139,7 @@ function eventPost(patch: Partial<BoardPost> = {}): BoardPost {
 }
 
 const titleInput = () => screen.getByLabelText("What's happening?") as HTMLInputElement
-const row = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}:`) })
+const row = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) })
 
 async function renderForm() {
   render(<BoardPostFormScreen theme="dark" />)

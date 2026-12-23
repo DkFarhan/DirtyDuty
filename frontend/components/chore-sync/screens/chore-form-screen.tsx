@@ -483,7 +483,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
       <div className={rootClass} data-theme={theme}>
         {header}
         {!missingChore && loading ? (
-          <div aria-label="Loading chore form" className={designStyles.liveContent}>
+          <div aria-label="Loading chore form" className={designStyles.liveContent} role="status">
             {[0, 1, 2].map((item) => (
               <div className={`${styles.card} h-36 animate-pulse`} key={item} />
             ))}
@@ -686,7 +686,6 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     <button
       aria-expanded={expanded}
       aria-haspopup={expanded === undefined ? "dialog" : undefined}
-      aria-label={`${label}: ${value}`}
       className={styles.row}
       data-chore-form-row={id}
       onClick={onClick}

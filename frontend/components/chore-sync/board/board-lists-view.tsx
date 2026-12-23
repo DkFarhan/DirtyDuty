@@ -258,7 +258,7 @@ export function BoardListsView({
 
   if (state.status === "loading" && !lists) {
     return (
-      <div aria-label="Loading lists" className={styles.stack}>
+      <div aria-label="Loading lists" className={styles.stack} role="status">
         <div className={styles.skeleton} />
         <div className={styles.skeleton} />
       </div>
