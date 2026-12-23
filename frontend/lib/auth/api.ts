@@ -3,7 +3,7 @@ const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:
   "",
 )
 
-export const INVALID_INVITE_LINK_MESSAGE =
+const INVALID_INVITE_LINK_MESSAGE =
   "This invite isn’t valid anymore. Ask a housemate for a new link."
 
 export const apiUrl = (path: string) => `${API_BASE_URL}${path}`

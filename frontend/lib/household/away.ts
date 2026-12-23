@@ -3,7 +3,7 @@ import { api } from "@/lib/auth/api"
 
 /** Away mode (E10). Dates are ISO days ("2026-11-28"), inclusive, in the household's time zone. */
 
-export type AwayEffectKind = "SKIPS_YOU" | "COVERED" | "PAUSED"
+type AwayEffectKind = "SKIPS_YOU" | "COVERED" | "PAUSED"
 
 export type AwayEffect = {
   choreId: string
@@ -64,7 +64,7 @@ export const awayApi = {
   remove: (householdId: string, userId: string) => api.delete<void>(path(householdId, userId)),
 }
 
-export const MAX_AWAY_DAYS = 90
+const MAX_AWAY_DAYS = 90
 
 // ---- Dates ----------------------------------------------------------------------------------------
 
@@ -80,14 +80,14 @@ function toIso(date: Date) {
 // Today in a time zone lives in @/lib/datetime; re-exported for existing imports.
 export { todayIn } from "@/lib/datetime"
 
-export function addDays(iso: string, days: number) {
+function addDays(iso: string, days: number) {
   const date = toUtcDate(iso)
   date.setUTCDate(date.getUTCDate() + days)
   return toIso(date)
 }
 
 /** Whole days from {@link from} to {@link to} (to minus from). */
-export function daysBetween(from: string, to: string) {
+function daysBetween(from: string, to: string) {
   return Math.round((toUtcDate(to).getTime() - toUtcDate(from).getTime()) / 86_400_000)
 }
 
@@ -97,7 +97,7 @@ export function formatAwayDay(iso: string) {
 }
 
 /** "Sun" when within the coming week, else "Nov 30". */
-export function shortAwayDay(iso: string, today: string) {
+function shortAwayDay(iso: string, today: string) {
   const ahead = daysBetween(today, iso)
   return ahead >= 0 && ahead < 7 ? formatWeekdayShort(iso) : formatShortDate(iso)
 }

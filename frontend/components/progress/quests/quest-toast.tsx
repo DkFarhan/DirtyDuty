@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import styles from "./quest-toast.module.css"
 
 /** How long the toast holds before lifting away. */
-export const QUEST_TOAST_HOLD_MS = 2500
+const QUEST_TOAST_HOLD_MS = 2500
 /** The drop-in and the lift-away (CSS has the same durations). */
 const EXIT_MS = 320
 

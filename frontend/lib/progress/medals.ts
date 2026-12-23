@@ -22,7 +22,7 @@ import type { EarnedMedal, ProgressHousemate, ProgressTrophyCase, TitleKind } fr
 import { ORB_PALETTES } from "./orbs"
 
 /** One icon per medal family; every tier of a family shares it. */
-export const MEDAL_ICONS: Record<string, LucideIcon> = {
+const MEDAL_ICONS: Record<string, LucideIcon> = {
   takeovers: Users,
   clutch_saves: Hourglass,
   early_bird: Sunrise,

@@ -32,7 +32,7 @@ import {
 import type { ProgressQuests, Quest, RecapQuests } from "./api"
 
 /** One glyph per room (speciality key) and per non-room quest type (its icon key). */
-export const QUEST_ICONS: Record<string, LucideIcon> = {
+const QUEST_ICONS: Record<string, LucideIcon> = {
   dishes: Utensils,
   bathroom: Bath,
   floors: Brush,
@@ -93,7 +93,7 @@ function word(n: number) {
 }
 
 /** What a quest counts, singular and plural: "bathroom chore", "early finish". */
-export function questUnit(quest: Pick<Quest, "type" | "icon">): [string, string] {
+function questUnit(quest: Pick<Quest, "type" | "icon">): [string, string] {
   switch (quest.type) {
     case "ROOM_DUTY":
       return ROOM_UNITS[quest.icon] ?? ["chore", "chores"]
@@ -110,7 +110,7 @@ export function questUnit(quest: Pick<Quest, "type" | "icon">): [string, string]
   }
 }
 
-export function remaining(quest: Pick<Quest, "target" | "progress">) {
+function remaining(quest: Pick<Quest, "target" | "progress">) {
   return Math.max(0, quest.target - quest.progress)
 }
 

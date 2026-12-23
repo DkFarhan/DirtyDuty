@@ -19,7 +19,7 @@ import {
 /** How long "Undo" stays next to an item that was just marked bought. */
 export const UNDO_MS = 5000
 /** How long an item that was added again stays highlighted. */
-export const HIGHLIGHT_MS = 2400
+const HIGHLIGHT_MS = 2400
 
 export type ItemFeedback = { itemId: string | null; message: string }
 

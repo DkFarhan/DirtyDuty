@@ -15,7 +15,7 @@ import { ThanksTodayCard } from "./thanks-today-card"
 import styles from "./thanks-preview.module.css"
 
 /** The sticker sets, as the server sends them (backend StickerCatalog). */
-export const PREVIEW_SETS = {
+const PREVIEW_SETS = {
   bathroom: {
     name: "Bathroom set",
     chore: "Washroom",

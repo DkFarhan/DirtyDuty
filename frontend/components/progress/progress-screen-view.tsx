@@ -51,12 +51,12 @@ import { ShinyButton } from "./shiny-button"
 import { WallsSection } from "./walls-section"
 import styles from "./progress-screen-view.module.css"
 
-export type ProgressScreenState = "loading" | "error" | "ready"
+type ProgressScreenState = "loading" | "error" | "ready"
 
 /** The three views under the header. Local state only: switching adds no history entry. */
 export type ProgressTab = "week" | "trophies" | "history"
 
-export const PROGRESS_TABS: readonly { value: ProgressTab; label: string }[] = [
+const PROGRESS_TABS: readonly { value: ProgressTab; label: string }[] = [
   { value: "week", label: "This week" },
   { value: "trophies", label: "Trophies" },
   { value: "history", label: "History" },

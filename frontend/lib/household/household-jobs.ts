@@ -255,11 +255,6 @@ export function optimisticFlag(
   }
 }
 
-/** Replaces one job in a list (optimistic value, server answer, or rollback). */
-export function replaceJob(jobs: AssignmentDTO[], next: AssignmentDTO) {
-  return jobs.map((job) => (job.id === next.id ? next : job))
-}
-
 /**
  * The "Who did it?" header's second line: "Kitchen · every day" for a calendar chore that repeats
  * (as in Figma 594:134), the category with its interval for an "After it's done" chore, else the

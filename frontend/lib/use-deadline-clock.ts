@@ -23,7 +23,7 @@ export function nextMidnight(now: number, timeZone: string) {
  * How long to wait from {@link now}: to the next deadline or household midnight, whichever is
  * first. A deadline at exactly {@link now} counts (it fires straight away, plus the caller's 1 ms).
  */
-export function nextTickDelay(now: number, deadlines: readonly number[], timeZone: string) {
+function nextTickDelay(now: number, deadlines: readonly number[], timeZone: string) {
   const next = Math.min(nextMidnight(now, timeZone), ...deadlines.filter((at) => at >= now))
   return Math.min(Math.max(0, next - now), MAX_WAIT_MS)
 }

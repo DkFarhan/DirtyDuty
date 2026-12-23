@@ -32,7 +32,7 @@ export type ChoreCategory = {
 
 export type ChoreCategoryRequest = { name: string; iconKey: string }
 
-export type ChoreMemberOption = {
+type ChoreMemberOption = {
   userId: string
   displayName: string
 }
@@ -50,7 +50,7 @@ export type ChoreManagementOptions = {
  */
 export type ReminderMode = "OFF" | "FRIENDLY" | "STANDARD" | "AGGRESSIVE" | "INTENSE" | "CUSTOM"
 
-export type ChoreSchedule = {
+type ChoreSchedule = {
   /** Null for "After it's done" and "When needed" chores. */
   recurrenceRule: string | null
   timezone: string
@@ -103,10 +103,10 @@ export type Chore = {
 }
 
 /** One step of a chore's checklist (E12). */
-export type ChoreStep = { id: string; text: string }
+type ChoreStep = { id: string; text: string }
 
 /** The checklist on one occurrence (E12). */
-export type AssignmentSteps = {
+type AssignmentSteps = {
   total: number
   ticked: number
   /** The viewer may tick: its assignees, or anyone in the rotation for When needed. */

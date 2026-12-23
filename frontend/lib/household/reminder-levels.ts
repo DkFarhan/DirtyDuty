@@ -3,7 +3,7 @@ import type { ReminderMode } from "./chores"
 /** A level the user can choose (E13). */
 export type ReminderLevel = Exclude<ReminderMode, "CUSTOM">
 
-export const DEFAULT_REMINDER_LEVEL: ReminderLevel = "STANDARD"
+const DEFAULT_REMINDER_LEVEL: ReminderLevel = "STANDARD"
 
 /** The five levels in order, with what each one sends (the server's notification_reminder_rules). */
 export const REMINDER_LEVELS: readonly {

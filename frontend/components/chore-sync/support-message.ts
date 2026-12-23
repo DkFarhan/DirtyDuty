@@ -27,7 +27,7 @@ export function getSupportEmail(value = process.env.NEXT_PUBLIC_SUPPORT_EMAIL): 
   return email && email.length <= 254 && supportEmailPattern.test(email) ? email : null
 }
 
-export function createSafeDiagnostics(input: {
+function createSafeDiagnostics(input: {
   pathname: string
   userAgent: string
   platform: string

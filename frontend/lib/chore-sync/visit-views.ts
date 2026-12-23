@@ -12,7 +12,7 @@
 export const VISIT_VIEWS_KEY = "dd:visitViews"
 const MAX_VISITS = 100
 
-export type RecordedView<V> = { view: V; uid: string | null }
+type RecordedView<V> = { view: V; uid: string | null }
 
 export type VisitViews<V> = {
   get: (owner: string) => RecordedView<V> | undefined

@@ -84,7 +84,7 @@ import designStyles from "../redesign/household-secondary-design-preview.module.
 import formStyles from "../chore-form/chore-form.module.css"
 import styles from "../board/board-post-form.module.css"
 
-export const POST_ICONS: Record<PostSuggestionIcon, (size: number) => ReactNode> = {
+const POST_ICONS: Record<PostSuggestionIcon, (size: number) => ReactNode> = {
   bug: (size) => <Bug size={size} />,
   wrench: (size) => <Wrench size={size} />,
   zap: (size) => <Zap size={size} />,

@@ -53,7 +53,7 @@ export function StaticStoriesProvider({
 }
 
 /** What the Welcome showed, in the moments ack format, so only that is marked seen. */
-export function welcomeKeys(welcome: ProgressWelcome): string[] {
+function welcomeKeys(welcome: ProgressWelcome): string[] {
   return [
     ...(welcome.start ? [`level:${welcome.start.level}`] : []),
     ...(welcome.medals ?? []).map((medal) => `medal:${medal.key}:${medal.tier}`),

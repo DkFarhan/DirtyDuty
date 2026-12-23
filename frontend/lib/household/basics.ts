@@ -12,12 +12,7 @@ import {
  * chore, and the four chores "Add these 4" creates in one go.
  */
 
-export const BASICS_TITLES = [
-  "Wash dishes",
-  "Take out garbage",
-  "Clean bathroom",
-  "Vacuum",
-] as const
+const BASICS_TITLES = ["Wash dishes", "Take out garbage", "Clean bathroom", "Vacuum"] as const
 
 export const BASICS: readonly ChoreSuggestion[] = BASICS_TITLES.map((title) =>
   CHORE_SUGGESTIONS.find((suggestion) => suggestion.title === title)!,

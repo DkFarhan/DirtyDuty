@@ -518,7 +518,7 @@ export function HouseholdJobsSection({
   )
 }
 
-export const UNDO_TOAST_MS = 6000
+const UNDO_TOAST_MS = 6000
 
 /** "Marked done · Undo" for six seconds after "I did it". */
 export function UndoToast({

@@ -39,7 +39,7 @@ import { HeaderProgressRing } from "@/components/progress/header-ring"
 import styles from "./board-screen-view.module.css"
 
 export type BoardTheme = "light" | "dark"
-export type BoardTab = "posts" | "lists"
+type BoardTab = "posts" | "lists"
 
 export type BoardScreenViewProps = {
   theme: BoardTheme
@@ -159,7 +159,7 @@ function UrgentChip({ post }: { post: BoardPost }) {
 }
 
 /** "Repeats every month on the 1st": shown on a date of a repeating event (C1). */
-export function RepeatChip({ post, className }: { post: BoardPost; className?: string }) {
+function RepeatChip({ post, className }: { post: BoardPost; className?: string }) {
   const label = post.series ? seriesLabel(post.series) : null
   return label ? (
     <span

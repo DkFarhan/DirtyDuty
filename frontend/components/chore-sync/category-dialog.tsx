@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 import { useDialogFocus } from "./use-dialog-focus"
 import designStyles from "./redesign/household-secondary-design-preview.module.css"
 
-export const MAX_CATEGORY_NAME_LENGTH = 40
+const MAX_CATEGORY_NAME_LENGTH = 40
 
 type FieldErrors = { name?: string; icon?: string; form?: string }
 

@@ -71,7 +71,7 @@ export interface HomeChoreViewModel {
   thanksDetail?: string
 }
 
-export interface HomeUpcomingChoreViewModel {
+interface HomeUpcomingChoreViewModel {
   id: string
   title: string
   category: string
@@ -106,7 +106,7 @@ export interface HomeUpcomingGroupViewModel {
   chores: HomeUpcomingChoreViewModel[]
 }
 
-export interface HomePushNoticeViewModel {
+interface HomePushNoticeViewModel {
   heading: string
   message: string | null
   actionLabel: string

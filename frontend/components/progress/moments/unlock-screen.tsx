@@ -9,7 +9,7 @@ import styles from "./unlock-screen.module.css"
 import { useMomentDialog } from "./use-moment-dialog"
 import { OVERLAY_TINTS } from "@/lib/progress/status-bar-tint"
 
-export type UnlockNextUp = {
+type UnlockNextUp = {
   /** The small locked reward (44px). */
   art: ReactNode
   name: string

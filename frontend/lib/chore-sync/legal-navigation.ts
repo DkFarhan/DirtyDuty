@@ -11,7 +11,7 @@ function isLegalReturnContext(value: string): value is LegalReturnContext {
   return value === "register" || isLegalReturnScreen(value)
 }
 
-export function getLegalReturnScreen(value: string | null): LegalReturnScreen | null {
+function getLegalReturnScreen(value: string | null): LegalReturnScreen | null {
   return value !== null && isLegalReturnScreen(value) ? value : null
 }
 

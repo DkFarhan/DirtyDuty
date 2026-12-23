@@ -27,7 +27,7 @@ function storage(): Storage | null {
 }
 
 /** The browser asked not to be tracked. */
-export function trackingDeclined(): boolean {
+function trackingDeclined(): boolean {
   try {
     if (typeof navigator === "undefined") return true
     const nav = navigator as Navigator & { globalPrivacyControl?: boolean; msDoNotTrack?: string }

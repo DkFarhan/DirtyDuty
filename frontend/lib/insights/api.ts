@@ -14,7 +14,7 @@ export type InsightsStep = {
   medianSecondsFromPrevious: number | null
 }
 
-export type InsightsDay = { day: string; signUps: number; activeUsers: number }
+type InsightsDay = { day: string; signUps: number; activeUsers: number }
 
 export type InsightsFunnel = {
   days: InsightsWindow

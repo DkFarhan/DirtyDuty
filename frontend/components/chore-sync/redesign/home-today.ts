@@ -59,7 +59,7 @@ export interface HomeYoursRequest {
   acceptLabel: string
 }
 
-export type HomeYoursItem = HomeYoursChore | HomeYoursRequest
+type HomeYoursItem = HomeYoursChore | HomeYoursRequest
 
 export interface HomeYoursToday {
   /** "2 LEFT", "ALL DONE", "0 LEFT". */
@@ -69,7 +69,7 @@ export interface HomeYoursToday {
 }
 
 /** One person's face: their initial, coloured by the member colour system. */
-export interface HomeFace {
+interface HomeFace {
   userId: string | null
   initial: string
 }
@@ -152,7 +152,7 @@ function initialOf(name: string) {
 type Person = { userId: string; displayName: string }
 
 /** Up to two faces, and how many more people share it. */
-export function facesFor(people: Person[]): HomeFaces {
+function facesFor(people: Person[]): HomeFaces {
   if (people.length === 0) return { faces: [{ userId: null, initial: "?" }], more: 0 }
   return {
     faces: people
@@ -163,7 +163,7 @@ export function facesFor(people: Person[]): HomeFaces {
 }
 
 /** The house row's who: "Sam", "Matthew, Abubakar", "Shared by 5". */
-export function sharedNames(people: Person[]) {
+function sharedNames(people: Person[]) {
   if (people.length > 2) return `Shared by ${people.length}`
   return people.map((person) => firstName(person.displayName)).join(", ")
 }
@@ -180,7 +180,7 @@ function clock(iso: string | null | undefined, timeZone: string) {
 }
 
 /** "2h", "45m", "3d": how long since {@link iso}. */
-export function shortSince(iso: string, now: number) {
+function shortSince(iso: string, now: number) {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return ""
   const minutes = Math.max(1, Math.round((now - then) / 60_000))

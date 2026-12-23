@@ -3,7 +3,7 @@ import { api } from "@/lib/auth/api"
 import type { StickerKind } from "@/components/progress/sticker"
 
 /** Thanks (Progress phase 7). The server decides every rule (canThank); nothing is repeated here. */
-export type ThanksSourceType = "COMPLETION" | "BOARD_FIX"
+type ThanksSourceType = "COMPLETION" | "BOARD_FIX"
 
 export type ThanksPerson = { userId: string; displayName: string; avatarUrl: string | null }
 
@@ -82,7 +82,7 @@ export function stickerName(key: string): string {
 // ---- Words ---------------------------------------------------------------------------------
 
 /** "Sam", "Sam and Maya", "Sam, Maya and Lee", "Sam, Maya and 3 more". */
-export function namesLine(names: string[]): string {
+function namesLine(names: string[]): string {
   if (names.length <= 1) return names[0] ?? ""
   if (names.length <= 3) return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
   return `${names[0]}, ${names[1]} and ${names.length - 2} more`

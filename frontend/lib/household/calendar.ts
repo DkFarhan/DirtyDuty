@@ -5,7 +5,7 @@ import { householdPath } from "./chores"
 
 /** The household calendar (6c): one request per Week or Month view. */
 
-export type CalendarPerson = { userId: string; displayName: string }
+type CalendarPerson = { userId: string; displayName: string }
 
 export type CalendarMember = CalendarPerson & {
   role: "OWNER" | "ADMIN" | "MEMBER" | string
@@ -95,18 +95,18 @@ export function weekDates(monday: string) {
   return Array.from({ length: 7 }, (_, index) => addDays(monday, index))
 }
 
-export function monthStart(date: string) {
+function monthStart(date: string) {
   return `${date.slice(0, 7)}-01`
 }
 
-export function monthEnd(date: string) {
+function monthEnd(date: string) {
   const next = toUtc(monthStart(date))
   next.setUTCMonth(next.getUTCMonth() + 1)
   next.setUTCDate(0)
   return fromUtc(next)
 }
 
-export function addMonths(date: string, months: number) {
+function addMonths(date: string, months: number) {
   const next = toUtc(monthStart(date))
   next.setUTCMonth(next.getUTCMonth() + months)
   return fromUtc(next)
@@ -164,7 +164,7 @@ const MONTHS = [
 ]
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
-export function monthName(date: string) {
+function monthName(date: string) {
   return MONTHS[Number(date.slice(5, 7)) - 1]
 }
 
@@ -254,7 +254,7 @@ export function initial(name: string) {
 }
 
 /** First name ("Farhan Habib" → "Farhan"). */
-export function firstName(name: string) {
+function firstName(name: string) {
   return name.trim().split(/\s+/)[0] ?? name
 }
 
@@ -286,13 +286,13 @@ export function calendarDeadlines(calendar: Pick<CalendarDTO, "days"> | null) {
   return [...deadlines].sort((a, b) => a - b)
 }
 
-export function canAddChores(viewerRole: string | null | undefined) {
+function canAddChores(viewerRole: string | null | undefined) {
   return viewerRole === "OWNER" || viewerRole === "ADMIN"
 }
 
 // ---- What a view shows ----
 
-export function matchesFilter(item: Pick<CalendarItem, "assignees">, filter: CalendarFilter) {
+function matchesFilter(item: Pick<CalendarItem, "assignees">, filter: CalendarFilter) {
   return filter === "everyone" || item.assignees.some((person) => person.userId === filter)
 }
 

@@ -56,7 +56,7 @@ function QuestsCard({ quests, timeZone }: { quests: ProgressQuests; timeZone: st
 }
 
 /** The "Quest row" component (Figma 509:86), State=Active or State=Done. */
-export function QuestRow({ quest, timeZone }: { quest: Quest; timeZone: string }) {
+function QuestRow({ quest, timeZone }: { quest: Quest; timeZone: string }) {
   const done = quest.status === "DONE"
   const Icon = questIcon(quest.icon)
   const fraction = quest.target > 0 ? Math.min(1, quest.progress / quest.target) : 0
