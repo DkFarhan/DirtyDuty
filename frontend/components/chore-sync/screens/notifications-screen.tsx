@@ -362,6 +362,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: Exclude<Theme
                 cause instanceof ApiError
                   ? cause.message
                   : "Push notifications could not be disabled. Please try again.",
+                { cause },
               )
             }
           }

@@ -83,6 +83,8 @@ async function renderLists(items: BoardListItem[] = [item("Milk", { note: "2%, 2
   if (items.length > 0) await screen.findByRole("list", { name: "Shopping items" })
 }
 
+// jsdom 31 computes these names from unstyled markup, so adjacent inline elements (a label and its
+// count) join without a space; a browser with the app's CSS reads one. Both forms are accepted.
 describe("Board lists", () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => mock.mockReset())
@@ -119,9 +121,9 @@ describe("Board lists", () => {
     )
     const items = screen.getByRole("list", { name: "Shopping items" })
     expect(await within(items).findByText("Dish soap")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Shopping 2" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    )
+    expect(
+      screen.getByRole("button", { name: /^Shopping\s?2$/ }).getAttribute("aria-pressed"),
+    ).toBe("true")
     expect(screen.getByRole("textbox", { name: "Add to Shopping" })).toHaveProperty("value", "")
     expect(mocks.onChanged).toHaveBeenCalled()
   })
@@ -230,7 +232,7 @@ describe("Board lists", () => {
 
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith("home-1", "Party"))
     expect(await screen.findByRole("textbox", { name: "Add to Party" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Party 0" }).getAttribute("aria-pressed")).toBe(
+    expect(screen.getByRole("button", { name: /^Party\s?0$/ }).getAttribute("aria-pressed")).toBe(
       "true",
     )
     expect(await screen.findByText("Nothing on Party yet.")).toBeTruthy()
@@ -256,7 +258,7 @@ describe("Board lists", () => {
     )
     mocks.archive.mockResolvedValue(undefined)
     render(<Harness />)
-    fireEvent.click(await screen.findByRole("button", { name: "Party 2" }))
+    fireEvent.click(await screen.findByRole("button", { name: /^Party\s?2$/ }))
     // Shopping has no options; a custom list does.
     expect(screen.queryByRole("button", { name: "Options for Shopping" })).toBeNull()
     fireEvent.click(await screen.findByRole("button", { name: "Options for Party" }))
@@ -268,7 +270,7 @@ describe("Board lists", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Archive list" }))
     await waitFor(() => expect(mocks.archive).toHaveBeenCalledWith("home-1", "party"))
     expect(await screen.findByRole("textbox", { name: "Add to Shopping" })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Party 2" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Party\s?2$/ })).toBeNull()
   })
 
   it("refuses a list name that's already used, without asking the server", async () => {
@@ -318,9 +320,11 @@ describe("Lists on the Board header and Home", () => {
     )
     const totals = screen.getByLabelText("Board totals")
     expect(within(totals).getByText("To buy").previousElementSibling?.textContent).toBe("5")
-    expect(screen.getByRole("tab", { name: "Lists 5" }).getAttribute("aria-selected")).toBe("true")
+    expect(screen.getByRole("tab", { name: /^Lists\s?5$/ }).getAttribute("aria-selected")).toBe(
+      "true",
+    )
     expect(screen.getByRole("tabpanel").textContent).toBe("Lists here")
-    fireEvent.click(screen.getByRole("tab", { name: "Posts 2 new" }))
+    fireEvent.click(screen.getByRole("tab", { name: /^Posts\s?2 new$/ }))
     expect(onSelectTab).toHaveBeenCalledWith("posts")
   })
 

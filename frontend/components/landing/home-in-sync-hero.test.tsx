@@ -65,7 +65,8 @@ describe("HomeInSyncHero", () => {
   it("renders one semantic headline and visible navigation and CTA links", () => {
     const { container } = render(<HomeInSyncHero />)
 
-    expect(screen.getByRole("heading", { level: 1, name: "HOME, IN SYNC." })).toBeTruthy()
+    // jsdom 31 joins "HOME," and the unstyled <span> without a space; the app's CSS sets them apart.
+    expect(screen.getByRole("heading", { level: 1, name: /^HOME,\s?IN SYNC\.$/ })).toBeTruthy()
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "See how it works" }).getAttribute("href")).toBe(
       "#how-it-works",
