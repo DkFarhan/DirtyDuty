@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/auth/api"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import {
   insightsApi,
+  type CspSummary,
   type InsightsFunnel,
   type InsightsMethod,
   type InsightsPath,
@@ -133,7 +134,44 @@ function StepRow({ step, quiet = false }: { step: InsightsStep; quiet?: boolean 
   )
 }
 
+/** Browser-reported CSP violations: what enforcing the policy would block today. */
+export function SecurityCard({ csp }: { csp: CspSummary }) {
+  const since = new Date(csp.since).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  })
+  return (
+    <section aria-labelledby="insights-security" className={styles.card}>
+      <h2 className={styles.sectionTitle} id="insights-security">
+        Security
+      </h2>
+      <p className={styles.sectionNote}>
+        {csp.reportOnly
+          ? "The Content-Security-Policy runs in report-only mode: nothing is blocked yet. "
+          : ""}
+        Violations browsers reported since {since}.
+      </p>
+      {csp.violations.length === 0 ? (
+        <p className={styles.sectionNote}>No violations reported.</p>
+      ) : (
+        <ul aria-label="CSP violations" className={styles.sectionNote}>
+          {csp.violations.slice(0, 10).map((violation) => (
+            <li key={`${violation.directive} ${violation.blockedHost} ${violation.documentPath}`}>
+              {violation.directive} · {violation.blockedHost} · {violation.documentPath} ·{" "}
+              {violation.count}×
+            </li>
+          ))}
+        </ul>
+      )}
+      {csp.dropped > 0 && (
+        <p className={styles.sectionNote}>{csp.dropped} more reports didn&apos;t fit the list.</p>
+      )}
+    </section>
+  )
+}
+
 export function InsightsView({
+  csp = null,
   funnel,
   status,
   error,
@@ -155,6 +193,7 @@ export function InsightsView({
   onMethod: (value: InsightsMethod) => void
   onPath: (value: InsightsPath) => void
   onRetry: () => void
+  csp?: CspSummary | null
 }) {
   const empty =
     funnel !== null &&
@@ -258,6 +297,7 @@ export function InsightsView({
               </div>
             </dl>
           </section>
+          {csp && <SecurityCard csp={csp} />}
         </div>
       )}
     </main>
@@ -273,6 +313,21 @@ export function InsightsScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
   const [error, setError] = useState("")
   const sequence = useRef(0)
+  const [csp, setCsp] = useState<CspSummary | null>(null)
+
+  useEffect(() => {
+    let active = true
+    insightsApi.csp().then(
+      (summary) => {
+        if (active) setCsp(summary)
+      },
+      // The card is optional: the funnel's own error state covers an account without access.
+      () => {},
+    )
+    return () => {
+      active = false
+    }
+  }, [])
 
   const load = useCallback(async () => {
     const request = ++sequence.current
@@ -313,6 +368,7 @@ export function InsightsScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
         title="Insights"
       />
       <InsightsView
+        csp={csp}
         days={days}
         error={error}
         funnel={funnel}
