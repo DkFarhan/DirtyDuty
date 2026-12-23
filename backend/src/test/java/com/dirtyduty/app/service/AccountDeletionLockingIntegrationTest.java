@@ -699,11 +699,6 @@ class AccountDeletionLockingIntegrationTest {
     }
   }
 
-  private void assertMemberDeleted(UUID householdId, User user) {
-    assertThat(membershipStatus(householdId, user.getId())).isEqualTo("LEFT");
-    assertThat(accountStatus(user.getId())).isEqualTo("DELETED");
-  }
-
   private void assertNoAssignmentForMember(UUID householdId, UUID userId) {
     assertThat(
             jdbc.queryForObject(
