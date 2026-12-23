@@ -140,10 +140,7 @@ export default function PrivacyPage() {
                 <li>authentication-related information</li>
                 <li>
                   records showing which versions of our{" "}
-                  <LegalDocumentLink
-                    className="font-semibold text-teal-700 underline dark:text-teal-300"
-                    path="/terms"
-                  >
+                  <LegalDocumentLink className="font-semibold underline" path="/terms">
                     Terms of Service
                   </LegalDocumentLink>{" "}
                   and Privacy Policy you accepted or acknowledged and when
@@ -265,10 +262,7 @@ export default function PrivacyPage() {
                 <li>maintain the reliability and security of the Service</li>
                 <li>
                   enforce our{" "}
-                  <LegalDocumentLink
-                    className="font-semibold text-teal-700 underline dark:text-teal-300"
-                    path="/terms"
-                  >
+                  <LegalDocumentLink className="font-semibold underline" path="/terms">
                     Terms of Service
                   </LegalDocumentLink>
                 </li>
@@ -394,6 +388,18 @@ export default function PrivacyPage() {
               <p>
                 DirtyDuty does not intentionally store your DirtyDuty password in browser local
                 storage.
+              </p>
+              <PolicySubheading>Usage analytics</PolicySubheading>
+              <p>
+                To understand how people sign up and set up their household, DirtyDuty records a few
+                usage events on its own servers: no third-party analytics, no tracking cookies and
+                no IP addresses are kept. Before you sign in, this is a random identifier kept in
+                your browser&apos;s local storage, not linked to your name or email, and it is not
+                sent at all if your browser has Global Privacy Control or Do Not Track turned on.
+                When you sign up or sign in, that identifier is linked to your account only to
+                measure the sign-up and setup steps. Individual events are deleted after 180 days
+                (daily totals are kept), and when you delete your account its events are removed
+                from it.
               </p>
               <PolicySubheading>Service worker and PWA functionality</PolicySubheading>
               <p>
@@ -638,7 +644,7 @@ export default function PrivacyPage() {
               {supportEmail && (
                 <p>
                   <a
-                    className="font-semibold text-teal-700 underline underline-offset-2 dark:text-teal-300"
+                    className="font-semibold underline underline-offset-2"
                     href={`mailto:${supportEmail}`}
                   >
                     {supportEmail}
@@ -646,10 +652,7 @@ export default function PrivacyPage() {
                 </p>
               )}
               <p>
-                <LegalDocumentLink
-                  className="font-semibold text-teal-700 underline dark:text-teal-300"
-                  path="/terms"
-                >
+                <LegalDocumentLink className="font-semibold underline" path="/terms">
                   Terms of Service
                 </LegalDocumentLink>
               </p>

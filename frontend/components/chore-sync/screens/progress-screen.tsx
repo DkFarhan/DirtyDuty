@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Theme } from "@/components/theme/theme-provider"
 import { HousemateCard } from "@/components/progress/housemate-card"
 import { InviteHousemateDialog } from "../invite-housemate-dialog"
-import { ProgressScreenView } from "@/components/progress/progress-screen-view"
+import { ProgressScreenView, type ProgressTab } from "@/components/progress/progress-screen-view"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import {
   progressApi,
@@ -29,7 +29,7 @@ import { houseCard, levelCard, ringProgress, type RankedMember } from "@/lib/pro
 let openedThisSession = false
 
 export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
-  const { navigate, openTrophyCase } = useChoreSync()
+  const { navigate, redirect, openTrophyCase } = useChoreSync()
   const progress = useProgress()
   const { status, me, householdId, viewerId, refresh } = progress
   const activeHousehold = progress.household
@@ -59,6 +59,8 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   const [quests, setQuests] = useState<LoadedQuests | null>(null)
   // Bumped when the nudge or the quest toast asks for the Quests card while this tab is open.
   const [scrollTick, setScrollTick] = useState(0)
+  // Always opens on "This week" (a fresh mount each visit); switching adds no history entry.
+  const [tab, setTab] = useState<ProgressTab>("week")
   const [housemate, setHousemate] = useState<{
     member: RankedMember
     data: ProgressHousemate | null
@@ -66,10 +68,12 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   } | null>(null)
   const housemateRequest = useRef(0)
 
-  // A household switch closes the card and drops any pending housemate response.
+  // A household switch closes the card, drops any pending housemate response and goes back to
+  // "This week".
   useEffect(() => {
     housemateRequest.current += 1
     setHousemate(null)
+    setTab("week")
   }, [householdId])
 
   useEffect(() => {
@@ -78,8 +82,9 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
 
   // Progress switched off (or never on) for this household: back to Home.
   useEffect(() => {
-    if (status === "disabled") navigate("dashboard")
-  }, [navigate, status])
+    // Replaces the entry, so a reload restoring this screen adds no history entry.
+    if (status === "disabled") redirect("dashboard")
+  }, [redirect, status])
 
   const loadHousehold = useCallback(() => {
     if (!householdId) return
@@ -145,7 +150,11 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   }, [householdId, me, status])
 
   useEffect(() => {
-    const onRequest = () => setScrollTick((tick) => tick + 1)
+    const onRequest = () => {
+      // The Quests card lives on "This week".
+      setTab("week")
+      setScrollTick((tick) => tick + 1)
+    }
     window.addEventListener(QUESTS_SCROLL_EVENT, onRequest)
     return () => window.removeEventListener(QUESTS_SCROLL_EVENT, onRequest)
   }, [])
@@ -166,7 +175,7 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
       }
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [questsShown, ready, scrollTick])
+  }, [questsShown, ready, scrollTick, tab])
 
   const loadHousemate = useCallback(
     (member: RankedMember) => {
@@ -232,6 +241,8 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
         quests={questsShown}
         onOpenHallOfFame={() => navigate("hall-of-fame")}
         onInvite={canInvite ? () => setInviteOpen(true) : undefined}
+        onTabChange={setTab}
+        tab={tab}
       />
       {activeHousehold && canInvite && (
         <InviteHousemateDialog

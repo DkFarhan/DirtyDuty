@@ -1,4 +1,11 @@
-import { dayKeyIn, formatClockTime, formatWeekdayDate } from "@/lib/datetime"
+import { firstName } from "@/lib/names"
+import {
+  dayKeyIn,
+  dueClockTime,
+  formatClockTime,
+  formatWeekdayDate,
+  formatWeekdayShort,
+} from "@/lib/datetime"
 import { finishedLine, type ThanksSummary } from "@/lib/progress/thanks"
 import type { CardFeedbackView } from "./card-feedback"
 import { stepsChip, type StepsChipView } from "./steps"
@@ -140,19 +147,36 @@ export function timeAgo(iso: string, now: number = Date.now()) {
   return `${weeks} weeks ago`
 }
 
-/** "by 8:00 PM today", "by 8:00 PM tomorrow", "Sun, Nov 16 by 8:00 PM". */
-export function deadlineWords(iso: string, timeZone: string, now: number = Date.now()) {
+/**
+ * When a chore is due, for "Due …" lines. A "When needed" job's backstop is a day, never a clock
+ * time (its deadline rolls from the moment it was last done, so the time would look arbitrary):
+ * "today", "tomorrow", "by Wed" within the coming week, "by Wed, Dec 16" further out, and
+ * "Mon, Dec 14" once the day has passed. A timed chore keeps its time: "by 6:00 PM today",
+ * "by 6:00 PM tomorrow", "Sun, Nov 16 by 6:00 PM"; an all-day one gives just its day.
+ */
+export function deadlineWords(
+  iso: string,
+  timeZone: string,
+  now: number = Date.now(),
+  kind?: string | null,
+) {
   const due = new Date(iso)
   if (Number.isNaN(due.getTime())) return ""
-  const time = formatClockTime(due, timeZone)
   const dueDay = dayKeyIn(due, timeZone)
-  if (dueDay === dayKeyIn(now, timeZone)) return `by ${time} today`
-  if (dueDay === dayKeyIn(now + 86_400_000, timeZone)) return `by ${time} tomorrow`
-  return `${formatWeekdayDate(due, timeZone)} by ${time}`
-}
-
-function firstName(name: string) {
-  return name.trim() || "Someone"
+  const today = dayKeyIn(now, timeZone)
+  const tomorrow = dayKeyIn(now + 86_400_000, timeZone)
+  const time = kind === "AS_NEEDED" ? null : dueClockTime(due, timeZone, kind)
+  if (time) {
+    if (dueDay === today) return `by ${time} today`
+    if (dueDay === tomorrow) return `by ${time} tomorrow`
+    return `${formatWeekdayDate(due, timeZone)} by ${time}`
+  }
+  if (dueDay === today) return "today"
+  if (dueDay === tomorrow) return "tomorrow"
+  if (dueDay < today) return formatWeekdayDate(due, timeZone)
+  if (dueDay <= dayKeyIn(now + 6 * 86_400_000, timeZone))
+    return `by ${formatWeekdayShort(due, timeZone)}`
+  return `by ${formatWeekdayDate(due, timeZone)}`
 }
 
 export function householdJobView(
@@ -190,7 +214,7 @@ export function householdJobView(
       : flag && !overdue
         ? "Due now"
         : open && assignment.dueAt
-          ? `${overdue ? "Was due" : "Due"} ${deadlineWords(assignment.dueAt, timeZone, now)}`
+          ? `${overdue ? "Was due" : "Due"} ${deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)}`
           : null,
     flagLabel: flag
       ? `${flag.byUserId === viewerId ? "You" : firstName(flag.byDisplayName)} asked ${timeAgo(flag.at, now)}`

@@ -10,7 +10,13 @@ afterEach(cleanup)
 
 describe("PasswordInput", () => {
   it("keeps text clear of the reveal button over a screen's own input padding", () => {
-    render(<PasswordInput aria-label="Password" className="screen-input" />)
+    render(
+      <PasswordInput
+        aria-label="Password"
+        className="screen-input"
+        toggleClassName="screen-toggle"
+      />,
+    )
     const input = screen.getByLabelText<HTMLInputElement>("Password")
 
     for (const type of ["password", "text"]) {

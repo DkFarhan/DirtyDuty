@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { Plane } from "lucide-react"
+import { ChartNoAxesColumn, Plane } from "lucide-react"
 import type { Profile } from "@/lib/profile/api"
 import type { Theme } from "@/components/theme/theme-provider"
 import type { Screen } from "@/lib/chore-sync/types"
@@ -10,7 +10,13 @@ import { SubScreenBackButton, subScreenTitleClass } from "../sub-screen-header"
 import styles from "./profile-screen-view.module.css"
 
 type ProfileRoute =
-  "profile" | "edit-profile" | "appearance" | "notifications" | "privacy-security" | "help-support"
+  | "profile"
+  | "edit-profile"
+  | "appearance"
+  | "notifications"
+  | "privacy-security"
+  | "help-support"
+  | "insights"
 
 export function ProfileDestinationView({
   destination,
@@ -92,6 +98,8 @@ export interface ProfileScreenViewProps {
    * user came from) instead of the bottom nav.
    */
   onBack?: () => void
+  /** Owner-only Insights (C2): shown only to an admin. */
+  showInsights?: boolean
 }
 
 const preferences = [
@@ -102,7 +110,7 @@ const preferences = [
     tone: "notifications",
   },
   {
-    title: "Privacy & Security",
+    title: "Privacy & security",
     icon: "settings-privacy",
     destination: "privacy-security" as const,
     tone: "privacySecurity",
@@ -167,6 +175,7 @@ export function ProfileScreenView({
   awayOn = false,
   onAway,
   onBack,
+  showInsights = false,
 }: ProfileScreenViewProps) {
   return (
     <div className={`${styles.route} ${styles.profile} ${styles[theme]}`} data-profile-redesign>
@@ -280,6 +289,23 @@ export function ProfileScreenView({
                 />
               </button>
             ))}
+            {showInsights && (
+              <button
+                className={styles.preferenceRow}
+                onClick={() => onNavigate("insights")}
+                type="button"
+              >
+                <span className={`${styles.preferenceIcon} ${styles.insights}`}>
+                  <ChartNoAxesColumn aria-hidden="true" />
+                </span>
+                <span className={styles.preferenceTitle}>Insights</span>
+                <ProfileAsset
+                  className={styles.chevronAsset}
+                  name="settings-chevron"
+                  theme={theme}
+                />
+              </button>
+            )}
           </section>
 
           <div className={styles.profileSupport}>
@@ -289,7 +315,7 @@ export function ProfileScreenView({
               type="button"
             >
               <ProfileAsset className={styles.helpIconAsset} name="support" theme={theme} />
-              <span>Help &amp; Support</span>
+              <span>Help &amp; support</span>
               <ProfileAsset className={styles.chevronAsset} name="support-chevron" theme={theme} />
             </button>
 

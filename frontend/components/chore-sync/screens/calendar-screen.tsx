@@ -7,7 +7,7 @@ import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-c
 import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
 import {
   calendarApi,
-  calendarTitle,
+  calendarDeadlines,
   householdToday,
   isCurrentRange,
   quickCreateDraft,
@@ -22,6 +22,7 @@ import {
 } from "@/lib/household/calendar"
 import { useHouseholds } from "@/lib/household/household-context"
 import { runOccurrenceAction } from "@/lib/household/occurrence-actions"
+import { useDeadlineClock } from "@/lib/use-deadline-clock"
 import { CalendarView, type CalendarStatus } from "../calendar/calendar-view"
 import { OccurrenceActionSheet } from "../occurrence-action-sheet"
 import {
@@ -36,13 +37,15 @@ export function CalendarScreen({ theme = "dark" }: { theme?: PreviewTheme }) {
   const { activeHousehold: household } = useHouseholds()
   const householdId = household?.id ?? null
   const timeZone = household?.timezone ?? "UTC"
-  const today = householdToday(timeZone)
+  const [calendar, setCalendar] = useState<CalendarDTO | null>(null)
+  // Re-renders when a shown deadline passes or the household's day rolls over (no click needed).
+  const now = useDeadlineClock(calendarDeadlines(calendar), timeZone)
+  const today = householdToday(timeZone, new Date(now))
   const [view, setView] = useState<View>("week")
   const [anchor, setAnchor] = useState(today)
   const [selectedDay, setSelectedDay] = useState(today)
   const [filter, setFilter] = useState<CalendarFilter>("everyone")
   const [filterOpen, setFilterOpen] = useState(false)
-  const [calendar, setCalendar] = useState<CalendarDTO | null>(null)
   const [status, setStatus] = useState<CalendarStatus>("loading")
   const [error, setError] = useState<string | null>(null)
   const [actionTarget, setActionTarget] = useState<AssignmentDTO | null>(null)
@@ -122,7 +125,7 @@ export function CalendarScreen({ theme = "dark" }: { theme?: PreviewTheme }) {
         eyebrow="My Chores · Schedule"
         household={household?.name ?? "Your household"}
         onBack={() => navigate("my-chores")}
-        title={calendarTitle(view, anchor, today)}
+        title="Calendar"
       />
       <main className={designStyles.liveContent} style={{ gap: 12, marginTop: 18 }}>
         {notice && (
@@ -136,6 +139,7 @@ export function CalendarScreen({ theme = "dark" }: { theme?: PreviewTheme }) {
           error={error}
           filter={filter}
           filterOpen={filterOpen}
+          now={now}
           onAdd={(date) => startChoreDraft(quickCreateDraft(date))}
           onCloseFilter={() => setFilterOpen(false)}
           onFilterChange={(next) => {

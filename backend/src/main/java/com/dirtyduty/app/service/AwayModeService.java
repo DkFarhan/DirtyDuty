@@ -58,6 +58,7 @@ public class AwayModeService {
   private final NotificationEventService notificationEventService;
   private final AwayPeriods awayPeriods;
   private final MembershipNotices notices;
+  private final CalendarService calendarService;
   private Clock clock = Clock.systemUTC();
 
   public AwayModeService(
@@ -69,7 +70,8 @@ public class AwayModeService {
       BoardPostService boardPostService,
       NotificationEventService notificationEventService,
       AwayPeriods awayPeriods,
-      MembershipNotices notices) {
+      MembershipNotices notices,
+      CalendarService calendarService) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.occurrenceService = occurrenceService;
@@ -79,6 +81,7 @@ public class AwayModeService {
     this.notificationEventService = notificationEventService;
     this.awayPeriods = awayPeriods;
     this.notices = notices;
+    this.calendarService = calendarService;
   }
 
   /** Tests pin the clock; {@code null} restores the system clock. */
@@ -139,7 +142,7 @@ public class AwayModeService {
               householdId,
               access.actorId(),
               noticeTitle(access.targetName(), dates),
-              noticeDetails(dates, access.self()),
+              noticeDetails(dates),
               dates.endsOn());
       jdbc.update("UPDATE member_away_periods SET board_post_id=? WHERE id=?", postId, periodId);
     }
@@ -172,7 +175,7 @@ public class AwayModeService {
       boardPostService.updateAwayNotice(
           existing.boardPostId(),
           noticeTitle(access.targetName(), dates),
-          noticeDetails(dates, access.self()),
+          noticeDetails(dates),
           dates.endsOn());
     }
     replan(access);
@@ -334,6 +337,8 @@ public class AwayModeService {
     Map<UUID, List<MembershipNotices.Cover>> coversBefore = notices.allCovers(access.householdId());
     occurrenceService.replanForAway(access.householdId());
     cancelAwayReminders(access.householdId(), access.targetId());
+    // Turn notices kept for their return go at the new return morning (or now, if back).
+    awayPeriods.rescheduleDeferred(access.householdId(), access.targetId());
     // Whoever now covers a turn hears it (not whoever set the away dates).
     notices.coveringAll(
         access.householdId(),
@@ -393,10 +398,18 @@ public class AwayModeService {
     }
   }
 
+  /**
+   * Turns from {@code from} to {@code until} that someone else does because they're away, including
+   * dates generation hasn't reached yet (see {@link CalendarService#coveredTurns}).
+   */
+  private int coveredTurns(UUID householdId, UUID userId, LocalDate from, LocalDate until) {
+    return calendarService.coveredTurns(householdId, userId, from, until);
+  }
+
   private AwayStatusResponse statusOf(Access access) {
     Row row = currentOrUpcoming(access.householdId(), access.targetId());
     if (row == null) {
-      return new AwayStatusResponse(access.targetId(), access.targetName(), null, List.of());
+      return new AwayStatusResponse(access.targetId(), access.targetName(), null, List.of(), 0);
     }
     LocalDate today = access.today();
     LocalDate from = row.startsOn().isBefore(today) ? today : row.startsOn();
@@ -410,7 +423,8 @@ public class AwayModeService {
             row.endsOn().plusDays(1),
             row.untilBack(),
             row.startsOn().isAfter(today) ? "UPCOMING" : "ACTIVE"),
-        occurrenceService.awayEffects(access.householdId(), access.targetId(), from, row.endsOn()));
+        occurrenceService.awayEffects(access.householdId(), access.targetId(), from, row.endsOn()),
+        coveredTurns(access.householdId(), access.targetId(), from, row.endsOn()));
   }
 
   /** The member's period that hasn't ended yet (at most one), or null. */
@@ -474,7 +488,8 @@ public class AwayModeService {
     return new Dates(startsOn, endsOn, untilBack);
   }
 
-  private String noticeTitle(String name, Dates dates) {
+  private String noticeTitle(String displayName, Dates dates) {
+    String name = com.dirtyduty.app.notification.PersonNames.firstName(displayName);
     String when =
         dates.untilBack()
             ? "from " + DAY.format(dates.startsOn())
@@ -487,9 +502,9 @@ public class AwayModeService {
     return trimmed + suffix;
   }
 
-  private String noticeDetails(Dates dates, boolean self) {
-    String covered =
-        self ? "My turns are covered by the app." : "Their turns are covered by the app.";
+  /** "Back Mon, Dec 21. Their turns are covered." (F42): said about them, never in their voice. */
+  static String noticeDetails(Dates dates) {
+    String covered = "Their turns are covered.";
     return dates.untilBack()
         ? covered
         : "Back " + DAY.format(dates.endsOn().plusDays(1)) + ". " + covered;
@@ -578,5 +593,5 @@ public class AwayModeService {
   private record Row(
       UUID id, LocalDate startsOn, LocalDate endsOn, boolean untilBack, UUID boardPostId) {}
 
-  private record Dates(LocalDate startsOn, LocalDate endsOn, boolean untilBack) {}
+  record Dates(LocalDate startsOn, LocalDate endsOn, boolean untilBack) {}
 }

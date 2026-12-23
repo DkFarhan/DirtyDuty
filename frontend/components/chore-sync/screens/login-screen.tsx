@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { trackAuthStart } from "@/lib/analytics"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
 import {
@@ -134,9 +135,12 @@ export function LoginScreen() {
           </div>
         </div>
       )}
+      {/* Sign-in is the app's landing screen, so opening it says nothing: starting to use the form
+          (or Google below) is what counts as starting to sign in, for usage analytics. */}
       <form
         className="contents"
         noValidate
+        onFocusCapture={trackAuthStart}
         onSubmit={(event) => void handleSubmit(event)}
         ref={containerRef}
       >
@@ -221,7 +225,9 @@ export function LoginScreen() {
       {features.google && (
         <>
           <div className={styles.divider}>or continue with</div>
-          <GoogleSignInButton className={styles.googleButton} />
+          <div className="contents" onClickCapture={trackAuthStart}>
+            <GoogleSignInButton className={styles.googleButton} />
+          </div>
         </>
       )}
     </AuthScreenLayout>

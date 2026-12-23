@@ -755,6 +755,14 @@ public class MembershipExitCleanupService {
         """,
         householdId,
         userId);
+    // Repeating events they were picked for stop reminding them; series they wrote go on.
+    jdbc.update(
+        """
+        DELETE FROM board_post_series_recipients r USING board_post_series s
+        WHERE r.series_id=s.id AND s.household_id=? AND r.user_id=?
+        """,
+        householdId,
+        userId);
     jdbc.update(
         """
         DELETE FROM board_post_reads r USING board_posts p

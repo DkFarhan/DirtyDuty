@@ -1,5 +1,6 @@
 import { clockIn, todayIn } from "@/lib/datetime"
 import { clockLabel, shortDate } from "@/lib/household/chore-quick-form"
+import { firstName } from "@/lib/names"
 import type { BoardMember, BoardPost, BoardPostInput, BoardPostType, NotifyMode } from "./api"
 import type { PostSuggestion } from "./post-suggestions"
 
@@ -24,6 +25,9 @@ export type PostFormValues = {
   pinned: boolean
   /** New posts only: notifies everyone even during quiet hours. */
   urgent: boolean
+  /** Events only: the repeat's rule (null: doesn't repeat) and its last date ("" when none). */
+  repeatRule: string | null
+  repeatEndsOn: string
   touched: PostField[]
 }
 
@@ -39,6 +43,8 @@ export function initialPostValues(): PostFormValues {
     recipients: [],
     pinned: false,
     urgent: false,
+    repeatRule: null,
+    repeatEndsOn: "",
     touched: [],
   }
 }
@@ -60,6 +66,8 @@ export function valuesFromPost(post: BoardPost): PostFormValues {
     recipients: post.recipientUserIds,
     pinned: post.pinned,
     urgent: post.urgent ?? false,
+    repeatRule: post.series?.rule ?? null,
+    repeatEndsOn: post.series?.endsOn ?? "",
     // An existing post's fields are the author's own: suggestions never overwrite them.
     touched: ["type", "details"],
   }
@@ -95,6 +103,25 @@ export function applyPostSuggestion(
 
 export type PostFormError = { field: "title" | "when" | "notify"; message: string }
 
+/** The event repeats (only events can). */
+export function isRepeating(values: Pick<PostFormValues, "type" | "repeatRule">) {
+  return values.type === "EVENT" && values.repeatRule !== null
+}
+
+/**
+ * An edit that only "This and all future" can make for a date of a repeating event: a new repeat
+ * or end, turning it off, or no longer an event.
+ */
+export function changesTheSeries(values: PostFormValues, original: BoardPost | null) {
+  const series = original?.series
+  if (!series) return false
+  return (
+    values.type !== "EVENT" ||
+    values.repeatRule !== series.rule ||
+    values.repeatEndsOn !== (series.endsOn ?? "")
+  )
+}
+
 /** The request for the form, or the first thing to fix. */
 export function buildPostRequest(
   values: PostFormValues,
@@ -114,7 +141,9 @@ export function buildPostRequest(
       return { error: { field: "when", message: "Choose a date for this event." } }
     }
     const unchanged = original?.eventDate === values.eventDate
-    if (!unchanged && values.eventDate < todayIn(timeZone, now)) {
+    // A new repeat may start in the past: its first post is its first date from today on.
+    const startsARepeat = values.repeatRule !== null && !original?.series
+    if (!unchanged && !startsARepeat && values.eventDate < todayIn(timeZone, now)) {
       return { error: { field: "when", message: "Choose today or a later date." } }
     }
     if (values.endTime && !values.startTime) {
@@ -128,6 +157,7 @@ export function buildPostRequest(
     return { error: { field: "notify", message: "Pick at least one person to notify." } }
   }
   const details = values.details.trim()
+  const repeating = event && values.repeatRule !== null
   return {
     request: {
       type,
@@ -136,11 +166,19 @@ export function buildPostRequest(
       eventDate: event ? values.eventDate : null,
       startTime: event && values.startTime ? values.startTime : null,
       endTime: event && values.startTime && values.endTime ? values.endTime : null,
-      pinned: values.pinned,
+      // A repeating event can't be pinned.
+      pinned: values.pinned && !repeating,
       notifyMode: values.notifyMode,
       recipientUserIds: values.notifyMode === "PICKED" ? values.recipients : [],
       // Urgent is about the creation push, so it's set once, when posting.
       ...(original ? {} : { urgent: values.urgent }),
+      // Sent when it repeats, or to stop a series ("Doesn't repeat"); absent means no repeat.
+      ...(repeating || original?.series
+        ? {
+            repeatRule: repeating ? values.repeatRule : null,
+            repeatEndsOn: repeating && values.repeatEndsOn ? values.repeatEndsOn : null,
+          }
+        : {}),
     },
   }
 }
@@ -173,6 +211,7 @@ export function notifyLabel(values: PostFormValues, members: BoardMember[]) {
   if (values.notifyMode === "EVERYONE") return "Everyone"
   const names = values.recipients
     .map((userId) => members.find((member) => member.userId === userId)?.displayName)
+    .map((name) => (name ? firstName(name) : name))
     .filter((name): name is string => Boolean(name))
   if (names.length === 0) return "Pick people"
   return names.length <= 2 ? joinNames(names) : `${names[0]} and ${names.length - 1} others`
@@ -227,6 +266,7 @@ export function postSummary(
   const others = members.filter((member) => member.userId !== viewerId)
   const picked = values.recipients
     .map((userId) => others.find((member) => member.userId === userId)?.displayName)
+    .map((name) => (name ? firstName(name) : name))
     .filter((name): name is string => Boolean(name))
   const parts: SummaryPart[] = []
   const reminders = type === "EVENT" ? reminderPhrase(values.eventDate, timeZone, now) : null

@@ -468,7 +468,7 @@ export function MyChoresScreenView({
       )}
       <BottomNav
         active={activeDestination === "home" ? "dashboard" : activeDestination}
-        ariaLabel="Preview navigation"
+        ariaLabel="Main"
         navigate={(destination) => onNavigate(destination === "dashboard" ? "home" : destination)}
         theme={theme}
       />

@@ -21,6 +21,37 @@ const profile: Profile = {
 describe("ProfileScreenView", () => {
   afterEach(cleanup)
 
+  it("shows the Insights row only to an Insights admin", () => {
+    const onNavigate = vi.fn()
+    const view = (showInsights?: boolean) => (
+      <ProfileScreenView
+        error=""
+        initials="R"
+        isSubmitting={false}
+        notificationError=""
+        onEdit={vi.fn()}
+        onNavigate={onNavigate}
+        onNotifications={vi.fn()}
+        onPrimaryNavigate={vi.fn()}
+        onRetryNotifications={vi.fn()}
+        onRetryProfile={vi.fn()}
+        onSignOut={vi.fn()}
+        profile={profile}
+        showInsights={showInsights}
+        theme="light"
+        unreadCount={0}
+      />
+    )
+    const { rerender } = render(view())
+    expect(screen.queryByRole("button", { name: /Insights/ })).toBeNull()
+    rerender(view(false))
+    expect(screen.queryByRole("button", { name: /Insights/ })).toBeNull()
+
+    rerender(view(true))
+    fireEvent.click(screen.getByRole("button", { name: /Insights/ }))
+    expect(onNavigate).toHaveBeenCalledWith("insights")
+  })
+
   it("renders account details and preserves the profile destinations and primary navigation", () => {
     const onEdit = vi.fn()
     const onNotifications = vi.fn()
@@ -50,7 +81,9 @@ describe("ProfileScreenView", () => {
     expect(screen.getByLabelText("2 unread").className).toContain(styles.unreadBadge)
     const css = readFileSync("components/chore-sync/screens/profile-screen-view.module.css", "utf8")
     expect(css).toMatch(/\n\.unreadBadge \{[^}]*color: #061923;[^}]*background: #76e9de;/)
-    expect(css).toMatch(/\.light \.unreadBadge \{[^}]*color: #edf8f4;[^}]*background: #0d706c;/)
+    expect(css).toMatch(
+      /\.light \.unreadBadge \{[^}]*color: #edf8f4;[^}]*background: var\(--ui-accent\);/,
+    )
     expect(screen.getByText("Riley Chen")).toBeTruthy()
     expect(screen.getByText("riley@example.test")).toBeTruthy()
     expect(screen.getByText("Cedar House")).toBeTruthy()
@@ -64,9 +97,9 @@ describe("ProfileScreenView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }))
     fireEvent.click(screen.getByRole("button", { name: /Notifications/ }))
-    fireEvent.click(screen.getByRole("button", { name: /Privacy & Security/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Privacy & security/ }))
     fireEvent.click(screen.getByRole("button", { name: /Appearance/ }))
-    fireEvent.click(screen.getByRole("button", { name: /Help & Support/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Help & support/ }))
     fireEvent.click(screen.getByRole("button", { name: "Home" }))
 
     expect(onEdit).toHaveBeenCalledOnce()

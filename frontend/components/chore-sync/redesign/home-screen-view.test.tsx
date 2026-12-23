@@ -106,7 +106,7 @@ describe("HomeScreenView", () => {
     expect(screen.queryByRole("heading", { name: "Household jobs" })).toBeNull()
     const jobs = screen.getByRole("region", { name: "Household jobs" })
     expect(within(jobs).queryByText("2 WAITING")).toBeNull()
-    expect(within(jobs).getByText("2 waiting · Bins to the curb (Kazi)")).toBeTruthy()
+    expect(within(jobs).getByText("2 when needed · Bins to the curb (Kazi)")).toBeTruthy()
     // Straight under the house list.
     expect(house.nextElementSibling).toBe(jobs)
 
@@ -220,7 +220,7 @@ describe("HomeScreenView", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Take out organic, Matthew/ }))
     expect(onOpenHouseChore).toHaveBeenLastCalledWith("organic", "card")
     const jobs = screen.getByRole("region", { name: "Household jobs" })
-    fireEvent.click(within(jobs).getByRole("button", { name: /waiting · Bins/ }))
+    fireEvent.click(within(jobs).getByRole("button", { name: /when needed · Bins/ }))
     expect(
       within(within(jobs).getByRole("list"))
         .getAllByRole("button")
@@ -489,7 +489,7 @@ describe("HomeScreenView", () => {
     renderHome()
 
     const scrollContent = screen.getByRole("main")
-    const navigation = screen.getByRole("navigation", { name: "Preview navigation" })
+    const navigation = screen.getByRole("navigation", { name: "Main" })
 
     expect(scrollContent.hasAttribute("data-scroll-container")).toBe(true)
     expect(scrollContent.nextElementSibling).toBe(navigation)

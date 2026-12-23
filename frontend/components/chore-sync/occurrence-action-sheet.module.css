@@ -158,6 +158,11 @@
   color: var(--accent);
 }
 
+.menuItem:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
 .menuCopy {
   display: flex;
   min-width: 0;

@@ -25,6 +25,7 @@ import {
   effectLine,
   effectiveEnd,
   formatAwayDay,
+  coveredTurnsLabel,
   matchingQuickPick,
   quickPickDates,
   validateAwayDates,
@@ -39,6 +40,7 @@ import {
 } from "../redesign/household-secondary-design-preview"
 import { useDialogFocus } from "../use-dialog-focus"
 import designStyles from "../redesign/household-secondary-design-preview.module.css"
+import { firstName } from "@/lib/names"
 import formStyles from "../chore-form/chore-form.module.css"
 import styles from "./away-mode-screen.module.css"
 
@@ -63,7 +65,8 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const confirmRef = useRef<HTMLElement | null>(null)
-  const name = awayTarget?.displayName ?? status?.displayName ?? ""
+  const fullName = awayTarget?.displayName ?? status?.displayName ?? ""
+  const name = fullName ? firstName(fullName) : ""
 
   const back = useCallback(() => navigate(awayReturn), [awayReturn, navigate])
 
@@ -151,7 +154,8 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     }
   }
 
-  const title = self ? "Away mode" : `Away mode for ${name}`
+  // The title names them in full: an admin must know whose dates they're changing.
+  const title = self ? "Away mode" : `Away mode for ${fullName}`
   const eyebrow = self ? "Profile · Away mode" : "Household · Away mode"
   const household = activeHousehold?.name ?? "Your household"
   const rootClass = `flex min-h-screen flex-col ${designStyles.liveRoot} ${designStyles.choreForm} ${designStyles[theme]} ${formStyles.page} ${styles.page}`
@@ -221,7 +225,7 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   }
 
   const upcoming = period?.status === "UPCOMING"
-  const covered = status.chores.filter((chore) => chore.effect !== "PAUSED").length
+  const covered = status.coveredTurns ?? 0
   const paused = status.chores
     .filter((chore) => chore.effect === "PAUSED")
     .map((chore) => chore.title)
@@ -271,9 +275,7 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
               <Repeat2 size={18} />
             </span>
             <span className={styles.statusLabel}>Turns covered</span>
-            <span className={styles.statusValue}>
-              {covered === 0 ? "None" : `${covered} ${covered === 1 ? "chore" : "chores"}`}
-            </span>
+            <span className={styles.statusValue}>{coveredTurnsLabel(covered)}</span>
           </div>
           <div className={styles.statusRow}>
             <span aria-hidden="true" className={formStyles.tile}>
@@ -462,8 +464,8 @@ function AwaySetDates({
         eyebrow={eyebrow}
         heroDescription={
           self
-            ? "Your chores pause or pass to others while you're gone. Nothing piles up when you're back."
-            : `${name}'s chores pause or pass to others while they're gone. Nothing piles up when they're back.`
+            ? "Your chores pause or pass to others while you're gone. Nothing piles up when you're\u00a0back."
+            : `${name}'s chores pause or pass to others while they're gone. Nothing piles up when they're\u00a0back.`
         }
         heroEyebrow="Taking a break"
         heroIconNode={<Plane size={28} />}

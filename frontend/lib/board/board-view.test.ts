@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { BoardPost } from "./api"
 import {
+  groupPast,
+  pastSubtitle,
   eventEyebrow,
   groupBoard,
   homeBoardRows,
@@ -89,7 +91,7 @@ describe("board grouping", () => {
       NOW,
     )
     expect(rows.map((row) => row.post.id)).toEqual(["next", "leak", "new-note", "another"])
-    expect(rows[0]).toMatchObject({ subtitle: "Tomorrow 10 AM · seen by 1 of 2", unseen: true })
+    expect(rows[0]).toMatchObject({ subtitle: "Tomorrow 10:00 AM · seen by 1 of 2", unseen: true })
     expect(rows[1].subtitle).toBe("Ben is handling it")
     expect(homeBoardRows([post({ id: "seen-note" })], "UTC", NOW)).toEqual([])
   })
@@ -104,7 +106,7 @@ describe("board grouping", () => {
         endTime: "12:00:00",
       }),
     )
-    expect(eventEyebrow(event)).toBe("NEW · 10 AM–12 PM")
+    expect(eventEyebrow(event)).toBe("NEW · 10:00 AM–12:00 PM")
     expect(seenByLabel(event)).toBe("Seen by 1 of 2")
     const now = NOW.getTime()
     expect(
@@ -165,5 +167,24 @@ describe("board grouping", () => {
     expect(
       remindLabel(post({ id: "p", readers: both, notifyMode: "PICKED", recipientUserIds: ["ru"] })),
     ).toBe("Remind Rubayet")
+  })
+})
+
+describe("past posts", () => {
+  const now = Date.parse("2026-12-14T20:00:00Z")
+
+  it("groups the last seven days by that name, and dates older posts (F43)", () => {
+    const recent = post({ id: "recent", pastAt: "2026-12-12T20:00:00Z" })
+    const old = post({
+      id: "old",
+      type: "HEADS_UP",
+      pastAt: "2026-12-01T20:00:00Z",
+      createdAt: "2026-12-01T10:00:00Z",
+    })
+    expect(groupPast([recent, old], now).map((group) => group.title)).toEqual([
+      "Last 7 days",
+      "Earlier",
+    ])
+    expect(pastSubtitle(old, "UTC", now)).toMatch(/^Heads-up · Dec 1 · /)
   })
 })

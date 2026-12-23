@@ -76,9 +76,15 @@ public class NotificationTemplateResolver {
       String actorName =
           jdbc.queryForObject(
               "SELECT display_name FROM users WHERE id=?", String.class, event.actorUserId());
-      variables.put("user_name", actorName);
+      // People are named by first name in notification copy, as in the app; a new member is
+      // named in full, since the household doesn't know them yet.
+      variables.put(
+          "user_name",
+          "HOUSEHOLD_JOINED".equals(event.type()) && actorName != null && !actorName.isBlank()
+              ? actorName.strip()
+              : PersonNames.firstName(actorName));
     } else {
-      variables.putIfAbsent("user_name", context.displayName());
+      variables.putIfAbsent("user_name", PersonNames.firstName(context.displayName()));
     }
     if (context.householdName() != null) {
       variables.put("household_name", context.householdName());

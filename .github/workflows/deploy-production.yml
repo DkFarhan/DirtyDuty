@@ -26,6 +26,10 @@ jobs:
     outputs:
       backend_image: ${{ steps.release.outputs.backend_image }}
       frontend_image: ${{ steps.release.outputs.frontend_image }}
+      compose_file_b64: ${{ steps.config.outputs.compose_file_b64 }}
+      caddyfile_b64: ${{ steps.config.outputs.caddyfile_b64 }}
+      compose_sha256: ${{ steps.config.outputs.compose_sha256 }}
+      caddyfile_sha256: ${{ steps.config.outputs.caddyfile_sha256 }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RELEASE_SHA: ${{ inputs.release_sha }}
@@ -56,6 +60,31 @@ jobs:
         id: release
         run: python3 scripts/resolve-production-release.py
 
+      # The server's Compose file and Caddyfile come from the validated release commit (an
+      # ancestor of main, checked above), never from a branch or the working tree.
+      - name: Read release config files
+        id: config
+        shell: bash
+        run: |
+          set -euo pipefail
+          for entry in "compose_file:docker-compose.production.yml" "caddyfile:caddy/Caddyfile.production"; do
+            name="${entry%%:*}"
+            path="${entry#*:}"
+            if [[ "$(git cat-file -t "${RELEASE_SHA}:${path}")" != "blob" ]]; then
+              echo "::error::${path} is missing from the release commit."
+              exit 1
+            fi
+            size="$(git cat-file -s "${RELEASE_SHA}:${path}")"
+            if (( size == 0 || size > 65536 )); then
+              echo "::error::${path} in the release commit is empty or larger than 64 KiB."
+              exit 1
+            fi
+            {
+              printf '%s_b64=%s\n' "$name" "$(git show "${RELEASE_SHA}:${path}" | base64 -w0)"
+              printf '%s_sha256=%s\n' "${name%_file}" "$(git show "${RELEASE_SHA}:${path}" | sha256sum | cut -d' ' -f1)"
+            } >> "$GITHUB_OUTPUT"
+          done
+
   deploy:
     name: Deploy validated release
     needs: resolve-release
@@ -72,6 +101,8 @@ jobs:
         env:
           BACKEND_IMAGE: ${{ needs.resolve-release.outputs.backend_image }}
           FRONTEND_IMAGE: ${{ needs.resolve-release.outputs.frontend_image }}
+          RELEASE_COMPOSE_B64: ${{ needs.resolve-release.outputs.compose_file_b64 }}
+          RELEASE_CADDYFILE_B64: ${{ needs.resolve-release.outputs.caddyfile_b64 }}
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           DEPLOY_SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS }}
@@ -89,6 +120,10 @@ jobs:
           fi
           if [[ ! "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
             echo "::error::DEPLOY_USER has an invalid format."
+            exit 1
+          fi
+          if [[ -z "$RELEASE_COMPOSE_B64" || -z "$RELEASE_CADDYFILE_B64" ]]; then
+            echo "::error::The release Compose file and Caddyfile were not resolved."
             exit 1
           fi
           if [[ -z "$DEPLOY_SSH_PRIVATE_KEY" || -z "$DEPLOY_SSH_KNOWN_HOSTS" ]]; then
@@ -129,6 +164,8 @@ jobs:
               "frontend_image": os.environ["FRONTEND_IMAGE"],
               "registry_username": os.environ["GHCR_USERNAME"],
               "registry_token": os.environ["GHCR_PULL_TOKEN"],
+              "compose_file": os.environ["RELEASE_COMPOSE_B64"],
+              "caddyfile": os.environ["RELEASE_CADDYFILE_B64"],
           }
           sys.stdout.write(json.dumps(request, separators=(",", ":")))
           ' | ssh \
@@ -152,6 +189,8 @@ jobs:
           DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
           BACKEND_IMAGE: ${{ needs.resolve-release.outputs.backend_image }}
           FRONTEND_IMAGE: ${{ needs.resolve-release.outputs.frontend_image }}
+          COMPOSE_SHA256: ${{ needs.resolve-release.outputs.compose_sha256 }}
+          CADDYFILE_SHA256: ${{ needs.resolve-release.outputs.caddyfile_sha256 }}
           RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           recorded_at="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
@@ -160,6 +199,8 @@ jobs:
             printf -- '- Requested commit: `%s`\n' "$RELEASE_SHA"
             printf -- '- Backend: `%s`\n' "${BACKEND_IMAGE:-not resolved}"
             printf -- '- Frontend: `%s`\n' "${FRONTEND_IMAGE:-not resolved}"
+            printf -- '- Compose file sha256: `%s`\n' "${COMPOSE_SHA256:-not resolved}"
+            printf -- '- Caddyfile sha256: `%s`\n' "${CADDYFILE_SHA256:-not resolved}"
             printf -- '- Recorded at: `%s`\n' "$recorded_at"
             printf -- '- Workflow result: `%s`\n' "${DEPLOY_OUTCOME:-not started}"
             printf '\nThe root-owned server deployment ledger contains the authoritative timestamp, result, and previous release references.\n'

@@ -12,10 +12,15 @@ import org.springframework.stereotype.Component;
 public class InAppNotificationProvider implements NotificationDeliveryProvider {
   private final JdbcTemplate jdbc;
   private final NotificationCooldownService cooldownService;
+  private final AssignmentNoticeGroups groups;
 
-  public InAppNotificationProvider(JdbcTemplate jdbc, NotificationCooldownService cooldownService) {
+  public InAppNotificationProvider(
+      JdbcTemplate jdbc,
+      NotificationCooldownService cooldownService,
+      AssignmentNoticeGroups groups) {
     this.jdbc = jdbc;
     this.cooldownService = cooldownService;
+    this.groups = groups;
   }
 
   @Override
@@ -37,6 +42,11 @@ public class InAppNotificationProvider implements NotificationDeliveryProvider {
     boolean due = !scheduledAt.isAfter(now);
     boolean cooldownAvailable =
         due && cooldownService.isAvailable(notification, now, notification.deduplicationKey());
+    if (cooldownAvailable
+        && AssignmentNoticeGroups.TYPE.equals(notification.type())
+        && groups.absorb(notification, eventId, scheduledAt)) {
+      return;
+    }
     jdbc.update(
         """
                 INSERT INTO notifications

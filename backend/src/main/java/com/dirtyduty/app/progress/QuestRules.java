@@ -214,11 +214,20 @@ public final class QuestRules {
             .thenComparingInt(c -> tieBreak(in.userId(), in.weekStart(), c.type())));
     List<Candidate> picked = new ArrayList<>(offered.subList(0, Math.min(count, offered.size())));
     if (picked.size() < count) {
-      picked.add(cleanSweep(in, "All " + in.chores().size() + " done keeps your streak growing."));
+      picked.add(cleanSweep(in, CLEAN_SWEEP_REASON));
     }
     picked.sort(Comparator.comparingInt(c -> c.type().ordinal()));
     return picked;
   }
+
+  /**
+   * Clean Sweep's reason when it isn't the light-week one. Not "keeps your streak growing": the
+   * streak counts the week's chores at the close (one added later counts too, one handed off
+   * doesn't), while the sweep is settled against exactly these, so the two can differ. No count
+   * either: it's stored with the quest, and the live target drops when one of its chores is skipped
+   * or cancelled.
+   */
+  static final String CLEAN_SWEEP_REASON = "Finish each of your chores before the week closes.";
 
   /** Deterministic per user, week and type, so a re-run picks the same quests. */
   static int tieBreak(UUID userId, LocalDate weekStart, Type type) {
@@ -389,15 +398,17 @@ public final class QuestRules {
     }
     String rule;
     String reason;
+    // "Helped out recently", not "finished chores this week": a fixed Board problem counts, one
+    // chore is enough, and so is someone already thanked for yesterday's chore on a Monday.
     if (target == 2) {
       rule = "Thank 2 housemates";
-      reason = "Your housemates finished chores this week.";
+      reason = "Your housemates helped out recently.";
     } else if (in.housemates() == 1) {
       rule = "Thank your housemate";
-      reason = "Your housemate finished chores this week.";
+      reason = "Your housemate helped out recently.";
     } else {
       rule = "Thank a housemate";
-      reason = "A housemate finished chores this week.";
+      reason = "A housemate helped out recently.";
     }
     return new Candidate(
         Type.THANKS, Map.of(), List.of(), target, THANKS_REWARD, "Spread the thanks", rule, reason);

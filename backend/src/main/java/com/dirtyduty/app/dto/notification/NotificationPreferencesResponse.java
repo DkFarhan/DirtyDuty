@@ -16,4 +16,6 @@ public record NotificationPreferencesResponse(
     boolean funnyNotificationsEnabled,
     boolean competitiveNotificationsEnabled,
     boolean pushEnabled,
-    boolean thanksEnabled) {}
+    boolean thanksEnabled,
+    boolean weeklyRecapPushEnabled,
+    boolean streakRiskPushEnabled) {}

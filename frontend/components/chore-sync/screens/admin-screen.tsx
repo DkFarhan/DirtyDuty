@@ -6,6 +6,7 @@ import { useChoreSync } from "@/lib/chore-sync/store"
 import { ApiError } from "@/lib/auth/api"
 import {
   categoryIcon,
+  DEFAULT_CATEGORY_ICON,
   choreApi,
   type Chore,
   type ChoreManagementOptions,
@@ -238,7 +239,9 @@ export function AdminScreen({
         }
         <div className={designStyles.choreList}>
           {(actionError || (visibleChoreState === "loaded" && refreshError)) && (
-            <div className="flex items-center gap-3 rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            <div
+              className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${designStyles.errorNotice}`}
+            >
               <p role="alert" className="flex-1">
                 {actionError ?? refreshError}
               </p>
@@ -264,7 +267,7 @@ export function AdminScreen({
             <div className={designStyles.emptyCard}>
               {<p className={designStyles.eyebrow}>A momentary pause</p>}
               {<h3>Chores didn’t load.</h3>}
-              <p role="alert" className="text-sm text-slate-600">
+              <p role="alert" className="text-sm">
                 {choreError}
               </p>
               <Button
@@ -288,9 +291,7 @@ export function AdminScreen({
                   <h3>No shared chores yet.</h3>
                 </>
               }
-              <p className="mt-1 text-sm text-slate-400">
-                Create your first chore and keep the household moving.
-              </p>
+              <p className="mt-1 text-sm">Create your first chore and keep the household moving.</p>
               <Button
                 className={designStyles.primaryButton}
                 onClick={() => navigate("create-chore")}
@@ -345,7 +346,8 @@ export function AdminScreen({
                 >
                   <div className={"contents"}>
                     <span aria-hidden="true" className={designStyles.choreIcon}>
-                      {categoryIcon(category?.iconKey)}
+                      {/* No category: the General category's icon, the picker's default. */}
+                      {categoryIcon(category ? category.iconKey : DEFAULT_CATEGORY_ICON)}
                     </span>
                     <div className={`min-w-0 flex-1 ${designStyles.choreInfo}`}>
                       <div
@@ -367,9 +369,7 @@ export function AdminScreen({
                         </span>
                       </div>
                       {(categoryScheduleParts.length > 0 || false) && (
-                        <p
-                          className={`mt-1.5 text-xs ${""}text-slate-600 ${designStyles.metaLine}`}
-                        >
+                        <p className={`mt-1.5 text-xs ${designStyles.metaLine}`}>
                           {
                             <>
                               {categoryScheduleParts[0]}
@@ -384,9 +384,7 @@ export function AdminScreen({
                         </p>
                       )}
                       {choreDetails && (
-                        <p
-                          className={`mt-1 text-xs leading-relaxed text-slate-500 ${designStyles.metaLine}`}
-                        >
+                        <p className={`mt-1 text-xs leading-relaxed ${designStyles.metaLine}`}>
                           {choreDetails}
                         </p>
                       )}
@@ -480,24 +478,26 @@ export function AdminScreen({
       </main>
 
       {archiveChore && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+        <div
+          className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${designStyles.dialogScrim}`}
+        >
           <section
             aria-labelledby="archive-chore-title"
             aria-modal="true"
-            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
+            className={`w-full max-w-sm rounded-2xl p-5 ${designStyles.compactDialog}`}
             role="dialog"
             ref={archiveDialogRef}
             tabIndex={-1}
           >
-            <h2 className="font-display text-lg font-black text-slate-900" id="archive-chore-title">
+            <h2 className="text-lg" id="archive-chore-title">
               Archive chore?
             </h2>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-sm">
               “{archiveChore.title}” will leave the active list. Its history will be preserved.
             </p>
             <div className="mt-5 flex gap-2">
               <Button
-                className="flex-1 rounded-xl"
+                className={`flex-1 rounded-xl ${designStyles.toneSecondary}`}
                 onClick={() => setArchiveChore(null)}
                 type="button"
                 variant="outline"
@@ -505,7 +505,7 @@ export function AdminScreen({
                 Cancel
               </Button>
               <Button
-                className="flex-1 rounded-xl bg-rose-600 text-white hover:bg-rose-700"
+                className={`flex-1 rounded-xl ${designStyles.toneDanger}`}
                 onClick={() => void runLifecycleAction(archiveChore, "archive")}
                 disabled={busyChoreId === `${household?.id}:${archiveChore.id}`}
                 type="button"

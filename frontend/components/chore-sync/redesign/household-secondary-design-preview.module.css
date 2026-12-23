@@ -406,7 +406,9 @@
   width: 43px;
   height: 43px;
   border-radius: 14px;
-  font-size: 13px;
+  /* A category emoji at a readable size (it was a 13px speck). */
+  font-size: 21px;
+  line-height: 1;
 }
 
 .choreInfo {
@@ -902,10 +904,42 @@
   background: #843748;
 }
 
-.deletionDialog .dialogInput {
+.deletionDialog .dialogInput,
+.compactDialog .dialogInput {
   border-color: var(--line);
   background: var(--surface);
   color: var(--ink);
+}
+
+/* The doubled class outranks .liveRoot's input rule (its :not()s count as two attributes). */
+.deletionDialog .dialogInput.dialogInput:focus,
+.compactDialog .dialogInput.dialogInput:focus {
+  border-color: var(--accent);
+}
+
+.compactDialog .dialogInput:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.compactDialog .dialogInput.dialogInput[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.compactDialog .dialogInput[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 22%, transparent);
+}
+
+/* The password reveal button in the delete-household dialog. */
+.dialogToggle {
+  color: var(--muted);
+}
+
+.dialogToggle:hover {
+  color: var(--accent);
+}
+
+.dialogToggle:focus-visible {
+  --tw-ring-color: var(--accent);
 }
 
 .dialogNeutralAction,
@@ -1595,6 +1629,7 @@
     width: 37px;
     height: 37px;
     border-radius: 12px;
+    font-size: 18px;
   }
 
   .metaLine {
@@ -1801,13 +1836,6 @@
   background: color-mix(in srgb, var(--surface-strong) 95%, transparent) !important;
 }
 
-/* The global dark [aria-pressed] style darkens selected chips below their unselected
-   neighbours; use the design's accent selection instead, as .weekdayPicker does. */
-.choreForm.dark :global(.bg-teal-600[aria-pressed="true"]) {
-  background-color: var(--accent) !important;
-  color: var(--button-text) !important;
-}
-
 /* Centred dialogs (category create/edit and delete): keep their 16px margin clear of the iPhone
    status bar, home indicator and landscape side insets, and scroll inside when taller. */
 .safeDialogBackdrop {
@@ -1915,32 +1943,6 @@
   outline-offset: 2px;
 }
 
-.liveRoot :global(.bg-white) {
-  background-color: var(--surface-strong) !important;
-}
-
-.liveRoot :global(.bg-slate-50),
-.liveRoot :global(.bg-slate-100) {
-  background-color: var(--surface-soft) !important;
-}
-
-.liveRoot :global(.border-slate-100),
-.liveRoot :global(.border-slate-200) {
-  border-color: var(--line) !important;
-}
-
-.liveRoot :global(.text-slate-900),
-.liveRoot :global(.text-slate-800),
-.liveRoot :global(.text-slate-700) {
-  color: var(--ink) !important;
-}
-
-.liveRoot :global(.text-slate-600),
-.liveRoot :global(.text-slate-500),
-.liveRoot :global(.text-slate-400) {
-  color: var(--muted) !important;
-}
-
 .liveRoot :global(input:not([type="checkbox"]):not([type="radio"])),
 .liveRoot :global(textarea),
 .liveRoot :global(select) {
@@ -2018,4 +2020,141 @@
 
 .settingsScreen .textButton {
   min-height: 44px;
+}
+
+/*
+ * B1.1: the last pieces that used legacy Tailwind colours (category create/edit/delete, Manage
+ * chores' archive dialog and error banner, Household settings' status, error and loading states).
+ * Each keeps its Tailwind layout classes; its colours come from this page's tokens here.
+ */
+/* The centred dialogs' scrim, as the settings dialogs' (.uiDialogBackdrop, B1). */
+.dialogScrim {
+  background: rgb(2 12 16 / 62%);
+}
+
+/* A small centred dialog: category create/edit/delete, archive a chore. */
+.compactDialog {
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+  box-shadow: 0 24px 70px rgb(0 10 15 / 34%);
+  color: var(--ink);
+}
+
+.compactDialog h2 {
+  color: var(--ink);
+  font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
+  font-weight: 400;
+}
+
+.compactDialog p {
+  color: var(--muted);
+}
+
+.compactDialog label,
+.compactDialog .dialogFieldLabel {
+  color: var(--ink);
+}
+
+.compactDialog .fieldError {
+  color: var(--danger);
+}
+
+/* An icon to pick in the category dialog; the chosen one has the accent ring. */
+.iconChoice {
+  border: 1px solid transparent;
+  background: var(--surface-soft);
+}
+
+.iconChoice:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.iconChoice[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-strong));
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Something went wrong: a form's message, Manage chores' banner, Household settings' banner. */
+.errorNotice {
+  border: 1px solid color-mix(in srgb, var(--danger) 36%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--ink);
+}
+
+.compactDialog .errorNotice {
+  color: var(--ink);
+}
+
+/* A neutral status line (e.g. after Google verification). */
+.statusNotice {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--ink);
+}
+
+/* A plain panel for loading and load-error states. */
+.statePanel {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.statePanel p {
+  color: var(--muted);
+}
+
+/* Colours only: each button keeps its own size and shape. */
+.toneSecondary {
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.toneSecondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.toneAccentOutline {
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.tonePrimary {
+  border: 1px solid #0d706c;
+  background: #0d706c;
+  color: #fff;
+}
+
+.dark .tonePrimary {
+  border-color: #167f78;
+  background: #167f78;
+}
+
+.tonePrimary:hover:not(:disabled) {
+  background: color-mix(in srgb, #0d706c 88%, #000);
+}
+
+.dark .tonePrimary:hover:not(:disabled) {
+  background: color-mix(in srgb, #167f78 88%, #000);
+}
+
+/* Destructive only (delete a category, archive a chore): the page's coral danger button. */
+.toneDanger {
+  border: 1px solid #9b4050;
+  background: #9b4050;
+  color: #fff;
+}
+
+.dark .toneDanger {
+  border-color: #a84457;
+  background: #a84457;
+}
+
+.toneDanger:hover:not(:disabled) {
+  background: color-mix(in srgb, #9b4050 88%, #000);
+}
+
+.dark .toneDanger:hover:not(:disabled) {
+  background: color-mix(in srgb, #a84457 88%, #000);
 }

@@ -1,5 +1,6 @@
-import { formatWeekdayShort, todayIn } from "@/lib/datetime"
+import { formatShortDate, formatWeekdayShort, todayIn } from "@/lib/datetime"
 import { timeAgo } from "@/lib/household/household-jobs"
+import { firstName } from "@/lib/names"
 import { shortDate } from "@/lib/household/chore-quick-form"
 import type { BoardPost, BoardReader } from "./api"
 import { timeRangeLabel } from "./post-form"
@@ -86,7 +87,7 @@ export function eventEyebrow(post: BoardPost) {
 
 /** "Abubakar · 2 days ago". */
 export function postedLabel(post: BoardPost, now: number = Date.now()) {
-  return `${post.authorDisplayName} · ${timeAgo(post.createdAt, now)}`
+  return `${firstName(post.authorDisplayName)} · ${timeAgo(post.createdAt, now)}`
 }
 
 /** "Today", "Tomorrow" or "Thu, Nov 27" for an event, in the household's time zone. */
@@ -132,7 +133,7 @@ export function unseenReaders(post: BoardPost) {
 
 /** "Remind Sam", "Remind Sam and Ana", "Remind 3 people". */
 export function remindLabel(post: BoardPost) {
-  const names = unseenReaders(post).map((reader) => reader.displayName)
+  const names = unseenReaders(post).map((reader) => firstName(reader.displayName))
   if (names.length === 0) return null
   if (names.length === 1) return `Remind ${names[0]}`
   if (names.length === 2) return `Remind ${names[0]} and ${names[1]}`
@@ -171,7 +172,7 @@ export function homeBoardRows(
     rows.push({
       post: problem,
       subtitle: problem.handlerDisplayName
-        ? `${problem.handlerDisplayName} is handling it`
+        ? `${firstName(problem.handlerDisplayName)} is handling it`
         : postedLabel(problem, now.getTime()),
       unseen: !problem.viewer.seen,
     })
@@ -182,25 +183,32 @@ export function homeBoardRows(
   return rows.slice(0, limit)
 }
 
-export type PastGroup = { title: "This week" | "Earlier"; posts: BoardPost[] }
+export type PastGroup = { title: "Last 7 days" | "Earlier"; posts: BoardPost[] }
 
-/** Past posts in "This week" (Past for under 7 days) and "Earlier". */
+/**
+ * Past posts in "Last 7 days" and "Earlier". A rolling window, named as one (F43): "This week"
+ * read as the household's Monday-to-Sunday week, which this isn't.
+ */
 export function groupPast(posts: BoardPost[], now: number = Date.now()): PastGroup[] {
   const weekAgo = now - 7 * 86_400_000
   const recent = posts.filter((post) => post.pastAt && new Date(post.pastAt).getTime() >= weekAgo)
   const earlier = posts.filter((post) => !recent.includes(post))
   return [
-    { title: "This week" as const, posts: recent },
+    { title: "Last 7 days" as const, posts: recent },
     { title: "Earlier" as const, posts: earlier },
   ].filter((group) => group.posts.length > 0)
 }
 
 /** "Fixed by Rubayet · Wed", "Event · Tue, Nov 18 · seen by 4 of 4", "Heads-up · Mon · …". */
-export function pastSubtitle(post: BoardPost, timeZone: string) {
-  const day = (iso: string) => formatWeekdayShort(iso, timeZone)
+export function pastSubtitle(post: BoardPost, timeZone: string, now: number = Date.now()) {
+  // A weekday alone only within the last week; older days get their date ("Dec 5").
+  const day = (iso: string) =>
+    now - new Date(iso).getTime() < 6 * 86_400_000
+      ? formatWeekdayShort(iso, timeZone)
+      : formatShortDate(iso, timeZone)
   if (post.type === "PROBLEM") {
     return post.fixedAt
-      ? `Fixed by ${post.fixedByDisplayName ?? "Former member"} · ${day(post.fixedAt)}`
+      ? `Fixed by ${post.fixedByDisplayName ? firstName(post.fixedByDisplayName) : "Former member"} · ${day(post.fixedAt)}`
       : `Problem · ${day(post.createdAt)}`
   }
   const seen = seenByLabel(post).toLowerCase()

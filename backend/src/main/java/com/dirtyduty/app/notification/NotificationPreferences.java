@@ -25,6 +25,10 @@ final class NotificationPreferences {
                              AND COALESCE(p.overdue_enabled, TRUE)
                     WHEN ?='CHORE_COMPLETED' THEN COALESCE(p.chore_completion_enabled, TRUE)
                     WHEN ?='THANKS_RECEIVED' THEN COALESCE(p.thanks_enabled, TRUE)
+                    WHEN ?='PROGRESS_WEEKLY_RECAP'
+                        THEN COALESCE(p.weekly_recap_push_enabled, FALSE)
+                    WHEN ?='PROGRESS_STREAK_RISK'
+                        THEN COALESCE(p.streak_risk_push_enabled, FALSE)
                     WHEN ?='COMPETITIVE' THEN COALESCE(p.competitive_notifications_enabled, TRUE)
                     ELSE COALESCE(p.household_updates_enabled, TRUE)
                 END
@@ -32,6 +36,8 @@ final class NotificationPreferences {
                 WHERE u.id=?
                 """,
             Boolean.class,
+            type,
+            type,
             type,
             type,
             type,

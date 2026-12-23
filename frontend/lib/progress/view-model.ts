@@ -2,7 +2,8 @@
  * Pure builders for the Progress tab and the header ring: copy, numbers and layout decisions, so
  * the components only render. No React, no fetching.
  */
-import { formatHour, formatWeekdayShort } from "@/lib/datetime"
+import { memberInitials } from "@/lib/names"
+import { formatClockTime, formatWeekdayShort } from "@/lib/datetime"
 import type { ProgressHousehold, ProgressMe, TitleKind, WeekOutcome } from "./api"
 import { ORB_PALETTES, STREAK_LADDER, type StreakOrbName } from "./orbs"
 
@@ -65,10 +66,14 @@ export function headerEyebrow(householdName: string, weekStart: string) {
   return `${householdName.toUpperCase()}  /  WEEK OF ${MONTHS[month - 1]} ${day}`
 }
 
-/** "CLOSES MON 12 PM" in the household's time zone. */
+/** The one way Progress says when the week closes. */
+export const WEEK_CLOSES = "Closes Mon at noon"
+
+/** "Closes Mon at noon" (F50) in the household's time zone; another time reads "at 6:00 PM". */
 export function closesLabel(closesAt: string, timeZone: string) {
   const date = new Date(closesAt)
-  return `CLOSES ${formatWeekdayShort(date, timeZone)} ${formatHour(date, timeZone)}`.toUpperCase()
+  const time = formatClockTime(date, timeZone)
+  return `Closes ${formatWeekdayShort(date, timeZone)} at ${time === "12:00 PM" ? "noon" : time}`
 }
 
 // ---- Streak hero ---------------------------------------------------------------------------
@@ -188,7 +193,11 @@ export function levelCard(me: ProgressMe): LevelCard {
       ? "Max level"
       : `${formatThousands(Math.max(0, size - me.pointsIntoLevel))} to Level ${me.level + 1}`,
     atCap,
-    title: me.chosenTitle ? { name: me.chosenTitle.name, kind: me.chosenTitle.kind } : null,
+    // A title that only repeats the rank above it ("Rookie" twice) gives way to the next rank.
+    title:
+      me.chosenTitle && me.chosenTitle.name.toLowerCase() !== me.rank.toLowerCase()
+        ? { name: me.chosenTitle.name, kind: me.chosenTitle.kind }
+        : null,
   }
 }
 
@@ -276,13 +285,14 @@ export function rankingLayout(
   colorFor: (userId: string) => string,
 ): RankingLayout {
   if (household.house.memberCount <= 1) return { kind: "hidden" }
+  const initials = memberInitials(household.ranking)
   const members = household.ranking.map((entry) => ({
     userId: entry.userId,
     name: entry.displayName,
     title: entry.chosenTitle
       ? { name: entry.chosenTitle.name, kind: entry.chosenTitle.kind }
       : null,
-    initial: initialOf(entry.displayName),
+    initial: initials.get(entry.userId) ?? initialOf(entry.displayName),
     points: entry.points,
     onTime: entry.onTimeRate === null ? "No chores yet" : `${percent(entry.onTimeRate)}% on time`,
     rank: entry.rank,

@@ -102,7 +102,7 @@ async function renderForm() {
 
 describe("ChoreFormScreen · quick create", () => {
   beforeEach(() => {
-    // Saturday, November 14 2026, 9 AM in Halifax.
+    // Saturday, November 14 2026, 9:00 AM in Halifax.
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-11-14T13:00:00Z"))
     mocks.options.mockReset().mockResolvedValue(optionsWith())
@@ -279,7 +279,7 @@ describe("ChoreFormScreen · quick create", () => {
     fireEvent.change(nameInput(), { target: { value: "  Sweep the porch  " } })
     fireEvent.keyDown(nameInput(), { key: "Escape" })
     expect(screen.getByTestId("chore-summary").textContent).toBe(
-      "Every week on Saturday by 6 PM. Turns between you, Rubayet and Abubakar.",
+      "Every week on Saturday by 6:00 PM. Turns between you, Rubayet and Abubakar.",
     )
     const button = createButton()
     fireEvent.click(button)
@@ -370,7 +370,7 @@ describe("ChoreFormScreen · quick create", () => {
     fireEvent.change(within(again).getByLabelText("Which one"), { target: { value: "-1" } })
     fireEvent.change(within(again).getByLabelText("Weekday"), { target: { value: "FR" } })
     expect(within(again).getByTestId("custom-summary").textContent).toBe(
-      "Monthly on the last Friday at 6 PM",
+      "Monthly on the last Friday at 6:00 PM",
     )
     fireEvent.click(within(again).getByRole("button", { name: "Use this schedule" }))
     fireEvent.click(screen.getByRole("button", { name: "Done" }))
@@ -449,8 +449,9 @@ describe("ChoreFormScreen · quick create", () => {
     fireEvent.click(within(people).getByRole("checkbox", { name: /Rubayet/ }))
     fireEvent.click(within(people).getByRole("button", { name: "Move Abubakar up" }))
     expect(within(people).getByRole("checkbox", { name: /Abubakar/ }).textContent).toContain("1st")
+    // One Done finishes the whole Who sheet (F38).
     fireEvent.click(within(people).getByRole("button", { name: "Done" }))
-    fireEvent.click(screen.getByRole("button", { name: "Done" }))
+    expect(screen.queryByRole("dialog", { name: /Who/ })).toBeNull()
 
     expect(row("Who").textContent).toContain("Take turns · 2 people")
     fireEvent.click(createButton())
@@ -481,8 +482,11 @@ describe("ChoreFormScreen · quick create", () => {
     fireEvent.click(screen.getByRole("button", { name: /Specific people/ }))
     fireEvent.click(screen.getByRole("checkbox", { name: "Rubayet" }))
     fireEvent.click(screen.getByRole("button", { name: "Done" }))
-    fireEvent.click(screen.getByRole("button", { name: "Done" }))
     expect(row("Who").textContent).toContain("Rubayet")
+    fireEvent.click(row("Who"))
+    expect(
+      screen.getByRole("button", { name: /Specific people/ }).getAttribute("aria-pressed"),
+    ).toBe("true")
   })
 
   it("creates a rotation with two people each time", async () => {
@@ -515,7 +519,6 @@ describe("ChoreFormScreen · quick create", () => {
     fireEvent.click(within(people).getByRole("checkbox", { name: /Farhan/ }))
     fireEvent.click(within(people).getByRole("checkbox", { name: "Rubayet" }))
     fireEvent.click(within(people).getByRole("button", { name: "Done" }))
-    fireEvent.click(screen.getByRole("button", { name: "Done" }))
     expect(row("Who").textContent).toContain("Farhan & Rubayet")
     fireEvent.click(createButton())
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1))

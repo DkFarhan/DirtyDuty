@@ -32,10 +32,13 @@ import { ForgotPasswordScreen } from "./screens/forgot-password-screen"
 import { ResetPasswordScreen } from "./screens/reset-password-screen"
 import { LegalAcceptanceScreen } from "./screens/legal-acceptance-screen"
 import { AppearanceScreen } from "./screens/appearance-screen"
+import { InsightsScreen } from "./screens/insights-screen"
 import { EmailVerificationScreen } from "./screens/email-verification-screen"
 import { DisplayNamePersonalizationScreen } from "./screens/display-name-personalization-screen"
 import { AppLaunchGate } from "./launch-experience"
 import { AppShellError, AppShellLoading } from "./app-shell-status"
+import styles from "./app-shell.module.css"
+import profileStyles from "./screens/profile-screen-view.module.css"
 import { PushSubscriptionHealthProvider } from "@/lib/notifications/push-health"
 import { BoardUnseenProvider } from "./board/board-unseen-provider"
 import { BoardScreen } from "./screens/board-screen"
@@ -301,6 +304,8 @@ function ScreenRouter() {
       return <ProfileScreen theme={resolvedTheme} />
     case "appearance":
       return <AppearanceScreen theme={resolvedTheme} />
+    case "insights":
+      return <InsightsScreen theme={resolvedTheme} />
     case "household-settings":
       return <HouseholdSettingsScreen theme={resolvedTheme} />
     case "notifications":
@@ -327,11 +332,12 @@ function useHouseholdRefreshNoticeVisible() {
 
 export function HouseholdRefreshNotice() {
   const { error, refresh } = useHouseholds()
+  const { resolvedTheme } = useTheme()
   if (!useHouseholdRefreshNoticeVisible()) return null
 
   return (
     <div
-      className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-xs text-amber-900"
+      className={`flex items-center gap-3 px-4 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-xs ${profileStyles.uiTheme} ${resolvedTheme === "light" ? profileStyles.uiLight : ""} ${styles.refreshNotice}`}
       role="alert"
     >
       <p className="flex-1">{error}</p>

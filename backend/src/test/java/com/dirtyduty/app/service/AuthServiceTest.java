@@ -53,7 +53,8 @@ class AuthServiceTest {
             emailVerificationService,
             rateLimiter,
             org.mockito.Mockito.mock(MembershipExitCleanupService.class),
-            org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class));
+            org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
 
     var response =
         authService.register(
@@ -102,7 +103,8 @@ class AuthServiceTest {
             org.mockito.Mockito.mock(EmailVerificationService.class),
             rateLimiter,
             org.mockito.Mockito.mock(MembershipExitCleanupService.class),
-            org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class));
+            org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
 
     assertThatThrownBy(
             () ->
@@ -150,7 +152,8 @@ class AuthServiceTest {
             org.mockito.Mockito.mock(EmailVerificationService.class),
             rateLimiter,
             org.mockito.Mockito.mock(MembershipExitCleanupService.class),
-            org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class));
+            org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
 
     assertThatThrownBy(
             () ->
@@ -187,7 +190,8 @@ class AuthServiceTest {
             org.mockito.Mockito.mock(EmailVerificationService.class),
             rateLimiter,
             org.mockito.Mockito.mock(MembershipExitCleanupService.class),
-            org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class));
+            org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
     RegisterRequest request =
         new RegisterRequest("User", "repeated@example.com", "StrongPassword123!");
 

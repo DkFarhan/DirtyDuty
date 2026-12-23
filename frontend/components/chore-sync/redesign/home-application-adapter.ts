@@ -1,4 +1,5 @@
 import { formatFullWeekdayDate, hourIn } from "@/lib/datetime"
+import { firstName } from "@/lib/names"
 import type { AssignmentDTO, HouseholdDashboard } from "@/lib/household/chores"
 import { finishedLine } from "@/lib/progress/thanks"
 import { cardRequestView } from "@/lib/household/requests"
@@ -318,7 +319,7 @@ export function createHomeApplicationViewModel(
       undefined,
     notificationCountError: input.notificationCountError ?? undefined,
     pushNotice: pushNoticeFor(input.pushHealth),
-    displayName: input.displayName,
+    displayName: firstName(input.displayName),
     greeting: greetingFor(input.householdTimezone, date),
     dateLabel: dateLabelFor(input.householdTimezone, date),
     householdName: input.householdName,

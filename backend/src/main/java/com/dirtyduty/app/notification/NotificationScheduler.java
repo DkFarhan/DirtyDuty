@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.progress.ProgressPushService;
 import com.dirtyduty.app.progress.ThanksPushService;
 import com.dirtyduty.app.service.AwayPeriods;
 import com.dirtyduty.app.service.BoardListService;
@@ -78,6 +79,7 @@ public class NotificationScheduler {
   private final com.dirtyduty.app.service.ChoreRequestService choreRequests;
   private final QuietHoursService quietHours;
   private final ThanksPushService thanksPush;
+  private final ProgressPushService progressPushes;
 
   /** Unlocked reads (finding work, planning reminders). */
   private final TransactionTemplate reads;
@@ -99,6 +101,7 @@ public class NotificationScheduler {
       com.dirtyduty.app.service.ChoreRequestService choreRequests,
       QuietHoursService quietHours,
       ThanksPushService thanksPush,
+      ProgressPushService progressPushes,
       PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
     this.eventService = eventService;
@@ -113,6 +116,7 @@ public class NotificationScheduler {
     this.choreRequests = choreRequests;
     this.quietHours = quietHours;
     this.thanksPush = thanksPush;
+    this.progressPushes = progressPushes;
     this.reads = new TransactionTemplate(transactionManager);
     this.reads.setReadOnly(true);
     this.writes = new TransactionTemplate(transactionManager);
@@ -844,12 +848,18 @@ public class NotificationScheduler {
 
     for (PendingNotification item : pending) {
       NotificationMessage message = item.toMessage();
+      // A notice kept for someone's return (F32) whose away period was extended waits for the new
+      // return morning instead of being dropped.
+      if (!turnNoticeOutdated(item) && deferAgain(item)) {
+        continue;
+      }
       if (!isEnabled(item)
           || !isAssignmentActive(item)
           || !isBoardReminderLive(item)
           || !isBoardListPushLive(item)
           || !membershipExitCleanupService.isRecipientActiveForNotification(item.id())
-          || isHeldForAway(item)) {
+          || isHeldForAway(item)
+          || turnNoticeOutdated(item)) {
         cancelNotification(item.id());
         continue;
       }
@@ -993,35 +1003,48 @@ public class NotificationScheduler {
   }
 
   /**
-   * The grouped Thanks push counts the day's senders when it goes (first try or retry). Returns the
-   * message with that text, or null after cancelling it (Progress off, the day gone, or every
-   * thanks that day removed). Any other type is returned as it is.
+   * Progress pushes are worded when they go (first try or retry): the grouped Thanks push counts
+   * the day's senders, the streak-at-risk push counts the chores left. Returns the message with
+   * that text, or null after cancelling it (Progress off, the day gone, every thanks that day
+   * removed, or the streak no longer at risk). Any other type is returned as it is.
    */
   private NotificationMessage composeThanks(PendingNotification item, NotificationMessage message) {
-    if (!ThanksPushService.TYPE.equals(item.type())) {
+    String title;
+    String text;
+    if (ThanksPushService.TYPE.equals(item.type())) {
+      java.util.Optional<ThanksPushService.Composed> composed =
+          item.referenceId() == null
+              ? java.util.Optional.empty()
+              : thanksPush.compose(item.referenceId());
+      if (composed.isEmpty()) {
+        cancelNotification(item.id());
+        return null;
+      }
+      title = composed.get().title();
+      text = composed.get().message();
+    } else if (ProgressPushService.REFERENCE_TYPE.equals(item.referenceType())) {
+      java.util.Optional<ProgressPushService.Composed> composed =
+          item.referenceId() == null
+              ? java.util.Optional.empty()
+              : progressPushes.compose(item.referenceId(), item.title(), item.message());
+      if (composed.isEmpty()) {
+        cancelNotification(item.id());
+        return null;
+      }
+      title = composed.get().title();
+      text = composed.get().message();
+    } else {
       return message;
     }
-    java.util.Optional<ThanksPushService.Composed> composed =
-        item.referenceId() == null
-            ? java.util.Optional.empty()
-            : thanksPush.compose(item.referenceId());
-    if (composed.isEmpty()) {
-      cancelNotification(item.id());
-      return null;
-    }
-    // The in-app entry keeps the same count as the push.
-    jdbc.update(
-        "UPDATE notifications SET title=?, message=? WHERE id=?",
-        composed.get().title(),
-        composed.get().message(),
-        item.id());
+    // The in-app entry keeps the same text as the push.
+    jdbc.update("UPDATE notifications SET title=?, message=? WHERE id=?", title, text, item.id());
     return new NotificationMessage(
         message.recipientUserId(),
         message.type(),
         message.category(),
         message.priority(),
-        composed.get().title(),
-        composed.get().message(),
+        title,
+        text,
         message.referenceType(),
         message.referenceId(),
         message.scheduledAt(),
@@ -1110,6 +1133,55 @@ public class NotificationScheduler {
   }
 
   /** An away member gets no chore notifications for their away days (E10). */
+  /**
+   * A covering or "your turn moved" notice kept for the person's return (F32) goes only while every
+   * turn it names is still theirs to do; otherwise (done, over, given back, moved again) it's
+   * dropped.
+   */
+  private boolean turnNoticeOutdated(PendingNotification item) {
+    if (!"CHORE_TURN_MOVED".equals(item.type()) && !"CHORE_COVERING".equals(item.type())) {
+      return false;
+    }
+    if (quietHoursRelease.namedChoreChanged(item.eventId(), item.recipientUserId())) {
+      return true;
+    }
+    // A calendar turn whose day has already passed in the household's zone is over, done or not.
+    // An open copy ("when needed", after completion) stays open past its day until it's done,
+    // and a done or moved one is caught by namedChoreChanged above.
+    return item.eventId() != null
+        && Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                """
+                    SELECT EXISTS (
+                        SELECT 1 FROM notification_events e
+                        CROSS JOIN LATERAL jsonb_array_elements(e.chore_refs) ref
+                        JOIN chore_assignments a ON a.id=CAST(ref->>'occurrenceId' AS uuid)
+                        JOIN households h ON h.id=a.household_id
+                        WHERE e.id=? AND e.chore_refs IS NOT NULL
+                          AND COALESCE(a.kind_snapshot, 'CALENDAR')='CALENDAR'
+                          AND a.scheduled_for < CAST(NOW() AT TIME ZONE h.timezone AS date))
+                    """,
+                Boolean.class,
+                item.eventId()));
+  }
+
+  /** Moves a deferred turn notice to the recipient's new return morning, if they're still away. */
+  private boolean deferAgain(PendingNotification item) {
+    OffsetDateTime back =
+        awayPeriods.deferUntil(
+            item.type(),
+            item.referenceType(),
+            item.referenceId(),
+            item.recipientUserId(),
+            OffsetDateTime.now(ZoneOffset.UTC));
+    if (back == null) {
+      return false;
+    }
+    jdbc.update(
+        "UPDATE notifications SET scheduled_at=? WHERE id=? AND status='PENDING'", back, item.id());
+    return true;
+  }
+
   private boolean isHeldForAway(PendingNotification item) {
     return awayPeriods.suppresses(
         item.type(),

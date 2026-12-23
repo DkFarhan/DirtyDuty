@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useClearErrorOnReconnect } from "@/lib/household/use-clear-error-on-reconnect"
 import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useProgress } from "@/lib/progress/progress-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
@@ -44,6 +45,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   const [error, setError] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [cardFeedbackState, setCardFeedback] = useState<CardFeedback | null>(null)
+  useClearErrorOnReconnect(cardFeedbackState, setCardFeedback)
   const [completingIds, setCompletingIds] = useState<Set<string>>(() => new Set())
   const [targetAssignmentId, setTargetAssignmentId] = useState<string | null>(null)
   const [actionTargetId, setActionTargetId] = useState<string | null>(null)

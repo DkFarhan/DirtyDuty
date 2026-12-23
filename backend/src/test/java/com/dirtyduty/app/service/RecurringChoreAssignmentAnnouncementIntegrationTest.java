@@ -1208,15 +1208,20 @@ class RecurringChoreAssignmentAnnouncementIntegrationTest {
       assertThat(notificationTitle(scheduleId, firstUser))
           .as(strategy)
           .isEqualTo(
-              "FIXED".equals(strategy)
-                  ? "New daily chore assigned"
-                  : "New rotating chore assigned");
+              switch (strategy) {
+                case "FIXED" -> "New daily chore assigned";
+                case "ROUND_ROBIN" -> "New chore to take turns on";
+                default -> "New mix-it-up chore";
+              });
+      // F12: worded by how it's assigned, in one voice.
       assertThat(notificationMessage(scheduleId, firstUser))
           .as(strategy)
           .contains(
-              "FIXED".equals(strategy)
-                  ? "has been added to your recurring chores"
-                  : "has been added to your rotating chores. We'll remind you when it's your turn.");
+              switch (strategy) {
+                case "FIXED" -> "We'll remind you before each due date.";
+                case "ROUND_ROBIN" -> "We'll remind you when it's your turn.";
+                default -> "we'll remind you when it's yours.";
+              });
 
       synchronizeSchedule(schedule.getId());
       assertThat(announcementCount(scheduleId)).as(strategy).isEqualTo(2);
@@ -1248,7 +1253,8 @@ class RecurringChoreAssignmentAnnouncementIntegrationTest {
     assertThat(notificationCount(scheduleId, thirdUser)).isEqualTo(1);
     assertThat(notificationMessage(scheduleId, firstUser))
         .isEqualTo(
-            "Random recurring chore has been added to your rotating chores. We'll remind you when it's your turn.");
+            "You're in the mix for Random recurring chore. Each time it's picked at random;"
+                + " we'll remind you when it's yours.");
     assertThat(notificationReferenceType(scheduleId, firstUser)).isEqualTo("CHORE_SCHEDULE");
     assertThat(notificationReferenceId(scheduleId, firstUser)).isEqualTo(scheduleId);
   }

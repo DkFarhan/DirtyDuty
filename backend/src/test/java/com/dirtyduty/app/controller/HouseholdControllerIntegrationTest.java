@@ -3288,6 +3288,8 @@ class HouseholdControllerIntegrationTest {
             .andExpect(jsonPath("$.length()").value(3))
             .andExpect(jsonPath("$[0].assignedThisWeek").isNumber())
             .andExpect(jsonPath("$[0].completedThisWeek").isNumber())
+            // The membership's own creation time, the calendar's join-order tie-break.
+            .andExpect(jsonPath("$[0].createdAt").isString())
             .andReturn();
     var stats = objectMapper.readTree(memberStats.getResponse().getContentAsString());
     // Each member's line of the open Progress week, by the one credit rule (CreditRules).

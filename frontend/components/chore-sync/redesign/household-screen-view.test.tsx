@@ -224,6 +224,40 @@ describe("Household screen presentation", () => {
   })
 })
 
+describe("Member action confirm (F69)", () => {
+  it("names the action on the button, and Transfer waits for the typed name", () => {
+    const fixture = createHouseholdPreviewFixture("owner-3")
+    const member = fixture.viewModel.members.find((item) => item.userId === "preview-member")
+    if (!member) throw new Error("Expected fixture member")
+    const first = member.displayName.split(" ")[0]
+
+    const { props, view } = renderHouseholdView("owner-3", {
+      pendingMemberAction: { action: "remove", member },
+      viewModel: fixture.viewModel,
+    })
+    expect(screen.getByRole("button", { name: `Remove ${first}` })).toBeTruthy()
+
+    const householdName = fixture.viewModel.householdName
+    view.rerender(
+      <HouseholdScreenView {...props} pendingMemberAction={{ action: "transfer", member }} />,
+    )
+    const confirm = screen.getByRole("button", { name: `Make ${first} owner` })
+    expect((confirm as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByPlaceholderText(`Type ${householdName}`)).toBeTruthy()
+
+    view.rerender(
+      <HouseholdScreenView
+        {...props}
+        confirmText={householdName}
+        pendingMemberAction={{ action: "transfer", member }}
+      />,
+    )
+    expect(
+      (screen.getByRole("button", { name: `Make ${first} owner` }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+  })
+})
+
 describe("Member actions sheet (F31, F32)", () => {
   // The store's part of sheet history: it starts the model and hands each popstate to it.
   const onPopState = (event: PopStateEvent) => void handleSheetPop(event.state)

@@ -28,6 +28,14 @@ export type AwayStatus = {
   displayName: string
   period: AwayPeriod | null
   chores: AwayEffect[]
+  /** Turns inside the period (from today) that others do for them (F29). */
+  coveredTurns?: number
+}
+
+/** "1 turn covered", "3 turns covered", or "None". */
+export function coveredTurnsLabel(count: number) {
+  if (count <= 0) return "None"
+  return `${count} ${count === 1 ? "turn" : "turns"}`
 }
 
 export type AwayPreview = {

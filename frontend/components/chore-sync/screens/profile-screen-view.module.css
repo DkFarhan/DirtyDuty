@@ -87,48 +87,6 @@
   color: var(--text-secondary);
 }
 
-.route :global(.bg-white) {
-  background-color: var(--surface);
-}
-
-.route :global(.bg-slate-50),
-.route :global(.bg-slate-100) {
-  background-color: var(--surface-raised);
-}
-
-.route :global(.border-slate-100),
-.route :global(.border-slate-200),
-.route :global(.border-slate-300) {
-  border-color: var(--border);
-}
-
-.route :global(.text-slate-900),
-.route :global(.text-slate-800),
-.route :global(.text-slate-700) {
-  color: var(--text-primary);
-}
-
-.route :global(.text-slate-600),
-.route :global(.text-slate-500),
-.route :global(.text-slate-400) {
-  color: var(--text-secondary);
-}
-
-.route :global(.text-teal-700),
-.route :global(.text-teal-800) {
-  color: var(--accent-strong);
-}
-
-.route :global(.border-teal-100),
-.route :global(.border-teal-200) {
-  border-color: var(--border);
-}
-
-.route :global(.bg-teal-50),
-.route :global(.bg-teal-100) {
-  background-color: var(--accent-wash);
-}
-
 .route :global(input:not([type="checkbox"]):not([type="radio"])),
 .route :global(textarea),
 .route :global(select) {
@@ -140,15 +98,6 @@
 .route :global(input:not([type="checkbox"]):not([type="radio"]))::placeholder,
 .route :global(textarea)::placeholder {
   color: var(--text-muted);
-}
-
-.route[data-destination="edit-profile"] > main > section :global(div.bg-teal-600) {
-  border: 1px solid var(--border);
-  background: linear-gradient(145deg, #498d82, #275b5c 64%, #304956);
-}
-
-.light.route[data-destination="edit-profile"] > main > section :global(div.bg-teal-600) {
-  background: linear-gradient(145deg, #75a997, #4f887f 64%, #527789);
 }
 
 .route[data-destination="edit-profile"] > main :global(input[readonly]) {
@@ -204,7 +153,7 @@
 }
 
 .light .profileHeader .accountEyebrow {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .identity {
@@ -394,7 +343,8 @@
   background: rgba(131, 105, 166, 0.14);
 }
 
-.preferenceIcon.away {
+.preferenceIcon.away,
+.preferenceIcon.insights {
   color: var(--accent-strong);
 }
 
@@ -441,7 +391,7 @@
 
 .light .unreadBadge {
   color: #edf8f4;
-  background: #0d706c;
+  background: var(--ui-accent);
 }
 
 .chevron {
@@ -536,7 +486,7 @@
 }
 
 .light .footer {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .footer p {
@@ -633,12 +583,12 @@
 }
 
 .light.route[data-destination="edit-profile"] .destinationHeadingGroup > .destinationEyebrow {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .light.route[data-destination="edit-profile"] .destinationTitleRow .backButton {
   border: 1px solid #b7d2c8;
-  color: #0d706c;
+  color: var(--ui-accent);
   background: #dceee6;
 }
 
@@ -688,10 +638,11 @@
 }
 
 .light.route[data-destination="edit-profile"] .editProfileAvatar > span {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .editProfileAvatar > span {
+  color: #fff;
   font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
   font-size: 34px;
   font-weight: 700;
@@ -876,10 +827,10 @@
 }
 
 .light.route[data-destination="appearance"] {
-  --text-primary: #17383d;
-  --text-secondary: #4a6569;
-  --text-muted: #4a6569;
-  --accent-strong: #0d706c;
+  --text-primary: var(--ui-ink);
+  --text-secondary: var(--ui-muted);
+  --text-muted: var(--ui-muted);
+  --accent-strong: var(--ui-accent);
   background: #d6e6e0;
 }
 
@@ -912,7 +863,7 @@
   width: 40px;
   height: 40px;
   border: 1px solid #b7d2c8;
-  color: #0d706c;
+  color: var(--ui-accent);
   background: #dceee6;
 }
 
@@ -930,7 +881,7 @@
 }
 
 .light.route[data-destination="appearance"] .destinationEyebrow {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .route[data-destination="appearance"] .destinationTitle h1 {
@@ -984,10 +935,10 @@
 }
 
 .light.route[data-destination="privacy-security"] {
-  --text-primary: #17383d;
-  --text-secondary: #4a6569;
+  --text-primary: var(--ui-ink);
+  --text-secondary: var(--ui-muted);
   --text-muted: #87aab0;
-  --accent-strong: #0d706c;
+  --accent-strong: var(--ui-accent);
   --surface: #fff;
   --surface-raised: #fff;
   --border: #bbd9d3;
@@ -1023,7 +974,7 @@
   width: 40px;
   height: 40px;
   border: 1px solid #b7d2c8;
-  color: #0d706c;
+  color: var(--ui-accent);
   background: #dceee6;
 }
 
@@ -1041,7 +992,7 @@
 }
 
 .light.route[data-destination="privacy-security"] .destinationEyebrow {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .route[data-destination="privacy-security"] .destinationTitle h1 {
@@ -1170,7 +1121,9 @@
 .privacySignOut {
   display: flex;
   width: 100%;
-  min-height: 24px;
+  /* A 44px hit area (F21); the negative margin keeps the row where the 24px one was. */
+  min-height: 44px;
+  margin-block: -10px;
   align-items: center;
   gap: 16px;
   padding: 0 1px;
@@ -1291,7 +1244,7 @@
   > :global(form)
   :global(input:not([type="checkbox"]):not([type="radio"])) {
   border-color: #bbd9d3;
-  color: #17383d;
+  color: var(--ui-ink);
   background: #f5faf7;
 }
 
@@ -1324,7 +1277,7 @@
   > :global(form)
   :global(button.bg-teal-600) {
   color: #fff;
-  background: #10756f;
+  background: var(--ui-primary-bg);
 }
 
 .light.route[data-destination="privacy-security"] > .privacyMain > :global(form) {
@@ -1480,7 +1433,7 @@
 }
 
 .light.route[data-destination="notifications"] .backButton {
-  color: #10756f;
+  color: var(--ui-primary-bg);
   background: #d7f2e9;
 }
 
@@ -1498,7 +1451,7 @@
 }
 
 .light.route[data-destination="notifications"] .destinationEyebrow {
-  color: #10756f;
+  color: var(--ui-primary-bg);
 }
 
 .route[data-destination="notifications"] .destinationTitle h1 {
@@ -1517,7 +1470,7 @@
 }
 
 .light.route[data-destination="notifications"] .destinationTitle p:not(.destinationEyebrow) {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .notificationsReadAll {
@@ -1539,7 +1492,7 @@
 }
 
 .light .notificationsReadAll {
-  color: #10756f;
+  color: var(--ui-primary-bg);
   background: rgba(215, 242, 233, 0.9);
 }
 
@@ -1628,7 +1581,7 @@
 
 /* The unread dot matches the unread badges: mint in dark, teal in light. */
 .light .notificationStatus {
-  background: #0d706c;
+  background: var(--ui-accent);
 }
 
 .notificationStatus[data-read="true"],
@@ -1720,10 +1673,10 @@
 }
 
 .light.route[data-destination="help-support"] {
-  --text-primary: #17383d;
-  --text-secondary: #4a6569;
-  --text-muted: #4a6569;
-  --accent-strong: #0d706c;
+  --text-primary: var(--ui-ink);
+  --text-secondary: var(--ui-muted);
+  --text-muted: var(--ui-muted);
+  --accent-strong: var(--ui-accent);
   --surface: #fcfefb;
   --surface-raised: #fcfefb;
   --border: #b7d2c8;
@@ -1751,7 +1704,7 @@
 
 .light.route[data-destination="help-support"] .backButton {
   border-color: #b7d2c8;
-  color: #0d706c;
+  color: var(--ui-accent);
   background: #dceee6;
 }
 
@@ -1769,7 +1722,7 @@
 }
 
 .light.route[data-destination="help-support"] .destinationEyebrow {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .route[data-destination="help-support"] .destinationTitle h1 {
@@ -1807,7 +1760,7 @@
 
 .light.route[data-destination="help-support"] > .helpMain > .helpHero {
   border-color: #b7d2c8;
-  color: #17383d;
+  color: var(--ui-ink);
   background: linear-gradient(103.2298deg, #cfe9de 0%, #f7fcf8 100%);
 }
 
@@ -1947,7 +1900,7 @@
 }
 
 .light.route[data-destination="help-support"] .helpSectionEyebrow {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .helpSectionTitle {
@@ -2215,7 +2168,7 @@
 }
 
 .light .helpSearchGlyph {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .route[data-destination="help-support"] > .helpMain .helpSearchInput {
@@ -2238,7 +2191,7 @@
 
 .light.route[data-destination="help-support"] > .helpMain .helpSearchInput {
   border-color: #b7d2c8;
-  color: #17383d;
+  color: var(--ui-ink);
   background: #f4faf6;
 }
 
@@ -2256,7 +2209,7 @@
 .light.route[data-destination="help-support"] > .helpMain .helpSearchInput:focus-visible,
 .light.route[data-destination="help-support"] > .helpMain .helpTextControl:focus-visible,
 .light.route[data-destination="help-support"] > .helpMain .helpSelectControl:focus-visible {
-  outline-color: #0d706c;
+  outline-color: var(--ui-accent);
 }
 
 .helpCategories {
@@ -2306,7 +2259,7 @@
 }
 
 .light .helpCategoryToggle {
-  color: #17383d;
+  color: var(--ui-ink);
 }
 
 .light .helpFaqCategory:not(:first-child) .helpCategoryToggle {
@@ -2394,7 +2347,7 @@
 }
 
 .light .helpQuestionToggle {
-  color: #17383d;
+  color: var(--ui-ink);
   background: #fcfefb;
 }
 
@@ -2412,7 +2365,7 @@
 }
 
 .light .helpFaqAnswer {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .helpNoResults {
@@ -2427,7 +2380,7 @@
 
 .light .helpNoResults {
   border-color: #b7d2c8;
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .helpFaqHint {
@@ -2439,7 +2392,7 @@
 }
 
 .light .helpFaqHint {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .route[data-destination="help-support"] > .helpMain > .helpReportCard,
@@ -2459,7 +2412,7 @@
 .light.route[data-destination="help-support"] > .helpMain > .helpReportCard,
 .light.route[data-destination="help-support"] > .helpMain > .helpFeedbackCard {
   border-color: #b7d2c8;
-  color: #17383d;
+  color: var(--ui-ink);
   background: #fcfefb;
   box-shadow: 0 10px 25px rgba(28, 69, 59, 0.09);
 }
@@ -2490,7 +2443,7 @@
 
 .light .helpCardIconTile {
   border-color: #b7d2c8;
-  color: #0d706c;
+  color: var(--ui-accent);
   background: #dceee6;
 }
 
@@ -2517,7 +2470,7 @@
 
 .light.route[data-destination="help-support"] .helpReportEyebrow,
 .light.route[data-destination="help-support"] .helpFeedbackEyebrow {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .helpCardTitleGroup h2 {
@@ -2531,7 +2484,7 @@
 }
 
 .light .helpCardTitleGroup h2 {
-  color: #17383d;
+  color: var(--ui-ink);
 }
 
 .helpCardDescription {
@@ -2542,7 +2495,7 @@
 }
 
 .light .helpCardDescription {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .helpForm {
@@ -2569,7 +2522,7 @@
 }
 
 .light .helpForm label {
-  color: #17383d;
+  color: var(--ui-ink);
 }
 
 .helpForm label > span {
@@ -2602,12 +2555,12 @@
 .light .helpTextControl,
 .light .helpSelectControl {
   border-color: #b7d2c8;
-  color: #4a6569;
+  color: var(--ui-muted);
   background: #f4faf6;
 }
 
 .light .helpTextControl::placeholder {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .helpForm textarea.helpTextArea {
@@ -2682,11 +2635,11 @@
 }
 
 .light .helpMessagePreviewSummary {
-  color: #17383d;
+  color: var(--ui-ink);
 }
 
 .light .helpMessagePreviewSummary::before {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .helpMessagePreviewBody {
@@ -2705,7 +2658,7 @@
 
 .light .helpMessagePreviewBody {
   border-color: #b7d2c8;
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .helpActions {
@@ -2726,7 +2679,7 @@
 }
 
 .light .helpFormNote {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .route[data-destination="help-support"] .helpActions > a,
@@ -2745,7 +2698,7 @@
 }
 
 .light.route[data-destination="help-support"] .helpForm [role="status"] {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .route[data-destination="help-support"] > .helpMain > .helpStillCard {
@@ -2763,7 +2716,7 @@
 
 .light.route[data-destination="help-support"] > .helpMain > .helpStillCard {
   border-color: #b7d2c8;
-  color: #17383d;
+  color: var(--ui-ink);
   background: #cfe9df;
   box-shadow: 0 10px 25px rgba(28, 69, 59, 0.09);
 }
@@ -2777,7 +2730,7 @@
 }
 
 .light .helpStillEyebrow {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .helpStillTitle {
@@ -2790,7 +2743,7 @@
 }
 
 .light .helpStillTitle {
-  color: #17383d;
+  color: var(--ui-ink);
 }
 
 .helpStillDescription {
@@ -2801,7 +2754,7 @@
 }
 
 .light .helpStillDescription {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .helpStillEmail {
@@ -2814,7 +2767,7 @@
 }
 
 .light .helpStillEmail {
-  color: #0d706c;
+  color: var(--ui-accent);
 }
 
 .helpStillActions {
@@ -2837,7 +2790,7 @@
 }
 
 .light .helpEndCaption {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .destinationHeadingGroup {
@@ -2902,7 +2855,7 @@
   height: 40px;
   border: 1px solid #b7d2c8;
   border-radius: 13px;
-  color: #0d706c;
+  color: var(--ui-accent);
   background: #dceee6;
 }
 
@@ -2942,7 +2895,7 @@
 }
 
 .light.route[data-destination="notifications"] .destinationMetaRow .destinationSubtitle {
-  color: #4a6569;
+  color: var(--ui-muted);
 }
 
 .route[data-destination="notifications"] .notificationsReadAll {
@@ -2952,7 +2905,7 @@
 
 .light.route[data-destination="notifications"] .notificationsReadAll {
   border: 1px solid #b7d2c8;
-  color: #0d706c;
+  color: var(--ui-accent);
   background: #dceee6;
 }
 

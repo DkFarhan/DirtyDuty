@@ -402,6 +402,18 @@ class HouseholdInviteLinkIntegrationTest {
                 householdId,
                 owner.userId()))
         .isEqualTo(1);
+    // A new member is named in full; the household doesn't know them yet.
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT n.message FROM notifications n
+                JOIN notification_events e ON e.id = n.event_id
+                WHERE e.household_id=? AND e.event_type='HOUSEHOLD_JOINED' AND n.recipient_user_id=?
+                """,
+                String.class,
+                householdId,
+                owner.userId()))
+        .contains("Test User");
 
     // An already-active member opening the link again sends nothing.
     joinByLink(joiner, getLink(owner, householdId)).andExpect(status().isOk());

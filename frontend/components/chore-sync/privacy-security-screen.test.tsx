@@ -99,10 +99,10 @@ describe("PrivacySecurityScreen", () => {
   it("provides accessible links to both public legal documents", () => {
     render(<PrivacySecurityScreen />)
 
-    expect(screen.getByRole("link", { name: "Terms of Service" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Terms of service" }).getAttribute("href")).toBe(
       "/terms?returnTo=privacy-security",
     )
-    expect(screen.getByRole("link", { name: "Privacy Policy" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Privacy policy" }).getAttribute("href")).toBe(
       "/privacy?returnTo=privacy-security",
     )
   })
@@ -213,6 +213,13 @@ describe("PrivacySecurityScreen", () => {
     render(<PrivacySecurityScreen />)
     fireEvent.click(screen.getByRole("button", { name: "Back" }))
     expect(mocks.navigate).toHaveBeenCalledWith("welcome")
+  })
+
+  it("tells an owner both ways to leave a household behind", () => {
+    render(<PrivacySecurityScreen />)
+    expect(
+      screen.getByText("If you own a household, you'll pass it on or delete it first."),
+    ).toBeTruthy()
   })
 
   it("requires acknowledgement, full email, and password before reviewing deletion", async () => {

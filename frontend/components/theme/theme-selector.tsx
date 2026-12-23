@@ -62,9 +62,7 @@ export function ThemeSelector() {
                 />
               </span>
               <span className={styles.optionCopy}>
-                <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {label}
-                </span>
+                <span className="block text-sm font-semibold">{label}</span>
                 {description && (
                   <span className={styles.description} id={`theme-description-${value}`}>
                     {description}

@@ -18,7 +18,7 @@ export function ProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, "sys
   const progressEnabled = useProgressEnabled()
   const { activeHousehold } = useHouseholds()
   const [away, setAway] = useState<{ period: AwayPeriod | null } | null>(null)
-  const { logout } = useAuth()
+  const { logout, user } = useAuth()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [unreadCount, setUnreadCount] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -120,6 +120,7 @@ export function ProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, "sys
       awayValue={activeHousehold ? (away ? awayRowValue(away.period) : "") : null}
       onAway={() => openAwayMode(null, "profile")}
       onBack={progressEnabled ? () => navigate(lastMainTab) : undefined}
+      showInsights={user?.insightsAdmin === true}
     />
   )
 }

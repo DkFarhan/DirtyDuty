@@ -1,7 +1,7 @@
 import { api } from "@/lib/auth/api"
+import { dueClockTime } from "@/lib/datetime"
 import { getLocalDateKey } from "@/components/chore-sync/week-summary"
 import { householdPath } from "./chores"
-import { clockLabel } from "./requests"
 
 /** The household calendar (6c): one request per Week or Month view. */
 
@@ -212,21 +212,30 @@ export function selectedDayHeading(date: string, today: string) {
 /** Member colours by join order; the same in both themes (each theme tunes the token). */
 /**
  * Member identity colours, by join order. No coral or amber: those mean late and "someone is
- * waiting on you" (F48). Same 8 slots and order as before; sky and lime took amber's and coral's.
+ * waiting on you" (F48). Ordered so neighbours in join order contrast (F63): teal, sky and blue
+ * side by side made the first three members of a household near-identical blue-greens.
  * Values: calendar-view.module.css --member-* and lib/progress/view-model.ts MEMBER_FACES.
  */
-export const MEMBER_COLORS = ["teal", "sky", "blue", "lime", "violet", "green", "pink", "sand"]
+export const MEMBER_COLORS = ["teal", "pink", "lime", "violet", "sky", "sand", "blue", "green"]
 
 /**
  * Each member's colour token by join order (then id), as the calendar numbers them: Home, Progress
  * and Household use this so a person has one colour everywhere.
  */
 export function joinOrderColors(
-  members: { userId: string; joinedAt?: string | null }[],
+  members: { userId: string; joinedAt?: string | null; createdAt?: string | null }[],
 ): Map<string, string> {
+  // The backend's order (CalendarService): joined_at NULLS FIRST, created_at, user_id. Compared as
+  // instants: ISO strings with and without fractional seconds don't sort as text.
+  const at = (value: string | null | undefined) => {
+    const time = value ? Date.parse(value) : Number.NaN
+    return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time
+  }
   const ordered = [...members].sort(
     (a, b) =>
-      (a.joinedAt ?? "").localeCompare(b.joinedAt ?? "") || a.userId.localeCompare(b.userId),
+      at(a.joinedAt) - at(b.joinedAt) ||
+      at(a.createdAt) - at(b.createdAt) ||
+      (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0),
   )
   return new Map(
     ordered.map((member, index) => [member.userId, MEMBER_COLORS[index % MEMBER_COLORS.length]]),
@@ -261,6 +270,20 @@ export function isLate(
   if (item.status !== "PENDING" || item.projected) return false
   if (item.dueAt) return Date.parse(item.dueAt) < now
   return item.date < today
+}
+
+/** The deadlines still to come on a loaded calendar (epoch ms), for the screen's clock. */
+export function calendarDeadlines(calendar: Pick<CalendarDTO, "days"> | null) {
+  if (!calendar) return []
+  const deadlines = new Set<number>()
+  for (const day of calendar.days) {
+    for (const item of day.items) {
+      if (item.status !== "PENDING" || item.projected || !item.dueAt) continue
+      const at = Date.parse(item.dueAt)
+      if (!Number.isNaN(at)) deadlines.add(at)
+    }
+  }
+  return [...deadlines].sort((a, b) => a - b)
 }
 
 export function canAddChores(viewerRole: string | null | undefined) {
@@ -306,10 +329,10 @@ export function personCounts(calendar: CalendarDTO | null, filter: CalendarFilte
     .sort((a, b) => b.count - a.count || a.member.colorIndex - b.member.colorIndex)
 }
 
-/** The right-hand time ("9 PM"), or null when there is no due time or it is done. */
+/** The right-hand time ("9:00 PM"), or null when it is done, all-day or a job's backstop. */
 export function itemTime(item: CalendarItem, timeZone: string) {
-  if (item.status === "COMPLETED" || !item.dueAt) return null
-  return clockLabel(item.dueAt, timeZone)
+  if (item.status === "COMPLETED") return null
+  return dueClockTime(item.dueAt, timeZone, item.kind)
 }
 
 /** Month view dots: up to three people's colours, then "+N". Projected days use hollow dots. */

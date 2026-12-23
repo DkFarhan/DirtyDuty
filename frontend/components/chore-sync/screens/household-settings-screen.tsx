@@ -1,6 +1,6 @@
 "use client"
 
-import { formatLongDate } from "@/lib/datetime"
+import { formatLongDate, formatTimeZoneName } from "@/lib/datetime"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Bell, ChevronRight, LockKeyhole } from "lucide-react"
 import { ApiError } from "@/lib/auth/api"
@@ -411,23 +411,23 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       }
       <main className={`${designStyles.liveContent} pt-4`}>
         {reauthMessage && (
-          <p role="status" className="rounded-xl bg-teal-50 p-3 text-sm text-teal-800">
+          <p role="status" className={`rounded-xl p-3 text-sm ${designStyles.statusNotice}`}>
             {reauthMessage}
           </p>
         )}
         {visibleStatus === "loading" && (
           <div
             aria-label="Loading household settings"
-            className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white shadow-sm"
+            className={`h-48 animate-pulse rounded-2xl shadow-sm ${designStyles.statePanel}`}
           />
         )}
         {visibleStatus === "error" && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm">
-            <p role="alert" className="text-sm text-slate-600">
+          <div className={`rounded-2xl p-5 text-center shadow-sm ${designStyles.statePanel}`}>
+            <p role="alert" className="text-sm">
               {error}
             </p>
             <button
-              className="mt-3 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700"
+              className={`mt-3 rounded-xl px-4 py-2 text-sm font-bold ${designStyles.toneSecondary}`}
               onClick={() => void loadSettings()}
               type="button"
             >
@@ -481,7 +481,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                   {
                     <>
                       <span>TIMEZONE</span>
-                      <strong>{settings.timezone}</strong>
+                      <strong>{formatTimeZoneName(settings.timezone)}</strong>
                     </>
                   }
                 </div>
@@ -661,7 +661,9 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
           </>
         )}
         {error && visibleStatus === "loaded" && (
-          <div className="flex items-center gap-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <div
+            className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${designStyles.errorNotice}`}
+          >
             <p role="alert" className="flex-1">
               {error}
             </p>
@@ -677,7 +679,9 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
       </main>
 
       {deleteOpen && household && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+        <div
+          className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${designStyles.dialogScrim}`}
+        >
           <section
             aria-labelledby="household-delete-dialog-title"
             aria-modal="true"
@@ -688,13 +692,8 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
           >
             {deleteStage === 1 && (
               <>
-                <h2
-                  className="font-display text-lg font-black text-slate-900"
-                  id="household-delete-dialog-title"
-                >
-                  Delete {household.name}?
-                </h2>
-                <p className="mt-2 text-sm text-slate-500">
+                <h2 id="household-delete-dialog-title">Delete {household.name}?</h2>
+                <p className="mt-2 text-sm">
                   If you only want to stop managing this household, you can transfer ownership
                   instead.
                 </p>
@@ -727,16 +726,11 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
             )}
             {deleteStage === 2 && (
               <>
-                <h2
-                  className="font-display text-lg font-black text-slate-900"
-                  id="household-delete-dialog-title"
-                >
-                  Delete {household.name}?
-                </h2>
-                <p className="mt-2 text-sm text-slate-500">
+                <h2 id="household-delete-dialog-title">Delete {household.name}?</h2>
+                <p className="mt-2 text-sm">
                   This action permanently removes the household and its scoped data.
                 </p>
-                <div className="mt-4 space-y-2 text-sm text-slate-600">
+                <div className="mt-4 space-y-2 text-sm">
                   <label className="flex items-start gap-2">
                     <input
                       checked={deleteConsent.one}
@@ -792,18 +786,13 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
             )}
             {deleteStage === 3 && (
               <>
-                <h2
-                  className="font-display text-lg font-black text-slate-900"
-                  id="household-delete-dialog-title"
-                >
-                  Permanently delete {household.name}
-                </h2>
+                <h2 id="household-delete-dialog-title">Permanently delete {household.name}</h2>
                 <div className="mt-4 space-y-3">
-                  <label className="block text-sm font-medium text-slate-700">
+                  <label className="block text-sm font-medium">
                     Type “{household.name}” to confirm
                     <input
                       autoFocus
-                      className={`${designStyles.dialogInput} mt-2 w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-teal-400`}
+                      className={`${designStyles.dialogInput} mt-2 w-full rounded-xl border px-3 py-2 text-sm outline-none`}
                       onChange={(event) => setDeleteName(event.target.value)}
                       placeholder={household.name}
                       type="text"
@@ -811,26 +800,27 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                     />
                   </label>
                   {hasPassword ? (
-                    <label className="block text-sm font-medium text-slate-700">
+                    <label className="block text-sm font-medium">
                       Password
                       <PasswordInput
                         autoComplete="current-password"
-                        className={`${designStyles.dialogInput} mt-2 w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-teal-400`}
+                        className={`${designStyles.dialogInput} mt-2 w-full rounded-xl border px-3 py-2 text-sm outline-none`}
                         id="delete-household-password"
                         name="password"
                         onChange={(event) => setDeletePassword(event.target.value)}
                         placeholder="Current password"
+                        toggleClassName={designStyles.dialogToggle}
                         value={deletePassword}
                       />
                     </label>
                   ) : (
                     <div>
-                      <p className="text-sm text-slate-600">
+                      <p className="text-sm">
                         This Google-only account needs recent verification before deletion.
                       </p>
                       {hasGoogle && features.google && (
                         <button
-                          className="mt-3 min-h-11 w-full rounded-xl border border-teal-200 bg-white px-3 py-2 text-sm font-bold text-teal-700"
+                          className={`mt-3 min-h-11 w-full rounded-xl px-3 py-2 text-sm font-bold ${designStyles.toneAccentOutline}`}
                           onClick={() =>
                             window.location.assign(
                               apiUrl("/api/auth/google/reauthenticate?returnTo=household-settings"),
@@ -845,7 +835,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                   )}
                 </div>
                 {deleteError && (
-                  <p role="alert" className="mt-3 text-sm text-rose-600">
+                  <p role="alert" className="mt-3 text-sm">
                     {deleteError}
                   </p>
                 )}

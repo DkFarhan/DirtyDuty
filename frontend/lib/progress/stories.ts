@@ -280,7 +280,12 @@ export function welcomeStartCopy(start: NonNullable<ProgressWelcome["start"]>) {
         start.medalsUnlocked > 0
           ? `${start.medalsUnlocked} ${plural(start.medalsUnlocked, "medal")} unlocked`
           : "No medals yet",
-      detail: start.rarest ? `Rarest: ${start.rarest.name}` : "Your first one is close",
+      // "Close" only once there's something done to be close with (F50).
+      detail: start.rarest
+        ? `Rarest: ${start.rarest.name}`
+        : start.totalChores > 0
+          ? "Your first one is close"
+          : "Finish chores to earn your first",
       earned: start.medalsUnlocked > 0,
     },
     titleLine: start.title
@@ -313,7 +318,8 @@ export type RiskBanner = { show: false } | { show: true; streak: number; left: n
 /**
  * The Home banner: from Saturday 00:00 household time until the week closes, while the streak is
  * at least 1, no shield is left, at least one of the week's counted chores is unfinished, and it
- * wasn't dismissed for this week.
+ * wasn't dismissed for this week. The opt-in Saturday push applies the same rule on the server
+ * (WeekRules.choresLeftToKeepStreak); keep the two in step.
  */
 export function riskBanner(me: ProgressMe | null, now: number): RiskBanner {
   const risk = me?.risk
@@ -335,6 +341,6 @@ export function riskBanner(me: ProgressMe | null, now: number): RiskBanner {
 export function riskCopy(banner: Extract<RiskBanner, { show: true }>) {
   return {
     title: `Your ${banner.streak}-week streak is at risk`,
-    line: `${banner.left} ${plural(banner.left, "chore")} left. The week closes Monday at noon.`,
+    line: `${banner.left} ${plural(banner.left, "chore")} left. Closes Mon at noon.`,
   }
 }

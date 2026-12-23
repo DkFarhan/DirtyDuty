@@ -108,7 +108,7 @@ describe("S2 who should take it", () => {
 
   it("says when the heads-up comes, and leaves it out under two hours", () => {
     expect(handoffSummary(candidates, zone)).toBe(
-      "It stays yours until someone accepts. If nobody has by 4 PM Thu, we'll let you know.",
+      "It stays yours until someone accepts. If nobody has by 4:00 PM Thu, we'll let you know.",
     )
     expect(handoffSummary({ ...candidates, headsUpAt: null }, zone)).toBe(
       "It stays yours until someone accepts.",
@@ -119,7 +119,7 @@ describe("S2 who should take it", () => {
   })
 
   it("writes times the way the cards do", () => {
-    expect(clockLabel("2026-11-26T22:00:00Z", zone)).toBe("6 PM")
+    expect(clockLabel("2026-11-26T22:00:00Z", zone)).toBe("6:00 PM")
     expect(clockLabel("2026-11-26T22:30:00Z", zone)).toBe("6:30 PM")
   })
 })
@@ -130,7 +130,7 @@ describe("S3 swap for which chore", () => {
     expect(groups).toHaveLength(1)
     expect(groups[0].name).toBe("Rubayet")
     expect(groups[0].options.map((option) => [option.title, option.detail])).toEqual([
-      ["Take out garbage", "Mon, Nov 23 · by 8 PM"],
+      ["Take out garbage", "Mon, Nov 23 · by 8:00 PM"],
       ["Clean bathroom", "Sat, Nov 28"],
     ])
   })
@@ -174,7 +174,7 @@ describe("S4 requests for you", () => {
       name: "Farhan",
       initial: "F",
       sentence: " asks if you can take Wash dishes",
-      detail: "Thu, Nov 26 by 6 PM",
+      detail: "Thu, Nov 26 by 6:00 PM",
       acceptLabel: "Take it",
     })
     const swap: ChoreRequestDTO = {
@@ -186,6 +186,13 @@ describe("S4 requests for you", () => {
     }
     expect(requestItem(swap, zone)).toMatchObject({
       sentence: " wants to swap",
+      detail: "You do Clean bathroom (Sat), Rubayet does Wash dishes (Thu)",
+      acceptLabel: "Swap",
+    })
+    // The card asks the viewer to act: its bold name is the requester in full.
+    const named = { ...swap, requester: { userId: "r", displayName: "Rubayet Khan" } }
+    expect(requestItem(named, zone)).toMatchObject({
+      name: "Rubayet Khan",
       detail: "You do Clean bathroom (Sat), Rubayet does Wash dishes (Thu)",
       acceptLabel: "Swap",
     })

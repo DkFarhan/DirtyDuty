@@ -305,6 +305,132 @@ public class CalendarService {
         householdId);
   }
 
+  // ---- Away mode's covered turns ---------------------------------------------------------------
+
+  /**
+   * Turns from {@code from} to {@code until} (inclusive) that someone else does because {@code
+   * userId} is away: dates already generated as stored (their overrides kept; skipped and cancelled
+   * ones don't count), later dates as generation will pick them, however far ahead the away period
+   * ends. In Take turns it is the turn that was theirs; in a fixed group every away member of a
+   * group someone still covers is credited (a group that is all away is skipped, and counts for
+   * nobody).
+   */
+  @Transactional(readOnly = true)
+  public int coveredTurns(UUID householdId, UUID userId, LocalDate from, LocalDate until) {
+    List<AwayPeriods.Period> periods = awayPeriods.household(householdId);
+    List<AwayPeriods.Period> own =
+        periods.stream().filter(period -> period.userId().equals(userId)).toList();
+    if (own.isEmpty() || until.isBefore(from)) {
+      return 0;
+    }
+    List<ChoreSchedule> schedules =
+        scheduleRepository.findActiveWithChores(householdId).stream()
+            .filter(
+                schedule ->
+                    schedule.getChore().isActive() && schedule.getChore().getArchivedAt() == null)
+            .toList();
+    Map<UUID, ChoreSchedule> byId = new HashMap<>();
+    schedules.forEach(schedule -> byId.put(schedule.getId(), schedule));
+    Map<UUID, List<UUID>> people = new HashMap<>();
+    jdbc.query(
+        """
+            SELECT aa.assignment_id, aa.user_id FROM chore_assignment_assignees aa
+            JOIN chore_assignments a ON a.id=aa.assignment_id
+            WHERE a.household_id=? AND a.scheduled_for BETWEEN ? AND ?
+            """,
+        rs -> {
+          people
+              .computeIfAbsent(rs.getObject("assignment_id", UUID.class), id -> new ArrayList<>())
+              .add(rs.getObject("user_id", UUID.class));
+        },
+        householdId,
+        from,
+        until);
+    int[] covered = {0};
+    jdbc.query(
+        """
+            SELECT a.id, a.schedule_id, a.scheduled_for, a.away_from_user_id
+            FROM chore_assignments a
+            WHERE a.household_id=? AND a.scheduled_for BETWEEN ? AND ?
+              AND a.status NOT IN ('SKIPPED', 'CANCELLED') AND NOT a.away_paused
+            """,
+        rs -> {
+          UUID awayFrom = rs.getObject("away_from_user_id", UUID.class);
+          if (userId.equals(awayFrom)) {
+            covered[0]++;
+            return;
+          }
+          ChoreSchedule schedule = byId.get(rs.getObject("schedule_id", UUID.class));
+          LocalDate day = rs.getObject("scheduled_for", LocalDate.class);
+          List<UUID> doing = people.getOrDefault(rs.getObject("id", UUID.class), List.of());
+          if (awayFrom != null
+              && schedule != null
+              && schedule.getAssignmentStrategy() == AssignmentStrategy.FIXED
+              && !doing.isEmpty()
+              && !doing.contains(userId)
+              && own.stream().anyMatch(period -> period.covers(day))
+              && Rotation.fixedGroup(schedule).contains(userId)) {
+            covered[0]++;
+          }
+        },
+        householdId,
+        from,
+        until);
+
+    // Dates generation hasn't reached yet, simulated as the calendar does, and only as far as the
+    // calendar looks ahead (MAX_DAYS_AHEAD): the simulation replays every date from the last stored
+    // turn, so an away period years away would cost a long replay on every status read.
+    ZoneId zone =
+        ZoneId.of(
+            jdbc.queryForObject(
+                "SELECT timezone FROM households WHERE id=?", String.class, householdId));
+    LocalDate horizon = LocalDate.now(clock().withZone(zone)).plusDays(MAX_DAYS_AHEAD);
+    if (until.isAfter(horizon)) {
+      until = horizon;
+    }
+    if (until.isBefore(from)) {
+      return covered[0];
+    }
+    Map<UUID, Set<LocalDate>> generated = generatedDates(householdId, until);
+    Map<UUID, List<Turn>> history = rotationHistory(householdId);
+    for (ChoreSchedule schedule : schedules) {
+      AssignmentStrategy strategy = schedule.getAssignmentStrategy();
+      if (schedule.getKind() != ScheduleKind.CALENDAR
+          || (strategy != AssignmentStrategy.FIXED && strategy != AssignmentStrategy.ROUND_ROBIN)) {
+        continue;
+      }
+      RecurrenceRule rule;
+      try {
+        rule = RecurrenceRule.parse(schedule.getRecurrenceRule());
+      } catch (InvalidHouseholdException invalid) {
+        continue;
+      }
+      List<LocalDate> dates =
+          projectedDates(schedule, rule, until, generated.getOrDefault(schedule.getId(), Set.of()));
+      if (dates.isEmpty()) {
+        continue;
+      }
+      Rotation rotation =
+          new Rotation(schedule, rule, history.getOrDefault(schedule.getId(), List.of()), periods);
+      boolean fixed = strategy == AssignmentStrategy.FIXED;
+      for (LocalDate day : dates) {
+        OccurrenceService.Selection selection = rotation.select(day);
+        if (day.isBefore(from) || selection.paused() || selection.awayFrom() == null) {
+          continue;
+        }
+        boolean away = own.stream().anyMatch(period -> period.covers(day));
+        if (userId.equals(selection.awayFrom())
+            || (fixed
+                && away
+                && !selection.assignees().contains(userId)
+                && rotation.usual(day).contains(userId))) {
+          covered[0]++;
+        }
+      }
+    }
+    return covered[0];
+  }
+
   // ---- Projections -----------------------------------------------------------------------------
 
   /** A stored or simulated occurrence, as far as turn counting cares. */
@@ -327,24 +453,7 @@ public class CalendarService {
     if (schedules.isEmpty()) {
       return List.of();
     }
-    // Dates already generated (cancelled rows come back when generation reaches them, except
-    // those cancelled by someone leaving, which wait for an edit).
-    Map<UUID, Set<LocalDate>> generated = new HashMap<>();
-    jdbc.query(
-        """
-            SELECT schedule_id, planned_for FROM chore_assignments
-            WHERE household_id=? AND schedule_id IS NOT NULL AND kind_snapshot='CALENDAR'
-              AND (status<>'CANCELLED' OR cancelled_by_membership_exit)
-              AND planned_for>=? AND planned_for<=?
-            """,
-        rs -> {
-          generated
-              .computeIfAbsent(rs.getObject("schedule_id", UUID.class), id -> new HashSet<>())
-              .add(rs.getObject("planned_for", LocalDate.class));
-        },
-        householdId,
-        LocalDate.now(clock()).minusDays(1),
-        to);
+    Map<UUID, Set<LocalDate>> generated = generatedDates(householdId, to);
     // Open "After it's done" copies, the base their next dates are counted from.
     Map<UUID, LocalDate> openCopies = new HashMap<>();
     jdbc.query(
@@ -380,6 +489,30 @@ public class CalendarService {
       }
     }
     return items;
+  }
+
+  /**
+   * Dates already generated, per schedule, through {@code to} (cancelled rows come back when
+   * generation reaches them, except those cancelled by someone leaving, which wait for an edit).
+   */
+  private Map<UUID, Set<LocalDate>> generatedDates(UUID householdId, LocalDate to) {
+    Map<UUID, Set<LocalDate>> generated = new HashMap<>();
+    jdbc.query(
+        """
+            SELECT schedule_id, planned_for FROM chore_assignments
+            WHERE household_id=? AND schedule_id IS NOT NULL AND kind_snapshot='CALENDAR'
+              AND (status<>'CANCELLED' OR cancelled_by_membership_exit)
+              AND planned_for>=? AND planned_for<=?
+            """,
+        rs -> {
+          generated
+              .computeIfAbsent(rs.getObject("schedule_id", UUID.class), id -> new HashSet<>())
+              .add(rs.getObject("planned_for", LocalDate.class));
+        },
+        householdId,
+        LocalDate.now(clock()).minusDays(1),
+        to);
+    return generated;
   }
 
   /** Every non-cancelled occurrence of the household's Take turns chores, with its people. */
@@ -452,28 +585,9 @@ public class CalendarService {
       return List.of();
     }
     ZoneId zone = ZoneId.of(schedule.getTimezone());
-    LocalDate today = LocalDate.now(clock().withZone(zone));
-    LocalDate until = to.plusDays(1);
-    if (schedule.getEndsOn() != null && schedule.getEndsOn().plusDays(1).isBefore(until)) {
-      until = schedule.getEndsOn().plusDays(1);
-    }
-    LocalDate start = schedule.getStartsOn().isAfter(today) ? schedule.getStartsOn() : today;
-    if (!start.isBefore(until)) {
-      return List.of();
-    }
     // Dates are simulated from today, so turns in the gap before the range count; only those in
     // the range are shown.
-    List<LocalDate> dates =
-        OccurrenceService.scheduleDates(
-                rule,
-                schedule.getStartsOn(),
-                schedule.getCountRebasedOn(),
-                schedule.getCountProducedBefore(),
-                start,
-                until)
-            .stream()
-            .filter(day -> !generated.contains(day))
-            .toList();
+    List<LocalDate> dates = projectedDates(schedule, rule, to, generated);
     if (dates.isEmpty()) {
       return List.of();
     }
@@ -509,6 +623,33 @@ public class CalendarService {
               rotation == null));
     }
     return items;
+  }
+
+  /** The rule's dates from today through {@code to} that generation hasn't stored yet. */
+  private List<LocalDate> projectedDates(
+      ChoreSchedule schedule, RecurrenceRule rule, LocalDate to, Set<LocalDate> generated) {
+    if (rule.isOneTime()) {
+      return List.of();
+    }
+    LocalDate today = LocalDate.now(clock().withZone(ZoneId.of(schedule.getTimezone())));
+    LocalDate until = to.plusDays(1);
+    if (schedule.getEndsOn() != null && schedule.getEndsOn().plusDays(1).isBefore(until)) {
+      until = schedule.getEndsOn().plusDays(1);
+    }
+    LocalDate start = schedule.getStartsOn().isAfter(today) ? schedule.getStartsOn() : today;
+    if (!start.isBefore(until)) {
+      return List.of();
+    }
+    return OccurrenceService.scheduleDates(
+            rule,
+            schedule.getStartsOn(),
+            schedule.getCountRebasedOn(),
+            schedule.getCountProducedBefore(),
+            start,
+            until)
+        .stream()
+        .filter(day -> !generated.contains(day))
+        .toList();
   }
 
   /**
@@ -612,6 +753,20 @@ public class CalendarService {
       return schedule.getFixedAssignee() == null
           ? List.of()
           : List.of(schedule.getFixedAssignee().getId());
+    }
+
+    /** A fixed group's usual people (the first "people needed" of its list). */
+    static List<UUID> fixedGroup(ChoreSchedule schedule) {
+      List<UUID> pool = participants(schedule);
+      Map<String, Object> config = schedule.getStrategyConfig();
+      Object value = config == null ? null : config.get("peopleNeeded");
+      int needed = value instanceof Number number ? Math.max(1, number.intValue()) : 1;
+      return pool.subList(0, Math.min(needed, pool.size()));
+    }
+
+    /** Who would do it on {@code day} if nobody were away (doesn't record a turn). */
+    List<UUID> usual(LocalDate day) {
+      return pick(day, Set.of());
     }
 
     /** Who generation would pick on {@code day}, recorded so later days count it. */

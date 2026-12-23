@@ -34,6 +34,10 @@ export type NotificationPreferences = {
   pushEnabled: boolean
   /** The daily grouped Thanks push and its in-app entry (Progress phase 7). */
   thanksEnabled: boolean
+  /** Opt-in: a short summary of your week after it closes, Monday after noon. Off by default. */
+  weeklyRecapPushEnabled: boolean
+  /** Opt-in: Saturday evening, when your streak could break at the close. Off by default. */
+  streakRiskPushEnabled: boolean
 }
 
 export type NotificationStyle = "NORMAL" | "FUNNY" | "MOTIVATIONAL" | "COMPETITIVE" | "MINIMAL"
@@ -108,6 +112,8 @@ function normalizePreferences(preferences: NotificationPreferences): Notificatio
     competitiveNotificationsEnabled: preferences.competitiveNotificationsEnabled ?? true,
     pushEnabled: preferences.pushEnabled ?? false,
     thanksEnabled: preferences.thanksEnabled ?? true,
+    weeklyRecapPushEnabled: preferences.weeklyRecapPushEnabled ?? false,
+    streakRiskPushEnabled: preferences.streakRiskPushEnabled ?? false,
     quietHoursStart: preferences.quietHoursStart?.slice(0, 5) ?? null,
     quietHoursEnd: preferences.quietHoursEnd?.slice(0, 5) ?? null,
     quietHoursEnabled: preferences.quietHoursEnabled ?? false,
@@ -137,5 +143,7 @@ function serializePreferences(
     competitiveNotificationsEnabled: preferences.competitiveNotificationsEnabled,
     pushEnabled: preferences.pushEnabled,
     thanksEnabled: preferences.thanksEnabled,
+    weeklyRecapPushEnabled: preferences.weeklyRecapPushEnabled,
+    streakRiskPushEnabled: preferences.streakRiskPushEnabled,
   }
 }

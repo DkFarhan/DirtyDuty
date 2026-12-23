@@ -118,6 +118,28 @@
   font-weight: 650;
 }
 
+/* A repeating event can't be pinned: the row stays, switched off, with the reason under it. */
+.pinRow:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* The repeat under the When row ("Repeats every month on the 1st"). */
+.repeatLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 10px 46px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.repeatLine svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
 /* Urgent: a title and the quiet-hours line under it. */
 .urgentRow > span:nth-child(2) {
   display: flex;
@@ -163,6 +185,11 @@ h2.sheetTitle {
 .timeRow {
   display: flex;
   gap: 10px;
+}
+
+/* "Repeats" above the presets: the sheet's field label, with room above. */
+.repeatsLabel {
+  margin: 20px 0 8px;
 }
 
 /* Notify sheet */
@@ -409,4 +436,27 @@ h2.sheetTitle {
   padding: 0 0 14px;
   border-top: 0;
   border-bottom: 1px solid var(--pg-line);
+}
+
+/* Post details: the repeat, as the card's chip (C1). */
+.detailRepeat {
+  margin: 0 0 12px;
+}
+
+.repeatChip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.repeatChip svg {
+  flex: none;
 }
