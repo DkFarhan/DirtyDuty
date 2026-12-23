@@ -1,3 +1,4 @@
+/* global URL, console, process */
 // Summarises e2e/.stack/console.jsonl after a run: the CSP violations Report-Only mode logged
 // (grouped), and every other console or page error. Exits 1 if there is any non-CSP error.
 // Usage (from frontend/): node e2e/console-summary.mjs

@@ -160,7 +160,9 @@ export async function signedInContext(
   await context.addInitScript((value) => {
     try {
       localStorage.setItem("dirtyduty-theme", value)
-    } catch {}
+    } catch {
+      // about:blank: nothing to theme.
+    }
   }, theme)
   return context
 }

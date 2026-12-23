@@ -1,3 +1,4 @@
+/* global console, process */
 // Fails (exit 1) when the ZAP JSON report has a High-risk alert (riskcode 3).
 // Usage: node frontend/e2e/zap/high-alerts.mjs <zap-report.json>
 import { readFileSync } from "node:fs"

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
+import { formatDateTime } from "@/lib/datetime"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import {
   insightsApi,
@@ -136,10 +137,7 @@ function StepRow({ step, quiet = false }: { step: InsightsStep; quiet?: boolean 
 
 /** Browser-reported CSP violations: what enforcing the policy would block today. */
 export function SecurityCard({ csp }: { csp: CspSummary }) {
-  const since = new Date(csp.since).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  })
+  const since = formatDateTime(csp.since)
   return (
     <section aria-labelledby="insights-security" className={styles.card}>
       <h2 className={styles.sectionTitle} id="insights-security">

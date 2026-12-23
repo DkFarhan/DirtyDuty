@@ -1,3 +1,4 @@
+/* global console, fetch, process, setTimeout */
 // Authenticated ZAP active scan against the throwaway e2e stack (never production, never the
 // dev stack). Start the stack first and leave it up:
 //   E2E_KEEP=1 pnpm e2e:local        # then
