@@ -132,7 +132,10 @@ describe("household settings screen", () => {
   it("restores the original settings composition without an invitations list", async () => {
     render(<HouseholdSettingsScreen theme="light" />)
 
-    expect(await screen.findByRole("heading", { name: "Make it feel like yours." })).toBeTruthy()
+    // The title breaks with <br />, which jsdom 31 leaves out of the accessible name; a browser reads a space.
+    expect(
+      await screen.findByRole("heading", { name: /^Make it feel\s?like yours\.$/ }),
+    ).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Home A" })).toBeTruthy()
     expect(screen.getByLabelText("Household name")).toHaveProperty("value", "Home A")
     expect(screen.getByText("UTC")).toBeTruthy()

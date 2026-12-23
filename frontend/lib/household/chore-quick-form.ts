@@ -146,7 +146,7 @@ export function turnChipLabel(
 
 /** Week by week lengths: the "Custom" stepper goes from 1 to this many weeks. */
 export const MAX_ROTATION_WEEKS = 8
-export const DEFAULT_ROTATION_WEEKS = 2
+const DEFAULT_ROTATION_WEEKS = 2
 
 export type EndMode = "NEVER" | "DATE" | "COUNT"
 
@@ -292,7 +292,7 @@ export function hasDeadline(values: Pick<QuickValues, "often" | "backstopEnabled
   return values.often !== "AS_NEEDED" || values.backstopEnabled
 }
 
-export function stepsLabel(count: number) {
+function stepsLabel(count: number) {
   return count === 1 ? "1 step" : `${count} steps`
 }
 
@@ -313,7 +313,7 @@ const DEFAULT_DUE_TIME = "18:00"
 
 // Today ("YYYY-MM-DD") and the wall-clock time ("HH:mm") live in @/lib/datetime; re-exported for
 // existing imports.
-export { clockIn, todayIn }
+export { todayIn }
 
 function addDays(isoDate: string, days: number) {
   const date = new Date(`${isoDate}T12:00:00Z`)
@@ -326,7 +326,7 @@ function addDays(isoDate: string, days: number) {
  * ahead in the household timezone, else tomorrow. Weekly and monthly choices keep today's weekday
  * and day of the month, so starting tomorrow means their next matching date.
  */
-export function firstStartsOn(context: QuickContext, dueTime: string): string {
+function firstStartsOn(context: QuickContext, dueTime: string): string {
   const today = context.today ?? todayIn(context.timezone)
   if (!dueTime) return today
   // A fixed "today" (tests, previews) counts from the start of that day unless a time is given.
@@ -598,7 +598,7 @@ export function allowsGroups(often: OftenChoice) {
  * Take turns, Week by week, Balanced and Mix it up pick from a pool of people ("Change" for who's
  * included).
  */
-export function usesPool(who: WhoChoice) {
+function usesPool(who: WhoChoice) {
   return who === "TURNS" || who === "WEEKS" || who === "BALANCED" || who === "RANDOM"
 }
 
@@ -766,7 +766,7 @@ export function applySuggestion<T extends { id: string; name: string }>(
   return compatibleWho(next)
 }
 
-export function isOpenCopy(often: OftenChoice) {
+function isOpenCopy(often: OftenChoice) {
   return often === "AFTER_COMPLETION" || often === "AS_NEEDED"
 }
 
@@ -820,7 +820,7 @@ export function customScheduleError(custom: CustomSchedule, startsOn: string): s
 }
 
 /** The calendar rule for a simple choice or the custom editor; null for the open-copy kinds. */
-export function recurrenceRuleFor(values: QuickValues): string | null {
+function recurrenceRuleFor(values: QuickValues): string | null {
   const base = defaultRecurrence(values.startsOn)
   switch (values.often) {
     case "AFTER_COMPLETION":
@@ -1083,7 +1083,7 @@ export function weekdayShort(day: Weekday) {
   return WEEKDAYS.find((weekday) => weekday.key === day)?.short ?? day
 }
 
-export function weekdayLong(day: Weekday) {
+function weekdayLong(day: Weekday) {
   return WEEKDAYS.find((weekday) => weekday.key === day)?.label ?? day
 }
 
@@ -1152,7 +1152,7 @@ function activeSpecific(values: QuickValues, members: Member[]) {
 }
 
 /** True when Specific people has every active member of a shared household ticked. */
-export function isEveryoneTogether(values: QuickValues, members: Member[]) {
+function isEveryoneTogether(values: QuickValues, members: Member[]) {
   const count = activeSpecific(values, members).length
   return values.who === "SOMEONE" && members.length > 1 && count === members.length
 }
@@ -1172,7 +1172,7 @@ const NUMBER_WORDS = [
 ]
 
 /** "two" for 2, "12" for 12: numbers up to ten are spelled out. */
-export function numberWord(value: number) {
+function numberWord(value: number) {
   return NUMBER_WORDS[value] ?? String(value)
 }
 

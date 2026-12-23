@@ -10,7 +10,7 @@ import { AuthScreenLayout } from "./auth-screen-layout"
 import styles from "./auth-screens.module.css"
 
 /** The reset link's token, kept for this tab once it is out of the address bar. */
-export const RESET_TOKEN_STORAGE_KEY = "password-reset-token"
+const RESET_TOKEN_STORAGE_KEY = "password-reset-token"
 
 /** As lib/auth/api words a 400 from the reset endpoint. */
 const INVALID_LINK_MESSAGE = "This reset link is invalid or expired. Request a new one."

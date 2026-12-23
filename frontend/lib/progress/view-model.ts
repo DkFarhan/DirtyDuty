@@ -10,7 +10,7 @@ import { ORB_PALETTES, STREAK_LADDER, type StreakOrbName } from "./orbs"
 // ---- Member faces --------------------------------------------------------------------------
 
 /** Face gradients for the member colour tokens (lib/household/calendar.ts MEMBER_COLORS). */
-export const MEMBER_FACES: Record<string, readonly [string, string]> = {
+const MEMBER_FACES: Record<string, readonly [string, string]> = {
   teal: ["#5FDCCF", "#1A7F86"],
   sky: ["#9AD8F5", "#3A8FB8"],
   blue: ["#A3BFF7", "#3F6CC2"],
@@ -40,7 +40,7 @@ export function formatThousands(value: number) {
   return new Intl.NumberFormat("en-US").format(value)
 }
 
-export function percent(rate: number | null | undefined) {
+function percent(rate: number | null | undefined) {
   return rate === null || rate === undefined ? null : Math.round(rate * 100)
 }
 
@@ -78,7 +78,7 @@ export function closesLabel(closesAt: string, timeZone: string) {
 
 // ---- Streak hero ---------------------------------------------------------------------------
 
-export type OrbCell = {
+type OrbCell = {
   orb: StreakOrbName
   label: string
   weeks: number
@@ -222,7 +222,7 @@ export type HouseCard = {
 type HouseStageName = ProgressHousehold["house"]["stage"]
 
 /** How many more done chores reach the 90% goal (ceil(0.9 × due) − done, at least 0). */
-export function choresToGoal(due: number, done: number) {
+function choresToGoal(due: number, done: number) {
   return Math.max(0, Math.ceil((9 * due) / 10) - done)
 }
 

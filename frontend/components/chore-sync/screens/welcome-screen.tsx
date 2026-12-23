@@ -9,7 +9,7 @@ import { householdApi, type HouseholdRemoval } from "@/lib/household/api"
 import styles from "./setup-screens.module.css"
 
 /** "You were removed from Maple Street", or without a name to show, "…from the household". */
-export function removedTitle(removal: HouseholdRemoval) {
+function removedTitle(removal: HouseholdRemoval) {
   const name = removal.householdName?.trim()
   return name ? `You were removed from ${name}` : "You were removed from the household"
 }

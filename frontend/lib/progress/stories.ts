@@ -25,11 +25,11 @@ const WORDS = [
 ]
 
 /** "Two" for 2 (to ten), else the digits. */
-export function countWord(count: number) {
+function countWord(count: number) {
   return WORDS[count] ?? String(count)
 }
 
-export function ordinal(place: number) {
+function ordinal(place: number) {
   const tens = place % 100
   if (tens >= 11 && tens <= 13) return `${place}th`
   return `${place}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place % 10] ?? "th"}`
@@ -40,7 +40,7 @@ function capitalise(text: string) {
 }
 
 /** "Nov 23" from "2026-11-23" (a calendar date, so no time zone shift). */
-export function shortDate(isoDate: string) {
+function shortDate(isoDate: string) {
   return formatShortDate(isoDate)
 }
 
@@ -220,7 +220,7 @@ export function recordsCopy(records: ProgressRecap["records"]) {
 }
 
 /** "today", "tomorrow" or the weekday, for a household-local date. */
-export function dueDay(isoDate: string, now: Date, timeZone: string) {
+function dueDay(isoDate: string, now: Date, timeZone: string) {
   const today = todayIn(timeZone, now)
   const days = Math.round(
     (Date.parse(`${isoDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,

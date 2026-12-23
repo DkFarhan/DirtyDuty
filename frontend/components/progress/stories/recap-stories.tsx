@@ -488,7 +488,7 @@ function Card({
 }
 
 /** R1: the week's quests under the stats (Figma 511:268); absent when there were none. */
-export function QuestsPanel({ quests }: { quests: RecapQuests }) {
+function QuestsPanel({ quests }: { quests: RecapQuests }) {
   const copy = recapQuestsCopy(quests)
   return (
     <div className={cn(styles.panel, styles.quests)} data-testid="recap-quests">

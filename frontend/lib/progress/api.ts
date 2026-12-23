@@ -2,7 +2,7 @@ import { api } from "@/lib/auth/api"
 import type { StreakOrbName } from "./orbs"
 
 /** House orb stages by house streak (backend HouseStages; lowercase ids). */
-export type HouseStage =
+type HouseStage =
   "seed" | "spark" | "glow" | "bloom" | "radiant" | "aurora" | "celestial" | "supernova"
 
 export type WeekOutcome = "CLEAN" | "SHIELD_USED" | "MISSED" | "FROZEN"
@@ -186,9 +186,9 @@ export type QuestDoneMoment = {
 
 export type ProgressMoment = QuestDoneMoment | OrbUnlockedMoment | MedalUnlockedMoment | LevelMoment
 
-export type QuestType = "ROOM_DUTY" | "AHEAD" | "LEND_A_HAND" | "STEADY" | "THANKS" | "CLEAN_SWEEP"
+type QuestType = "ROOM_DUTY" | "AHEAD" | "LEND_A_HAND" | "STEADY" | "THANKS" | "CLEAN_SWEEP"
 
-export type QuestStatus = "ACTIVE" | "DONE" | "EXPIRED"
+type QuestStatus = "ACTIVE" | "DONE" | "EXPIRED"
 
 /** One weekly quest (backend ProgressQuestsResponse.Quest). */
 export type Quest = {
@@ -341,12 +341,12 @@ export type FameWinners = {
   bestTeammate: WallWinner | null
 }
 
-export type FameState = "awarded" | "not_enough_members" | "none_yet"
+type FameState = "awarded" | "not_enough_members" | "none_yet"
 
 /**
  * The Wall of Shame as shown now. "pending": switched on, but no month has closed with it on yet.
  */
-export type WallOfShame =
+type WallOfShame =
   | {
       state: "winner"
       month: string
@@ -442,7 +442,7 @@ export type RecapNextOrb = {
   target: number
 }
 
-export type RecapPlaced = { userId: string; displayName: string; points: number; place: number }
+type RecapPlaced = { userId: string; displayName: string; points: number; place: number }
 
 /** The Monday recap of one closed week (backend ProgressRecapResponse.Recap). */
 export type ProgressRecap = {

@@ -30,7 +30,7 @@ function SplashLayer({ className, name }: { className: string; name: string }) {
   )
 }
 
-export function LaunchSplash({ exiting = false }: { exiting?: boolean }) {
+function LaunchSplash({ exiting = false }: { exiting?: boolean }) {
   return (
     <div
       aria-label="Starting DirtyDuty"

@@ -37,13 +37,13 @@ export function mergeMoments(
   return merged.sort((a, b) => ORDER[a.type] - ORDER[b.type])
 }
 
-export function isLevelMoment(moment: ProgressMoment): moment is LevelMoment {
+function isLevelMoment(moment: ProgressMoment): moment is LevelMoment {
   return moment.type === "LEVEL_UP" || moment.type === "RANK_UP"
 }
 
 /** Mirrors the backend's scoring: effort (the chore's difficulty) × 10 on time, × 5 late. */
-export const ON_TIME_POINTS_PER_EFFORT = 10
-export const LATE_POINTS_PER_EFFORT = 5
+const ON_TIME_POINTS_PER_EFFORT = 10
+const LATE_POINTS_PER_EFFORT = 5
 
 export type CompletionPoints = { points: number; late: boolean }
 

@@ -34,8 +34,8 @@ export type Screen =
   | "away-mode"
   | "legal-acceptance"
 
-export type ChoreStatus = "pending" | "completed"
-export type Priority = "low" | "medium" | "high"
+type ChoreStatus = "pending" | "completed"
+type Priority = "low" | "medium" | "high"
 
 export interface Member {
   id: string
@@ -73,7 +73,7 @@ export interface Chore {
   completedAt?: string
 }
 
-export interface Household {
+interface Household {
   id: string
   name: string
   members: Member[]
@@ -91,48 +91,8 @@ export interface AppState {
 /* by any current UI — see the "Coming Soon" teaser on the Profile screen.     */
 /* -------------------------------------------------------------------------- */
 
-export interface StreakInfo {
+interface StreakInfo {
   current: number
   longest: number
   lastCompletedDate?: string
-}
-
-export interface Badge {
-  id: string
-  name: string
-  description: string
-  icon: string
-}
-
-export interface Achievement {
-  id: string
-  name: string
-  description: string
-  icon: string
-  goal: number
-  progress: number
-  unlocked: boolean
-}
-
-export interface LeaderboardEntry {
-  memberId: string
-  name: string
-  avatar: string
-  points: number
-  rank: number
-}
-
-export interface HouseholdStats {
-  totalChores: number
-  completedChores: number
-  completionRate: number
-  perMember: MemberStats[]
-}
-
-export interface MemberStats {
-  memberId: string
-  name: string
-  assigned: number
-  completed: number
-  completionRate: number
 }

@@ -30,7 +30,7 @@ export type SuggestionIcon =
   | "snow"
   | "calendar"
 
-export type SuggestionOften =
+type SuggestionOften =
   | { type: "DAILY" }
   | { type: "WEEKLY"; weekday?: Weekday }
   | { type: "BIWEEKLY"; weekday?: Weekday }
@@ -38,7 +38,7 @@ export type SuggestionOften =
   | { type: "AFTER_COMPLETION"; count: number; unit: IntervalUnit }
   | { type: "AS_NEEDED"; backstopDays: number | null }
 
-export type SuggestionWho = "TURNS" | "ME" | "RANDOM"
+type SuggestionWho = "TURNS" | "ME" | "RANDOM"
 
 export type ChoreSuggestion = {
   title: string

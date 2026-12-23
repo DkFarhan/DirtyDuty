@@ -20,7 +20,7 @@ const SERVER_CONFIRMATION_INTERVAL_MS = 24 * 60 * 60 * 1000
 const CACHE_KEY_PREFIX = "dirtyduty.push-confirmation.v1"
 const SYNC_REQUIRED_KEY_PREFIX = "dirtyduty.push-sync-required.v1"
 
-export type PushHealthReason =
+type PushHealthReason =
   | "missing-registration"
   | "worker-starting"
   | "unexpected-registration"

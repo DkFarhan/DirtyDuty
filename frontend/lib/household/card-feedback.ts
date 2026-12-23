@@ -32,7 +32,7 @@ function isOpenCopy(assignment: Pick<AssignmentDTO, "kind">) {
  * Whether this card shows the feedback. "After it's done" and "When needed" chores replace their
  * open copy after a completion, so a message about the chore follows to its current open copy.
  */
-export function cardFeedbackMatches(
+function cardFeedbackMatches(
   assignment: Pick<AssignmentDTO, "id" | "choreId" | "kind" | "status">,
   feedback: CardFeedback | null,
   surface: CardSurface,

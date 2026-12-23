@@ -106,7 +106,7 @@ export function usePauseWhenHidden(ref: RefObject<HTMLElement | null>): void {
 }
 
 /** Must match --dur-fill in app/motion.css (JS-driven count-ups can't read a CSS token per frame). */
-export const FILL_DURATION_MS = 600
+const FILL_DURATION_MS = 600
 
 /** --ease-settle, cubic-bezier(0.2, 0.8, 0.2, 1), for JS-driven values. */
 function settle(t: number) {

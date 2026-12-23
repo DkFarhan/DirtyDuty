@@ -12,7 +12,7 @@ export type BoardReader = {
   gotItAt: string | null
 }
 
-export type BoardViewer = {
+type BoardViewer = {
   author: boolean
   seen: boolean
   gotIt: boolean
@@ -27,7 +27,7 @@ export type BoardViewer = {
 }
 
 /** The repeat a board event belongs to (C1), while it is still running. */
-export type BoardPostSeries = {
+type BoardPostSeries = {
   id: string
   /** The normalized RRULE, counted from startsOn. */
   rule: string

@@ -168,7 +168,7 @@ export function InviteHousemateDialog({
     const householdId = household.id
     setResetting(true)
     setNotice(null)
-    let token: string | null = null
+    let token: string | null
     try {
       const result = await linkSource.resetInviteLink(householdId)
       token = typeof result?.token === "string" && result.token ? result.token : null

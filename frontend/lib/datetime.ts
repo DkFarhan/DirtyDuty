@@ -233,7 +233,7 @@ export function formatCountdown(milliseconds: number) {
  */
 export function formatTimeZoneName(timeZone: string | null | undefined) {
   if (!timeZone) return ""
-  let name = ""
+  let name: string
   try {
     name =
       new Intl.DateTimeFormat(LOCALE, { timeZone, timeZoneName: "longGeneric" })

@@ -16,7 +16,7 @@ function choreCountLabel(count: number) {
   return count === 1 ? "1 chore" : `${count} chores`
 }
 
-export function deleteCategoryMessage(category: Pick<ChoreCategory, "name" | "choreCount">) {
+function deleteCategoryMessage(category: Pick<ChoreCategory, "name" | "choreCount">) {
   if (category.choreCount === 0) return `No chores use ${category.name}.`
   return category.choreCount === 1
     ? `1 chore uses ${category.name}. It'll keep working without a category.`

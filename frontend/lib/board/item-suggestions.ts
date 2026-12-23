@@ -3,7 +3,7 @@
  * then a built-in list of common household items. Up to three, household names first.
  */
 
-export const MAX_ITEM_SUGGESTIONS = 3
+const MAX_ITEM_SUGGESTIONS = 3
 
 /** Common household items, by kind; the order within a kind is the suggestion order. */
 export const COMMON_ITEMS: Record<

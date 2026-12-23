@@ -11,7 +11,7 @@ export type NavKey = "dashboard" | "my-chores" | "board" | "household" | "profil
  * it; previews and tests without a provider get no dot.
  */
 export const BoardUnseenContext = createContext(false)
-export type BottomNavigationTheme = "light" | "dark"
+type BottomNavigationTheme = "light" | "dark"
 
 interface BottomNavProps {
   active: NavKey

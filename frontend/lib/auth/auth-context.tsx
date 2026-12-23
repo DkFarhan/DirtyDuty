@@ -82,7 +82,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 /** The server answered, but the session couldn't be confirmed. */
-export const AUTH_SESSION_ERROR = "Unable to verify your session. Please try again."
+const AUTH_SESSION_ERROR = "Unable to verify your session. Please try again."
 /** No answer at all (offline, server down): shown under "Can't reach DirtyDuty". */
 export const AUTH_OFFLINE_ERROR = "Check your connection and try again."
 

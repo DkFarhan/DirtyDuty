@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef } from "react"
 import { boardApi } from "@/lib/board/api"
 
 /** A card counts as seen once at least half of it has been on screen for this long. */
-export const SEEN_DWELL_MS = 1_000
+const SEEN_DWELL_MS = 1_000
 /** Ids seen close together go to the server in one request. */
-export const SEEN_BATCH_MS = 400
+const SEEN_BATCH_MS = 400
 
 /**
  * Records Seen automatically. Cards register through {@link observe}; a card at least 50% visible

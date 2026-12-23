@@ -91,7 +91,7 @@ export function postedLabel(post: BoardPost, now: number = Date.now()) {
 }
 
 /** "Today", "Tomorrow" or "Thu, Nov 27" for an event, in the household's time zone. */
-export function eventDayLabel(isoDate: string, timeZone: string, now: Date = new Date()) {
+function eventDayLabel(isoDate: string, timeZone: string, now: Date = new Date()) {
   const today = todayIn(timeZone, now)
   const tomorrow = todayIn(timeZone, new Date(now.getTime() + 86_400_000))
   if (isoDate === today) return "Today"

@@ -69,7 +69,7 @@ export function nextMonth(isoMonth: string) {
 }
 
 /** "Dec 1": the day a month's winners are announced (its close, in the household's zone). */
-export function announceDay(closesAt: string, timeZone: string) {
+function announceDay(closesAt: string, timeZone: string) {
   const date = new Date(closesAt)
   return Number.isNaN(date.getTime()) ? "the 1st" : formatShortDate(date, timeZone)
 }
@@ -79,7 +79,7 @@ function plural(count: number, one: string, many = `${one}s`) {
 }
 
 /** The stat a winner won on: "860 pts", "98% on time", "14 helps". */
-export function statLine(key: FameKey, winner: WallWinner) {
+function statLine(key: FameKey, winner: WallWinner) {
   if (key === "mvp") return `${new Intl.NumberFormat("en-US").format(winner.points)} pts`
   if (key === "mostReliable") return `${Math.round((winner.onTimeRate ?? 0) * 100)}% on time`
   return `${winner.helps} ${plural(winner.helps, "help")}`
@@ -162,7 +162,7 @@ export function shameCopy(walls: ProgressWalls, timeZone: string) {
 }
 
 /** "MVP 3, Best Teammate 2": the awards a person won, most first, zeros left out. */
-export function winsBreakdown(entry: ProgressHallOfFame["allTime"][number]) {
+function winsBreakdown(entry: ProgressHallOfFame["allTime"][number]) {
   return FAME_AWARDS.map(({ key, short }) => ({ short, count: entry[key] }))
     .filter((item) => item.count > 0)
     .sort((a, b) => b.count - a.count)

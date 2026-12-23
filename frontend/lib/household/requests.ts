@@ -14,9 +14,9 @@ import { householdPath, type AssignmentDTO, type AssignmentRequests } from "./ch
  * (S4) and the card chip and note.
  */
 
-export type RequestPerson = { userId: string; displayName: string }
+type RequestPerson = { userId: string; displayName: string }
 
-export type RequestOccurrence = {
+type RequestOccurrence = {
   id: string
   choreId: string
   title: string
@@ -101,7 +101,7 @@ function utcNoon(date: string) {
 }
 
 /** "Thu" for a calendar date. */
-export function weekdayShort(date: string) {
+function weekdayShort(date: string) {
   const day = utcNoon(date)
   return day ? formatWeekdayShort(day, "UTC") : date
 }
@@ -133,7 +133,7 @@ export function whenLabel(occurrence: WhenOccurrence, timeZone: string) {
 }
 
 /** "Mon, Nov 24 · by 8:00 PM" for a swap option; the day alone for an all-day chore. */
-export function optionDetail(occurrence: WhenOccurrence, timeZone: string) {
+function optionDetail(occurrence: WhenOccurrence, timeZone: string) {
   const day = dayShort(occurrence.scheduledFor)
   const time = dueClockTime(occurrence.dueAt, timeZone, occurrence.kind)
   return time ? `${day} · by ${time}` : day
@@ -336,15 +336,10 @@ export function requestItem(request: ChoreRequestDTO, timeZone: string): Request
   }
 }
 
-/** The 409 when someone else got there first, as the server words it ("Already taken by Sam."). */
-export function isTakenMessage(message: string) {
-  return message.startsWith("Already taken by ")
-}
-
 // ---- Cards ---------------------------------------------------------------------------------
 
 /** The amber chip on the requester's own card while their request is open. */
-export function waitingLabel(requests: AssignmentRequests | null | undefined) {
+function waitingLabel(requests: AssignmentRequests | null | undefined) {
   const open = requests?.open
   if (!open?.mine) return null
   return open.waitingFor
@@ -353,28 +348,20 @@ export function waitingLabel(requests: AssignmentRequests | null | undefined) {
 }
 
 /** The open request the viewer may cancel from the card. */
-export function cancellableRequestId(requests: AssignmentRequests | null | undefined) {
+function cancellableRequestId(requests: AssignmentRequests | null | undefined) {
   return requests?.open?.mine ? requests.open.id : null
 }
 
 /** "Taken over from Farhan" / "Swapped with Rubayet" after an accepted request. */
-export function requestNoteLabel(
-  requests: AssignmentRequests | null | undefined,
-  viewerId?: string,
-) {
+function requestNoteLabel(requests: AssignmentRequests | null | undefined, viewerId?: string) {
   const note = requests?.note
   if (!note) return null
   const name = note.with.userId === viewerId ? "you" : firstName(note.with.displayName)
   return note.type === "TAKEN_OVER" ? `Taken over from ${name}` : `Swapped with ${name}`
 }
 
-export function requestNoteKind(requests: AssignmentRequests | null | undefined) {
+function requestNoteKind(requests: AssignmentRequests | null | undefined) {
   return requests?.note?.type ?? null
-}
-
-/** Whether a dashboard or list assignment is waiting on the viewer's open request. */
-export function hasOpenRequest(assignment: AssignmentDTO) {
-  return Boolean(assignment.requests?.open?.mine)
 }
 
 /** What a chore card shows about requests: the waiting chip, the accepted note, Cancel request. */

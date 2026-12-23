@@ -18,7 +18,7 @@ export type PendingHouseholdLink = {
   savedAt: number
 }
 
-export function isLinkToken(value: string) {
+function isLinkToken(value: string) {
   return TOKEN_PATTERN.test(value)
 }
 
