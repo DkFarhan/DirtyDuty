@@ -156,6 +156,11 @@ export async function signedInContext(
     viewport: { width: 390, height: 844 },
     storageState: await user.api.context.storageState(),
   })
-  await context.addInitScript((value) => localStorage.setItem("dirtyduty-theme", value), theme)
+  // Init scripts also run in about:blank, where storage is off limits: skip those documents.
+  await context.addInitScript((value) => {
+    try {
+      localStorage.setItem("dirtyduty-theme", value)
+    } catch {}
+  }, theme)
   return context
 }
