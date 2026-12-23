@@ -233,6 +233,7 @@ card.
 
 | Item | Why deferred |
 |---|---|
+| Caddy upstream image findings | `caddy:2.11.9-alpine` (the newest release, Nov 13) has 13 fixable HIGH in Trivy: Go stdlib 1.27.3 and golang.org/x/net 0.60.0 in the Caddy binary, plus busybox and OpenSSL 3.5.9 in Alpine. Still newer than the 2.9 it replaces. Dependabot moves the digest when upstream rebuilds; if that lags, build Caddy with xcaddy on a current Go in our own image. |
 | Local e2e reliability on a loaded machine | Timeouts here only; CI is the reference run. |
 | Enforce the CSP | Needs production Report-Only data first (see above). |
 | Board `seen` deadlock (finding 15) | Not security; a separate concurrency fix. |
