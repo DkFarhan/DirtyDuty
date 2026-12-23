@@ -318,6 +318,8 @@ jobs:
 
       - name: Console errors and CSP report-only violations
         working-directory: frontend
+        # bash (not the default sh -e) so pipefail lets the summary's exit code fail the step.
+        shell: bash
         run: node e2e/console-summary.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: ZAP baseline scan (fails on High only)

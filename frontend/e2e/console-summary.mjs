@@ -13,10 +13,16 @@ for (const entry of entries.filter((e) => e.kind === "csp")) {
   const key = entry.text.replace(/'nonce-[^']+'/g, "'nonce-…'").slice(0, 300)
   csp.set(key, (csp.get(key) ?? 0) + 1)
 }
-const errors = entries.filter((e) => e.kind !== "csp")
+// The app asks /api/auth/me whether anyone is signed in; on the sign-in screen the answer is 401,
+// which Chrome logs as a failed resource. That one is expected.
+const signedOutCheck = (e) =>
+  e.kind === "error" && /status of 401/.test(e.text) && /\/api\/auth\/me$/.test(e.url)
+const expected = entries.filter(signedOutCheck)
+const errors = entries.filter((e) => e.kind !== "csp" && !signedOutCheck(e))
 
 console.log(`CSP report-only violations: ${[...csp.values()].reduce((a, b) => a + b, 0)}`)
 for (const [text, count] of [...csp].sort((a, b) => b[1] - a[1])) console.log(`  ${count}× ${text}`)
+console.log(`Expected signed-out 401s from /api/auth/me: ${expected.length}`)
 console.log(`Other console/page errors: ${errors.length}`)
 for (const error of errors)
   console.log(`  [${error.test}] ${error.kind}: ${error.text.slice(0, 300)}`)
