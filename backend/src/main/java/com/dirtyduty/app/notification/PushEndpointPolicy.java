@@ -57,10 +57,6 @@ public final class PushEndpointPolicy {
     }
   }
 
-  public static boolean allowsDelivery(String endpoint) {
-    return allowsDelivery(endpoint, InetAddress::getAllByName);
-  }
-
   private static String allowedHost(String endpoint) {
     if (endpoint == null || endpoint.length() > 2048) return null;
     URI uri;

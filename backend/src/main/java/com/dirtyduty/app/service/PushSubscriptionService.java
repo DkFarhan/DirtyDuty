@@ -29,14 +29,17 @@ public class PushSubscriptionService {
   private final JdbcTemplate jdbc;
   private final UserRepository userRepository;
   private final WebPushNotificationProvider webPushProvider;
+  private final PushEndpointPolicy.Resolver endpointResolver;
 
   public PushSubscriptionService(
       JdbcTemplate jdbc,
       UserRepository userRepository,
-      WebPushNotificationProvider webPushProvider) {
+      WebPushNotificationProvider webPushProvider,
+      PushEndpointPolicy.Resolver endpointResolver) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.webPushProvider = webPushProvider;
+    this.endpointResolver = endpointResolver;
   }
 
   @Transactional
@@ -310,7 +313,7 @@ public class PushSubscriptionService {
       throw new InvalidHouseholdException(
           "Push endpoints must be a browser push service's HTTPS address.");
     }
-    if (!PushEndpointPolicy.allowsDelivery(endpoint)) {
+    if (!PushEndpointPolicy.allowsDelivery(endpoint, endpointResolver)) {
       throw new InvalidHouseholdException("Push endpoints must resolve to a public address.");
     }
   }

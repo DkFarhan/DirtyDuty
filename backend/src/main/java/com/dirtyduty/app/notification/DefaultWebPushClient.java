@@ -31,9 +31,10 @@ public class DefaultWebPushClient implements WebPushClient {
           JoseException,
           ExecutionException,
           InterruptedException {
-    // Checked again at send time: a saved endpoint's host could have been re-pointed since.
-    // 410 Gone makes the caller deactivate the subscription, as for one the service dropped.
-    if (!PushEndpointPolicy.allowsDelivery(endpoint)) {
+    // The URL rules again at send time (a row saved before they existed). No DNS lookup here: a
+    // resolver hiccup must not look like a dead subscription, and the HTTP client resolves the
+    // host itself anyway. 410 Gone makes the caller deactivate the subscription.
+    if (!PushEndpointPolicy.isAllowedUrl(endpoint)) {
       return 410;
     }
     FcmCompatiblePushService pushService;
