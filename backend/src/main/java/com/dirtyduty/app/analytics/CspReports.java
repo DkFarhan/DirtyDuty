@@ -37,7 +37,22 @@ public class CspReports {
   private final AtomicLong total = new AtomicLong();
   private final AtomicLong dropped = new AtomicLong();
 
+  private final boolean enforced;
+
   public CspReports(Clock clock) {
+    this(clock, false);
+  }
+
+  /**
+   * {@code app.security.csp-enforced}: set it (CSP_ENFORCED=true) when frontend/proxy.ts sends the
+   * enforcing header, so Insights stops saying "report-only".
+   */
+  @org.springframework.beans.factory.annotation.Autowired
+  public CspReports(
+      Clock clock,
+      @org.springframework.beans.factory.annotation.Value("${app.security.csp-enforced:false}")
+          boolean enforced) {
+    this.enforced = enforced;
     this.clock = clock;
     this.since = clock.instant();
     this.guard = new BeaconGuard(20, clock);
@@ -81,7 +96,7 @@ public class CspReports {
                     entry.firstSeen(),
                     entry.lastSeen())));
     list.sort(Comparator.comparingLong(Violation::count).reversed());
-    return new Summary(true, since, total.get(), dropped.get(), list);
+    return new Summary(!enforced, since, total.get(), dropped.get(), list);
   }
 
   static String directiveName(String value) {

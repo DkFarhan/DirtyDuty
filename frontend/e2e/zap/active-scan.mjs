@@ -89,14 +89,16 @@ const h = `/api/households/${house.id}`
 const today = new Date().toISOString().slice(0, 10)
 const chore = await call("POST", `${h}/chores`, {
   title: "Dishes",
-  description: "",
-  categoryId: null,
-  frequencyType: "DAILY",
-  interval: 1,
-  startDate: today,
-  assignmentStrategy: "FIXED",
-  peopleNeeded: 1,
-  fixedAssigneeUserId: me.userId,
+  difficulty: 2,
+  defaultPriority: "NORMAL",
+  schedule: {
+    recurrenceRule: "FREQ=DAILY",
+    timezone: "UTC",
+    startsOn: today,
+    dueTime: "23:30",
+    assignmentStrategy: "FIXED",
+    fixedAssigneeUserId: me.userId,
+  },
 })
 const list = await call("POST", `${h}/board/lists`, { name: "Shop" })
 const item = await call("POST", `${h}/board/lists/${idOf(list)}/items`, { name: "Milk" })

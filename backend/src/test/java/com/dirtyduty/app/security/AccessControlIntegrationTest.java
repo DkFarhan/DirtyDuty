@@ -76,18 +76,6 @@ class AccessControlIntegrationTest {
           // Redirects into Google sign-in; checks its own session state.
           "GET /api/auth/google/reauthenticate");
 
-  /**
-   * Endpoints whose request body or parameters are validated before the household membership check,
-   * so an empty body gets 400 from anyone. Each still refuses an outsider once the request is
-   * valid; the bodies above cover the ones that change data.
-   */
-  private static final Set<String> VALIDATES_FIRST =
-      Set.of(
-          "DELETE /api/households/{householdId}",
-          "GET /api/households/{householdId}/calendar",
-          "PUT /api/households/{householdId}/assignments/{assignmentId}/steps/{stepId}",
-          "PUT /api/notifications/households/{householdId}/style");
-
   @Autowired private MockMvc mockMvc;
   @Autowired private AuthService authService;
   @Autowired private UserRepository userRepository;
@@ -152,7 +140,14 @@ class AccessControlIntegrationTest {
             "PUT /api/households/{householdId}/members/{userId}/role",
             "{\"role\":\"ADMIN\"}",
             "POST /api/households/{householdId}/transfer-ownership",
-            "{\"userId\":\"" + outsider.userId() + "\"}");
+            "{\"userId\":\"" + outsider.userId() + "\"}",
+            // Valid requests, so the membership check (not request validation) answers.
+            "DELETE /api/households/{householdId}",
+            "{\"householdName\":\"Victim Home\",\"password\":\"" + UUID.randomUUID() + "\"}",
+            "PUT /api/households/{householdId}/assignments/{assignmentId}/steps/{stepId}",
+            "{\"ticked\":true}",
+            "PUT /api/notifications/households/{householdId}/style",
+            "{\"style\":\"FUNNY\"}");
     List<String> failures = new ArrayList<>();
     int checked = 0;
     for (Endpoint endpoint : endpoints()) {
@@ -160,13 +155,7 @@ class AccessControlIntegrationTest {
       checked++;
       int status =
           call(outsider, endpoint, victim.ids(), bodies.getOrDefault(endpoint.key(), "{}"));
-      boolean refused =
-          status == 403
-              || status == 404
-              // Request validation runs before the membership check here; nothing is read or
-              // changed (assertVictimUntouched below), and the answer is the same for any id.
-              || (status == 400 && VALIDATES_FIRST.contains(endpoint.key()));
-      if (!refused) failures.add(endpoint.key() + " -> " + status);
+      if (status != 403 && status != 404) failures.add(endpoint.key() + " -> " + status);
     }
     assertThat(checked).as("household-scoped endpoints found").isGreaterThan(80);
     assertThat(failures).as("cross-household requests that weren't refused").isEmpty();
@@ -288,7 +277,9 @@ class AccessControlIntegrationTest {
                 owner,
                 post(base + "/chores")
                     .contentType(APPLICATION_JSON)
-                    .content(choreJson("Dishes", today, owner.userId()))));
+                    .content(
+                        choreJson("Dishes", today, owner.userId())
+                            .replaceFirst("}$", ",\"steps\":[{\"text\":\"Rinse\"}]}"))));
     UUID listId =
         idOf(
             body(
@@ -330,6 +321,10 @@ class AccessControlIntegrationTest {
     ids.put("householdId", householdId.toString());
     ids.put("choreId", choreId.toString());
     ids.put("assignmentId", assignmentId.toString());
+    ids.put(
+        "stepId",
+        jdbc.queryForObject("SELECT id FROM chore_steps WHERE chore_id=?", UUID.class, choreId)
+            .toString());
     ids.put("postId", postId.toString());
     ids.put("listId", listId.toString());
     ids.put("itemId", itemId.toString());
@@ -363,6 +358,16 @@ class AccessControlIntegrationTest {
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM chores WHERE household_id=?", Integer.class, household))
         .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_step_ticks WHERE step_id=?::uuid",
+                Integer.class,
+                victim.ids().get("stepId")))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT notification_style FROM households WHERE id=?", String.class, household))
+        .isEqualTo("NORMAL");
   }
 
   private static String choreJson(String title, String today, UUID assignee) {
@@ -409,6 +414,10 @@ class AccessControlIntegrationTest {
       path = path.replace("{" + id.getKey() + "}", id.getValue());
     }
     path = path.replaceAll("\\{[^}]+}", UUID.randomUUID().toString());
+    if (endpoint.path().endsWith("/calendar")) {
+      String today = LocalDate.now(ZoneOffset.UTC).toString();
+      path += "?from=" + today + "&to=" + today;
+    }
     return status(
         session,
         request(HttpMethod.valueOf(endpoint.method()), path)

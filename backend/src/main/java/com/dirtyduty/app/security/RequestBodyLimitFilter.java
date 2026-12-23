@@ -27,7 +27,8 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return !request.getRequestURI().startsWith("/api/");
+    // The routed (decoded) path: "/%61pi/..." reaches the /api controllers too.
+    return !RequestPaths.of(request).startsWith("/api/");
   }
 
   @Override

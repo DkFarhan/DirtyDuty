@@ -148,5 +148,7 @@ if [ -z "$ready" ]; then
 fi
 
 cd "$FRONTEND_DIR"
+# One console log per run (e2e/console-summary.mjs reads it); the fixtures only append.
+rm -f "$STATE_DIR/console.jsonl"
 E2E_BASE_URL="http://localhost:$WEB_PORT" E2E_API_URL="http://localhost:$API_PORT" \
   E2E_MAILPIT_URL="http://localhost:$MAILPIT_PORT" pnpm exec playwright test "$@"

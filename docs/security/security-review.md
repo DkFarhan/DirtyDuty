@@ -37,7 +37,7 @@ defence or a weakness that needs other conditions. **Low / Info**: hardening.
   - A plain member gets 403 on owner/admin actions.
   - A removed member loses access on the session they already have.
   - Insights returns 404 to anyone off the admin list.
-  - No missing check was found. Four endpoints validate the request body before checking membership. They answer 400 to anyone, and the same for any id, so nothing leaks.
+  - No missing check was found. Every request in the sweep is valid (real ids, bodies and query parameters, including a checklist step to tick), so the answer comes from the membership check, not from request validation.
 - **Sessions.**
   - The session id rotates on login (fixation protection).
   - Logout, password change and account deletion invalidate sessions, including the user's other sessions (credentials-version filter).
@@ -135,8 +135,9 @@ list in **Insights → Security** (`GET /api/insights/csp`, 404 for others).
 2. Fix anything real (a new third-party origin goes in the matching directive).
 3. In `frontend/proxy.ts`, change the response header name from
    `Content-Security-Policy-Report-Only` to `Content-Security-Policy` (keep the report
-   directives). Deploy, and watch the card for a day.
-4. Rolling back is the same one-line change.
+   directives), and set `CSP_ENFORCED=true` in `.env.production` so Insights → Security stops
+   saying "report-only". Deploy, and watch the card for a day.
+4. Rolling back is the same one-line change and `CSP_ENFORCED=false`.
 
 ## Scanner results
 
@@ -225,7 +226,7 @@ Also:
 
 ## Environment variables
 
-No new variables. `INSIGHTS_ADMIN_EMAILS` (existing) decides who sees Insights and its Security
+One new, optional: `CSP_ENFORCED` (default `false`), set it to `true` only when enforcing the CSP. `INSIGHTS_ADMIN_EMAILS` (existing) decides who sees Insights and its Security
 card.
 
 ## Deferred

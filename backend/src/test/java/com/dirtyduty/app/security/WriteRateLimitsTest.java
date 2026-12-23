@@ -70,6 +70,15 @@ class WriteRateLimitsTest {
   }
 
   @Test
+  void anEncodedPathCountsAgainstTheSameLimit() {
+    String encoded = POSTS.replace("/board/posts", "/board/%70osts");
+    for (int i = 0; i < 5; i++) assertThat(post("ana@example.com", "POST", POSTS)).isTrue();
+    for (int i = 0; i < 5; i++) assertThat(post("ana@example.com", "POST", encoded)).isTrue();
+    assertThatThrownBy(() -> post("ana@example.com", "POST", encoded))
+        .isInstanceOf(WriteRateLimitException.class);
+  }
+
+  @Test
   void pushTestsAreLimitedToFiveAMinute() {
     String path = "/api/notifications/push-subscriptions/test";
     for (int i = 0; i < 5; i++) assertThat(post("ana@example.com", "POST", path)).isTrue();

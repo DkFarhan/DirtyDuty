@@ -104,6 +104,15 @@ class RequestHardeningIntegrationTest {
             .perform(post("/api/auth/login").contentType(APPLICATION_JSON).content(body))
             .andReturn();
     assertThat(result.getResponse().getStatus()).isEqualTo(413);
+    // An encoded path reaches the same controller, so it gets the same cap.
+    MvcResult encoded =
+        mockMvc
+            .perform(
+                post(java.net.URI.create("/%61pi/auth/login"))
+                    .contentType(APPLICATION_JSON)
+                    .content(body))
+            .andReturn();
+    assertThat(encoded.getResponse().getStatus()).isEqualTo(413);
   }
 
   @Test

@@ -55,7 +55,8 @@ public class WriteRateLimits implements WebMvcConfigurer, HandlerInterceptor {
     if (!"POST".equals(request.getMethod())) return true;
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null || !authentication.isAuthenticated()) return true;
-    String path = request.getRequestURI();
+    // The routed (decoded) path, so ".../board/%70osts" counts as ".../board/posts".
+    String path = RequestPaths.of(request);
     for (Rule rule : rules) {
       if (rule.path().matcher(path).matches()
           && !rule.window().allow(rule.name() + ":" + authentication.getName())) {
