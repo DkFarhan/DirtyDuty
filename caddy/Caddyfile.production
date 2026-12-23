@@ -2,14 +2,39 @@
   email {$CADDY_EMAIL}
 }
 
+# Security headers for every response (see docs/security/security-review.md, section E).
+# The Content-Security-Policy (Report-Only for now) comes from the frontend's proxy.ts, since
+# it carries a per-request nonce.
+(security_headers) {
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+    X-Frame-Options "DENY"
+    # Keeps a popup sign-in (e.g. Google) able to talk back; isolates the app otherwise.
+    Cross-Origin-Opener-Policy "same-origin-allow-popups"
+    X-XSS-Protection "0"
+    -Server
+    -X-Powered-By
+  }
+}
+
 www.dirtyduty.app {
+  import security_headers
   redir https://dirtyduty.app{uri} 308
 }
 
 dirtyduty.app {
   tls {$CADDY_EMAIL}
+  import security_headers
 
   @api path /api/*
+  header @api Cross-Origin-Resource-Policy "same-origin"
+
+  @authApi path /api/auth/*
+  header @authApi Cache-Control "no-store"
+
   handle @api {
     reverse_proxy backend:8080 {
       header_up X-Forwarded-For {remote_host}
