@@ -160,6 +160,10 @@ const LINES: Record<ActivityType, [Partial<ActivityEvent>, string][]> = {
       { subject: farhan, changes: [change("endsOn", "2026-12-28", "2026-12-30")] },
       "Farhan changed the away dates | Until Dec 28 → Until Dec 30",
     ],
+    [
+      { subject: farhan, changes: [change("endsOn", "2027-03-20", "2026-12-30")] },
+      "Farhan changed the away dates | Until Mar 20 → Until Dec 30",
+    ],
     // "Until I'm back" stayed on: endsOn is only the longest it can last.
     [
       {

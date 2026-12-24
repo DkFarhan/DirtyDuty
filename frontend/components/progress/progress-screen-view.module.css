@@ -1251,3 +1251,9 @@
     max-width: 400px;
   }
 }
+
+@media (max-width: 599.98px) {
+  .scroll > * {
+    max-width: 560px;
+  }
+}

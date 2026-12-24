@@ -261,8 +261,9 @@ function awayEnd(event: ActivityEvent, side: "from" | "to") {
   const untilBack = find(event, "untilBack")
   const ends = find(event, "endsOn")
   if (untilBack) return untilBack[side] === "true" ? null : ends?.[side]
-  // Unchanged, so it's the same on both sides: one that may be the limit hides the other too.
-  const mayBeLimit = [ends?.from, ends?.to].some((day) => mayBeAwayLimit(day, event.occurredAt))
+  // Unchanged, so it's the same on both sides: a new last day that may be the limit hides both, and
+  // one too near to be it shows that the old one was a day they chose.
+  const mayBeLimit = mayBeAwayLimit(ends?.to, event.occurredAt)
   return event.type === "AWAY_CHANGED" && mayBeLimit ? null : ends?.[side]
 }
 

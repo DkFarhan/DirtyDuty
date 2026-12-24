@@ -139,6 +139,12 @@ async function expectOnColumn(page: Page, label: string) {
         const found = await page.evaluate(measure)
         expect(found.sideways, "sideways scrolling").toBe(0)
         expect(Math.abs(found.header - inset), `header at ${found.header}`).toBeLessThanOrEqual(2)
+        if (found.action !== null) {
+          expect(
+            Math.abs(found.action - (width - inset)),
+            `header action ends at ${found.action}`,
+          ).toBeLessThanOrEqual(1)
+        }
         expect(Math.abs(found.left - inset), `left edge ${found.left}`).toBeLessThanOrEqual(1)
         expect(
           Math.abs(found.right - (width - inset)),
@@ -191,7 +197,12 @@ function measure() {
   const heading = [...root.querySelectorAll("h1, header button")].map(
     (element) => element.getBoundingClientRect().left,
   )
+  // Buttons beside the title (not Back): the last one ends on the column.
+  const actions = [...root.querySelectorAll("header button")]
+    .filter((element) => !/^Back/.test(element.getAttribute("aria-label") ?? ""))
+    .map((element) => element.getBoundingClientRect().right)
   return {
+    action: actions.length ? Math.max(...actions) : null,
     left,
     right,
     header: Math.min(...heading),

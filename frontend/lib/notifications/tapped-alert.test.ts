@@ -19,11 +19,14 @@ it("hands over the alert tapped last when it couldn't be stored over an older on
   expect(takeTappedAlert()).toBeNull()
 })
 
-it("still hands it over when the stored one can't be removed", () => {
+it("hands it over once when the stored one can't be removed", () => {
   rememberTappedAlert("latest")
   vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
     throw new Error("blocked")
   })
 
   expect(takeTappedAlert()).toBe("latest")
+  expect(takeTappedAlert()).toBeNull()
+  rememberTappedAlert("next")
+  expect(takeTappedAlert()).toBe("next")
 })

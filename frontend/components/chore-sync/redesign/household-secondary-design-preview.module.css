@@ -844,7 +844,7 @@
 
 .deletionDialog {
   width: 100%;
-  max-width: 430px;
+  max-width: 448px;
   padding: 22px;
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -1321,7 +1321,7 @@
 .dialog {
   position: relative;
   display: flex;
-  width: min(100%, 430px);
+  width: min(100%, 520px);
   max-height: min(88dvh, 760px);
   flex-direction: column;
   gap: 14px;
@@ -1993,7 +1993,7 @@
   opacity: 0.68;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 599.98px) {
   .liveContent {
     width: calc(100% - 30px);
     gap: 14px;
@@ -2193,4 +2193,12 @@
 
 .dark .toneDanger:hover:not(:disabled) {
   background: color-mix(in srgb, #a84457 88%, #000);
+}
+
+/* Dialogs: the size of every other sheet. */
+@media (min-width: 600px) {
+  .dialog,
+  .deletionDialog {
+    max-width: 430px;
+  }
 }

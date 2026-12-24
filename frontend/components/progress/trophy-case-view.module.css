@@ -934,3 +934,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+@media (max-width: 599.98px) {
+  .scroll > *,
+  .wearInner {
+    max-width: 520px;
+  }
+}

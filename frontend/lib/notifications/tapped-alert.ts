@@ -5,9 +5,12 @@
 const KEY = "dd-tapped-alert"
 /** For when storage fails: then it only survives until the page is loaded again. */
 let inMemory: string | null = null
+/** Handed over already: a stored id that couldn't be removed isn't handed over again. */
+let taken = false
 
 export function rememberTappedAlert(notificationId: string) {
   inMemory = notificationId
+  taken = false
   try {
     sessionStorage.setItem(KEY, notificationId)
   } catch {
@@ -19,6 +22,8 @@ export function rememberTappedAlert(notificationId: string) {
 export function takeTappedAlert(): string | null {
   const remembered = inMemory
   inMemory = null
+  if (taken) return null
+  taken = true
   let stored: string | null = null
   try {
     stored = sessionStorage.getItem(KEY)

@@ -635,3 +635,9 @@
     left: calc(var(--content-inset) - 80px);
   }
 }
+
+@media (max-width: 599.98px) {
+  .scroll > * {
+    max-width: 520px;
+  }
+}

@@ -3113,3 +3113,11 @@ svg.privacyActionIcon {
 .uiDivider {
   border-bottom: 1px solid var(--ui-line);
 }
+
+/* Phones: a 430px column. */
+@media (max-width: 599.98px) {
+  .route,
+  .route:not(.profile) > main {
+    max-width: 430px;
+  }
+}
