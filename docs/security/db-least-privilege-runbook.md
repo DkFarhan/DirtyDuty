@@ -120,6 +120,9 @@ sudo sed -i -E '/^DB_(APP|MIGRATOR)_(USER|PASSWORD)=/d' .env.production
 dc up -d --no-deps backend
 ```
 
+Deploying a release from before this file has the same effect on the app: its Compose file doesn't pass
+the `DB_*` variables. Repeat step 6 after the next newer release.
+
 The app is the superuser again; leave the roles and the ownership as they are. Before switching
 back later, do steps 2 to 6 again: step 4 also takes over anything created meanwhile.
 

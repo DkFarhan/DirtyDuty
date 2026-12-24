@@ -332,7 +332,11 @@ class ConfigFileValidationTests(unittest.TestCase):
                     "json",
                 ],
                 env={
-                    **os.environ,
+                    **{
+                        name: value
+                        for name, value in os.environ.items()
+                        if not name.startswith(("DB_", "POSTGRES_"))
+                    },
                     "BACKEND_IMAGE": BACKEND,
                     "FRONTEND_IMAGE": FRONTEND,
                     "POSTGRES_PASSWORD": "example-placeholder",

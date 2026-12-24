@@ -26,6 +26,11 @@ if [ -n "${TEST_DB_NAME:-}" ]; then
     echo "TEST_DB_NAME is only for a separate throwaway Postgres on another port." >&2
     exit 1
   fi
+  # The database Maven uses must be the one in that container.
+  if ! docker port "$CONTAINER" 5432/tcp | grep -qE ":$DB_PORT\$"; then
+    echo "Container $CONTAINER doesn't serve port $DB_PORT." >&2
+    exit 1
+  fi
 else
   psql_admin "CREATE DATABASE $DB_NAME"
   trap 'psql_admin "DROP DATABASE IF EXISTS $DB_NAME WITH (FORCE)" || true' EXIT

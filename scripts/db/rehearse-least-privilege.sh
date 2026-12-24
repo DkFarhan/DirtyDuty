@@ -17,7 +17,7 @@ DB=dirtyduty_rehearsal
 SUPERUSER_PASSWORD="$(openssl rand -hex 32)"
 export DB_MIGRATOR_PASSWORD="$(openssl rand -hex 32)" DB_APP_PASSWORD="$(openssl rand -hex 32)"
 WORK="$(mktemp -d)"
-trap 'docker rm -f -v "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK"' EXIT
 
 step() { printf '\n== %s\n' "$*"; }
 fail() { echo "FAILED: $*" >&2; exit 1; }
@@ -45,6 +45,8 @@ step "Start Postgres 17 on port $PORT"
 docker run -d --name "$NAME" -p "127.0.0.1:$PORT:5432" \
   -e POSTGRES_DB="$DB" -e POSTGRES_USER="$SUPERUSER" -e POSTGRES_PASSWORD="$SUPERUSER_PASSWORD" \
   postgres:17-alpine >/dev/null
+# Only now: a container of that name is this run's own.
+trap 'docker rm -f -v "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 for attempt in $(seq 1 60); do
   # Over TCP: the server that runs the init scripts only listens on the socket.
   docker exec "$NAME" pg_isready -q -h 127.0.0.1 -U "$SUPERUSER" -d "$DB" && break
@@ -53,7 +55,7 @@ for attempt in $(seq 1 60); do
 done
 
 step "Migrate as the superuser, like production today"
-(unset DB_MIGRATOR_PASSWORD DB_APP_PASSWORD; start_app_once)
+(unset DB_MIGRATOR_USER DB_MIGRATOR_PASSWORD DB_APP_USER DB_APP_PASSWORD; start_app_once)
 history="$(sql "SELECT count(*) || ' migrations, by ' || string_agg(DISTINCT installed_by, ',') FROM flyway_schema_history")"
 echo "$history"
 sql "INSERT INTO users (id, email, password_hash, display_name) VALUES (gen_random_uuid(), 'rehearsal@example.test', 'none', 'Rehearsal')"
@@ -63,10 +65,14 @@ docker exec "$NAME" pg_dump -U "$SUPERUSER" -d "$DB" --format=custom > "$WORK/be
 docker exec -i "$NAME" pg_restore --list < "$WORK/before.dump" | tail -2
 
 step "Create the roles, move ownership, grant (twice: it must be repeatable)"
-sql "ALTER SYSTEM SET log_statement = 'all'" && sql "SELECT pg_reload_conf()" >/dev/null
+# With every kind of statement logging on, to see that the passwords stay out of the log.
+logging=(log_statement=all log_min_duration_statement=0 log_min_duration_sample=0
+  log_statement_sample_rate=1 log_transaction_sample_rate=1)
+for setting in "${logging[@]}"; do sql "ALTER SYSTEM SET ${setting%=*} = '${setting#*=}'"; done
+sql "SELECT pg_reload_conf()" >/dev/null
 apply_roles
 apply_roles >/dev/null
-sql "ALTER SYSTEM RESET log_statement" && sql "SELECT pg_reload_conf()" >/dev/null
+sql "ALTER SYSTEM RESET ALL" && sql "SELECT pg_reload_conf()" >/dev/null
 [ "$(sql "SELECT count(*) FROM pg_class c WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p','S','v','m') AND relowner <> 'dirtyduty_migrator'::regrole")" = 0 ] \
   || fail "something in the schema has another owner"
 [ "$(sql "SELECT count(*) FROM users WHERE email='rehearsal@example.test'")" = 1 ] || fail "row lost"
@@ -92,7 +98,7 @@ sql "GRANT CREATE ON DATABASE $DB TO dirtyduty_migrator"
 DB_APP_USER=dirtyduty_app DB_MIGRATOR_USER=dirtyduty_migrator backend_tests "$@"
 
 step "Roll back: the app as the superuser again"
-(unset DB_MIGRATOR_PASSWORD DB_APP_PASSWORD; start_app_once)
+(unset DB_MIGRATOR_USER DB_MIGRATOR_PASSWORD DB_APP_USER DB_APP_PASSWORD; start_app_once)
 echo ok
 
 step "A backup taken after the switch restores with --no-owner --no-privileges"

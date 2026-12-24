@@ -9,6 +9,8 @@
 -- Keep the passwords below out of the server log, even if a statement fails.
 SET log_statement = 'none';
 SET log_min_duration_statement = -1;
+SET log_min_duration_sample = -1;
+SET log_transaction_sample_rate = 0;
 SET log_min_error_statement = 'panic';
 
 \getenv migrator_password DB_MIGRATOR_PASSWORD

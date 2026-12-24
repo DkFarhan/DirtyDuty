@@ -65,9 +65,9 @@ services:
       # The app's and Flyway's own database roles; each is the POSTGRES_USER until it is set.
       # See docs/security/db-least-privilege-runbook.md.
       DB_APP_USER: ${DB_APP_USER:-${POSTGRES_USER:-dirtyduty_user}}
-      DB_APP_PASSWORD: "${DB_APP_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}}"
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}
       DB_MIGRATOR_USER: ${DB_MIGRATOR_USER:-${POSTGRES_USER:-dirtyduty_user}}
-      DB_MIGRATOR_PASSWORD: "${DB_MIGRATOR_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}}"
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-${POSTGRES_PASSWORD}}
       APP_BASE_URL: ${APP_BASE_URL:-https://${DOMAIN:-dirtyduty.app}}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-https://dirtyduty.app}
       INSIGHTS_ADMIN_EMAILS: ${INSIGHTS_ADMIN_EMAILS:-}
