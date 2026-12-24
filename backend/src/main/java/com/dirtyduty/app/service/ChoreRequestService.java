@@ -342,7 +342,7 @@ public class ChoreRequestService {
             ? null
             : occurrence(householdId, request.swapOccurrenceId(), true);
     if (changed(request, occurrence, other)) {
-      close(request, "EXPIRED", null);
+      closeByItself(request);
       throw new DuplicateResourceException(CHANGED);
     }
     if (request.targetId() == null) {
@@ -451,7 +451,7 @@ public class ChoreRequestService {
               ? null
               : occurrence(householdId, request.swapOccurrenceId(), false);
       if (changed(request, occurrence, other)) {
-        close(request, "EXPIRED", null);
+        closeByItself(request);
         if (!request.requesterId().equals(actorId)) {
           publish(
               "REQUEST_EXPIRED", null, request, variables(request), List.of(request.requesterId()));
@@ -509,7 +509,7 @@ public class ChoreRequestService {
     int closed = 0;
     for (Request request : openRequests(householdId)) {
       if (!request.expiresAt().isAfter(now)) {
-        close(request, "EXPIRED", null);
+        closeByItself(request);
         closed++;
       }
     }
@@ -826,12 +826,35 @@ public class ChoreRequestService {
     }
   }
 
+  /**
+   * Closes it as EXPIRED and records that, once. A request whose time had run out before its turn
+   * changed (maintenance hadn't come round yet) ran out.
+   */
+  private void closeByItself(Request request) {
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    if (close(request, "EXPIRED", null, now)) {
+      record(
+          request,
+          ActivityType.REQUEST_CLOSED,
+          null,
+          request.expiresAt().isAfter(now)
+              ? ActivityDetails.Reason.TURN_CHANGED
+              : ActivityDetails.Reason.EXPIRED);
+    }
+  }
+
   private void record(Request request, ActivityType type, UUID actorId) {
+    record(request, type, actorId, null);
+  }
+
+  private void record(
+      Request request, ActivityType type, UUID actorId, ActivityDetails.Reason reason) {
     Occurrence occurrence = occurrence(request.householdId(), request.occurrenceId(), false);
     ActivityDetails details =
         ActivityDetails.titled(occurrence.title())
             .turn(occurrence.id(), occurrence.scheduledFor(), occurrence.dueAt())
-            .request(request.id(), request.type(), request.requesterId(), request.targetId());
+            .request(request.id(), request.type(), request.requesterId(), request.targetId())
+            .because(reason);
     if (request.swapOccurrenceId() != null) {
       Occurrence other = occurrence(request.householdId(), request.swapOccurrenceId(), false);
       details.swapFor(other.choreId(), other.title(), other.id(), other.scheduledFor());
@@ -844,17 +867,21 @@ public class ChoreRequestService {
     close(request, status, resolvedBy, OffsetDateTime.now(clock));
   }
 
-  private void close(Request request, String status, UUID resolvedBy, OffsetDateTime resolvedAt) {
-    jdbc.update(
-        """
+  /** Whether this closed it (false when it was closed already). */
+  private boolean close(
+      Request request, String status, UUID resolvedBy, OffsetDateTime resolvedAt) {
+    int closed =
+        jdbc.update(
+            """
             UPDATE chore_requests SET status=?, resolved_at=?, resolved_by_user_id=?
             WHERE id=? AND status='OPEN'
             """,
-        status,
-        resolvedAt,
-        resolvedBy,
-        request.id());
+            status,
+            resolvedAt,
+            resolvedBy,
+            request.id());
     cancelLiveNotifications(request.id(), null);
+    return closed == 1;
   }
 
   /**

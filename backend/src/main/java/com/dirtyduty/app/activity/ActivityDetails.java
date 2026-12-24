@@ -84,7 +84,11 @@ public final class ActivityDetails {
   public enum Reason {
     AWAY,
     MEMBER_JOINED,
-    MEMBER_LEFT
+    MEMBER_LEFT,
+    /** A request's time ran out. */
+    EXPIRED,
+    /** A request's turn changed, was done or went to someone else. */
+    TURN_CHANGED
   }
 
   private final Map<String, Object> facts = new LinkedHashMap<>();

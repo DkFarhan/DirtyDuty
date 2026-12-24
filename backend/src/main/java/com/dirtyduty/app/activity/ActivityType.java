@@ -22,6 +22,8 @@ public enum ActivityType {
   REQUEST_ACCEPTED(ActivityCategory.WHO),
   REQUEST_DECLINED(ActivityCategory.WHO),
   REQUEST_CANCELLED(ActivityCategory.WHO),
+  /** Closed by itself: time ran out or its turn changed (see the reason). Never a person. */
+  REQUEST_CLOSED(ActivityCategory.WHO),
 
   CHORE_CREATED(ActivityCategory.CHORE_SETUP),
   CHORE_EDITED(ActivityCategory.CHORE_SETUP),

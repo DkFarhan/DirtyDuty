@@ -23,6 +23,7 @@ import com.dirtyduty.app.dto.household.WallOfShameRequest;
 import com.dirtyduty.app.entity.enums.AssignmentStrategy;
 import com.dirtyduty.app.entity.enums.HouseholdRole;
 import com.dirtyduty.app.entity.enums.ScheduleKind;
+import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.notification.WebPushClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -296,6 +297,55 @@ class ActivityIntegrationTest {
     UUID another = turnOn(chore, today.plusDays(3));
     requests.cancel(household, handOff(ana, another, ben), auth(ana));
     assertThat(only(ActivityType.REQUEST_CANCELLED).actor()).isEqualTo(ana);
+  }
+
+  @Test
+  void aRequestThatRunsOutIsRecordedOnceHoweverOftenMaintenanceRuns() {
+    LocalDate day = today.plusDays(1);
+    UUID chore = daily("Bins", ana);
+    UUID request = handOff(ana, turnOn(chore, day), ben);
+    requests.maintain();
+    assertThat(events(ActivityType.REQUEST_CLOSED)).isEmpty();
+
+    requests.useClock(Clock.fixed(day.atTime(20, 1).toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+    requests.maintain();
+    assertClosed(only(ActivityType.REQUEST_CLOSED), chore, request, "EXPIRED");
+    requests.maintain();
+    only(ActivityType.REQUEST_CLOSED);
+  }
+
+  @Test
+  void aRequestWhoseTurnChangedIsRecordedWithTheActionThatChangedIt() {
+    UUID chore = daily("Bins", ana);
+    UUID turn = turnOn(chore, today.plusDays(1));
+    UUID request = handOff(ana, turn, ben);
+
+    occurrences.complete(household, turn, auth(ana));
+
+    Event closed = only(ActivityType.REQUEST_CLOSED);
+    assertClosed(closed, chore, request, "TURN_CHANGED");
+    assertThat(closed.correlation()).isEqualTo(only(ActivityType.CHORE_COMPLETED).correlation());
+  }
+
+  @Test
+  void acceptingARequestWhoseTurnChangedFailsButKeepsTheCloseAndItsEvent() {
+    UUID chore = daily("Bins", ana);
+    UUID turn = turnOn(chore, today.plusDays(1));
+    UUID request = handOff(ana, turn, ben);
+    // Changed without the usual close, so accept is what finds out.
+    jdbc.update("UPDATE chore_assignments SET due_at=due_at + INTERVAL '1 hour' WHERE id=?", turn);
+
+    for (int repeat = 0; repeat < 2; repeat++) {
+      assertThatThrownBy(() -> requests.accept(household, request, auth(ben)))
+          .isInstanceOf(DuplicateResourceException.class);
+    }
+
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM chore_requests WHERE id=?", String.class, request))
+        .isEqualTo("EXPIRED");
+    assertClosed(only(ActivityType.REQUEST_CLOSED), chore, request, "TURN_CHANGED");
+    assertThat(events(ActivityType.REQUEST_ACCEPTED)).isEmpty();
   }
 
   @Test
@@ -661,6 +711,15 @@ class ActivityIntegrationTest {
     } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
       throw new IllegalStateException(exception);
     }
+  }
+
+  private void assertClosed(Event event, UUID chore, UUID request, String reason) {
+    assertThat(event.actor()).isNull();
+    assertThat(event.entityId()).isEqualTo(chore);
+    assertThat(event.details().path("requestId").asText()).isEqualTo(request.toString());
+    assertThat(event.details().path("requestedBy").asText()).isEqualTo(ana.toString());
+    assertThat(event.details().path("asked").asText()).isEqualTo(ben.toString());
+    assertThat(event.details().path("reason").asText()).isEqualTo(reason);
   }
 
   private static void assertChange(Event event, String field, String from, String to) {

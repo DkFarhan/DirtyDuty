@@ -106,6 +106,9 @@ class ActivityEndpointCoverageTest {
           recorded("POST " + H + "/board/list-items/{itemId}/buy", ActivityType.ITEM_BOUGHT),
           recorded("POST " + H + "/board/list-items/{itemId}/unbuy", ActivityType.ITEM_UNBOUGHT));
 
+  /** Recorded only by the app itself, never as what an endpoint was asked to do. */
+  private static final Set<ActivityType> SYSTEM_ONLY = Set.of(ActivityType.REQUEST_CLOSED);
+
   private static final Map<String, String> NOT_RECORDED =
       Map.ofEntries(
           Map.entry("DELETE " + H, "deletes the household and its activity"),
@@ -161,6 +164,10 @@ class ActivityEndpointCoverageTest {
         .isEqualTo(decided);
     Set<ActivityType> covered = new HashSet<>();
     RECORDED.values().forEach(covered::addAll);
+    assertThat(covered)
+        .as("recorded by an endpoint after all")
+        .doesNotContainAnyElementsOf(SYSTEM_ONLY);
+    covered.addAll(SYSTEM_ONLY);
     assertThat(covered)
         .as("types no endpoint records")
         .containsAll(Arrays.asList(ActivityType.values()));
