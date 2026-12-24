@@ -123,7 +123,7 @@ const thing = (event: ActivityEvent) => b(event.title ?? "something")
 const chore = ({ event, scope }: Context, inHistory: "it" | "this chore" = "it"): Part =>
   scope === "chore" ? { text: inHistory } : b(event.title ?? "a chore")
 const samePerson = (one: ActivityPerson | null, other: ActivityPerson | null) =>
-  Boolean(one?.userId && one.userId === other?.userId)
+  Boolean(one?.key && one.key === other?.key)
 
 function peopleChange(event: ActivityEvent): FromTo | null {
   const people = find(event, "people")
@@ -246,8 +246,12 @@ function renamed(event: ActivityEvent, field = "title"): FromTo | null {
     : null
 }
 
-const awayDays = (event: ActivityEvent, side: "from" | "to") =>
-  dayRange(find(event, "startsOn")?.[side], find(event, "endsOn")?.[side])
+/** The last day away; none for "Until I'm back", which stores only the longest it can last. */
+const awayEnd = (event: ActivityEvent, side: "from" | "to") =>
+  find(event, "untilBack")?.[side] === "true" ? null : find(event, "endsOn")?.[side]
+
+export const awayDays = (event: ActivityEvent, side: "from" | "to") =>
+  dayRange(find(event, "startsOn")?.[side], awayEnd(event, side))
 
 function awayChange(event: ActivityEvent): Pick<Wording, "detail" | "change"> {
   const starts = find(event, "startsOn")
@@ -266,7 +270,9 @@ function awayChange(event: ActivityEvent): Pick<Wording, "detail" | "change"> {
       },
     }
   }
-  if (ends) return { change: { from: until(ends.from), to: until(ends.to) } }
+  if (ends) {
+    return { change: { from: until(awayEnd(event, "from")), to: until(awayEnd(event, "to")) } }
+  }
   return {}
 }
 
@@ -777,11 +783,12 @@ export function rowWording(row: ActivityRow, timeZone: string, scope: Scope): Wo
   if (row.events.length === 1 || !entry) return single
   const [verb, things, after = ""] = entry.many
   const chores = new Set(row.events.map((each) => each.choreId))
-  // Several turns of one chore aren't several chores.
+  // Several turns of one chore aren't several chores, and an event can cover more than one turn.
+  const turns = row.events.reduce((sum, each) => sum + (each.turns ?? 1), 0)
   const count =
     things === "chores" && chores.size === 1
-      ? [b(`${row.events.length} turns`), " of ", chore({ event, timeZone, scope })]
-      : [b(`${row.events.length} ${things}`)]
+      ? [b(`${turns} turns`), " of ", chore({ event, timeZone, scope })]
+      : [b(`${things === "chores" ? chores.size : row.events.length} ${things}`)]
   return {
     icon: single.icon,
     sentence: say(actor(event), ` ${verb} `, ...count, ...(after ? [after] : [])),

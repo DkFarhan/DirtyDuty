@@ -8,6 +8,8 @@ export type LoadedActivity = { rows: ActivityRow[]; nextCursor: string | null }
 export type ActivityVisit = {
   householdId: string
   filters: ActivityFilters
+  /** The search box, which can be ahead of the filters. */
+  typed: string
   loaded: LoadedActivity | null
   /** Groups showing all their events, by row. */
   opened: string[]

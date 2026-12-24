@@ -4,7 +4,6 @@ import com.dirtyduty.app.dto.activity.ActivityPageResponse.Cause;
 import com.dirtyduty.app.dto.activity.ActivityPageResponse.Change;
 import com.dirtyduty.app.dto.activity.ActivityPageResponse.Event;
 import com.dirtyduty.app.dto.activity.ActivityPageResponse.Person;
-import com.dirtyduty.app.service.MemberNames;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -49,8 +48,13 @@ record StoredActivity(
 
   /** As the cause of what DirtyDuty did in the same action. */
   Cause asCause(Map<UUID, Person> people) {
+    JsonNode changes = details.path("changes");
+    // "Until I'm back" also stores the longest it can last, which isn't a day they chose.
+    boolean openEnded = changes.path("untilBack").path("to").asBoolean(false);
     return new Cause(
-        type, person(subjectId(), people), day(details.path("changes").path("endsOn").path("to")));
+        type,
+        person(subjectId(), people),
+        openEnded ? null : day(changes.path("endsOn").path("to")));
   }
 
   void collectPeople(Set<UUID> ids) {
@@ -144,7 +148,7 @@ record StoredActivity(
   }
 
   private static Person person(UUID id, Map<UUID, Person> people) {
-    return id == null ? null : people.getOrDefault(id, new Person(null, MemberNames.FORMER_MEMBER));
+    return id == null ? null : people.get(id);
   }
 
   private static Person one(JsonNode value, Map<UUID, Person> people) {

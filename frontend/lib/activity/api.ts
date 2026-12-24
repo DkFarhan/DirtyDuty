@@ -13,7 +13,8 @@ export const ACTIVITY_CATEGORIES = [
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number]
 
 /** {@link userId} is null for a deleted account, whose name is "Former member". */
-export type ActivityPerson = { userId: string | null; name: string }
+/** `key` says whether two people of a page are the same one, deleted accounts included. */
+export type ActivityPerson = { userId: string | null; name: string; key: string }
 
 /** One changed field: two texts, two lists of people, or (hidden) only that it changed. */
 export type ActivityChange = {

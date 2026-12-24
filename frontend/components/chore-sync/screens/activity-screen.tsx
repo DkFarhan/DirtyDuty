@@ -69,7 +69,7 @@ function HouseholdActivity({
   })
   const [filters, setFilters] = useState<ActivityFilters>(kept?.filters ?? NO_FILTERS)
   /** What the search box says; the filters take it once typing pauses. */
-  const [typed, setTyped] = useState(filters.search)
+  const [typed, setTyped] = useState(kept?.typed ?? filters.search)
   const [opened, setOpened] = useState<string[]>(kept?.opened ?? [])
   const [sheet, setSheet] = useState<"person" | "type" | "date" | null>(null)
   const [details, setDetails] = useState<ActivityRow | null>(null)
@@ -84,8 +84,10 @@ function HouseholdActivity({
 
   const forbidden = failure === "forbidden"
   useEffect(() => {
-    if (forbidden) void onForbidden().catch(() => undefined)
-  }, [forbidden, onForbidden])
+    if (!forbidden) return
+    keepActivity(null)
+    void onForbidden().catch(() => undefined)
+  }, [forbidden, keepActivity, onForbidden])
 
   useEffect(() => {
     if (typed === filters.search) return
@@ -315,6 +317,7 @@ function HouseholdActivity({
             keepActivity({
               householdId,
               filters,
+              typed,
               loaded,
               opened,
               scrollTop: scrollerOf(topRef.current).scrollTop,

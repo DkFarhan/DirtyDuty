@@ -384,7 +384,8 @@ class ActivityFeedIntegrationTest {
 
     assertThat(page(null).rows())
         .extracting(row -> row.events().getFirst().actor())
-        .containsExactly(null, new Person(null, "Former member"), new Person(ana, "Ana Maria"));
+        .containsExactly(
+            null, new Person(null, "Former member", "former-1"), new Person(ana, "Ana Maria"));
     ActivityPeopleResponse people = feed.people(household, auth(owner));
     assertThat(people.people())
         .extracting(ActivityPeopleResponse.Choice::name)
@@ -473,6 +474,43 @@ class ActivityFeedIntegrationTest {
         .hasSize(3)
         .extracting(Event::cause)
         .containsOnlyNulls();
+  }
+
+  @Test
+  void deletedAccountsAreToldApartWithoutTheirIds() {
+    event(
+        ana,
+        "CHORE_COMPLETED",
+        null,
+        start,
+        """
+        {"v":1,"title":"Bins","creditedTo":["%s"],"assignees":["%s"]}"""
+            .formatted(ana, ben));
+    jdbc.update("UPDATE users SET account_status='DELETED' WHERE id IN (?, ?)", ana, ben);
+
+    Event done = page(null).rows().getFirst().events().getFirst();
+    assertThat(done.actor().userId()).isNull();
+    assertThat(done.creditedTo()).containsExactly(done.actor());
+    assertThat(done.assignees().getFirst().name()).isEqualTo("Former member");
+    assertThat(done.assignees()).doesNotContain(done.actor());
+  }
+
+  @Test
+  void anOpenEndedAbsenceHasNoReturnDay() {
+    UUID action = UUID.randomUUID();
+    event(
+        ana,
+        "AWAY_SET",
+        action,
+        start,
+        """
+        {"v":1,"userId":"%s","changes":{"untilBack":{"from":null,"to":true},
+         "endsOn":{"from":null,"to":"2027-03-24"}}}"""
+            .formatted(ana));
+    event(null, "TURN_SKIPPED", action, start.plusSeconds(1), titled("Bins"));
+
+    assertThat(page(null).rows().getFirst().events().getFirst().cause())
+        .isEqualTo(new Cause("AWAY_SET", new Person(ana, "Anabel"), null));
   }
 
   // ---- Helpers ----------------------------------------------------------------------------------

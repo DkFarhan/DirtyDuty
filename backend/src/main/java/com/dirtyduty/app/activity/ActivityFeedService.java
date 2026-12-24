@@ -534,17 +534,25 @@ public class ActivityFeedService {
     events.forEach(event -> event.collectPeople(ids));
     Map<UUID, Person> people = new HashMap<>();
     jdbc.query(
-        "SELECT u.id, u.account_status, "
-            + PERSON_NAME
-            + " AS name FROM household_memberships m JOIN users u ON u.id=m.user_id"
+        "SELECT u.id, u.account_status, u.display_name AS name"
+            + " FROM household_memberships m JOIN users u ON u.id=m.user_id"
             + " WHERE m.household_id=? AND u.id = ANY (?::uuid[])",
         rs -> {
           UUID id = rs.getObject("id", UUID.class);
-          boolean deleted = "DELETED".equals(rs.getString("account_status"));
-          people.put(id, new Person(deleted ? null : id, rs.getString("name")));
+          if (!"DELETED".equals(rs.getString("account_status"))) {
+            people.put(id, new Person(id, rs.getString("name")));
+          }
         },
         householdId,
         array(ids.stream().map(UUID::toString).toList()));
+    // Deleted accounts are numbered, so the same one can be told from another without its id.
+    int former = 0;
+    for (UUID id : ids) {
+      if (!people.containsKey(id)) {
+        former++;
+        people.put(id, new Person(null, MemberNames.FORMER_MEMBER, "former-" + former));
+      }
+    }
     return people;
   }
 

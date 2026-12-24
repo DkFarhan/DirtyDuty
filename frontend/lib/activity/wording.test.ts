@@ -13,9 +13,9 @@ import {
 } from "./wording"
 
 const ZONE = "America/Halifax"
-const farhan = { userId: "f", name: "Farhan" }
-const salman = { userId: "s", name: "Salman" }
-const nadia = { userId: "n", name: "Nadia" }
+const farhan = { userId: "f", name: "Farhan", key: "f" }
+const salman = { userId: "s", name: "Salman", key: "s" }
+const nadia = { userId: "n", name: "Nadia", key: "n" }
 
 function event(type: string, extra: Partial<ActivityEvent> = {}): ActivityEvent {
   return {
@@ -146,6 +146,16 @@ const LINES: Record<ActivityType, [Partial<ActivityEvent>, string][]> = {
     ],
   ],
   AWAY_CHANGED: [
+    [
+      {
+        subject: farhan,
+        changes: [
+          change("endsOn", "2026-12-28", "2027-03-24"),
+          change("untilBack", "false", "true"),
+        ],
+      },
+      "Farhan changed the away dates | Until Dec 28 → Until they’re back",
+    ],
     [
       { subject: farhan, changes: [change("endsOn", "2026-12-28", "2026-12-30")] },
       "Farhan changed the away dates | Until Dec 28 → Until Dec 30",
@@ -442,10 +452,34 @@ describe("activity wording", () => {
       )
     expect(of(["a", "b"])).toBe("Farhan reassigned 2 chores")
     expect(of(["a", "a", "a"])).toBe("Farhan reassigned 3 turns of Bins")
+    expect(of(["a", "a", "b"])).toBe("Farhan reassigned 2 chores")
+    const [three, four] = [3, 4].map((turns) =>
+      event("TURN_REASSIGNED", { ...bins, actor: null, turns }),
+    )
+    const row = { id: "r", events: [three, four] }
+    expect(sentenceText(rowWording(row, ZONE, "household").sentence)).toBe(
+      "DirtyDuty reassigned 7 turns of Bins",
+    )
+  })
+
+  it("tells deleted accounts apart", () => {
+    const former = (key: string) => ({ userId: null, name: "Former member", key })
+    const by = (assignee: string) =>
+      line(
+        event("CHORE_COMPLETED", {
+          ...bins,
+          actor: former("former-1"),
+          creditedTo: [former("former-1")],
+          assignees: [former(assignee)],
+        }),
+      )
+    expect(by("former-1")).toBe("Former member completed Bins")
+    expect(by("former-2")).toBe("Former member completed Bins for Former member")
   })
 
   it("counts the people who don't fit", () => {
-    const named = (...names: string[]) => joinNames(names.map((name) => ({ userId: name, name })))
+    const named = (...names: string[]) =>
+      joinNames(names.map((name) => ({ userId: name, name, key: name })))
     expect(named("Farhan", "Salman", "Nadia")).toBe("Farhan, Salman and Nadia")
     expect(named("Farhan", "Salman", "Nadia", "Ana")).toBe("Farhan, Salman and 2 more")
     expect(named("Muhammad Abdur-Rahman", "Alexandrina Cunningham", "Nadia")).toBe(

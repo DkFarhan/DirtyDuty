@@ -411,8 +411,9 @@ export function AdminScreen({
                           const buttonBounds = event.currentTarget.getBoundingClientRect()
                           const availableAbove = buttonBounds.top
                           const availableBelow = window.innerHeight - buttonBounds.bottom
+                          // Five items of 44px and their padding.
                           setOpenMenuPlacement(
-                            availableBelow < 184 && availableAbove > availableBelow
+                            availableBelow < 240 && availableAbove > availableBelow
                               ? "above"
                               : "below",
                           )

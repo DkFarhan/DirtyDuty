@@ -79,8 +79,16 @@ public record ActivityPageResponse(List<Row> rows, String nextCursor, ChoreSumma
       List<Person> toPeople,
       boolean hidden) {}
 
-  /** {@code userId} is null for a deleted account, whose name is "Former member". */
-  public record Person(UUID userId, String name) {}
+  /**
+   * {@code userId} is null for a deleted account, whose name is "Former member". {@code key} tells
+   * whether two people of one page are the same person, deleted accounts included; it means nothing
+   * beyond that page.
+   */
+  public record Person(UUID userId, String name, String key) {
+    public Person(UUID userId, String name) {
+      this(userId, name, userId.toString());
+    }
+  }
 
   /** What a history's header says about its chore. */
   public record ChoreSummary(

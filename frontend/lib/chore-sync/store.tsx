@@ -264,7 +264,7 @@ interface ChoreSyncContextValue {
    * Activity's search, filters, list and scroll position, kept (in memory only) while a chore's
    * history is open on top of it, and gone once Activity is left.
    */
-  keepActivity: (visit: ActivityVisit) => void
+  keepActivity: (visit: ActivityVisit | null) => void
   keptActivity: () => ActivityVisit | null
   pendingAccountDeletionUserId: string | null
   /** The trophy case's open tab. */
@@ -575,7 +575,7 @@ export function ChoreSyncProvider({
     [show],
   )
 
-  const keepActivity = useCallback((visit: ActivityVisit) => {
+  const keepActivity = useCallback((visit: ActivityVisit | null) => {
     activityVisit.current = visit
   }, [])
   const keptActivity = useCallback(() => activityVisit.current, [])

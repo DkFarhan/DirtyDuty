@@ -21,7 +21,7 @@ vi.mock("@/lib/household/household-context", async (importOriginal) => {
   }
 })
 
-const farhan = { userId: "f", name: "Farhan" }
+const farhan = { userId: "f", name: "Farhan", key: "f" }
 
 function event(id: string, title: string, extra: Partial<ActivityEvent> = {}): ActivityEvent {
   return {
@@ -224,8 +224,13 @@ describe("the Activity screen", () => {
     page.mockResolvedValue(pageOf([[event("a", "Bins")]], "next"))
     open()
     await screen.findByRole("button", { name: /^Farhan completed Bins/ })
+    // A refresh from just before is still on its way.
+    let lateRefresh: (page: ActivityPage) => void = () => {}
+    page.mockReturnValueOnce(new Promise((resolve) => (lateRefresh = resolve)))
+    fireEvent.focus(window)
     page.mockRejectedValue(new ApiError("No", 403, "forbidden"))
     await act(async () => reachEnd())
+    await act(async () => lateRefresh(pageOf([[event("a", "Bins")]])))
     vi.unstubAllGlobals()
 
     expect(screen.getByText("Only owners and admins can see this")).toBeTruthy()
@@ -241,6 +246,8 @@ describe("the Activity screen", () => {
     type("bins")
     await screen.findByText("1 result")
     click(/^Farhan completed Bins/)
+    // Typed just before leaving, not searched yet.
+    type("bins and")
     click("See this chore’s history")
     expect(await screen.findByText("Archived")).toBeTruthy()
     expect(await screen.findByRole("button", { name: /^Farhan completed it/ })).toBeTruthy()
@@ -249,7 +256,7 @@ describe("the Activity screen", () => {
     click("Back")
     // Shown at once, from what was loaded.
     expect(screen.getByText("1 result")).toBeTruthy()
-    expect(screen.getByRole("searchbox")).toHaveProperty("value", "bins")
+    expect(screen.getByRole("searchbox")).toHaveProperty("value", "bins and")
 
     click("Back")
     click("On household")

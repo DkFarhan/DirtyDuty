@@ -57,7 +57,8 @@ export function useActivityList({
     (key: string, cause: unknown, older: boolean) => {
       const now = current.current
       if (cause instanceof ApiError && cause.kind === "forbidden") {
-        // Whatever is on screen isn't theirs to see any more.
+        // Whatever is on screen isn't theirs to see any more, nor is a refresh sent before this.
+        firstPages.current += 1
         store({ key, loaded: null, failure: "forbidden", older: "idle" })
       } else if (older) {
         store({ ...now, older: "failed" })

@@ -7,6 +7,7 @@ import {
 import type { ActivityCategory, ActivityEvent, ActivityRow } from "./api"
 import { allNames, dayRange, describeChanges, find, POST_TYPES, type FieldChange } from "./fields"
 import {
+  awayDays,
   automaticReason,
   CATEGORY_WORDS,
   closedReason,
@@ -125,9 +126,9 @@ function factsOf(event: ActivityEvent, timeZone: string) {
     if (type !== "REQUEST_ACCEPTED") add("Asked", event.asked?.name ?? "Everyone")
   }
   if (type === "AWAY_SET") {
-    add("Dates", dayRange(find(event, "startsOn")?.to, find(event, "endsOn")?.to))
+    add("Dates", awayDays(event, "to"))
   } else if (type === "AWAY_CANCELLED") {
-    add("Dates", dayRange(find(event, "startsOn")?.from, find(event, "endsOn")?.from))
+    add("Dates", awayDays(event, "from"))
   }
   add("List", event.type.startsWith("ITEM_") ? event.listTitle : null)
   if (type.startsWith("POST_") && !event.awayNotice && !find(event, "type")) {
