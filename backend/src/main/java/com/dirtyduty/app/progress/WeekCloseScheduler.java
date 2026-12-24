@@ -1,5 +1,6 @@
 package com.dirtyduty.app.progress;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import java.time.Duration;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -90,6 +91,7 @@ public class WeekCloseScheduler {
               } catch (RuntimeException exception) {
                 log.warn("Monthly close failed: {}", exception.getClass().getSimpleName());
                 log.debug("Monthly close failure", exception);
+                OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
               }
               return weeks;
             });
@@ -115,18 +117,20 @@ public class WeekCloseScheduler {
     } catch (RuntimeException exception) {
       log.warn("Monday recap pushes failed: {}", exception.getClass().getSimpleName());
       log.debug("Monday recap push failure", exception);
+      OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
     }
     try {
       progressPushes.sendStreakRisks();
     } catch (RuntimeException exception) {
       log.warn("Streak-at-risk pushes failed: {}", exception.getClass().getSimpleName());
       log.debug("Streak-at-risk push failure", exception);
+      OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
     }
   }
 
   private void runSafely() {
     try {
-      run();
+      OpsSignals.shared().track(OpsSignals.Job.WEEK_CLOSE, this::run);
     } catch (RuntimeException exception) {
       log.warn("Weekly close failed: {}", exception.getClass().getSimpleName());
       log.debug("Weekly close failure", exception);

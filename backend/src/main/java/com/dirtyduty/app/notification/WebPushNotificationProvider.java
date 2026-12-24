@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -289,12 +290,14 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
         int status = send(subscription, payload);
         if (status >= 200 && status < 300) {
           results.add(new TargetResult(subscription.id(), "SENT", null, true, false));
+          OpsSignals.shared().count(OpsSignals.Event.PUSH_SENT);
         } else if (status == 404 || status == 410) {
           results.add(new TargetResult(subscription.id(), "CANCELLED", "GONE", false, true));
         } else {
           results.add(
               new TargetResult(subscription.id(), "FAILED", "PROVIDER_REJECTED", false, false));
           logger.warn("Web Push target delivery was rejected (HTTP {}).", status);
+          OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
         }
       } catch (IOException
           | GeneralSecurityException
@@ -302,6 +305,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
           | ExecutionException exception) {
         results.add(new TargetResult(subscription.id(), "FAILED", "PROVIDER_ERROR", false, false));
         logger.warn("Web Push target delivery failed (provider error).");
+        OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
       } catch (InterruptedException exception) {
         Thread.currentThread().interrupt();
         results.add(new TargetResult(subscription.id(), "FAILED", "INTERRUPTED", false, false));

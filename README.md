@@ -42,6 +42,8 @@ The deployment file contains:
   case-insensitive) that see the owner-only Insights page in Profile. Empty means
   nobody; anyone else gets 404 from `/api/insights/*`. Not a secret, but keep it
   out of logs and support requests like the rest of the file.
+- `OPS_ALERT_EMAILS`: who gets the operational alerts below (comma-separated).
+  Empty means the `INSIGHTS_ADMIN_EMAILS`; with both empty, alerts are off.
 
 The production Compose file deliberately fails if the database password or
 either image reference is missing. For a new database choose a unique generated
@@ -63,6 +65,41 @@ Spring Session expires sessions after 30 days without activity by default
 the cookie does not impose the same 30-day absolute limit as the sliding server
 timeout. The server-side session remains authoritative; adjust the cookie
 lifetime only if accepting a different browser-persistence safety limit.
+
+#### Operational alerts
+
+The backend checks itself every five minutes and emails the owner through the
+app's mail server when something needs a look:
+
+- **Disk**: the disk that holds the container is 80% full, and again at 90%.
+  The email also gives the database size.
+- **Security counts**: unusually many wrong passwords, held-back sign-ins,
+  requests over a rate limit, refused requests or content security policy
+  reports within an hour.
+- **Scheduled jobs**: the notification scheduler, the weekly close, the usage
+  rollup or a daily cleanup failed (for one household is enough), or hasn't
+  finished in its usual time (15 minutes, 2 hours, and 26 hours for the daily
+  ones).
+- **Pushes**: more than half failed within an hour.
+
+There is at most one email per kind of alert every six hours. Counts live in
+memory, so a restart resets them and may repeat an email. The emails hold numbers
+and job names only. The checks run on the same thread as the jobs, so they can't
+report a job that hangs, or a backend that is down.
+
+Optional settings, each with its default:
+
+| Variable | Default | Alerts from |
+| --- | --- | --- |
+| `OPS_ALERT_DISK_PERCENT` | 80 | disk use, in percent, of the first alert |
+| `OPS_ALERT_DISK_CRITICAL_PERCENT` | 90 | disk use, in percent, of the second alert |
+| `OPS_ALERT_LOGIN_FAILURES` | 200 | wrong passwords an hour |
+| `OPS_ALERT_LOGIN_THROTTLES` | 100 | sign-ins held back an hour |
+| `OPS_ALERT_RATE_LIMITED` | 500 | requests over a rate limit an hour |
+| `OPS_ALERT_ACCESS_DENIED` | 500 | refused requests an hour |
+| `OPS_ALERT_CSP_REPORTS` | 1000 | content security policy reports an hour |
+| `OPS_ALERT_PUSH_MINIMUM` | 20 | pushes an hour before a failure rate over half alerts |
+| `OPS_ALERT_CHECK_DELAY` | 300000 | milliseconds between checks |
 
 ## Optional authentication providers
 

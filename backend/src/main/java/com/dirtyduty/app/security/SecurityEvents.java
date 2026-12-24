@@ -1,5 +1,6 @@
 package com.dirtyduty.app.security;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,17 +21,21 @@ public final class SecurityEvents {
   /** A wrong password at sign-in or at a password re-check (e.g. before deleting the account). */
   public static void authenticationFailed() {
     log.warn("event=auth.failure");
+    OpsSignals.shared().count(OpsSignals.Event.LOGIN_FAILED);
   }
 
   public static void loginThrottled() {
     log.warn("event=login.throttled");
+    OpsSignals.shared().count(OpsSignals.Event.LOGIN_THROTTLED);
   }
 
   public static void rateLimited(String rule) {
     log.warn("event=rate.limited rule={}", rule);
+    OpsSignals.shared().count(OpsSignals.Event.RATE_LIMITED);
   }
 
   public static void accessDenied(String path) {
     log.warn("event=access.denied path={}", path);
+    OpsSignals.shared().count(OpsSignals.Event.ACCESS_DENIED);
   }
 }
