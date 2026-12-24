@@ -16,6 +16,13 @@ dc() { sudo docker compose -p dirtyduty -f docker-compose.production.yml --env-f
 
 Takes the patch releases (security fixes) for 17. About 10–30 s of API downtime.
 
+Latest 17 release when this was written (2026-12-24), as a multi-platform tag and digest:
+
+`postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325`
+
+Check for a newer one with `docker buildx imagetools inspect postgres:17-alpine`. After step 2 below,
+`dc exec -T postgres postgres --version` must show that version.
+
 ```bash
 # 1. Fresh backup (variables expand inside the container), then check it.
 umask 077

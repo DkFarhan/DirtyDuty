@@ -90,6 +90,7 @@ class HouseholdControllerIntegrationTest {
   @Autowired private UserRepository userRepository;
 
   @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private com.dirtyduty.app.SchemaOwnerDatabase schemaOwner;
   @Autowired private com.dirtyduty.app.progress.WeekSnapshotReader weekSnapshots;
 
   @Autowired private MembershipExitCleanupService membershipExitCleanupService;
@@ -1344,6 +1345,7 @@ class HouseholdControllerIntegrationTest {
     UUID userId = UUID.randomUUID();
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     OffsetDateTime retryAt = now.plusMinutes(2).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    jdbcTemplate = schemaOwner.jdbc();
     jdbcTemplate.execute("CREATE SCHEMA " + schema);
     try {
       var dataSource = Objects.requireNonNull(jdbcTemplate.getDataSource());

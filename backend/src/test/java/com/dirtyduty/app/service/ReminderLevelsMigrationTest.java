@@ -3,6 +3,7 @@ package com.dirtyduty.app.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dirtyduty.app.SchemaOwnerDatabase;
 import com.dirtyduty.app.notification.WebPushClient;
 import java.util.List;
 import java.util.Objects;
@@ -24,13 +25,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
       "app.chores.generation.enabled=false"
     })
 class ReminderLevelsMigrationTest {
-  @Autowired private JdbcTemplate jdbc;
+  @Autowired private SchemaOwnerDatabase schemaOwner;
+  private JdbcTemplate jdbc;
   @MockitoBean private WebPushClient webPushClient;
 
   private String schema;
 
   @Test
   void v30WidensTheModesSeedsTheRulesAndKeepsExistingChoresOnFull() {
+    jdbc = schemaOwner.jdbc();
     schema = "reminder_levels_upgrade_" + UUID.randomUUID().toString().replace("-", "");
     jdbc.execute("CREATE SCHEMA " + schema);
     try {

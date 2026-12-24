@@ -112,6 +112,24 @@ jobs:
         working-directory: backend
         run: ./mvnw -B spotless:check
 
+      # The tests below then run as production does after the runbook: the app as dirtyduty_app,
+      # Flyway as dirtyduty_migrator. The migration check and the e2e job keep the single user.
+      - name: Create the least-privilege database roles
+        run: |
+          app="$(openssl rand -hex 32)" && migrator="$(openssl rand -hex 32)"
+          echo "::add-mask::$app" && echo "::add-mask::$migrator"
+          export PGHOST=localhost PGUSER="$DB_USERNAME" PGPASSWORD="$DB_PASSWORD" PGDATABASE=dirtyduty_ci
+          DB_APP_PASSWORD="$app" DB_MIGRATOR_PASSWORD="$migrator" \
+            psql -X -f scripts/db/least-privilege-roles.sql
+          # Only for the tests of single migrations, which build a schema of their own.
+          psql -X -c 'GRANT CREATE ON DATABASE dirtyduty_ci TO dirtyduty_migrator'
+          {
+            echo "DB_APP_USER=dirtyduty_app"
+            echo "DB_APP_PASSWORD=$app"
+            echo "DB_MIGRATOR_USER=dirtyduty_migrator"
+            echo "DB_MIGRATOR_PASSWORD=$migrator"
+          } >> "$GITHUB_ENV"
+
       - name: Build and verify backend
         working-directory: backend
         # A test that fails and then passes on its one re-run is reported as a flake (listed in the

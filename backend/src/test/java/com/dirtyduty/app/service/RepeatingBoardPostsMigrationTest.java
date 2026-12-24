@@ -2,6 +2,7 @@ package com.dirtyduty.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dirtyduty.app.SchemaOwnerDatabase;
 import com.dirtyduty.app.notification.WebPushClient;
 import java.util.Objects;
 import java.util.UUID;
@@ -24,7 +25,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
       "app.chores.generation.enabled=false"
     })
 class RepeatingBoardPostsMigrationTest {
-  @Autowired private JdbcTemplate jdbc;
+  @Autowired private SchemaOwnerDatabase schemaOwner;
+  private JdbcTemplate jdbc;
   @MockitoBean private WebPushClient webPushClient;
 
   private String schema;
@@ -32,6 +34,7 @@ class RepeatingBoardPostsMigrationTest {
   @Test
   void v53BackfillsGroupedNoticesFromLastErrorAndDropsTheInviteAcceptedTemplate() {
     schema = "repeating_posts_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+    jdbc = schemaOwner.jdbc();
     jdbc.execute("CREATE SCHEMA " + schema);
     try {
       migrate("52");

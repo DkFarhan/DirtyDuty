@@ -4,8 +4,9 @@ spring:
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/dirtyduty}
-    username: ${DB_USERNAME:dirtyduty_user}
-    password: ${DB_PASSWORD:dirtyduty_dev_password}
+    # The running app's role; without one, the same user as the migrations.
+    username: ${DB_APP_USER:${DB_USERNAME:dirtyduty_user}}
+    password: ${DB_APP_PASSWORD:${DB_PASSWORD:dirtyduty_dev_password}}
 
   jpa:
     hibernate:
@@ -14,6 +15,8 @@ spring:
 
   flyway:
     enabled: true
+    user: ${DB_MIGRATOR_USER:${DB_USERNAME:dirtyduty_user}}
+    password: ${DB_MIGRATOR_PASSWORD:${DB_PASSWORD:dirtyduty_dev_password}}
 
   session:
     store-type: jdbc

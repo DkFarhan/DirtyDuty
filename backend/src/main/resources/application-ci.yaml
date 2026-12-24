@@ -1,8 +1,8 @@
 spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/dirtyduty_ci}
-    username: ${DB_USERNAME:dirtyduty_ci_user}
-    password: ${DB_PASSWORD:dirtyduty_ci_password}
+    username: ${DB_APP_USER:${DB_USERNAME:dirtyduty_ci_user}}
+    password: ${DB_APP_PASSWORD:${DB_PASSWORD:dirtyduty_ci_password}}
     hikari:
       maximum-pool-size: 8
       minimum-idle: 0
@@ -12,6 +12,8 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+    user: ${DB_MIGRATOR_USER:${DB_USERNAME:dirtyduty_ci_user}}
+    password: ${DB_MIGRATOR_PASSWORD:${DB_PASSWORD:dirtyduty_ci_password}}
   session:
     store-type: jdbc
     jdbc:
