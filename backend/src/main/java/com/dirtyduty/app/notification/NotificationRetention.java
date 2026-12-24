@@ -50,6 +50,7 @@ public class NotificationRetention {
 
   private int inBatches(IntSupplier batch) {
     int total = 0;
+    PessimisticLockingFailureException failure = null;
     for (int i = 0; i < MAX_BATCHES; i++) {
       Integer deleted;
       try {
@@ -57,13 +58,17 @@ public class NotificationRetention {
       } catch (PessimisticLockingFailureException exception) {
         // Deleting a group's leader also updates the rest of the group, which an account deletion
         // may hold: PostgreSQL ended this batch to break the deadlock. The next one tries again.
+        failure = exception;
         continue;
       }
+      failure = null;
       int count = deleted == null ? 0 : deleted;
       total += count;
       // Until nothing is left, not until a short batch: deleting a group's leader frees the rest.
       if (count == 0) break;
     }
+    // Still blocked at the end: the job reports a failure instead of a clean run.
+    if (failure != null) throw failure;
     return total;
   }
 

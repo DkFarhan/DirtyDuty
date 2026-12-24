@@ -7,6 +7,7 @@ import { ChoreSyncProvider, useChoreSync } from "@/lib/chore-sync/store"
 import { notificationResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import type { Notification, NotificationPage, WaitingRequest } from "@/lib/notifications/api"
 import { notificationApi } from "@/lib/notifications/api"
+import { mergeFirstPage } from "./notifications/notification-list"
 import { NotificationsScreen } from "./screens/notifications-screen"
 
 const household = vi.hoisted(() => ({ select: vi.fn() }))
@@ -180,6 +181,31 @@ describe("notifications", () => {
     await comeBack()
     await waitFor(() => expect(countsRefreshed()).toBe(before + 1))
     expect(screen.getByText("1 new")).toBeTruthy()
+  })
+
+  it("counts one that arrived once, also when marking it read fails first", async () => {
+    const a = note("a", "2026-12-24T12:00:00Z")
+    page.mockResolvedValueOnce(pageOf([a]))
+    open()
+    await waitFor(() => expect(readUpTo).toHaveBeenCalledOnce())
+    page.mockResolvedValue(
+      pageOf([note("b", "2026-12-24T13:00:00Z"), { ...a, readAt: READ_AT }], { newCount: 1 }),
+    )
+    readUpTo.mockRejectedValueOnce(new ApiError("Offline.", null, "network"))
+    await comeBack()
+    await waitFor(() => expect(readUpTo).toHaveBeenCalledTimes(2))
+    await comeBack()
+    await waitFor(() => expect(readUpTo).toHaveBeenCalledTimes(3))
+    expect(screen.getByText("2 new")).toBeTruthy()
+  })
+
+  it("shows one that was delivered again only at the top", () => {
+    const [a, b, c] = ["a", "b", "c"].map((id) => note(id, "2026-12-24T12:00:00Z"))
+    const merged = mergeFirstPage(
+      { items: [a, b, c], nextCursor: null },
+      { items: [c, a], nextCursor: "next" },
+    )
+    expect(merged.items.map((item) => item.id)).toEqual([c.id, a.id, b.id])
   })
 
   it("refreshes in the foreground: new ones on top, older pages kept", async () => {

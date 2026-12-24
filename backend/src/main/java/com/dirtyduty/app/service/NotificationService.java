@@ -223,7 +223,8 @@ public class NotificationService {
 
   /**
    * Whether what a notification opens is still there. Only records can go: one that opens a screen
-   * (a household update, a recap) always has it.
+   * (a household update, a recap) always has it. A Board post or list is gone for someone who is no
+   * longer in its household, as on the Board itself.
    */
   @Transactional(readOnly = true)
   public boolean targetAvailable(UUID notificationId, Authentication authentication) {
@@ -232,9 +233,15 @@ public class NotificationService {
             """
                 SELECT CASE
                     WHEN n.reference_type='BOARD_POST' THEN EXISTS (
-                        SELECT 1 FROM board_posts p WHERE p.id=n.reference_id)
+                        SELECT 1 FROM board_posts p
+                        JOIN household_memberships m ON m.household_id=p.household_id
+                          AND m.user_id=n.recipient_user_id AND m.status='ACTIVE'
+                        WHERE p.id=n.reference_id)
                     WHEN n.reference_type='BOARD_LIST' THEN EXISTS (
-                        SELECT 1 FROM board_lists l WHERE l.id=n.reference_id)
+                        SELECT 1 FROM board_lists l
+                        JOIN household_memberships m ON m.household_id=l.household_id
+                          AND m.user_id=n.recipient_user_id AND m.status='ACTIVE'
+                        WHERE l.id=n.reference_id AND l.archived_at IS NULL)
                     WHEN n.type IN ('REQUEST_HANDOFF_ASK', 'REQUEST_SWAP_ASK', 'REQUEST_UNCLAIMED')
                         THEN EXISTS (
                         SELECT 1 FROM chore_requests r

@@ -240,6 +240,28 @@ class NotificationListAndRetentionIntegrationTest {
     assertThat(notifications.targetAvailable(aboutRequest, auth(ana))).isFalse();
   }
 
+  @Test
+  void aRemovedListOrAFormerHouseholdsBoardIsGone() {
+    UUID post = board.create(householdId, headsUp("Hot water off"), auth(ana)).id();
+    UUID list = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO board_lists (id, household_id, name, created_by_user_id) VALUES (?, ?, ?, ?)",
+        list,
+        householdId,
+        "Shopping",
+        ana);
+    UUID aboutPost = delivered(ben, now, "BOARD_POST_NEW", "BOARD_POST", post);
+    UUID aboutList = delivered(ben, now, "BOARD_LIST_NEEDED_TODAY", "BOARD_LIST", list);
+    assertThat(notifications.targetAvailable(aboutList, auth(ben))).isTrue();
+
+    jdbc.update("UPDATE board_lists SET archived_at=NOW() WHERE id=?", list);
+    assertThat(notifications.targetAvailable(aboutList, auth(ben))).isFalse();
+
+    jdbc.update(
+        "UPDATE household_memberships SET status='LEFT', left_at=NOW() WHERE user_id=?", ben);
+    assertThat(notifications.targetAvailable(aboutPost, auth(ben))).isFalse();
+  }
+
   // ---- Cleanup ---------------------------------------------------------------------------------
 
   @Test

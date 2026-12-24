@@ -33,6 +33,8 @@ type Loaded = {
   nextCursor: string | null
   waiting: WaitingRequest[]
   newCount: number
+  /** How many of those this visit has marked as read. */
+  readCount: number
   /** When this visit marked things as read: rows read at one of these keep their dot. */
   readTimes: number[]
 }
@@ -73,7 +75,13 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
       try {
         const { readAt } = await notificationApi.readUpTo(page.readUpTo)
         const current = loadedRef.current
-        if (current) store({ ...current, readTimes: [...current.readTimes, Date.parse(readAt)] })
+        if (current) {
+          store({
+            ...current,
+            readCount: current.readCount + (page.newCount ?? 0),
+            readTimes: [...current.readTimes, Date.parse(readAt)],
+          })
+        }
         refreshCounts()
       } catch {
         // The counts stay, and the next open or refresh tries again.
@@ -89,15 +97,16 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
         const page = await notificationApi.page()
         if (!mounted.current) return null
         const current = loadedRef.current
-        const readTimes = current?.readTimes ?? []
+        const readCount = current?.readCount ?? 0
         const merged = current ? mergeFirstPage(current, page) : page
         const next: Loaded = {
           items: merged.items,
           nextCursor: merged.nextCursor,
           waiting: page.waiting ?? [],
-          // What was new when this visit started, plus what arrived since.
-          newCount: (current && readTimes.length > 0 ? current.newCount : 0) + (page.newCount ?? 0),
-          readTimes,
+          // What this visit already read, plus what is still unread.
+          newCount: readCount + (page.newCount ?? 0),
+          readCount,
+          readTimes: current?.readTimes ?? [],
         }
         store(next)
         setFailed(false)

@@ -479,9 +479,11 @@ export default function PrivacyPage() {
                 Retention periods may differ depending on the type of information and its purpose.
               </p>
               <p>
-                Notifications are deleted 30 days after they are delivered. One about a request that
-                is still waiting for an answer is kept until the request closes. A household&apos;s
-                activity, the record of who did what, is kept for 12 months.
+                Notifications are deleted 30 days after they are delivered, in a cleanup that runs
+                every night. One about a request that is still waiting for an answer is kept until
+                the request closes, and one that is still being sent to a device is kept until that
+                ends. A household&apos;s activity, the record of who did what, is kept for 12
+                months.
               </p>
               <p>
                 When an account or household is deleted, associated information may be removed or

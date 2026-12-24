@@ -103,6 +103,7 @@ function ScreenRouter() {
   const emailVerified = !verificationEnabled || user?.emailVerified === true
   const { pending: pendingLink } = useJoinLink()
   const { invalidate: refreshNotificationCounts } = useDataSync(notificationResource)
+  const tappedAlert = useRef<string | null>(null)
 
   // Before the query navigation below: the store tags every history entry with the signed-in
   // user, and an entry written before it knows them could not be restored by Back (effects run
@@ -137,15 +138,7 @@ function ScreenRouter() {
       params.delete("returnTo")
       params.delete("postId")
       params.delete("listId")
-      // From a tapped phone alert: that notification is read, and only that one. If this fails it
-      // stays new until Notifications is opened.
-      const notificationId = params.get("notificationId")
-      if (notificationId && isAuthenticated) {
-        void notificationApi
-          .markRead(notificationId)
-          .then(refreshNotificationCounts)
-          .catch(() => undefined)
-      }
+      tappedAlert.current = params.get("notificationId")
       params.delete("notificationId")
       const query = params.toString()
       window.history.replaceState(
@@ -154,15 +147,19 @@ function ScreenRouter() {
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
     }
-  }, [
-    isAuthenticated,
-    isLoading,
-    openBoardLists,
-    openBoardPost,
-    redirect,
-    refreshNotificationCounts,
-    screen,
-  ])
+  }, [isLoading, openBoardLists, openBoardPost, redirect, screen])
+
+  // From a tapped phone alert: that notification is read, and only that one, after signing in if
+  // needed. If this fails it stays new until Notifications is opened.
+  useEffect(() => {
+    const notificationId = tappedAlert.current
+    if (isLoading || !isAuthenticated || !notificationId) return
+    tappedAlert.current = null
+    void notificationApi
+      .markRead(notificationId)
+      .then(refreshNotificationCounts)
+      .catch(() => undefined)
+  }, [isAuthenticated, isLoading, refreshNotificationCounts])
 
   useEffect(() => {
     if (
