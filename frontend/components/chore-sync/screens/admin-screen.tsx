@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { MoreHorizontal, Plus } from "lucide-react"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { ApiError } from "@/lib/auth/api"
@@ -43,6 +43,7 @@ export function AdminScreen({
   const [busyChoreId, setBusyChoreId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [openMenuPlacement, setOpenMenuPlacement] = useState<"above" | "below">("below")
+  const openMenuRef = useRef<HTMLDivElement | null>(null)
   const [archiveChore, setArchiveChore] = useState<Chore | null>(null)
   const archiveDialogRef = useRef<HTMLElement | null>(null)
   const [managementOptions, setManagementOptions] = useState<ChoreManagementOptions | null>(null)
@@ -66,6 +67,18 @@ export function AdminScreen({
       )
     },
   )
+
+  // Before paint, so the menu never shows on one side and jumps to the other. It opens upward only
+  // when it doesn't fit below and there is more room above.
+  useLayoutEffect(() => {
+    const menu = openMenuRef.current
+    const button = menu?.parentElement?.querySelector("[data-archive-trigger]")
+    if (!menu || !button) return
+    const { top, bottom } = button.getBoundingClientRect()
+    const below = window.innerHeight - bottom
+    // 8px: the gap under the button, and a little air at the screen's edge.
+    setOpenMenuPlacement(menu.offsetHeight + 8 > below && top > below ? "above" : "below")
+  }, [openMenuId])
 
   const loadChores = useCallback(async () => {
     if (!household) {
@@ -402,24 +415,7 @@ export function AdminScreen({
                       aria-label={`Actions for ${chore.title}`}
                       data-archive-trigger={chore.id}
                       className={designStyles.moreButton}
-                      onClick={(event) => {
-                        if (openMenuId === chore.id) {
-                          setOpenMenuId(null)
-                          return
-                        }
-                        {
-                          const buttonBounds = event.currentTarget.getBoundingClientRect()
-                          const availableAbove = buttonBounds.top
-                          const availableBelow = window.innerHeight - buttonBounds.bottom
-                          // Five items of 44px and their padding.
-                          setOpenMenuPlacement(
-                            availableBelow < 240 && availableAbove > availableBelow
-                              ? "above"
-                              : "below",
-                          )
-                        }
-                        setOpenMenuId(chore.id)
-                      }}
+                      onClick={() => setOpenMenuId(openMenuId === chore.id ? null : chore.id)}
                       type="button"
                     >
                       <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
@@ -431,6 +427,7 @@ export function AdminScreen({
                         designStyles.actionMenu,
                         openMenuPlacement === "above" && designStyles.actionMenuAbove,
                       )}
+                      ref={openMenuRef}
                     >
                       <button onClick={() => editChore(chore.id)} type="button">
                         Edit

@@ -14,6 +14,7 @@ import {
   doneBy,
   eventWording,
   groupItemTitle,
+  mayBeAwayLimit,
   rowWording,
   sentenceText,
   type Wording,
@@ -148,7 +149,9 @@ function why(event: ActivityEvent) {
   if (event.type === "CHORE_PAUSED") return "Nobody is left to do it"
   if (event.type === "REQUEST_CLOSED") return closedReason(event)
   const reason = automaticReason(event)
-  const until = event.cause?.awayUntil
+  const limit =
+    event.cause?.type === "AWAY_CHANGED" && mayBeAwayLimit(event.cause.awayUntil, event.occurredAt)
+  const until = limit ? null : event.cause?.awayUntil
   return reason?.endsWith(" is away") && until
     ? `${reason} until ${formatWeekdayDate(until).replace(/^\w+, /, "")}`
     : reason

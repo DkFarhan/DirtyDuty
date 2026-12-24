@@ -183,6 +183,29 @@ describe("chore management", () => {
     expect(screen.queryByText("No shared chores yet.")).toBeNull()
   })
 
+  it.each([
+    [200, "below"],
+    [300, "above"],
+  ])("opens a %ipx tall menu %s its button when 250px are left", async (height, side) => {
+    await openHousehold()
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse([savedChore]))
+      .mockResolvedValueOnce(jsonResponse(options))
+    await enterChores()
+    const button = await screen.findByRole("button", { name: "Actions for Clean Kitchen" })
+    const bottom = window.innerHeight - 250
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(0, bottom - 32, 32, 32))
+    const offsetHeight = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockReturnValue(height)
+
+    fireEvent.click(button)
+
+    const menu = screen.getByRole("button", { name: "Duplicate chore" }).parentElement!
+    expect(menu.className.includes("actionMenuAbove")).toBe(side === "above")
+    offsetHeight.mockRestore()
+  })
+
   it("renders backend chore definitions and persists pause lifecycle actions", async () => {
     await openHousehold()
     fetchMock
