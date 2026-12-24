@@ -1,4 +1,5 @@
 .screen {
+  composes: app-screen from global;
   --screen-bg: #061923;
   --main-text: #f7f7f0;
   --secondary-text: #98b3b9;
@@ -1045,9 +1046,68 @@
   margin: 24px 16px 0;
 }
 
-/* Home keeps its full-width layout, and the ring its corner. */
+/* Tablet and desktop: the household banner fills the screen; what's in it, and everything else,
+   sits on the shared content column (--content-inset). */
 @media (min-width: 600px) {
-  .screen {
-    --ring-inset: 20px;
+  .header {
+    padding-inline: var(--content-inset);
+  }
+
+  .headerActions {
+    margin-right: 0;
+  }
+
+  .header:has([data-progress-ring]) .headerActions {
+    margin-right: calc(48px + 8px);
+  }
+
+  .backgroundAtmosphereCyan {
+    left: calc(var(--content-inset) + 93px);
+  }
+
+  .backgroundAtmosphereTwilight {
+    left: calc(var(--content-inset) - 240px);
+  }
+
+  .householdHero,
+  .lightTheme .householdHero {
+    margin-inline: 0;
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .heroEyebrow,
+  .householdCompletion,
+  .heroFootnote {
+    left: var(--content-inset);
+  }
+
+  .heroMetric,
+  .heroDivider {
+    right: var(--content-inset);
+    left: var(--content-inset);
+  }
+
+  .heroFigure {
+    left: 0;
+  }
+
+  .progressOrbit {
+    right: 0;
+  }
+
+  .householdAmbient {
+    right: calc(var(--content-inset) - 16px);
+  }
+
+  .personalWeek,
+  .upcomingSection,
+  .pushNotice,
+  .feedbackNotices,
+  .loadingState,
+  .errorState,
+  .thanksTodaySlot,
+  .scrollContent .myWeeks {
+    margin-inline: var(--content-inset);
   }
 }

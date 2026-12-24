@@ -681,3 +681,10 @@ button.rowInner {
 .detailRow .detail {
   margin: 0;
 }
+
+@media (min-width: 600px) {
+  .section,
+  .jobsSection {
+    margin-inline: var(--content-inset);
+  }
+}

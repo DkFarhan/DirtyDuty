@@ -36,6 +36,8 @@ test("tablet and desktop widths: every screen uses the same column", async ({ si
   const title = (name: string) =>
     expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
 
+  await openScreen(page, "dashboard")
+  await check("home")
   await openScreen(page, "my-chores")
   await check("my-chores")
   await page.getByRole("tab", { name: /^Completed/ }).click()
