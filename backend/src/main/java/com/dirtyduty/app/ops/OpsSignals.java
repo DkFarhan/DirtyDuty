@@ -29,6 +29,7 @@ public final class OpsSignals {
     WEEK_CLOSE("Weekly close (every 15 minutes)", Duration.ofHours(2)),
     USAGE_ROLLUP("Usage rollup (daily)", Duration.ofHours(26)),
     NOTIFICATION_RETENTION("Notification and Board cleanup (daily)", Duration.ofHours(26)),
+    ACTIVITY_RETENTION("Activity cleanup (daily)", Duration.ofHours(26)),
     ACCOUNT_RETENTION("Expired code cleanup (daily)", Duration.ofHours(26));
 
     final String label;

@@ -1,5 +1,10 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityDetails.Field;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.dto.board.BoardMemberResponse;
 import com.dirtyduty.app.dto.board.BoardPostRequest;
 import com.dirtyduty.app.dto.board.BoardPostResponse;
@@ -121,6 +126,7 @@ public class BoardPostService {
   private final NotificationEventService notificationEventService;
   private final BoardListService boardListService;
   private final ThanksService thanks;
+  private final ActivityRecorder activity;
   private Clock clock = Clock.systemUTC();
 
   public BoardPostService(
@@ -129,13 +135,15 @@ public class BoardPostService {
       MembershipExitCleanupService membershipLocks,
       NotificationEventService notificationEventService,
       BoardListService boardListService,
-      ThanksService thanks) {
+      ThanksService thanks,
+      ActivityRecorder activity) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.membershipLocks = membershipLocks;
     this.notificationEventService = notificationEventService;
     this.boardListService = boardListService;
     this.thanks = thanks;
+    this.activity = activity;
   }
 
   /** Tests pin the clock; {@code null} restores the system clock. */
@@ -292,6 +300,7 @@ public class BoardPostService {
         seriesId);
     replaceRecipients(postId, draft.recipients());
     PostRow post = requirePost(householdId, postId, false);
+    record(actor, ActivityType.POST_CREATED, post, details(post));
     // Creating a series sends the usual "new post" push, once; later dates only get reminders.
     for (UUID recipient : notifyRecipients(post, actor.members().keySet(), Set.of())) {
       publish(
@@ -326,6 +335,7 @@ public class BoardPostService {
     if (allFuture) {
       requireSeriesManager(series, actor);
     }
+    List<UUID> notifiedBefore = recipientsOf(postId);
     // The repeat fields count when changing the whole series, or turning repeat on.
     Draft draft = validate(request, actor, before, series == null || allFuture);
     if (series != null && !allFuture && !"EVENT".equals(draft.type())) {
@@ -448,6 +458,25 @@ public class BoardPostService {
           now);
     }
     PostRow after = requirePost(householdId, postId, false);
+    // A repeat is only part of the edit when it could change: for all future dates, or turned on.
+    Repeat repeatBefore =
+        series == null ? new Repeat(null, null) : new Repeat(series.rule(), series.endsOn());
+    Repeat repeatAfter = repeatBefore;
+    if (series == null || allFuture) {
+      repeatAfter =
+          draft.repeat() == null
+              ? new Repeat(null, null)
+              : new Repeat(draft.repeat().toString(), draft.repeatEndsOn());
+    }
+    recordEdit(
+        actor,
+        before,
+        after,
+        repeatBefore,
+        repeatAfter,
+        notifiedBefore,
+        draft.recipients(),
+        allFuture);
     if (whenChanged) {
       // Everyone confirms the new date again, and the people notified hear that it moved.
       jdbc.update("UPDATE board_post_reads SET got_it_at=NULL WHERE post_id=?", postId);
@@ -507,6 +536,7 @@ public class BoardPostService {
     SeriesRow series = post.seriesId() == null ? null : lockSeries(post.seriesId());
     if (series == null || "THIS".equals(chosen)) {
       cancelPendingNotifications(postId, null);
+      record(actor, ActivityType.POST_DELETED, post, details(post));
       jdbc.update("DELETE FROM board_posts WHERE id=?", postId);
       if (series != null) {
         advanceSeries(series.id(), actor);
@@ -517,6 +547,11 @@ public class BoardPostService {
     OffsetDateTime now = now();
     if ("STOP".equals(chosen)) {
       stopSeries(series.id(), now);
+      record(
+          actor,
+          ActivityType.POST_EDITED,
+          post,
+          details(post).allFuture(true).change(Field.REPEAT, series.rule(), null));
       return;
     }
     List<UUID> doomed =
@@ -533,7 +568,64 @@ public class BoardPostService {
         series.id());
     for (UUID id : doomed) {
       cancelPendingNotifications(id, null);
+      PostRow doomedPost = requirePost(householdId, id, false);
+      record(actor, ActivityType.POST_DELETED, doomedPost, details(doomedPost).allFuture(true));
       jdbc.update("DELETE FROM board_posts WHERE id=?", id);
+    }
+  }
+
+  // ---- Activity --------------------------------------------------------------------------------
+
+  private void record(Actor actor, ActivityType type, PostRow post, ActivityDetails details) {
+    activity.record(
+        post.householdId(), actor.userId(), type, ActivityEntity.BOARD_POST, post.id(), details);
+  }
+
+  private ActivityDetails details(PostRow post) {
+    return (isAwayNotice(post.id())
+            ? ActivityDetails.awayNotice()
+            : ActivityDetails.titled(post.title()))
+        .postType(post.type());
+  }
+
+  /** Only away mode's heads-up has an active_until, and its title says who is away. */
+  private boolean isAwayNotice(UUID postId) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            "SELECT active_until IS NOT NULL FROM board_posts WHERE id=?", Boolean.class, postId));
+  }
+
+  /** How a post repeats: no rule when it doesn't. */
+  private record Repeat(String rule, LocalDate endsOn) {}
+
+  private void recordEdit(
+      Actor actor,
+      PostRow before,
+      PostRow after,
+      Repeat repeatBefore,
+      Repeat repeatAfter,
+      List<UUID> notifiedBefore,
+      List<UUID> notifiedAfter,
+      boolean allFuture) {
+    ActivityDetails details = details(after).allFuture(allFuture);
+    if (isAwayNotice(after.id())) {
+      details.changedWithoutValues(Field.TITLE, before.title(), after.title());
+    } else {
+      details.change(Field.TITLE, before.title(), after.title());
+    }
+    details
+        .change(Field.NOTES, before.details(), after.details())
+        .change(Field.TYPE, before.type(), after.type())
+        .change(Field.DAY, before.eventDate(), after.eventDate())
+        .change(Field.START_TIME, before.startTime(), after.startTime())
+        .change(Field.END_TIME, before.endTime(), after.endTime())
+        .change(Field.REPEAT, repeatBefore.rule(), repeatAfter.rule())
+        .change(Field.ENDS_ON, repeatBefore.endsOn(), repeatAfter.endsOn())
+        .change(Field.PINNED, before.pinned(), after.pinned())
+        .change(Field.NOTIFY, before.notifyMode(), after.notifyMode())
+        .changePeople(Field.NOTIFIED_PEOPLE, notifiedBefore, notifiedAfter);
+    if (details.changed()) {
+      record(actor, ActivityType.POST_EDITED, after, details);
     }
   }
 
@@ -886,6 +978,13 @@ public class BoardPostService {
       throw new DuplicateResourceException(
           (handler == null ? "Someone" : handler.name()) + " is already handling it.");
     }
+    if (post.handlerUserId() == null) {
+      record(
+          actor,
+          ActivityType.POST_HANDLED,
+          post,
+          details(post).change(Field.HANDLER, null, actor.userId()));
+    }
     jdbc.update(
         "UPDATE board_posts SET handler_user_id=?, updated_at=? WHERE id=?",
         actor.userId(),
@@ -899,7 +998,14 @@ public class BoardPostService {
   public BoardPostResponse release(UUID householdId, UUID postId, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
     refresh(householdId, actor);
-    requireOpenProblem(householdId, postId);
+    PostRow post = requireOpenProblem(householdId, postId);
+    if (post.handlerUserId() != null) {
+      record(
+          actor,
+          ActivityType.POST_RELEASED,
+          post,
+          details(post).change(Field.HANDLER, post.handlerUserId(), null));
+    }
     jdbc.update(
         "UPDATE board_posts SET handler_user_id=NULL, updated_at=? WHERE id=?", now(), postId);
     return response(requirePost(householdId, postId, false), actor);
@@ -919,6 +1025,7 @@ public class BoardPostService {
       throw new DuplicateResourceException(
           "Already fixed by " + (fixer == null ? FORMER_MEMBER : fixer.name()) + ".");
     }
+    record(actor, ActivityType.POST_FIXED, post, details(post));
     OffsetDateTime now = now();
     jdbc.update(
         """

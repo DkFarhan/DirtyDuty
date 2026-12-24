@@ -69,7 +69,7 @@ class OpsAlertsIntegrationTest {
     PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenThrow(new IllegalStateException("database"));
     int failures = signals.status(Job.NOTIFICATIONS).failures();
-    assertThat(new ChoreRequestService(jdbc, null, null, transactions).maintain()).isZero();
+    assertThat(new ChoreRequestService(jdbc, null, null, transactions, null).maintain()).isZero();
     assertThat(signals.status(Job.NOTIFICATIONS).failures()).isEqualTo(failures + 2);
   }
 

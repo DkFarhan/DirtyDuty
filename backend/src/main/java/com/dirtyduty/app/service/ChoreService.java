@@ -1,5 +1,10 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityDetails.Field;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.dto.chore.ChoreCategoryOrderRequest;
 import com.dirtyduty.app.dto.chore.ChoreCategoryRequest;
@@ -83,6 +88,7 @@ public class ChoreService {
   private final ChoreStepService choreSteps;
   private final JdbcTemplate jdbc;
   private final ProductEvents productEvents;
+  private final ActivityRecorder activity;
 
   public ChoreService(
       ChoreRepository choreRepository,
@@ -93,7 +99,8 @@ public class ChoreService {
       OccurrenceService occurrenceService,
       ChoreStepService choreSteps,
       JdbcTemplate jdbc,
-      ProductEvents productEvents) {
+      ProductEvents productEvents,
+      ActivityRecorder activity) {
     this.choreRepository = choreRepository;
     this.choreCategoryRepository = choreCategoryRepository;
     this.choreScheduleRepository = choreScheduleRepository;
@@ -103,6 +110,7 @@ public class ChoreService {
     this.choreSteps = choreSteps;
     this.jdbc = jdbc;
     this.productEvents = productEvents;
+    this.activity = activity;
   }
 
   // Defaults are seeded only when a household is created (HouseholdService), never on read, so a
@@ -118,7 +126,8 @@ public class ChoreService {
   public ChoreCategoryResponse createCategory(
       UUID householdId, ChoreCategoryRequest request, Authentication authentication) {
     lockHousehold(householdId);
-    Household household = authorize(householdId, authentication).getHousehold();
+    HouseholdMembership actor = authorize(householdId, authentication);
+    Household household = actor.getHousehold();
     String name = validCategoryName(request);
     String iconKey = validCategoryIcon(request);
     List<ChoreCategory> existing =
@@ -135,7 +144,20 @@ public class ChoreService {
     category.setSortOrder(
         existing.stream().mapToInt(ChoreCategory::getSortOrder).max().orElse(-1) + 1);
     saveCategory(category);
+    recordCategory(
+        actor, ActivityType.CATEGORY_CREATED, category.getId(), ActivityDetails.titled(name));
     return categoryResponse(category, choreCounts(householdId));
+  }
+
+  private void recordCategory(
+      HouseholdMembership actor, ActivityType type, UUID categoryId, ActivityDetails details) {
+    activity.record(
+        actor.getHousehold().getId(),
+        actor.getUser().getId(),
+        type,
+        ActivityEntity.CHORE_CATEGORY,
+        categoryId,
+        details);
   }
 
   @Transactional
@@ -145,14 +167,21 @@ public class ChoreService {
       ChoreCategoryRequest request,
       Authentication authentication) {
     lockHousehold(householdId);
-    authorize(householdId, authentication);
+    HouseholdMembership actor = authorize(householdId, authentication);
     ChoreCategory category = findCategory(householdId, categoryId);
     String name = validCategoryName(request);
     String iconKey = validCategoryIcon(request);
     rejectDuplicateCategoryName(householdId, name, categoryId);
+    ActivityDetails details =
+        ActivityDetails.titled(name)
+            .change(Field.TITLE, category.getName(), name)
+            .change(Field.ICON, category.getIconKey(), iconKey);
     category.setName(name);
     category.setIconKey(iconKey);
     saveCategory(category);
+    if (details.changed()) {
+      recordCategory(actor, ActivityType.CATEGORY_EDITED, categoryId, details);
+    }
     return categoryResponse(category, choreCounts(householdId));
   }
 
@@ -183,7 +212,7 @@ public class ChoreService {
   @Transactional
   public void deleteCategory(UUID householdId, UUID categoryId, Authentication authentication) {
     lockHousehold(householdId);
-    authorize(householdId, authentication);
+    HouseholdMembership actor = authorize(householdId, authentication);
     ChoreCategory category = findCategory(householdId, categoryId);
     // Every chore keeps working without a category, whatever its state (active, paused or
     // archived). Assignments join categories live, so past occurrences simply show none.
@@ -195,6 +224,11 @@ public class ChoreService {
         "DELETE FROM chore_categories WHERE id=? AND household_id=?",
         category.getId(),
         householdId);
+    recordCategory(
+        actor,
+        ActivityType.CATEGORY_DELETED,
+        categoryId,
+        ActivityDetails.titled(category.getName()));
   }
 
   @Transactional
@@ -246,6 +280,11 @@ public class ChoreService {
     choreRepository.save(chore);
     applySchedule(chore, household, householdId, request.schedule());
     choreSteps.replace(chore.getId(), request.steps());
+    recordChore(
+        actorMembership,
+        ActivityType.CHORE_CREATED,
+        chore,
+        ActivityDetails.titled(chore.getTitle()));
     productEvents.choreActive(householdId);
     return toResponse(chore);
   }
@@ -294,7 +333,7 @@ public class ChoreService {
       Authentication authentication,
       boolean versionRequired) {
     lockHousehold(householdId);
-    authorize(householdId, authentication);
+    HouseholdMembership actor = authorize(householdId, authentication);
     Chore chore = findMutableChore(householdId, choreId);
     if (versionRequired && request.version() == null) {
       throw new InvalidHouseholdException("This page is out of date. Reload to edit this chore.");
@@ -307,6 +346,8 @@ public class ChoreService {
     }
     choreSteps.validate(request.steps());
     String reminderMode = ReminderModes.parse(request.reminderMode());
+    ChoreResponse before = toResponse(chore);
+    String categoryBefore = categoryName(chore);
     applyChoreFields(chore, householdId, request);
     if (request.schedule() != null) {
       applySchedule(chore, chore.getHousehold(), householdId, request.schedule());
@@ -318,7 +359,12 @@ public class ChoreService {
       cancelPlannedReminders(chore.getId());
     }
     bumpVersion(chore);
-    return toResponse(chore);
+    ChoreResponse after = toResponse(chore);
+    ActivityDetails details = choreChanges(before, after, categoryBefore, categoryName(chore));
+    if (details.changed()) {
+      recordChore(actor, ActivityType.CHORE_EDITED, chore, details);
+    }
+    return after;
   }
 
   /** Every saved change to a chore makes edit forms opened before it stale. */
@@ -330,8 +376,9 @@ public class ChoreService {
   @Transactional
   public ChoreResponse pauseChore(UUID householdId, UUID choreId, Authentication authentication) {
     lockHousehold(householdId);
-    authorize(householdId, authentication);
+    HouseholdMembership actor = authorize(householdId, authentication);
     Chore chore = findMutableChore(householdId, choreId);
+    boolean wasRunning = running(chore);
     chore.setActive(false);
     choreScheduleRepository
         .findByChore_IdAndHousehold_IdForUpdate(choreId, householdId)
@@ -341,6 +388,10 @@ public class ChoreService {
               occurrenceService.synchronizeSchedule(schedule);
             });
     bumpVersion(chore);
+    if (wasRunning) {
+      recordChore(
+          actor, ActivityType.CHORE_PAUSED, chore, ActivityDetails.titled(chore.getTitle()));
+    }
     return toResponse(chore);
   }
 
@@ -348,8 +399,9 @@ public class ChoreService {
   public ChoreResponse activateChore(
       UUID householdId, UUID choreId, Authentication authentication) {
     lockHousehold(householdId);
-    authorize(householdId, authentication);
+    HouseholdMembership actor = authorize(householdId, authentication);
     Chore chore = findMutableChore(householdId, choreId);
+    boolean wasRunning = running(chore);
     choreScheduleRepository
         .findByChore_IdAndHousehold_IdForUpdate(choreId, householdId)
         .ifPresent(
@@ -369,6 +421,10 @@ public class ChoreService {
             });
     chore.setActive(true);
     bumpVersion(chore);
+    if (!wasRunning) {
+      recordChore(
+          actor, ActivityType.CHORE_ACTIVATED, chore, ActivityDetails.titled(chore.getTitle()));
+    }
     productEvents.choreActive(householdId);
     return toResponse(chore);
   }
@@ -376,7 +432,7 @@ public class ChoreService {
   @Transactional
   public ChoreResponse archiveChore(UUID householdId, UUID choreId, Authentication authentication) {
     lockHousehold(householdId);
-    authorize(householdId, authentication);
+    HouseholdMembership actor = authorize(householdId, authentication);
     Chore chore = findChore(householdId, choreId);
     if (chore.getArchivedAt() == null) {
       chore.setActive(false);
@@ -388,8 +444,91 @@ public class ChoreService {
                 schedule.setActive(false);
                 occurrenceService.synchronizeSchedule(schedule);
               });
+      recordChore(
+          actor, ActivityType.CHORE_ARCHIVED, chore, ActivityDetails.titled(chore.getTitle()));
     }
     return toResponse(chore);
+  }
+
+  // ---- Activity --------------------------------------------------------------------------------
+
+  private void recordChore(
+      HouseholdMembership actor, ActivityType type, Chore chore, ActivityDetails details) {
+    activity.record(
+        actor.getHousehold().getId(),
+        actor.getUser().getId(),
+        type,
+        ActivityEntity.CHORE,
+        chore.getId(),
+        details);
+  }
+
+  /** Not paused, by a person or because it needs someone (which pauses only its schedule). */
+  private boolean running(Chore chore) {
+    return chore.isActive()
+        && choreScheduleRepository
+            .findByChore_IdAndHousehold_Id(chore.getId(), chore.getHousehold().getId())
+            .map(ChoreSchedule::isActive)
+            .orElse(true);
+  }
+
+  private static String categoryName(Chore chore) {
+    return chore.getCategory() == null ? null : chore.getCategory().getName();
+  }
+
+  /** What an edit changed. Notes and steps are only named as changed. */
+  private static ActivityDetails choreChanges(
+      ChoreResponse before, ChoreResponse after, String categoryBefore, String categoryAfter) {
+    ActivityDetails details =
+        ActivityDetails.titled(after.title())
+            .change(Field.TITLE, before.title(), after.title())
+            .change(
+                Field.NOTES, blankToNull(before.description()), blankToNull(after.description()))
+            .change(Field.CATEGORY, categoryBefore, categoryAfter)
+            .change(Field.PRIORITY, before.defaultPriority(), after.defaultPriority())
+            .change(Field.DIFFICULTY, before.difficulty(), after.difficulty())
+            .change(Field.MINUTES, before.estimatedMinutes(), after.estimatedMinutes())
+            .change(Field.VERIFICATION, before.requiresVerification(), after.requiresVerification())
+            .change(Field.REMINDERS, before.reminderMode(), after.reminderMode())
+            .change(Field.STEPS, stepTexts(before), stepTexts(after));
+    ChoreScheduleResponse was = before.schedule();
+    ChoreScheduleResponse now = after.schedule();
+    if (now == null) {
+      return details;
+    }
+    return details
+        .change(Field.KIND, was == null ? null : was.kind(), now.kind())
+        .change(Field.REPEAT, was == null ? null : was.recurrenceRule(), now.recurrenceRule())
+        .change(Field.INTERVAL, was == null ? null : interval(was), interval(now))
+        .change(Field.BACKSTOP_DAYS, was == null ? null : was.backstopDays(), now.backstopDays())
+        .change(Field.STARTS_ON, was == null ? null : was.startsOn(), now.startsOn())
+        .change(Field.ENDS_ON, was == null ? null : was.endsOn(), now.endsOn())
+        .change(Field.DUE_TIME, was == null ? null : was.dueTime(), now.dueTime())
+        .change(
+            Field.STRATEGY, was == null ? null : was.assignmentStrategy(), now.assignmentStrategy())
+        // In rotation order, which is part of the choice.
+        .change(
+            Field.PEOPLE, was == null ? null : was.participantUserIds(), now.participantUserIds())
+        .change(Field.PEOPLE_NEEDED, was == null ? null : was.peopleNeeded(), now.peopleNeeded())
+        .change(Field.EVERYONE, was == null ? null : was.everyone(), now.everyone())
+        .change(
+            Field.ROTATION_WEEKS, was == null ? null : was.rotationWeeks(), now.rotationWeeks());
+  }
+
+  private static String interval(ChoreScheduleResponse schedule) {
+    return schedule.intervalCount() == null
+        ? null
+        : schedule.intervalCount() + " " + schedule.intervalUnit();
+  }
+
+  private static List<String> stepTexts(ChoreResponse chore) {
+    return chore.steps() == null
+        ? List.of()
+        : chore.steps().stream().map(ChoreResponse.Step::text).toList();
+  }
+
+  private static String blankToNull(String text) {
+    return text == null || text.isBlank() ? null : text;
   }
 
   /** Paused chores count too: they can be turned back on. Under the household lock. */

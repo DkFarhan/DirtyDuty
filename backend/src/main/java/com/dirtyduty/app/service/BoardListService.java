@@ -1,5 +1,10 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityDetails.Field;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.dto.board.BoardListItemAddResponse;
 import com.dirtyduty.app.dto.board.BoardListItemRequest;
 import com.dirtyduty.app.dto.board.BoardListItemResponse;
@@ -78,17 +83,20 @@ public class BoardListService {
   private final UserRepository userRepository;
   private final MembershipExitCleanupService membershipLocks;
   private final NotificationEventService notificationEventService;
+  private final ActivityRecorder activity;
   private Clock clock = Clock.systemUTC();
 
   public BoardListService(
       JdbcTemplate jdbc,
       UserRepository userRepository,
       MembershipExitCleanupService membershipLocks,
-      NotificationEventService notificationEventService) {
+      NotificationEventService notificationEventService,
+      ActivityRecorder activity) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.membershipLocks = membershipLocks;
     this.notificationEventService = notificationEventService;
+    this.activity = activity;
   }
 
   /** Tests pin the clock; {@code null} restores the system clock. */
@@ -185,6 +193,7 @@ public class BoardListService {
         actor.userId(),
         now,
         now);
+    recordList(householdId, actor, ActivityType.LIST_CREATED, id, ActivityDetails.titled(name));
     return listResponse(householdId, id, today(actor.zone()));
   }
 
@@ -199,19 +208,29 @@ public class BoardListService {
     String name = listName(request);
     requireFreeListName(householdId, name, listId);
     jdbc.update("UPDATE board_lists SET name=?, updated_at=? WHERE id=?", name, now(), listId);
+    ActivityDetails details = ActivityDetails.titled(name).change(Field.TITLE, list.name(), name);
+    if (details.changed()) {
+      recordList(householdId, actor, ActivityType.LIST_RENAMED, listId, details);
+    }
     return listResponse(householdId, listId, today(actor.zone()));
   }
 
   /** Archives a list (the screen confirms first when it still has open items). */
   @Transactional
   public void archiveList(UUID householdId, UUID listId, Authentication authentication) {
-    writeActor(householdId, authentication);
+    Actor actor = writeActor(householdId, authentication);
     ListRow list = requireActiveList(householdId, listId, true);
     if (list.isDefault()) {
       throw new InvalidHouseholdException(DEFAULT_LIST_NAME + " can't be archived.");
     }
     OffsetDateTime now = now();
     jdbc.update("UPDATE board_lists SET archived_at=?, updated_at=? WHERE id=?", now, now, listId);
+    recordList(
+        householdId,
+        actor,
+        ActivityType.LIST_ARCHIVED,
+        listId,
+        ActivityDetails.titled(list.name()));
     cancelDeferredPush(listId);
   }
 
@@ -256,7 +275,7 @@ public class BoardListService {
   public BoardListItemAddResponse addItem(
       UUID householdId, UUID listId, BoardListItemRequest request, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    requireActiveList(householdId, listId, true);
+    ListRow list = requireActiveList(householdId, listId, true);
     String name = itemName(request);
     String note = itemNote(request);
     LocalDate today = today(actor.zone());
@@ -281,6 +300,13 @@ public class BoardListService {
         now,
         now);
     rememberName(householdId, name, now);
+    activity.record(
+        householdId,
+        actor.userId(),
+        ActivityType.ITEM_ADDED,
+        ActivityEntity.BOARD_LIST_ITEM,
+        id,
+        ActivityDetails.titled(name).list(listId, list.name()));
     return new BoardListItemAddResponse(item(id, actor, today), false);
   }
 
@@ -302,6 +328,14 @@ public class BoardListService {
         now,
         itemId);
     rememberName(householdId, name, now);
+    ActivityDetails details =
+        ActivityDetails.titled(name)
+            .list(ref.listId(), ref.listName())
+            .change(Field.TITLE, ref.name(), name)
+            .change(Field.NOTES, ref.note(), note);
+    if (details.changed()) {
+      recordItem(householdId, actor, ActivityType.ITEM_EDITED, ref, details);
+    }
     planTodayPush(ref.listId(), householdId, actor, null);
     return item(itemId, actor, today(actor.zone()));
   }
@@ -311,6 +345,7 @@ public class BoardListService {
     Actor actor = writeActor(householdId, authentication);
     ItemRef ref = lockItem(householdId, itemId);
     jdbc.update("DELETE FROM board_list_items WHERE id=?", itemId);
+    recordItem(householdId, actor, ActivityType.ITEM_REMOVED, ref, ref.details());
     planTodayPush(ref.listId(), householdId, actor, null);
   }
 
@@ -318,18 +353,28 @@ public class BoardListService {
   @Transactional
   public BoardListItemResponse claim(UUID householdId, UUID itemId, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    requireOpen(lockItem(householdId, itemId));
+    ItemRef ref = lockItem(householdId, itemId);
+    requireOpen(ref);
     OffsetDateTime now = now();
-    jdbc.update(
-        """
-            UPDATE board_list_items SET claimed_by_user_id=?, claimed_at=?, updated_at=?
-            WHERE id=? AND claimed_by_user_id IS DISTINCT FROM ?
-            """,
-        actor.userId(),
-        now,
-        now,
-        itemId,
-        actor.userId());
+    int claimed =
+        jdbc.update(
+            """
+                UPDATE board_list_items SET claimed_by_user_id=?, claimed_at=?, updated_at=?
+                WHERE id=? AND claimed_by_user_id IS DISTINCT FROM ?
+                """,
+            actor.userId(),
+            now,
+            now,
+            itemId,
+            actor.userId());
+    if (claimed == 1) {
+      recordItem(
+          householdId,
+          actor,
+          ActivityType.ITEM_CLAIMED,
+          ref,
+          ref.details().change(Field.CLAIMED_BY, ref.claimedBy(), actor.userId()));
+    }
     return item(itemId, actor, today(actor.zone()));
   }
 
@@ -338,14 +383,23 @@ public class BoardListService {
   public BoardListItemResponse release(
       UUID householdId, UUID itemId, Authentication authentication) {
     Actor actor = writeActor(householdId, authentication);
-    lockItem(householdId, itemId);
-    jdbc.update(
-        """
-            UPDATE board_list_items SET claimed_by_user_id=NULL, claimed_at=NULL, updated_at=?
-            WHERE id=? AND claimed_by_user_id IS NOT NULL
-            """,
-        now(),
-        itemId);
+    ItemRef ref = lockItem(householdId, itemId);
+    int released =
+        jdbc.update(
+            """
+                UPDATE board_list_items SET claimed_by_user_id=NULL, claimed_at=NULL, updated_at=?
+                WHERE id=? AND claimed_by_user_id IS NOT NULL
+                """,
+            now(),
+            itemId);
+    if (released == 1) {
+      recordItem(
+          householdId,
+          actor,
+          ActivityType.ITEM_RELEASED,
+          ref,
+          ref.details().change(Field.CLAIMED_BY, ref.claimedBy(), null));
+    }
     return item(itemId, actor, today(actor.zone()));
   }
 
@@ -371,6 +425,14 @@ public class BoardListService {
               """,
           now,
           itemId);
+      if (ref.boughtAt() == null && today.equals(ref.neededTodayOn())) {
+        recordItem(
+            householdId,
+            actor,
+            ActivityType.ITEM_NEEDED_TODAY,
+            ref,
+            ref.details().change(Field.NEEDED_TODAY, true, false));
+      }
       planTodayPush(ref.listId(), householdId, actor, null);
       return item(itemId, actor, today);
     }
@@ -390,6 +452,12 @@ public class BoardListService {
             itemId,
             today);
     if (flagged > 0) {
+      recordItem(
+          householdId,
+          actor,
+          ActivityType.ITEM_NEEDED_TODAY,
+          ref,
+          ref.details().change(Field.NEEDED_TODAY, false, true));
       planTodayPush(ref.listId(), householdId, actor, actor.userId());
     }
     return item(itemId, actor, today);
@@ -402,16 +470,21 @@ public class BoardListService {
     ItemRef ref = lockItem(householdId, itemId);
     LocalDate today = today(actor.zone());
     OffsetDateTime now = now();
-    jdbc.update(
-        """
-            UPDATE board_list_items SET bought_at=?, bought_by_user_id=?, bought_on=?, updated_at=?
-            WHERE id=? AND bought_at IS NULL
-            """,
-        now,
-        actor.userId(),
-        today,
-        now,
-        itemId);
+    int bought =
+        jdbc.update(
+            """
+                UPDATE board_list_items
+                SET bought_at=?, bought_by_user_id=?, bought_on=?, updated_at=?
+                WHERE id=? AND bought_at IS NULL
+                """,
+            now,
+            actor.userId(),
+            today,
+            now,
+            itemId);
+    if (bought == 1) {
+      recordItem(householdId, actor, ActivityType.ITEM_BOUGHT, ref, ref.details());
+    }
     planTodayPush(ref.listId(), householdId, actor, null);
     return item(itemId, actor, today);
   }
@@ -428,9 +501,8 @@ public class BoardListService {
     if (ref.boughtAt() == null) {
       return item(itemId, actor, today);
     }
-    String name =
-        jdbc.queryForObject("SELECT name FROM board_list_items WHERE id=?", String.class, itemId);
-    UUID open = openItemNamed(ref.listId(), name, itemId);
+    recordItem(householdId, actor, ActivityType.ITEM_UNBOUGHT, ref, ref.details());
+    UUID open = openItemNamed(ref.listId(), ref.name(), itemId);
     if (open != null) {
       jdbc.update("DELETE FROM board_list_items WHERE id=?", itemId);
       planTodayPush(ref.listId(), householdId, actor, null);
@@ -743,6 +815,17 @@ public class BoardListService {
 
   // ---- Helpers ---------------------------------------------------------------------------------
 
+  private void recordList(
+      UUID householdId, Actor actor, ActivityType type, UUID listId, ActivityDetails details) {
+    activity.record(householdId, actor.userId(), type, ActivityEntity.BOARD_LIST, listId, details);
+  }
+
+  private void recordItem(
+      UUID householdId, Actor actor, ActivityType type, ItemRef item, ActivityDetails details) {
+    activity.record(
+        householdId, actor.userId(), type, ActivityEntity.BOARD_LIST_ITEM, item.id(), details);
+  }
+
   /** Creates the household's Shopping list once; a concurrent first use is a no-op. */
   private void ensureDefaultList(UUID householdId, UUID creatorId) {
     jdbc.update(
@@ -805,10 +888,14 @@ public class BoardListService {
   private ListRow requireActiveList(UUID householdId, UUID listId, boolean forUpdate) {
     List<ListRow> rows =
         jdbc.query(
-            "SELECT id, is_default FROM board_lists"
+            "SELECT id, is_default, name FROM board_lists"
                 + " WHERE id=? AND household_id=? AND archived_at IS NULL"
                 + (forUpdate ? " FOR UPDATE" : ""),
-            (rs, row) -> new ListRow(rs.getObject("id", UUID.class), rs.getBoolean("is_default")),
+            (rs, row) ->
+                new ListRow(
+                    rs.getObject("id", UUID.class),
+                    rs.getBoolean("is_default"),
+                    rs.getString("name")),
             listId,
             householdId);
     if (rows.isEmpty()) {
@@ -828,18 +915,26 @@ public class BoardListService {
     if (listIds.isEmpty()) {
       throw new ResourceNotFoundException("This item is no longer on the list.");
     }
-    List<UUID> activeList =
+    List<String> activeList =
         jdbc.queryForList(
-            "SELECT id FROM board_lists WHERE id=? AND archived_at IS NULL FOR UPDATE",
-            UUID.class,
+            "SELECT name FROM board_lists WHERE id=? AND archived_at IS NULL FOR UPDATE",
+            String.class,
             listIds.getFirst());
     List<ItemRef> rows =
         jdbc.query(
-            "SELECT id, list_id, bought_at FROM board_list_items WHERE id=? FOR UPDATE",
+            """
+                SELECT id, list_id, name, note, claimed_by_user_id, needed_today_on, bought_at
+                FROM board_list_items WHERE id=? FOR UPDATE
+                """,
             (rs, row) ->
                 new ItemRef(
                     rs.getObject("id", UUID.class),
                     rs.getObject("list_id", UUID.class),
+                    activeList.isEmpty() ? null : activeList.getFirst(),
+                    rs.getString("name"),
+                    rs.getString("note"),
+                    rs.getObject("claimed_by_user_id", UUID.class),
+                    rs.getObject("needed_today_on", LocalDate.class),
                     rs.getObject("bought_at", OffsetDateTime.class)),
             itemId);
     if (activeList.isEmpty() || rows.isEmpty()) {
@@ -1028,9 +1123,21 @@ public class BoardListService {
     }
   }
 
-  private record ListRow(UUID id, boolean isDefault) {}
+  private record ListRow(UUID id, boolean isDefault, String name) {}
 
-  private record ItemRef(UUID id, UUID listId, OffsetDateTime boughtAt) {}
+  private record ItemRef(
+      UUID id,
+      UUID listId,
+      String listName,
+      String name,
+      String note,
+      UUID claimedBy,
+      LocalDate neededTodayOn,
+      OffsetDateTime boughtAt) {
+    ActivityDetails details() {
+      return ActivityDetails.titled(name).list(listId, listName);
+    }
+  }
 
   private record ListPush(String name, OffsetDateTime lastPushAt) {}
 

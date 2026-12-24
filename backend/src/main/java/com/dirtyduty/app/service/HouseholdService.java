@@ -1,5 +1,10 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityDetails.Field;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
@@ -35,8 +40,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class HouseholdService {
 
-  // TODO: Record HOUSEHOLD_CREATED and HOUSEHOLD_JOINED when activity-event persistence is
-  // available.
   private final HouseholdRepository householdRepository;
   private final HouseholdMembershipRepository householdMembershipRepository;
   private final ChoreCategoryRepository choreCategoryRepository;
@@ -49,6 +52,7 @@ public class HouseholdService {
   private final TransactionTemplate readOnly;
   private final MembershipNotices notices;
   private final ProductEvents productEvents;
+  private final ActivityRecorder activity;
 
   public HouseholdService(
       HouseholdRepository householdRepository,
@@ -61,7 +65,8 @@ public class HouseholdService {
       HouseholdOwnershipLimit ownershipLimit,
       PlatformTransactionManager transactionManager,
       MembershipNotices notices,
-      ProductEvents productEvents) {
+      ProductEvents productEvents,
+      ActivityRecorder activity) {
     this.householdRepository = householdRepository;
     this.householdMembershipRepository = householdMembershipRepository;
     this.choreCategoryRepository = choreCategoryRepository;
@@ -75,6 +80,7 @@ public class HouseholdService {
     this.readOnly.setReadOnly(true);
     this.notices = notices;
     this.productEvents = productEvents;
+    this.activity = activity;
   }
 
   @Transactional(readOnly = true)
@@ -151,6 +157,15 @@ public class HouseholdService {
     // In a household again: an earlier exit no longer explains anything.
     membershipExitCleanupService.clearExit(user.getId());
     productEvents.joinedHousehold(user.getId(), household.getId(), true);
+    // The household and membership rows must exist before an event can refer to them.
+    householdMembershipRepository.flush();
+    activity.record(
+        household.getId(),
+        user.getId(),
+        ActivityType.HOUSEHOLD_CREATED,
+        ActivityEntity.HOUSEHOLD,
+        household.getId(),
+        ActivityDetails.titled(name));
 
     return HouseholdMapper.toResponse(household, HouseholdRole.OWNER);
   }
@@ -307,15 +322,19 @@ public class HouseholdService {
       throw new HouseholdAccessDeniedException("Admins cannot change another admin's role.");
     }
 
+    HouseholdRole previousRole = targetMembership.getRole();
+    if (previousRole == newRole) {
+      return;
+    }
     targetMembership.setRole(newRole);
     householdMembershipRepository.save(targetMembership);
-    recordActivityEvent(
+    activity.record(
         householdId,
         actorUser.getId(),
-        newRole == HouseholdRole.ADMIN ? "MEMBER_PROMOTED" : "MEMBER_DEMOTED",
-        "HOUSEHOLD_MEMBERSHIP",
+        newRole == HouseholdRole.ADMIN ? ActivityType.MEMBER_PROMOTED : ActivityType.MEMBER_DEMOTED,
+        ActivityEntity.HOUSEHOLD_MEMBERSHIP,
         targetUserId,
-        java.util.Map.of("role", newRole.name()));
+        ActivityDetails.about(targetUserId).change(Field.ROLE, previousRole, newRole));
   }
 
   @Transactional
@@ -364,21 +383,18 @@ public class HouseholdService {
         jdbc.queryForObject(
             "SELECT invite_link_version FROM households WHERE id=?", Integer.class, householdId));
     householdMembershipRepository.save(targetMembership);
+    // Before the clean-up, whose automatic changes it caused.
+    activity.record(
+        householdId,
+        actorUser.getId(),
+        ActivityType.MEMBER_REMOVED,
+        ActivityEntity.HOUSEHOLD_MEMBERSHIP,
+        targetUserId,
+        ActivityDetails.about(targetUserId));
     int pausedScheduleCount =
         membershipExitCleanupService.cleanupMembershipExit(
             householdId, targetUserId, actorUser.getId());
 
-    recordActivityEvent(
-        householdId,
-        actorUser.getId(),
-        "MEMBER_REMOVED",
-        "HOUSEHOLD_MEMBERSHIP",
-        targetUserId,
-        java.util.Map.of(
-            "removed_user_id",
-            targetUserId.toString(),
-            "paused_schedules",
-            String.valueOf(pausedScheduleCount)));
     return new RemoveMemberResponse(
         pausedScheduleCount > 0
             ? "Member removed. "
@@ -440,13 +456,13 @@ public class HouseholdService {
     householdMembershipRepository.saveAll(activeMembers);
     notices.ownerChanged(
         householdId, targetUserId, targetMembership.getUser().getDisplayName(), actorUser.getId());
-    recordActivityEvent(
+    activity.record(
         householdId,
         actorUser.getId(),
-        "OWNERSHIP_TRANSFERRED",
-        "HOUSEHOLD_MEMBERSHIP",
+        ActivityType.OWNERSHIP_TRANSFERRED,
+        ActivityEntity.HOUSEHOLD_MEMBERSHIP,
         targetUserId,
-        java.util.Map.of("new_owner_id", targetUserId.toString()));
+        ActivityDetails.about(targetUserId).change(Field.OWNER, actorUser.getId(), targetUserId));
   }
 
   private HouseholdMembership requireActiveMembership(UUID householdId, UUID userId) {
@@ -457,29 +473,6 @@ public class HouseholdService {
             () ->
                 new HouseholdAccessDeniedException(
                     "You are not an active member of this household."));
-  }
-
-  private void recordActivityEvent(
-      UUID householdId,
-      UUID actorUserId,
-      String eventType,
-      String entityType,
-      UUID entityId,
-      java.util.Map<String, String> metadata) {
-    String eventKey =
-        eventType + ":" + householdId + ":" + entityId + ":" + System.currentTimeMillis();
-    jdbc.update(
-        """
-                INSERT INTO activity_events (id, household_id, actor_user_id, event_type, entity_type, entity_id, event_key)
-                VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (event_key) DO NOTHING
-                """,
-        householdId,
-        actorUserId,
-        eventType,
-        entityType,
-        entityId,
-        eventKey);
   }
 
   private User resolveUser(Authentication authentication) {
