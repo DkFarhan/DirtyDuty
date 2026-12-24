@@ -239,8 +239,17 @@ class ActivityIntegrationTest {
     assertThat(only(ActivityType.TURN_UNSKIPPED).entityId()).isEqualTo(chore);
 
     UUID open = openTurn(whenNeeded("Descale kettle", ana));
+    LocalDate backstop = today.plusDays(2);
+    jdbc.update(
+        "UPDATE chore_assignments SET scheduled_for=?, due_at=? WHERE id=?",
+        backstop,
+        backstop.atTime(20, 0).atOffset(ZoneOffset.UTC),
+        open);
     occurrences.flag(household, open, auth(ben));
-    assertThat(only(ActivityType.CHORE_NEEDS_DOING).actor()).isEqualTo(ben);
+    Event needed = only(ActivityType.CHORE_NEEDS_DOING);
+    assertThat(needed.actor()).isEqualTo(ben);
+    assertChange(needed, "day", backstop.toString(), today.toString());
+    assertChange(needed, "dueAt", backstop + "T20:00:00Z", today + "T12:00:00Z");
 
     away(ben, today.plusDays(5), today.plusDays(6));
     awayMode.update(

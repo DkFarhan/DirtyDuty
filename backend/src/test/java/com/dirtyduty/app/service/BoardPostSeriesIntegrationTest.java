@@ -288,6 +288,39 @@ class BoardPostSeriesIntegrationTest {
   }
 
   @Test
+  void aChangeToOnlyTheSeriesIsRecordedOnceAndSoIsStoppingIt() {
+    BoardPostResponse post =
+        board.create(householdId, repeating("Book club", NEXT_WED, WEEKLY_WED), auth(owner));
+    board.update(householdId, post.id(), edit(post, "Reading club", "THIS"), auth(owner));
+    // The post already has the name; only later dates change.
+    for (int repeat = 0; repeat < 2; repeat++) {
+      board.update(householdId, post.id(), edit(post, "Reading club", "ALL_FUTURE"), auth(owner));
+    }
+    assertThat(editsRecorded("'changes'->'title'->>'from'"))
+        .containsExactly("Book club", "Book club");
+
+    at(NEXT_WED.plusDays(1), 9);
+    board.board(householdId, auth(owner));
+    for (int repeat = 0; repeat < 2; repeat++) {
+      board.delete(householdId, post.id(), "STOP", auth(owner));
+    }
+    assertThat(editsRecorded("'changes'->'repeat'->>'from'"))
+        .filteredOn(java.util.Objects::nonNull)
+        .containsExactly(WEEKLY_WED);
+  }
+
+  /** One fact of each recorded post edit, oldest first. */
+  private List<String> editsRecorded(String fact) {
+    return jdbc.queryForList(
+        "SELECT metadata->"
+            + fact
+            + " FROM activity_events WHERE household_id=? AND event_type='POST_EDITED'"
+            + " ORDER BY occurred_at",
+        String.class,
+        householdId);
+  }
+
+  @Test
   void allFutureWithANewDayRestartsTheSeriesFromTheChosenDate() {
     BoardPostResponse post =
         board.create(householdId, repeating("Cleaner", NEXT_WED, WEEKLY_WED), auth(owner));
@@ -323,6 +356,9 @@ class BoardPostSeriesIntegrationTest {
             repeating("Course", thursday, "FREQ=WEEKLY;BYDAY=TH;COUNT=4", null, "ALL_FUTURE"),
             auth(owner));
     assertThat(carried.series().rule()).isEqualTo("FREQ=WEEKLY;BYDAY=TH;COUNT=3");
+    // The activity has the rule as it was stored.
+    assertThat(editsRecorded("'changes'->'repeat'->>'to'"))
+        .containsExactly("FREQ=WEEKLY;BYDAY=TH;COUNT=3");
     assertThat(carried.series().remainingCount()).isEqualTo(2);
 
     // A new count is the number of times from the new start.

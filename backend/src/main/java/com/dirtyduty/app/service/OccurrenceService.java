@@ -2373,12 +2373,16 @@ public class OccurrenceService {
     recordAction(occurrence.id(), "FLAG", context.actorId());
     if (asNeeded) {
       // On a scheduled chore the same button only reminds its people, which isn't activity.
+      LocalDate newDay = pullForward ? context.today() : occurrence.scheduledFor();
+      OffsetDateTime newDueAt = pullForward ? now : occurrence.dueAt();
       recordTurn(
           context,
           ActivityType.CHORE_NEEDS_DOING,
-          turnDetails(occurrence)
+          ActivityDetails.titled(occurrence.title())
+              .turn(occurrence.id(), newDay, newDueAt)
               .assignees(context.assignees())
-              .change(Field.DUE_AT, occurrence.dueAt(), pullForward ? now : occurrence.dueAt()));
+              .change(Field.DAY, occurrence.scheduledFor(), newDay)
+              .change(Field.DUE_AT, occurrence.dueAt(), newDueAt));
     }
     if (pullForward) {
       // Pending reminders for the old deadline go; the scheduler plans the overdue ones for the

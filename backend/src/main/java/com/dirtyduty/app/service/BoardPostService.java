@@ -338,6 +338,16 @@ public class BoardPostService {
     List<UUID> notifiedBefore = recipientsOf(postId);
     // The repeat fields count when changing the whole series, or turning repeat on.
     Draft draft = validate(request, actor, before, series == null || allFuture);
+    String ruleAfter = draft.repeat() == null ? null : draft.repeat().toString();
+    // An edit for all future dates replaces the series' values too, where they differ.
+    SeriesRow replacedSeries = allFuture && draft.repeat() != null ? series : null;
+    List<UUID> seriesNotifiedBefore =
+        replacedSeries == null
+            ? notifiedBefore
+            : jdbc.queryForList(
+                "SELECT user_id FROM board_post_series_recipients WHERE series_id=?",
+                UUID.class,
+                series.id());
     if (series != null && !allFuture && !"EVENT".equals(draft.type())) {
       throw new InvalidHouseholdException(
           "A repeating event stays an event. Stop repeating it first.");
@@ -389,6 +399,7 @@ public class BoardPostService {
         currentOn = firstSeriesDate(draft.withRepeat(rule), today(actor));
         draft = draft.on(currentOn);
       }
+      ruleAfter = rule.toString();
       jdbc.update(
           """
               UPDATE board_post_series
@@ -464,17 +475,19 @@ public class BoardPostService {
     Repeat repeatAfter = repeatBefore;
     if (series == null || allFuture) {
       repeatAfter =
-          draft.repeat() == null
-              ? new Repeat(null, null)
-              : new Repeat(draft.repeat().toString(), draft.repeatEndsOn());
+          ruleAfter == null ? new Repeat(null, null) : new Repeat(ruleAfter, draft.repeatEndsOn());
     }
     recordEdit(
         actor,
         before,
         after,
+        replacedSeries,
         repeatBefore,
         repeatAfter,
-        notifiedBefore,
+        // The same people on the post but not on the series: the series is what changed.
+        Set.copyOf(notifiedBefore).equals(Set.copyOf(draft.recipients()))
+            ? seriesNotifiedBefore
+            : notifiedBefore,
         draft.recipients(),
         allFuture);
     if (whenChanged) {
@@ -547,11 +560,14 @@ public class BoardPostService {
     OffsetDateTime now = now();
     if ("STOP".equals(chosen)) {
       stopSeries(series.id(), now);
-      record(
-          actor,
-          ActivityType.POST_EDITED,
-          post,
-          details(post).allFuture(true).change(Field.REPEAT, series.rule(), null));
+      // A Past date keeps its stopped series, so the same request can come again.
+      if (series.stoppedAt() == null) {
+        record(
+            actor,
+            ActivityType.POST_EDITED,
+            post,
+            details(post).allFuture(true).change(Field.REPEAT, series.rule(), null));
+      }
       return;
     }
     List<UUID> doomed =
@@ -598,10 +614,16 @@ public class BoardPostService {
   /** How a post repeats: no rule when it doesn't. */
   private record Repeat(String rule, LocalDate endsOn) {}
 
+  /** The value an edit replaced: the post's, or the series' when only that one was different. */
+  private static <T> T replaced(T onPost, T onSeries, T now, SeriesRow series) {
+    return series != null && java.util.Objects.equals(onPost, now) ? onSeries : onPost;
+  }
+
   private void recordEdit(
       Actor actor,
       PostRow before,
       PostRow after,
+      SeriesRow series,
       Repeat repeatBefore,
       Repeat repeatAfter,
       List<UUID> notifiedBefore,
@@ -611,18 +633,49 @@ public class BoardPostService {
     if (isAwayNotice(after.id())) {
       details.changedWithoutValues(Field.TITLE, before.title(), after.title());
     } else {
-      details.change(Field.TITLE, before.title(), after.title());
+      details.change(
+          Field.TITLE,
+          replaced(before.title(), series == null ? null : series.title(), after.title(), series),
+          after.title());
     }
     details
-        .change(Field.NOTES, before.details(), after.details())
+        .change(
+            Field.NOTES,
+            replaced(
+                before.details(),
+                series == null ? null : series.details(),
+                after.details(),
+                series),
+            after.details())
         .change(Field.TYPE, before.type(), after.type())
         .change(Field.DAY, before.eventDate(), after.eventDate())
-        .change(Field.START_TIME, before.startTime(), after.startTime())
-        .change(Field.END_TIME, before.endTime(), after.endTime())
+        .change(
+            Field.START_TIME,
+            replaced(
+                before.startTime(),
+                series == null ? null : series.startTime(),
+                after.startTime(),
+                series),
+            after.startTime())
+        .change(
+            Field.END_TIME,
+            replaced(
+                before.endTime(),
+                series == null ? null : series.endTime(),
+                after.endTime(),
+                series),
+            after.endTime())
         .change(Field.REPEAT, repeatBefore.rule(), repeatAfter.rule())
         .change(Field.ENDS_ON, repeatBefore.endsOn(), repeatAfter.endsOn())
         .change(Field.PINNED, before.pinned(), after.pinned())
-        .change(Field.NOTIFY, before.notifyMode(), after.notifyMode())
+        .change(
+            Field.NOTIFY,
+            replaced(
+                before.notifyMode(),
+                series == null ? null : series.notifyMode(),
+                after.notifyMode(),
+                series),
+            after.notifyMode())
         .changePeople(Field.NOTIFIED_PEOPLE, notifiedBefore, notifiedAfter);
     if (details.changed()) {
       record(actor, ActivityType.POST_EDITED, after, details);
