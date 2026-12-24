@@ -12,7 +12,10 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
-/** Plain notices: what changed and what to do if it wasn't you. The only link is the app's home. */
+/**
+ * Plain notices: what changed and what to do if it wasn't you. The only links are the app's home
+ * and its public Privacy Policy, which has the support address.
+ */
 @Component
 @ConditionalOnExpression(SmtpAccountSecurityMailer.MAIL_CONFIGURED)
 public class SmtpAccountSecurityMailer implements AccountSecurityMailer {
@@ -25,6 +28,7 @@ public class SmtpAccountSecurityMailer implements AccountSecurityMailer {
   private final String fromAddress;
   private final String fromName;
   private final String homeUrl;
+  private final String privacyUrl;
   private final boolean resetByEmail;
 
   public SmtpAccountSecurityMailer(
@@ -37,16 +41,16 @@ public class SmtpAccountSecurityMailer implements AccountSecurityMailer {
     this.fromAddress = fromAddress;
     this.fromName = fromName;
     this.homeUrl = appBaseUrl.replaceAll("/+$", "");
+    this.privacyUrl = homeUrl + "/privacy";
     this.resetByEmail = resetByEmail;
   }
 
+  /** {@code ifNotYou} ends where the Privacy Policy and its link follow. */
   private record Copy(String subject, String happened, String ifNotYou) {}
 
   private Copy copy(AccountSecurityNotice.Kind kind) {
     // Only what this server offers someone who may be signed out.
-    String support =
-        "contact DirtyDuty support. The address is in the Privacy Policy, linked from the home"
-            + " page.";
+    String support = "contact DirtyDuty support. The address is in the ";
     String ifNotYou =
         resetByEmail
             ? "If it wasn't, open DirtyDuty, choose Forgot password and set a new password right"
@@ -90,7 +94,15 @@ public class SmtpAccountSecurityMailer implements AccountSecurityMailer {
       helper.setTo(notice.email());
       helper.setSubject(copy.subject());
       helper.setText(
-          copy.happened() + "\n\n" + ifYou + " " + copy.ifNotYou() + "\n\n" + homeUrl,
+          copy.happened()
+              + "\n\n"
+              + ifYou
+              + " "
+              + copy.ifNotYou()
+              + "Privacy Policy: "
+              + privacyUrl
+              + "\n\n"
+              + homeUrl,
           """
           <!doctype html><html><head><meta name="color-scheme" content="light dark">
           <style>:root{color-scheme:light dark}
@@ -99,7 +111,7 @@ public class SmtpAccountSecurityMailer implements AccountSecurityMailer {
           <body style="font-family:Arial,sans-serif;color:#1e293b">
           <h1 style="color:#0f766e">DirtyDuty</h1>
           <p>%s</p>
-          <p>%s %s</p>
+          <p>%s %s<a href="%s" style="color:#0f766e">Privacy Policy</a>.</p>
           <p><a href="%s" style="color:#0f766e">Open DirtyDuty</a></p>
           </body></html>
           """
@@ -107,6 +119,7 @@ public class SmtpAccountSecurityMailer implements AccountSecurityMailer {
                   HtmlUtils.htmlEscape(copy.happened()),
                   HtmlUtils.htmlEscape(ifYou),
                   HtmlUtils.htmlEscape(copy.ifNotYou()),
+                  HtmlUtils.htmlEscape(privacyUrl),
                   HtmlUtils.htmlEscape(homeUrl)));
       mailSender.send(message);
     } catch (MessagingException | UnsupportedEncodingException exception) {

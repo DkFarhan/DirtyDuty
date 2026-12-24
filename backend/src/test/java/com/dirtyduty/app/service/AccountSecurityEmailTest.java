@@ -31,7 +31,7 @@ class AccountSecurityEmailTest {
     "PASSWORD_CHANGED,false",
     "GOOGLE_LINKED,false"
   })
-  void saysWhatChangedAndLinksOnlyToTheAppsHome(
+  void saysWhatChangedAndLinksOnlyToTheAppsHomeAndPrivacyPolicy(
       AccountSecurityNotice.Kind kind, boolean resetByEmail) throws Exception {
     JavaMailSender sender = mock(JavaMailSender.class);
     MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
@@ -47,16 +47,20 @@ class AccountSecurityEmailTest {
     assertThat(message.getSubject()).contains("DirtyDuty");
     ByteArrayOutputStream raw = new ByteArrayOutputStream();
     message.writeTo(raw);
+    String body = raw.toString(StandardCharsets.UTF_8);
     var links =
         Pattern.compile("https?://[^\\s\"<]+")
-            .matcher(raw.toString(StandardCharsets.UTF_8))
+            .matcher(body)
             .results()
             .map(match -> match.group())
             .distinct();
-    assertThat(links).containsExactly(HOME);
+    assertThat(links).containsExactlyInAnyOrder(HOME, HOME + "/privacy");
+    // Once in the text body, once as a link in the HTML one.
+    assertThat(body)
+        .contains("The address is in the Privacy Policy: " + HOME + "/privacy")
+        .containsPattern("<a href=\"" + HOME + "/privacy\"[^>]*>Privacy Policy</a>");
     // Forgot password is only mentioned where it sends an email.
-    assertThat(raw.toString(StandardCharsets.UTF_8).contains("Forgot password"))
-        .isEqualTo(resetByEmail);
+    assertThat(body.contains("Forgot password")).isEqualTo(resetByEmail);
   }
 
   @ParameterizedTest
