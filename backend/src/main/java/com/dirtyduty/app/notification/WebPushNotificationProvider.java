@@ -258,7 +258,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
             """,
         SEND_LEASE,
         notificationId);
-    String payload = serialize(notification);
+    String payload = serialize(notification, notificationId);
     if (AssignmentNoticeGroups.TYPE.equals(notification.type())) {
       // F13: chores assigned in the same transaction (a batch, or joining a busy household) are
       // grouped into this row before it commits; the push says what the row says by then.
@@ -268,7 +268,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
               sendAndRecord(
                   notificationId,
                   subscriptions,
-                  serialize(currentWording(assigned, notificationId))));
+                  serialize(currentWording(assigned, notificationId), notificationId)));
       return;
     }
     afterCommit(() -> sendAndRecord(notificationId, subscriptions, payload));
@@ -651,10 +651,14 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
     DISABLED
   }
 
-  private String serialize(NotificationMessage notification) {
+  /** Its path also names the notification, so tapping the alert marks just that one as read. */
+  private String serialize(NotificationMessage notification, UUID notificationId) {
     try {
       return objectMapper.writeValueAsString(
-          new PushPayload(notification.title(), notification.message(), targetPath(notification)));
+          new PushPayload(
+              notification.title(),
+              notification.message(),
+              targetPath(notification) + "&notificationId=" + notificationId));
     } catch (JsonProcessingException exception) {
       throw new IllegalStateException("Unable to serialize Web Push notification.", exception);
     }

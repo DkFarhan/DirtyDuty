@@ -7,7 +7,12 @@ import { AUTH_OFFLINE_ERROR, AuthProvider, useAuth } from "@/lib/auth/auth-conte
 import { getAuthRedirect } from "@/lib/auth/routing"
 import { ChoreSyncProvider, useChoreSync } from "@/lib/chore-sync/store"
 import { HouseholdProvider, useHouseholds } from "@/lib/household/household-context"
-import { DataSyncProvider } from "@/lib/data-sync/data-sync-context"
+import {
+  DataSyncProvider,
+  notificationResource,
+  useDataSync,
+} from "@/lib/data-sync/data-sync-context"
+import { notificationApi } from "@/lib/notifications/api"
 import { getHouseholdRedirect } from "@/lib/household/routing"
 import { LoginScreen } from "./screens/login-screen"
 import { RegisterScreen } from "./screens/register-screen"
@@ -25,6 +30,7 @@ import { ChoreFormScreen } from "./screens/chore-form-screen"
 import { ProfileScreen } from "./screens/profile-screen"
 import { HouseholdSettingsScreen } from "./screens/household-settings-screen"
 import { NotificationsScreen } from "./screens/notifications-screen"
+import { NotificationPreferencesScreen } from "./screens/notification-preferences-screen"
 import { EditProfileScreen } from "./screens/edit-profile-screen"
 import { PrivacySecurityScreen } from "./screens/privacy-security-screen"
 import { HelpSupportScreen } from "./screens/help-support-screen"
@@ -96,6 +102,7 @@ function ScreenRouter() {
   const verificationEnabled = features.emailVerification !== false
   const emailVerified = !verificationEnabled || user?.emailVerified === true
   const { pending: pendingLink } = useJoinLink()
+  const { invalidate: refreshNotificationCounts } = useDataSync(notificationResource)
 
   // Before the query navigation below: the store tags every history entry with the signed-in
   // user, and an entry written before it knows them could not be restored by Back (effects run
@@ -130,6 +137,16 @@ function ScreenRouter() {
       params.delete("returnTo")
       params.delete("postId")
       params.delete("listId")
+      // From a tapped phone alert: that notification is read, and only that one. If this fails it
+      // stays new until Notifications is opened.
+      const notificationId = params.get("notificationId")
+      if (notificationId && isAuthenticated) {
+        void notificationApi
+          .markRead(notificationId)
+          .then(refreshNotificationCounts)
+          .catch(() => undefined)
+      }
+      params.delete("notificationId")
       const query = params.toString()
       window.history.replaceState(
         window.history.state,
@@ -137,7 +154,15 @@ function ScreenRouter() {
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
     }
-  }, [isLoading, openBoardLists, openBoardPost, redirect, screen])
+  }, [
+    isAuthenticated,
+    isLoading,
+    openBoardLists,
+    openBoardPost,
+    redirect,
+    refreshNotificationCounts,
+    screen,
+  ])
 
   useEffect(() => {
     if (
@@ -310,6 +335,8 @@ function ScreenRouter() {
       return <HouseholdSettingsScreen theme={resolvedTheme} />
     case "notifications":
       return <NotificationsScreen theme={resolvedTheme} />
+    case "notification-preferences":
+      return <NotificationPreferencesScreen theme={resolvedTheme} />
     case "edit-profile":
       return <EditProfileScreen theme={resolvedTheme} />
     case "privacy-security":

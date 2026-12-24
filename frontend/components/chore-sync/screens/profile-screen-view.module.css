@@ -1392,286 +1392,9 @@ svg.privacyActionIcon {
   font-size: 11px;
 }
 
-.route[data-destination="notifications"] {
-  --text-primary: #f4faf9;
-  --text-secondary: #c4d6d8;
-  --text-muted: #a8c4c6;
-  --accent-strong: #83eddd;
-  --surface: #09141b;
-  --surface-raised: #122c36;
-  --surface-soft: #16343e;
-  --border: #3a6670;
-  background: #09141b;
-}
-
-.light.route[data-destination="notifications"] {
-  --text-primary: #19383c;
-  --text-secondary: #496567;
-  --text-muted: #596f72;
-  --accent-strong: #006f69;
-  --surface: #d6e6e0;
-  --surface-raised: #fbfdfb;
-  --surface-soft: #e7f1ed;
-  --border: #a4c9be;
-  background: #d6e6e0;
-}
-
-.route[data-destination="notifications"] .destinationHeader {
-  min-height: calc(155px + var(--app-safe-top));
-  align-items: flex-start;
-  padding: 24px 20px 0;
-  border-color: #31535d;
-  background: linear-gradient(133.4482deg, #081f2c 6.8376%, #104650 53.846%, #0a2d39 92.308%);
-}
-
-.light.route[data-destination="notifications"] .destinationHeader {
-  border-color: #bbd9d3;
-  background: linear-gradient(127.5833deg, #e6f7f1 7.2072%, #c9e9e2 52.252%, #edf8f4 97.297%);
-}
-
-.route[data-destination="notifications"] .backButton {
-  position: absolute;
-  top: 62px;
-  left: 18px;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 14px;
-  color: #83eddd;
-  background: rgba(24, 71, 83, 0.92);
-}
-
-.light.route[data-destination="notifications"] .backButton {
-  color: var(--ui-primary-bg);
-  background: #d7f2e9;
-}
-
-.route[data-destination="notifications"] .destinationTitle {
-  margin-left: 57px;
-}
-
-.route[data-destination="notifications"] .destinationEyebrow {
-  margin: 0;
-  color: #83eddd;
-  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.light.route[data-destination="notifications"] .destinationEyebrow {
-  color: var(--ui-primary-bg);
-}
-
-.route[data-destination="notifications"] .destinationTitle h1 {
-  margin-top: 26px;
-  font-size: 25px;
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 1.25;
-}
-
-.route[data-destination="notifications"] .destinationTitle p:not(.destinationEyebrow) {
-  margin-top: 8px;
-  color: #afc8ca;
-  font-size: 12px;
-  line-height: 1.25;
-}
-
-.light.route[data-destination="notifications"] .destinationTitle p:not(.destinationEyebrow) {
-  color: var(--ui-muted);
-}
-
-.notificationsReadAll {
-  position: absolute;
-  top: 105px;
-  right: 17px;
-  display: grid;
-  width: 78px;
-  height: 37px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 13px;
-  color: #83eddd;
-  background: rgba(40, 85, 97, 0.85);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.light .notificationsReadAll {
-  color: var(--ui-primary-bg);
-  background: rgba(215, 242, 233, 0.9);
-}
-
-.notificationsReadAll:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-
-.route[data-destination="notifications"] > .notificationsMain {
-  display: flex;
-  width: 100%;
-  max-width: 430px;
-  flex: 1;
-  flex-direction: column;
-  gap: 0;
-  margin-inline: auto;
-  padding: 20px 17px calc(38px + env(safe-area-inset-bottom));
-}
-
-.notificationsIntro {
-  margin: 0 7px 14px;
-}
-
-.notificationsIntro p {
-  margin: 0;
-  color: var(--accent-strong);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.notificationsIntro h2 {
-  margin: 11px 0 0;
-  color: var(--text-primary);
-  font-family: var(--font-household-serif), "Libre Baskerville", Georgia, serif;
-  font-size: 23px;
-  font-weight: 400;
-  line-height: 1.25;
-}
-
-.route[data-destination="notifications"]
-  > .notificationsMain
-  > :global(section[aria-label="Your notifications"]) {
-  gap: 12px;
-}
-
-.notificationCard {
-  padding: 16px 14px;
-  border: 1px solid #3a6670;
-  border-radius: 19px;
-  background: #122c36;
-  box-shadow: none;
-}
-
-.notificationCard[data-read="true"] {
-  border-color: #31535d;
-  background: #102630;
-}
-
-.light .notificationCard {
-  border-color: #a4c9be;
-  background: #fbfdfb;
-  box-shadow: 0 3px 10px rgb(34 91 89 / 7%);
-}
-
-.light .notificationCard[data-read="true"] {
-  border-color: #b7d0c8;
-  background: #f5f9f6;
-  box-shadow: 0 2px 8px rgb(34 91 89 / 5%);
-}
-
-.notificationCardContent {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-}
-
-.notificationStatus {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  margin-top: 7px;
-  border-radius: 50%;
-  background: #76e9de;
-}
-
 /* The unread dot matches the unread badges: mint in dark, teal in light. */
-.light .notificationStatus {
-  background: var(--ui-accent);
-}
-
-.notificationStatus[data-read="true"],
-.light .notificationStatus[data-read="true"] {
-  background: #87a8b1;
-}
-
-.notificationTitle {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text-primary);
-  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.light .notificationTitle {
-  color: #19383c;
-}
-
-.notificationCard[data-read="true"] .notificationTitle {
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.light .notificationCard[data-read="true"] .notificationTitle {
-  color: #496567;
-}
-
-.notificationMessage {
-  margin: 8px 0 0;
-  overflow-wrap: anywhere;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.25;
-}
-
-.light .notificationMessage {
-  color: #496567;
-}
-
-.notificationTimestamp {
-  margin: 10px 0 0;
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 1.25;
-}
-
-.route[data-destination="notifications"] .notificationTimestamp {
-  color: #a8c4c6;
-}
-
-.light.route[data-destination="notifications"] .notificationTimestamp {
-  color: #596f72;
-}
 
 /* Text-sized links with a 44px hit area (F11). */
-.notificationMarkRead {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  margin: 2px 0 0 auto;
-  padding: 0 4px;
-  color: var(--accent-strong);
-  font-size: 11px;
-  font-weight: 700;
-  text-align: right;
-  cursor: pointer;
-}
-
-.notificationMarkRead:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-
-.route[data-destination="notifications"] > .notificationsMain :global(article h2) {
-  color: var(--text-primary);
-  font-size: 16px;
-  line-height: 1.25;
-}
 
 .route[data-destination="help-support"] {
   --text-primary: #f8fcf9;
@@ -2000,49 +1723,6 @@ svg.privacyActionIcon {
 
 .route:not(.profile) > main :global(input[type="checkbox"]) {
   accent-color: var(--accent-strong);
-}
-
-.route[data-destination="notifications"] > main :global(input[type="checkbox"]) {
-  position: relative;
-  width: 39px;
-  height: 22px;
-  appearance: none;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-soft);
-  cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease;
-}
-
-.route[data-destination="notifications"] > main :global(input[type="checkbox"]::after) {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  content: "";
-  transition:
-    transform 150ms ease,
-    background-color 150ms ease;
-}
-
-.route[data-destination="notifications"] > main :global(input[type="checkbox"]:checked) {
-  border-color: var(--accent-strong);
-  background: var(--accent-wash);
-}
-
-.route[data-destination="notifications"] > main :global(input[type="checkbox"]:checked::after) {
-  background: var(--accent-strong);
-  transform: translateX(17px);
-}
-
-.route[data-destination="notifications"] > main :global(input[type="checkbox"]:focus-visible) {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 3px;
 }
 
 .route:not(.profile) > main :global([role="region"]) {
@@ -2858,7 +2538,6 @@ svg.privacyActionIcon {
 
 .light.route[data-destination="appearance"] .destinationTitleRow .backButton,
 .light.route[data-destination="privacy-security"] .destinationTitleRow .backButton,
-.light.route[data-destination="notifications"] .destinationTitleRow .backButton,
 .light.route[data-destination="help-support"] .destinationTitleRow .backButton {
   width: 40px;
   height: 40px;
@@ -2884,38 +2563,6 @@ svg.privacyActionIcon {
 
 .route[data-destination="privacy-security"] .destinationHeadingGroup .destinationEyebrow {
   margin: 0 0 18px 56px;
-}
-
-.route[data-destination="notifications"] .destinationHeader {
-  align-items: flex-start;
-  padding: calc(24px + var(--app-safe-top)) 18px 0;
-}
-
-.route[data-destination="notifications"] .destinationHeadingGroup .destinationEyebrow {
-  margin: 0 0 18px 56px;
-}
-
-.route[data-destination="notifications"] .destinationMetaRow {
-  margin-top: 8px;
-}
-
-.route[data-destination="notifications"] .destinationMetaRow .destinationSubtitle {
-  color: #afc8ca;
-}
-
-.light.route[data-destination="notifications"] .destinationMetaRow .destinationSubtitle {
-  color: var(--ui-muted);
-}
-
-.route[data-destination="notifications"] .notificationsReadAll {
-  position: static;
-  flex: 0 0 78px;
-}
-
-.light.route[data-destination="notifications"] .notificationsReadAll {
-  border: 1px solid #b7d2c8;
-  color: var(--ui-accent);
-  background: #dceee6;
 }
 
 .route[data-destination="help-support"] .destinationHeader {
@@ -3036,10 +2683,6 @@ svg.privacyActionIcon {
     --destination-content-width: 760px;
   }
 
-  .route[data-destination="notifications"] {
-    --destination-content-width: 760px;
-  }
-
   .route[data-destination="help-support"] {
     --destination-content-width: 820px;
   }
@@ -3048,7 +2691,6 @@ svg.privacyActionIcon {
   .route[data-destination="edit-profile"] > .destinationMain,
   .route[data-destination="appearance"] > .appearanceMain,
   .route[data-destination="privacy-security"] > .privacyMain,
-  .route[data-destination="notifications"] > .notificationsMain,
   .route[data-destination="help-support"] > .helpMain {
     box-sizing: border-box;
     width: min(calc(100% - 48px), var(--destination-content-width));
@@ -3079,11 +2721,6 @@ svg.privacyActionIcon {
     padding-bottom: calc(110px + env(safe-area-inset-bottom));
   }
 
-  .route[data-destination="notifications"] > .notificationsMain {
-    padding-top: 20px;
-    padding-bottom: calc(110px + env(safe-area-inset-bottom));
-  }
-
   .route[data-destination="help-support"] > .helpMain {
     padding-top: 18px;
     padding-bottom: calc(110px + env(safe-area-inset-bottom));
@@ -3092,7 +2729,6 @@ svg.privacyActionIcon {
   .route[data-destination="edit-profile"] .destinationHeader .backButton,
   .route[data-destination="appearance"] .destinationHeader .backButton,
   .route[data-destination="privacy-security"] .destinationHeader .backButton,
-  .route[data-destination="notifications"] .destinationHeader .backButton,
   .route[data-destination="help-support"] .destinationHeader .backButton {
     left: max(24px, calc((100% - var(--destination-content-width)) / 2));
   }

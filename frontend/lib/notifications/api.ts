@@ -17,6 +17,25 @@ export type Notification = {
   createdAt: string
 }
 
+/** An open request that needs this person's answer, worded as its notification is. */
+export type WaitingRequest = {
+  id: string
+  householdId: string
+  title: string
+  message: string
+  createdAt: string
+}
+
+/** One page of the list, newest first. The last three describe the list; first page only. */
+export type NotificationPage = {
+  items: Notification[]
+  nextCursor: string | null
+  /** The newest notification there was: pass it to {@link notificationApi.readUpTo}. */
+  readUpTo: string | null
+  newCount: number | null
+  waiting: WaitingRequest[] | null
+}
+
 export type NotificationPreferences = {
   choreAssignedEnabled: boolean
   choreRemindersEnabled: boolean
@@ -64,10 +83,18 @@ export type PushTestNotificationResult = {
 }
 
 export const notificationApi = {
-  list: () => api.get<Notification[]>("/api/notifications"),
+  page: (cursor?: string | null) =>
+    api.get<NotificationPage>(
+      `/api/notifications/page${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+    ),
+  /** Marks everything delivered up to {@link upTo} as read; later arrivals stay new. */
+  readUpTo: (upTo: string) =>
+    api.patch<{ readAt: string }>("/api/notifications/read-up-to", { upTo }),
+  /** Whether what a notification opens is still there. */
+  target: (id: string) =>
+    api.get<{ available: boolean }>(`/api/notifications/${encodeURIComponent(id)}/target`),
   unreadCount: () => api.get<{ count: number }>("/api/notifications/unread-count"),
   markRead: (id: string) => api.patch<void>(`/api/notifications/${encodeURIComponent(id)}/read`),
-  markAllRead: () => api.patch<void>("/api/notifications/read-all"),
   pushPublicKey: () => api.get<PushPublicKey>("/api/notifications/push/public-key"),
   subscribePush: (subscription: { endpoint: string; publicKey: string; authSecret: string }) =>
     api.put<void>("/api/notifications/push-subscriptions", subscription),

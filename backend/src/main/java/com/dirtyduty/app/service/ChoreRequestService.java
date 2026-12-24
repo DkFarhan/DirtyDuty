@@ -10,6 +10,7 @@ import com.dirtyduty.app.dto.chore.ChoreRequestCreate;
 import com.dirtyduty.app.dto.chore.ChoreRequestListResponse;
 import com.dirtyduty.app.dto.chore.ChoreRequestResponse;
 import com.dirtyduty.app.dto.chore.RequestCandidatesResponse;
+import com.dirtyduty.app.dto.notification.NotificationPageResponse;
 import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
@@ -133,6 +134,49 @@ public class ChoreRequestService {
       }
     }
     return new ChoreRequestListResponse(forMe, mine);
+  }
+
+  /**
+   * Every open request that needs {@code userId}'s answer, in any of their households, oldest first
+   * and worded as its notification is (Notifications' "Waiting for you").
+   */
+  @Transactional(readOnly = true)
+  public List<NotificationPageResponse.WaitingRequest> waitingFor(UUID userId) {
+    List<Request> open =
+        jdbc.query(
+            REQUEST_SELECT
+                + """
+                 JOIN household_memberships m ON m.household_id=r.household_id
+                WHERE m.user_id=? AND m.status='ACTIVE' AND r.status='OPEN'
+                  AND r.requester_user_id<>? AND (r.target_user_id IS NULL OR r.target_user_id=?)
+                ORDER BY r.created_at, r.id
+                """,
+            this::mapRequest,
+            userId,
+            userId,
+            userId);
+    return open.stream()
+        .filter(request -> canAnswer(request, userId))
+        .map(
+            request -> {
+              Map<String, String> words = variables(request);
+              String asker =
+                  com.dirtyduty.app.notification.PersonNames.firstName(
+                      person(request.requesterId()).displayName());
+              String chore = words.get("chore_name") + " (" + words.get("request_when") + ")";
+              boolean swap = SWAP.equals(request.type());
+              return new NotificationPageResponse.WaitingRequest(
+                  request.id(),
+                  request.householdId(),
+                  asker + (swap ? " wants to swap" : " asks for a hand"),
+                  swap
+                      ? "You do %s, %s does your %s (%s)."
+                          .formatted(
+                              chore, asker, words.get("other_chore"), words.get("other_when"))
+                      : "Can you take " + chore + "?",
+                  request.createdAt());
+            })
+        .toList();
   }
 
   /** Who the viewer could ask about {@code occurrenceId}, and what they could swap it for. */

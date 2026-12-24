@@ -127,6 +127,7 @@ POST /api/households/{householdId}/transfer-ownership
 GET /api/insights/funnel
 GET /api/notifications
 PUT /api/notifications/households/{householdId}/style
+GET /api/notifications/page
 GET /api/notifications/preferences
 PUT /api/notifications/preferences
 PUT /api/notifications/push-subscriptions
@@ -135,8 +136,10 @@ POST /api/notifications/push-subscriptions/test
 POST /api/notifications/push-subscriptions/unsubscribe
 GET /api/notifications/push/public-key
 PATCH /api/notifications/read-all
+PATCH /api/notifications/read-up-to
 GET /api/notifications/unread-count
 PATCH /api/notifications/{notificationId}/read
+GET /api/notifications/{notificationId}/target
 GET /api/profile
 PUT /api/profile
 POST /api/profile/display-name-personalization/complete

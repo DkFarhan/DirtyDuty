@@ -392,7 +392,9 @@ class ProgressPushIntegrationTest {
         .containsEntry("title", "Your 4-week streak is at risk")
         .containsEntry("message", "2 chores left to keep your 4-week streak.");
     assertThat(pushesSent()).isEqualTo(1);
-    assertThat(lastPushPayload()).contains("/?screen=my-chores");
+    // The alert names its own notification, so tapping it reads only that one.
+    assertThat(lastPushPayload())
+        .containsPattern("/\\?screen=my-chores&notificationId=[0-9a-f-]{36}\"");
 
     // Progress switched off: nobody else gets one (a new member at risk, for instance).
     jdbc.update("UPDATE member_progress SET shields=0 WHERE user_id=?", ben);

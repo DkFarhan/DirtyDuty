@@ -40,14 +40,27 @@ test("Notification settings: turn on Monday recap and save", async ({ signIn }, 
 
   await openScreen(page, "notifications")
   await expectAccessible(page, "notifications", testInfo)
-  const recap = page.getByRole("checkbox", { name: "Monday recap" })
+  await page.getByRole("button", { name: "Notification preferences" }).click()
+  const recap = page.getByRole("switch", { name: "Monday recap" })
   await expect(recap).not.toBeChecked()
+  await expectAccessible(page, "notification-preferences", testInfo)
   await recap.check()
+
+  // The browser's Back asks first, and closing the question stays with the change.
+  await page.goBack()
+  const question = page.getByRole("dialog", { name: "Save your changes?" })
+  await expect(question).toBeVisible()
+  await expectAccessible(page, "notification-preferences-unsaved", testInfo)
+  await question.getByRole("button", { name: "Close" }).click()
+  await expect(recap).toBeChecked()
+
   await page.getByRole("button", { name: "Save preferences" }).click()
   await expect(page.getByRole("button", { name: "Save preferences" })).toBeDisabled()
 
   await page.reload()
-  await expect(page.getByRole("checkbox", { name: "Monday recap" })).toBeChecked()
+  await expect(page.getByRole("switch", { name: "Monday recap" })).toBeChecked()
+  await page.goBack()
+  await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible()
 })
 
 test("Away mode: turn it on, then off again", async ({ signIn }, testInfo) => {

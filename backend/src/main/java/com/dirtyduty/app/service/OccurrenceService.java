@@ -4148,23 +4148,15 @@ public class OccurrenceService {
       Map<String, String> variables,
       List<UUID> recipients) {
     for (UUID recipient : recipients.stream().distinct().toList()) {
-      Integer earlier =
-          jdbc.queryForObject(
-              """
-                  SELECT COUNT(*) FROM notifications
-                  WHERE reference_type='CHORE_ASSIGNMENT' AND reference_id=?
-                    AND recipient_user_id=? AND type=?
-                  """,
-              Integer.class,
-              occurrenceId,
-              recipient,
-              type);
       Map<String, String> eventVariables = new java.util.HashMap<>(variables);
-      if (earlier != null && earlier > 0) {
-        eventVariables.put(
-            com.dirtyduty.app.notification.DefaultNotificationGenerator.DEDUPLICATION_REVISION,
-            "r" + (earlier + 1));
-      }
+      com.dirtyduty.app.notification.NotificationRevisions.next(
+              jdbc, "CHORE_ASSIGNMENT", occurrenceId, recipient, type)
+          .ifPresent(
+              revision ->
+                  eventVariables.put(
+                      com.dirtyduty.app.notification.DefaultNotificationGenerator
+                          .DEDUPLICATION_REVISION,
+                      revision));
       notificationEventService.publish(
           new NotificationEvent(
               type,

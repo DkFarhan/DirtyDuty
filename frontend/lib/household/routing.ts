@@ -20,6 +20,7 @@ const authenticatedScreens = new Set<Screen>([
   "profile",
   "household-settings",
   "notifications",
+  "notification-preferences",
   "edit-profile",
   "appearance",
   "privacy-security",

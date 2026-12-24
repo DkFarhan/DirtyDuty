@@ -1,567 +1,301 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { clearCsrfToken } from "@/lib/auth/api"
-import { deviceTimeZone } from "@/lib/datetime"
-import { ChoreSyncProvider } from "@/lib/chore-sync/store"
-import type { Notification, NotificationPreferences } from "@/lib/notifications/api"
-import { removeBrowserPushSubscription } from "@/lib/notifications/push"
-import { StaticProgressProvider } from "@/lib/progress/progress-context"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { ApiError } from "@/lib/auth/api"
+import { ChoreSyncProvider, useChoreSync } from "@/lib/chore-sync/store"
+import { notificationResource, useDataSync } from "@/lib/data-sync/data-sync-context"
+import type { Notification, NotificationPage, WaitingRequest } from "@/lib/notifications/api"
+import { notificationApi } from "@/lib/notifications/api"
 import { NotificationsScreen } from "./screens/notifications-screen"
 
-const pushHealthMocks = vi.hoisted(() => ({
-  refresh: vi.fn(),
-  restore: vi.fn(),
-  repair: vi.fn(),
-  cancelPendingSetup: vi.fn(),
-  setPushEnabled: vi.fn(),
-  state: vi.fn(),
-  device: vi.fn(),
-}))
-
-const householdMock = vi.hoisted(() => ({ timezone: null as string | null }))
-vi.mock("@/lib/household/household-context", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/household/household-context")>()
-  return {
-    ...actual,
-    useOptionalHouseholds: () =>
-      householdMock.timezone
-        ? ({ activeHousehold: { timezone: householdMock.timezone } } as ReturnType<
-            typeof actual.useOptionalHouseholds
-          >)
-        : null,
-  }
-})
-
-vi.mock("@/lib/notifications/push", () => ({
-  removeBrowserPushSubscription: vi.fn(),
-}))
-vi.mock("@/lib/notifications/push-health", () => ({
-  usePushSubscriptionHealth: () => ({
-    state: pushHealthMocks.state(),
-    refresh: pushHealthMocks.refresh,
-    restore: pushHealthMocks.restore,
-    repair: pushHealthMocks.repair,
-    cancelPendingSetup: pushHealthMocks.cancelPendingSetup,
-    device: pushHealthMocks.device(),
-    setPushEnabled: pushHealthMocks.setPushEnabled,
+const household = vi.hoisted(() => ({ select: vi.fn() }))
+vi.mock("@/lib/household/household-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/household/household-context")>()),
+  useOptionalHouseholds: () => ({
+    activeHousehold: { timezone: "America/Halifax" },
+    selectHousehold: household.select,
   }),
 }))
 
-const fetchMock = vi.fn<typeof fetch>()
-const notifications = [
-  {
-    id: "note-1",
-    type: "CHORE_REMINDER",
-    category: "CHORES",
-    priority: "HIGH",
-    title: "Kitchen chore due",
-    message: "Please complete the kitchen chore.",
-    referenceType: "ASSIGNMENT",
-    referenceId: "assignment-1",
-    status: "SENT",
-    scheduledAt: null,
-    sentAt: "2026-09-29T12:00:00Z",
-    deliveredAt: null,
-    readAt: null,
-    createdAt: "2026-09-29T12:00:00Z",
-  },
-  {
-    id: "note-2",
-    type: "HOUSEHOLD_UPDATE",
-    category: "HOUSEHOLD",
+const READ_AT = "2026-12-24T16:00:00.123456Z"
+
+function note(id: string, sentAt: string, extra: Partial<Notification> = {}): Notification {
+  return {
+    id,
+    type: "CHORE_DUE_SOON",
+    category: "CHORE_REMINDER",
     priority: "NORMAL",
-    title: "Welcome home",
-    message: "Your household is ready.",
+    title: `Title ${id}`,
+    message: `Message ${id}`,
     referenceType: null,
     referenceId: null,
     status: "SENT",
     scheduledAt: null,
-    sentAt: "2026-09-28T12:00:00Z",
-    deliveredAt: null,
-    readAt: "2026-09-28T12:00:00Z",
-    createdAt: "2026-09-28T12:00:00Z",
-  },
-]
-const preferences: NotificationPreferences = {
-  choreAssignedEnabled: true,
-  choreRemindersEnabled: true,
-  overdueEnabled: true,
-  choreCompletionEnabled: true,
-  householdUpdatesEnabled: true,
-  quietHoursStart: "21:30:00",
-  quietHoursEnd: "06:30:00",
-  quietHoursEnabled: true,
-  notificationStyleOverride: null,
-  householdNotificationStyle: "NORMAL",
-  funnyNotificationsEnabled: false,
-  competitiveNotificationsEnabled: true,
-  pushEnabled: false,
-  thanksEnabled: true,
-  weeklyRecapPushEnabled: false,
-  streakRiskPushEnabled: false,
-}
-let currentPreferences = { ...preferences }
-let currentNotifications: Notification[] = [...notifications]
-
-function jsonResponse(payload: unknown, status = 200) {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: { "content-type": "application/json" },
-  })
+    sentAt,
+    deliveredAt: sentAt,
+    readAt: null,
+    createdAt: sentAt,
+    ...extra,
+  }
 }
 
-describe("notifications screen", () => {
+function request(id: string): WaitingRequest {
+  return {
+    id,
+    householdId: "house-1",
+    title: `${id} asks for a hand`,
+    message: "Can you take Bins (tomorrow)?",
+    createdAt: "2026-12-24T12:00:00Z",
+  }
+}
+
+function pageOf(items: Notification[], extra: Partial<NotificationPage> = {}): NotificationPage {
+  return {
+    items,
+    nextCursor: null,
+    readUpTo: "cutoff",
+    newCount: items.filter((item) => !item.readAt).length,
+    waiting: [],
+    ...extra,
+  }
+}
+
+function Shown() {
+  const { screen: current } = useChoreSync()
+  const { revision } = useDataSync(notificationResource)
+  return (
+    <>
+      <output data-testid="counts">{revision}</output>
+      {current === "notifications" ? <NotificationsScreen /> : <p>On {current}</p>}
+    </>
+  )
+}
+
+/** How many times the counts on Home and Profile were told to load again. */
+const countsRefreshed = () => Number(screen.getByTestId("counts").textContent)
+
+function open() {
+  return render(
+    <ChoreSyncProvider initialScreen="notifications">
+      <Shown />
+    </ChoreSyncProvider>,
+  )
+}
+
+const comeBack = () => act(async () => void window.dispatchEvent(new Event("focus")))
+const row = (id: string) => screen.findByRole("button", { name: new RegExp(`Title ${id}\\.`) })
+
+describe("notifications", () => {
+  const page = vi.spyOn(notificationApi, "page")
+  const readUpTo = vi.spyOn(notificationApi, "readUpTo")
+  const target = vi.spyOn(notificationApi, "target")
+  let reachEnd: () => void
+
   beforeEach(() => {
-    fetchMock.mockReset()
-    pushHealthMocks.refresh.mockReset()
-    pushHealthMocks.restore.mockReset()
-    pushHealthMocks.repair.mockReset()
-    pushHealthMocks.cancelPendingSetup.mockReset()
-    pushHealthMocks.setPushEnabled.mockReset()
-    pushHealthMocks.state.mockReset().mockReturnValue({
-      status: "disabled",
-      reason: null,
-      message: null,
-    })
-    pushHealthMocks.device.mockReset().mockReturnValue({
-      permission: "default",
-      worker: "unknown",
-      subscription: "unknown",
-      serverSync: "unknown",
-    })
-    currentPreferences = { ...preferences }
-    currentNotifications = [...notifications]
-    vi.mocked(removeBrowserPushSubscription).mockReset()
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input)
-      if (url.endsWith("/api/notifications") && !url.endsWith("/unread-count"))
-        return jsonResponse(currentNotifications)
-      if (url.endsWith("/api/notifications/unread-count"))
-        return jsonResponse({
-          count: currentNotifications.filter((notification) => !notification.readAt).length,
-        })
-      if (url.endsWith("/api/notifications/preferences") && init?.method === "PUT") {
-        return jsonResponse(JSON.parse(String(init.body)))
-      }
-      if (url.endsWith("/api/notifications/preferences")) return jsonResponse(currentPreferences)
-      if (url.endsWith("/api/notifications/push/public-key"))
-        return jsonResponse({ publicKey: "test-vapid-key", available: true })
-      if (url.endsWith("/api/auth/csrf"))
-        return jsonResponse({ token: "notification-csrf", headerName: "X-CSRF-TOKEN" })
-      if (url.endsWith("/api/notifications/note-1/read")) {
-        currentNotifications = currentNotifications.map((notification) =>
-          notification.id === "note-1"
-            ? { ...notification, readAt: new Date().toISOString() }
-            : notification,
-        )
-        return new Response(null, { status: 204 })
-      }
-      if (url.endsWith("/api/notifications/read-all")) {
-        currentNotifications = currentNotifications.map((notification) => ({
-          ...notification,
-          readAt: notification.readAt ?? new Date().toISOString(),
-        }))
-        return new Response(null, { status: 204 })
-      }
-      if (url.endsWith("/api/notifications/push-subscriptions"))
-        return new Response(null, { status: 204 })
-      if (url.endsWith("/api/notifications/push-subscriptions/unsubscribe"))
-        return new Response(null, { status: 204 })
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`)
-    })
-    pushHealthMocks.restore.mockResolvedValue(true)
-    vi.mocked(removeBrowserPushSubscription).mockResolvedValue(null)
-    vi.stubGlobal("fetch", fetchMock)
-    clearCsrfToken()
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T16:00:00Z") })
+    page.mockReset().mockResolvedValue(pageOf([]))
+    readUpTo.mockReset().mockResolvedValue({ readAt: READ_AT })
+    target.mockReset().mockResolvedValue({ available: true })
+    household.select.mockReset()
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
+          reachEnd = () => callback([{ isIntersecting: true }])
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    window.history.replaceState(null, "", "/")
   })
 
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
-    clearCsrfToken()
-    householdMock.timezone = null
+    vi.useRealTimers()
   })
 
-  it("says quiet hours are in the household's time zone, the one they're judged in", async () => {
-    householdMock.timezone = "America/Halifax"
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
+  it("groups by day in the household's zone, with a time or a date", async () => {
+    page.mockResolvedValue(
+      pageOf([
+        note("a", "2026-12-24T04:00:00Z"), // midnight in Halifax
+        note("b", "2026-12-24T03:59:00Z"),
+        note("c", "2026-12-23T04:00:00Z"),
+        note("d", "2026-12-21T12:00:00Z", { readAt: "2026-12-22T00:00:00Z" }),
+        note("e", "2025-12-30T12:00:00Z"),
+      ]),
     )
-    expect(await screen.findByText("Times are in your time zone (America/Halifax).")).toBeTruthy()
+    open()
+    const groupRows = async (name: string) =>
+      within(await screen.findByRole("region", { name }))
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+    expect(await groupRows("Today")).toEqual(["New. Title a. Message a. 12:00 AM, Today."])
+    expect(await groupRows("Yesterday")).toEqual([
+      "New. Title b. Message b. 11:59 PM, Yesterday.",
+      "New. Title c. Message c. 12:00 AM, Yesterday.",
+    ])
+    expect(await groupRows("Earlier")).toEqual([
+      "Title d. Message d. Dec 21.",
+      "New. Title e. Message e. Dec 30, 2025.",
+    ])
+    expect(screen.getByText("Notifications are deleted after 30 days.")).toBeTruthy()
   })
 
-  it("turns quiet hours on with 10 PM to 8 AM, explains them, and saves them", async () => {
-    currentPreferences = {
-      ...preferences,
-      quietHoursStart: null,
-      quietHoursEnd: null,
-      quietHoursEnabled: false,
-    }
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
+  it("reads what it loaded and clears the counts, but keeps the dots, also on older pages", async () => {
+    page.mockResolvedValueOnce(
+      pageOf([note("a", "2026-12-24T12:00:00Z")], { nextCursor: "next", newCount: 2 }),
     )
+    open()
+    const before = countsRefreshed()
+    expect(await row("a")).toHaveProperty("textContent", expect.stringMatching(/^New\./))
+    await waitFor(() => expect(countsRefreshed()).toBe(before + 1))
+    expect(readUpTo).toHaveBeenCalledExactlyOnceWith("cutoff")
+    expect(screen.getByText("2 new")).toBeTruthy()
 
-    const toggle = await screen.findByRole("checkbox", { name: "Quiet hours" })
-    expect(toggle).toHaveProperty("checked", false)
-    expect(screen.queryByLabelText("Quiet hours from")).toBeNull()
-
-    fireEvent.click(toggle)
-    expect(screen.getByLabelText("Quiet hours from")).toHaveProperty("value", "22:00")
-    expect(screen.getByLabelText("Quiet hours to")).toHaveProperty("value", "08:00")
-    expect(
-      screen.getByText(
-        "Notifications wait until the end of quiet hours. They still appear in the app right away.",
-      ),
-    ).toBeTruthy()
-    // A2 item 6: which zone the times are in (no household here: this device's).
-    expect(screen.getByText(`Times are in your time zone (${deviceTimeZone()}).`)).toBeTruthy()
-
-    // A window needs different start and end times.
-    fireEvent.change(screen.getByLabelText("Quiet hours to"), { target: { value: "22:00" } })
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Quiet hours can't start and end at the same time.",
+    page.mockResolvedValueOnce(
+      pageOf([
+        note("b", "2026-12-20T12:00:00Z", { readAt: READ_AT }),
+        note("c", "2026-12-19T12:00:00Z", { readAt: "2026-12-19T13:00:00Z" }),
+      ]),
     )
-    expect(screen.getByRole("button", { name: "Save preferences" })).toHaveProperty(
-      "disabled",
-      true,
-    )
-    fireEvent.change(screen.getByLabelText("Quiet hours to"), { target: { value: "07:30" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }))
-    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Preferences saved.")
-    const saveRequest = fetchMock.mock.calls.find(
-      ([url, init]) =>
-        String(url).endsWith("/api/notifications/preferences") && init?.method === "PUT",
-    )
-    const body = JSON.parse(String(saveRequest?.[1]?.body))
-    expect(body).toMatchObject({
-      quietHoursEnabled: true,
-      quietHoursStart: "22:00:00",
-      quietHoursEnd: "07:30:00",
-    })
-
-    // Off hides the times but keeps them for next time.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Quiet hours" }))
-    expect(screen.queryByLabelText("Quiet hours from")).toBeNull()
+    await act(async () => reachEnd())
+    expect(page).toHaveBeenLastCalledWith("next")
+    expect((await row("b")).textContent).toMatch(/^New\./)
+    expect((await row("c")).textContent).toMatch(/^Title/)
   })
 
-  it("renders read and unread states, marks a notification read and saves preferences", async () => {
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
-    )
+  it("keeps the counts when marking read fails, and tries again on coming back", async () => {
+    page.mockResolvedValue(pageOf([note("a", "2026-12-24T12:00:00Z")]))
+    readUpTo.mockRejectedValueOnce(new ApiError("Offline.", null, "network"))
+    open()
+    const before = countsRefreshed()
+    await row("a")
+    await waitFor(() => expect(readUpTo).toHaveBeenCalledOnce())
+    expect(countsRefreshed()).toBe(before)
+    expect(screen.queryByRole("alert")).toBeNull()
 
-    const unreadArticle = await screen.findByText("Kitchen chore due")
-    expect(unreadArticle.closest("article")?.getAttribute("data-read")).toBe("false")
-    expect(screen.getByText("Welcome home").closest("article")?.getAttribute("data-read")).toBe(
-      "true",
-    )
-    expect(screen.getByText("1 unread")).toBeTruthy()
-    expect(screen.queryByText("CHORES")).toBeNull()
-    expect(screen.queryByText("high")).toBeNull()
-    expect(screen.getByText("Please complete the kitchen chore.")).toBeTruthy()
-    expect(screen.getByText("Unread")).toBeTruthy()
-    const markAsRead = screen.getByRole("button", { name: "Mark as read: Kitchen chore due" })
-    expect(markAsRead.textContent).toBe("Mark as read")
-    expect(screen.getByLabelText("Quiet hours from")).toHaveProperty("value", "21:30")
-
-    fireEvent.click(markAsRead)
-    await waitFor(() =>
-      expect(
-        screen.getByText("Kitchen chore due").closest("article")?.getAttribute("data-read"),
-      ).toBe("true"),
-    )
-    expect(await screen.findByText("You're all caught up")).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Funny messages" }))
-    fireEvent.change(screen.getByLabelText("Notification style"), {
-      target: { value: "MOTIVATIONAL" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }))
-    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Preferences saved.")
-
-    const saveRequest = fetchMock.mock.calls.find(
-      ([url, init]) =>
-        String(url).endsWith("/api/notifications/preferences") && init?.method === "PUT",
-    )
-    expect(saveRequest?.[1]?.body).toContain('"funnyNotificationsEnabled":true')
-    expect(saveRequest?.[1]?.body).toContain('"quietHoursStart":"21:30:00"')
-    expect(saveRequest?.[1]?.body).toContain('"notificationStyleOverride":"MOTIVATIONAL"')
-    expect(screen.getByLabelText("Push notifications")).toHaveProperty("checked", false)
-    expect(
-      fetchMock.mock.calls.some(
-        ([url, init]) =>
-          String(url).endsWith("/api/notifications/note-1/read") && init?.method === "PATCH",
-      ),
-    ).toBe(true)
+    await comeBack()
+    await waitFor(() => expect(countsRefreshed()).toBe(before + 1))
+    expect(screen.getByText("1 new")).toBeTruthy()
   })
 
-  it("updates read state immediately and rolls it back when marking read fails", async () => {
-    let finishMarkRead!: (response: Response) => void
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input)
-      if (url.endsWith("/api/notifications") && !url.endsWith("/unread-count"))
-        return jsonResponse(notifications)
-      if (url.endsWith("/api/notifications/unread-count")) return jsonResponse({ count: 1 })
-      if (url.endsWith("/api/notifications/preferences")) return jsonResponse(preferences)
-      if (url.endsWith("/api/auth/csrf"))
-        return jsonResponse({ token: "notification-csrf", headerName: "X-CSRF-TOKEN" })
-      if (url.endsWith("/api/notifications/note-1/read") && init?.method === "PATCH")
-        return new Promise((resolve) => {
-          finishMarkRead = resolve
-        })
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`)
-    })
+  it("refreshes in the foreground: new ones on top, older pages kept", async () => {
+    const a = note("a", "2026-12-24T12:00:00Z")
+    page.mockResolvedValueOnce(pageOf([a], { nextCursor: "next" }))
+    open()
+    await row("a")
+    page.mockResolvedValueOnce(pageOf([note("b", "2026-12-20T12:00:00Z")]))
+    await act(async () => reachEnd())
+    await row("b")
 
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
+    page.mockResolvedValueOnce(
+      pageOf([note("z", "2026-12-24T15:00:00Z"), { ...a, readAt: READ_AT }], {
+        nextCursor: "other",
+      }),
     )
-    const title = await screen.findByText("Kitchen chore due")
-
-    fireEvent.click(screen.getByRole("button", { name: "Mark as read: Kitchen chore due" }))
-    await waitFor(() => expect(finishMarkRead).toBeTypeOf("function"))
-    expect(title.closest("article")?.getAttribute("data-read")).toBe("true")
-    expect(screen.getByText("You're all caught up")).toBeTruthy()
-
-    finishMarkRead(jsonResponse({ message: "Read update rejected." }, 500))
-    await waitFor(() => {
-      expect(title.closest("article")?.getAttribute("data-read")).toBe("false")
-      expect(screen.getByText("1 unread")).toBeTruthy()
-      expect(screen.getByRole("alert").textContent).toContain("Something went wrong.")
-    })
+    await comeBack()
+    await row("z")
+    expect(screen.getByText("2 new")).toBeTruthy()
+    expect((await row("a")).textContent).toMatch(/^New\./)
+    expect(await row("b")).toBeTruthy()
+    // The end was already loaded, so there is nothing more to fetch.
+    expect(screen.getByText("Notifications are deleted after 30 days.")).toBeTruthy()
   })
 
-  it("keeps unsaved preference edits when notification data is invalidated", async () => {
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
+  it("shows two requests, then all, and leaves the empty card as Nothing else new", async () => {
+    page.mockResolvedValue(
+      pageOf([], { waiting: ["Ana", "Ben", "Cy", "Di"].map(request), readUpTo: "cutoff" }),
     )
-    const funnyPreference = await screen.findByRole<HTMLInputElement>("checkbox", {
-      name: "Funny messages",
-    })
-    expect(funnyPreference.checked).toBe(false)
-    fireEvent.click(funnyPreference)
-    expect(funnyPreference.checked).toBe(true)
+    open()
+    const waiting = await screen.findByRole("region", { name: "Waiting for you" })
+    expect(within(waiting).getAllByRole("article")).toHaveLength(2)
+    expect(screen.getByText("4 requests waiting")).toBeTruthy()
+    expect(screen.getByText("Nothing else new")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Show all 4 requests" }))
+    expect(within(waiting).getAllByRole("article")).toHaveLength(4)
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark as read: Kitchen chore due" }))
-    await waitFor(() =>
-      expect(
-        screen.getByText("Kitchen chore due").closest("article")?.getAttribute("data-read"),
-      ).toBe("true"),
-    )
-
-    expect(funnyPreference.checked).toBe(true)
-    expect(
-      fetchMock.mock.calls.filter(
-        ([url, init]) =>
-          String(url).endsWith("/api/notifications/preferences") && init?.method !== "PUT",
-      ),
-    ).toHaveLength(1)
+    fireEvent.click(screen.getByRole("button", { name: /^Open request: Cy/ }))
+    expect(await screen.findByText("On dashboard")).toBeTruthy()
+    expect(household.select).toHaveBeenCalledWith("house-1")
   })
 
-  it("preserves editable preference values when saving fails", async () => {
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input)
-      if (url.endsWith("/api/notifications") && !url.endsWith("/unread-count"))
-        return jsonResponse(notifications)
-      if (url.endsWith("/api/notifications/unread-count")) return jsonResponse({ count: 1 })
-      if (url.endsWith("/api/notifications/preferences") && init?.method === "PUT")
-        return jsonResponse({ message: "Save failed." }, 500)
-      if (url.endsWith("/api/notifications/preferences")) return jsonResponse(preferences)
-      if (url.endsWith("/api/auth/csrf"))
-        return jsonResponse({ token: "notification-csrf", headerName: "X-CSRF-TOKEN" })
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`)
-    })
-
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
-    )
-    const funnyPreference = await screen.findByRole<HTMLInputElement>("checkbox", {
-      name: "Funny messages",
-    })
-    fireEvent.click(funnyPreference)
-    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }))
-
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toContain("Something went wrong."),
-    )
-    expect(funnyPreference.checked).toBe(true)
+  it("says so when a waiting request was answered meanwhile", async () => {
+    page.mockResolvedValueOnce(pageOf([], { waiting: [request("Ana")] }))
+    open()
+    fireEvent.click(await screen.findByRole("button", { name: /^Open request/ }))
+    expect(await screen.findByText("This request was already answered or closed.")).toBeTruthy()
+    expect(screen.queryByText("Waiting for you")).toBeNull()
+    expect(screen.getByText("Nothing new")).toBeTruthy()
   })
 
-  it("marks all unread notifications read optimistically", async () => {
-    let finishMarkAll!: (response: Response) => void
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input)
-      if (url.endsWith("/api/notifications") && !url.endsWith("/unread-count"))
-        return jsonResponse(notifications)
-      if (url.endsWith("/api/notifications/unread-count")) return jsonResponse({ count: 1 })
-      if (url.endsWith("/api/notifications/preferences")) return jsonResponse(preferences)
-      if (url.endsWith("/api/auth/csrf"))
-        return jsonResponse({ token: "notification-csrf", headerName: "X-CSRF-TOKEN" })
-      if (url.endsWith("/api/notifications/read-all") && init?.method === "PATCH")
-        return new Promise((resolve) => {
-          finishMarkAll = resolve
-        })
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`)
-    })
+  it.each([
+    ["BOARD_POST_NEW", "BOARD_POST", "This post was deleted.", "board-post"],
+    ["BOARD_LIST_NEEDED_TODAY", "BOARD_LIST", "This list was removed.", "board"],
+    [
+      "REQUEST_UNCLAIMED",
+      "CHORE_REQUEST",
+      "This request was already answered or closed.",
+      "dashboard",
+    ],
+    [
+      "CHORE_ASSIGNED",
+      "CHORE_ASSIGNMENT",
+      "This chore isn’t on the schedule anymore.",
+      "my-chores",
+    ],
+  ])(
+    "%s says when its target is gone, and opens it when it isn't",
+    async (type, referenceType, gone, opens) => {
+      page.mockResolvedValue(
+        pageOf([note("a", "2026-12-24T12:00:00Z", { type, referenceType, referenceId: "ref-1" })]),
+      )
+      target.mockResolvedValueOnce({ available: false })
+      open()
+      fireEvent.click(await row("a"))
+      expect(await screen.findByText(gone)).toBeTruthy()
+      fireEvent.click(await row("a"))
+      expect(await screen.findByText(`On ${opens}`)).toBeTruthy()
+    },
+  )
 
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
-    )
-    const title = await screen.findByText("Kitchen chore due")
-
-    fireEvent.click(screen.getByRole("button", { name: "Read all" }))
-    await waitFor(() => expect(finishMarkAll).toBeTypeOf("function"))
-    expect(title.closest("article")?.getAttribute("data-read")).toBe("true")
-    expect(screen.getByText("You're all caught up")).toBeTruthy()
-
-    finishMarkAll(jsonResponse({ message: "Read-all update rejected." }, 500))
-    await waitFor(() => {
-      expect(title.closest("article")?.getAttribute("data-read")).toBe("false")
-      expect(screen.getByText("1 unread")).toBeTruthy()
-      expect(screen.getByRole("alert").textContent).toContain("Something went wrong.")
-    })
+  it.each([
+    ["HOUSEHOLD_JOINED", "household", "household"],
+    ["THANKS_RECEIVED", "thanks", "progress"],
+    ["PROGRESS_WEEKLY_RECAP", "progress", "progress"],
+    ["SOMETHING_NEW", "household", "household"],
+  ])("%s shows its icon and opens its screen", async (type, icon, opens) => {
+    page.mockResolvedValue(pageOf([note("a", "2026-12-24T12:00:00Z", { type })]))
+    open()
+    const button = await row("a")
+    expect(button.querySelector(`[data-category="${icon}"]`)).toBeTruthy()
+    fireEvent.click(button)
+    expect(await screen.findByText(`On ${opens}`)).toBeTruthy()
+    expect(target).not.toHaveBeenCalled()
   })
 
-  it("waits for an explicit save before enabling or disabling push", async () => {
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
-    )
-    const pushCheckbox = await screen.findByLabelText("Push notifications")
+  it("offers to try again when the list, or an older page, doesn't load", async () => {
+    page.mockRejectedValueOnce(new TypeError("offline"))
+    open()
+    expect(await screen.findByText("Couldn’t load notifications")).toBeTruthy()
+    page.mockResolvedValueOnce(pageOf([note("a", "2026-12-24T12:00:00Z")], { nextCursor: "next" }))
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await row("a")
 
-    fireEvent.click(pushCheckbox)
-    await waitFor(() => expect(pushCheckbox).toHaveProperty("checked", true))
-    expect(
-      fetchMock.mock.calls.some(
-        ([url, init]) =>
-          String(url).endsWith("/api/notifications/preferences") && init?.method === "PUT",
-      ),
-    ).toBe(false)
-    expect(screen.queryByText("Preferences saved.")).toBeNull()
-
-    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }))
-    expect(await screen.findByText("Preferences saved.")).toBeTruthy()
-    expect(pushHealthMocks.restore).toHaveBeenCalledOnce()
+    page.mockRejectedValueOnce(new TypeError("offline"))
+    await act(async () => reachEnd())
+    expect(await screen.findByText("Couldn’t load older notifications.")).toBeTruthy()
+    page.mockResolvedValueOnce(pageOf([note("b", "2026-12-20T12:00:00Z")]))
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    expect(await row("b")).toBeTruthy()
   })
 
-  it("keeps normal push status presentation and omits device diagnostics and test controls", async () => {
-    currentPreferences = { ...preferences, pushEnabled: true }
-    pushHealthMocks.state.mockReturnValue({
-      status: "healthy",
-      reason: null,
-      message: null,
-    })
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
-    )
-
-    expect(
-      await screen.findByText("This browser’s push subscription is synchronized."),
-    ).toBeTruthy()
-    expect(screen.queryByText("This device’s push setup")).toBeNull()
-    expect(screen.queryByText(/Permission: .*worker:/)).toBeNull()
-    expect(screen.queryByRole("button", { name: /test notification/i })).toBeNull()
-  })
-
-  it("keeps explicit subscription repair in the existing push status area", async () => {
-    currentPreferences = { ...preferences, pushEnabled: true }
-    pushHealthMocks.state.mockReturnValue({
-      status: "attention",
-      reason: "vapid-key-mismatch",
-      message: "This browser subscription needs repair.",
-    })
-    pushHealthMocks.repair.mockResolvedValue(true)
-
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
-    )
-
-    expect(await screen.findByText("This browser subscription needs repair.")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Repair push notifications" }))
-    await waitFor(() => expect(pushHealthMocks.repair).toHaveBeenCalledOnce())
-    expect(screen.queryByRole("button", { name: /test notification/i })).toBeNull()
-  })
-
-  it("shows a clear empty state when there are no notifications", async () => {
-    fetchMock.mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.endsWith("/api/notifications") && !url.endsWith("/unread-count"))
-        return jsonResponse([])
-      if (url.endsWith("/api/notifications/unread-count")) return jsonResponse({ count: 0 })
-      if (url.endsWith("/api/notifications/preferences")) return jsonResponse(preferences)
-      throw new Error(`Unexpected request: ${url}`)
-    })
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
-    )
-    expect(await screen.findByText("No notifications yet")).toBeTruthy()
-  })
-
-  it("hides the Progress pushes while the household has Progress off", async () => {
-    render(
-      <ChoreSyncProvider>
-        <NotificationsScreen />
-      </ChoreSyncProvider>,
-    )
-    expect(await screen.findByRole("checkbox", { name: "Chore reminders" })).toBeTruthy()
-    expect(screen.queryByText("Progress")).toBeNull()
-    expect(screen.queryByRole("checkbox", { name: "Monday recap" })).toBeNull()
-    expect(screen.queryByRole("checkbox", { name: "Streak at risk" })).toBeNull()
-  })
-
-  it("offers the Progress pushes off by default and saves them when switched on", async () => {
-    // An account that never touched them: the server may leave them out.
-    const untouched: Partial<NotificationPreferences> = { ...preferences }
-    delete untouched.weeklyRecapPushEnabled
-    delete untouched.streakRiskPushEnabled
-    currentPreferences = untouched as NotificationPreferences
-    render(
-      <ChoreSyncProvider>
-        <StaticProgressProvider value={{ status: "enabled" }}>
-          <NotificationsScreen />
-        </StaticProgressProvider>
-      </ChoreSyncProvider>,
-    )
-    const recap = await screen.findByRole("checkbox", { name: "Monday recap" })
-    const risk = screen.getByRole("checkbox", { name: "Streak at risk" })
-    expect(screen.getByText("Progress")).toBeTruthy()
-    expect(screen.getByText("A short summary of your week after it closes.")).toBeTruthy()
-    expect(
-      screen.getByText("A reminder on Saturday evening if your streak could break."),
-    ).toBeTruthy()
-    expect(recap).toHaveProperty("checked", false)
-    expect(risk).toHaveProperty("checked", false)
-
-    fireEvent.click(recap)
-    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }))
-    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Preferences saved.")
-    const saveRequest = fetchMock.mock.calls.find(
-      ([url, init]) =>
-        String(url).endsWith("/api/notifications/preferences") && init?.method === "PUT",
-    )
-    expect(saveRequest?.[1]?.body).toContain('"weeklyRecapPushEnabled":true')
-    expect(saveRequest?.[1]?.body).toContain('"streakRiskPushEnabled":false')
-    expect(screen.getByRole("checkbox", { name: "Monday recap" })).toHaveProperty("checked", true)
+  it("opens Preferences from the gear", async () => {
+    open()
+    expect(await screen.findByText("You’re all caught up")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Notification preferences" }))
+    expect(screen.getByText("On notification-preferences")).toBeTruthy()
   })
 })
