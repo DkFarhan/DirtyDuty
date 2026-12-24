@@ -25,7 +25,7 @@ public class CsrfEndpointTokenRepository implements CsrfTokenRepository {
   public void saveToken(CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
     if (token != null
         && request.getSession(false) == null
-        && !PATH.equals(RequestPaths.of(request))) {
+        && !("GET".equals(request.getMethod()) && PATH.equals(RequestPaths.of(request)))) {
       return;
     }
     delegate.saveToken(token, request, response);

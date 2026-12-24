@@ -71,7 +71,7 @@ public class CredentialsVersionFilter extends OncePerRequestFilter {
                 session.getAttribute(SessionCredentials.VERSION_ATTRIBUTE));
     if (state.isEmpty()
         || (state.get().credentialsVersion() != stamped
-            && !restampedMeanwhile(session, state.get().credentialsVersion()))) {
+            && !restampedMeanwhile(session, authentication.getName()))) {
       signOut(request, session);
     } else {
       request.setAttribute(STATE_ATTRIBUTE, state.get());
@@ -82,15 +82,22 @@ public class CredentialsVersionFilter extends OncePerRequestFilter {
   /**
    * "Sign out other devices" raises the version and re-stamps the session that asked, in one
    * transaction. A request of that same session that was loaded just before still carries the old
-   * stamp, so a mismatch is checked once more against the stored session.
+   * stamp, so a mismatch is checked again against the stored session. The two reads aren't one
+   * snapshot (another re-stamp can land between them), hence a few tries.
    */
-  private boolean restampedMeanwhile(HttpSession session, long currentVersion) {
+  private boolean restampedMeanwhile(HttpSession session, String email) {
     if (session == null) return false;
-    Session stored = sessions.findById(session.getId());
-    return stored != null
-        && SessionCredentials.stampedVersion(
-                stored.getAttribute(SessionCredentials.VERSION_ATTRIBUTE))
-            == currentVersion;
+    for (int attempt = 0; attempt < 3; attempt++) {
+      Session stored = sessions.findById(session.getId());
+      if (stored == null) return false;
+      long stamped =
+          SessionCredentials.stampedVersion(
+              stored.getAttribute(SessionCredentials.VERSION_ATTRIBUTE));
+      Optional<UserSessionState> state = users.findSessionStateByEmail(email);
+      if (state.isEmpty()) return false;
+      if (state.get().credentialsVersion() == stamped) return true;
+    }
+    return false;
   }
 
   private void signOut(HttpServletRequest request, HttpSession session) {

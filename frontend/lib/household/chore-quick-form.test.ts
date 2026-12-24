@@ -560,7 +560,8 @@ describe("editing", () => {
 
   it("limits notes to 2000 characters, but keeps longer ones saved before", () => {
     const { values } = valuesFromChore(chore({}), context)
-    const long = "x".repeat(2001)
+    // A leading non-breaking space: the server keeps it, trim() would not.
+    const long = `\u00a0${"x".repeat(2001)}`
     const error = { field: "more", message: "Notes can be at most 2000 characters." }
     expect(buildQuickRequest({ ...values, description: long }, context)).toEqual({ error })
     expect(

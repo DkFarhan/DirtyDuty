@@ -286,6 +286,39 @@ class PasswordLoginProtectionIntegrationTest {
     assertThat(windowCount("IP", hash("IP", ip))).isEqualTo(4);
   }
 
+  @Test
+  void aWrongPasswordStaysCountedWhenARightOneClearsTheAccountMeanwhile() throws Exception {
+    String email = trackAccount("overlap-" + UUID.randomUUID() + "@example.com");
+    String ip = trackIp("test-ip-" + UUID.randomUUID());
+    String account = hash("ACCOUNT", email);
+
+    assertThatThrownBy(
+            () ->
+                protection.attempt(
+                    email,
+                    ip,
+                    () -> {
+                      protection.clearAccountFailures(email);
+                      throw new BadCredentialsException("wrong");
+                    }))
+        .isInstanceOf(BadCredentialsException.class);
+    assertThat(windowCount("ACCOUNT", account)).isEqualTo(1);
+
+    // And an attempt that is taken back leaves a count begun after the clear alone.
+    assertThatThrownBy(
+            () ->
+                protection.attempt(
+                    email,
+                    ip,
+                    () -> {
+                      protection.clearAccountFailures(email);
+                      protection.recordFailure(email, ip);
+                      throw new IllegalStateException("database unavailable");
+                    }))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(windowCount("ACCOUNT", account)).isEqualTo(1);
+  }
+
   private Integer windowCount(String scope, String subjectHash) {
     return jdbc
         .queryForList(

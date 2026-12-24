@@ -289,6 +289,13 @@ const HOUSEHOLD_LIMIT_MESSAGES = new Set([
 /** The server's code for a 403 that only means the CSRF token is missing or out of date. */
 const CSRF_TOKEN_INVALID = "CSRF_TOKEN_INVALID"
 
+/**
+ * Writes made before signing in, sent again by themselves with a new CSRF token. A signed-in write
+ * isn't: this browser may have changed account in another tab since the screen was opened.
+ */
+const SIGNED_OUT_PATHS =
+  /^\/api\/(auth\/(login|register|google\/link|password-reset\/(request|check|confirm)|email-verification\/recovery\/complete)|household-links\/preview)$/
+
 /** Every sign-in or password check is busy: nothing was checked or changed. */
 const BUSY_MESSAGE = "DirtyDuty is busy right now. Please try again in a moment."
 
@@ -657,7 +664,11 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
 
   let response = await send()
   let payload = response.ok ? null : await readPayload(response)
-  if (method !== "GET" && response.status === 403 && hasCode(payload, CSRF_TOKEN_INVALID)) {
+  if (
+    SIGNED_OUT_PATHS.test(path) &&
+    response.status === 403 &&
+    hasCode(payload, CSRF_TOKEN_INVALID)
+  ) {
     // The token's session ended, e.g. a sign-in page left open for a while. The server refused the
     // request before doing anything, so it is safe to send once more with a new token.
     csrfState = null

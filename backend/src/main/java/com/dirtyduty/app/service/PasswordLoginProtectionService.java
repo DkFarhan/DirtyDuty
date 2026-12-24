@@ -71,6 +71,11 @@ public class PasswordLoginProtectionService {
           try {
             result = check.get();
           } catch (BadCredentialsException wrongPassword) {
+            try {
+              transactions.executeWithoutResult(status -> keepCounted(reservation));
+            } catch (RuntimeException exception) {
+              wrongPassword.addSuppressed(exception);
+            }
             throw wrongPassword;
           } catch (RuntimeException | Error notJudged) {
             try {
@@ -112,25 +117,42 @@ public class PasswordLoginProtectionService {
     return countFailure(email, sourceIp);
   }
 
+  /**
+   * A right password on the same account may have cleared its failures while this wrong one was
+   * still being checked: then this one is counted again.
+   */
+  private void keepCounted(Reservation reservation) {
+    Integer stillThere =
+        jdbc.queryForObject(
+            """
+            SELECT COUNT(*) FROM auth_login_failure
+            WHERE scope = 'ACCOUNT' AND subject_hash = ? AND window_started_at = ?
+            """,
+            Integer.class,
+            reservation.accountHash(),
+            reservation.account().windowStartedAt());
+    if (stillThere == null || stillThere == 0) {
+      incrementScopeFailure("ACCOUNT", reservation.accountHash());
+    }
+  }
+
+  /** Only in the window it was counted in: a cleared or new count never included it. */
   private void takeBack(String scope, String subjectHash, Counted counted) {
     jdbc.update(
         """
         UPDATE auth_login_failure SET
             consecutive_failure_count = GREATEST(consecutive_failure_count - 1, 0),
-            window_failure_count = CASE
-                WHEN window_started_at = ? THEN GREATEST(window_failure_count - 1, 0)
-                ELSE window_failure_count
-            END,
+            window_failure_count = GREATEST(window_failure_count - 1, 0),
             cooldown_until = CASE
                 WHEN cooldown_until = CAST(? AS TIMESTAMPTZ) THEN NULL
                 ELSE cooldown_until
             END
-        WHERE scope = ? AND subject_hash = ?
+        WHERE scope = ? AND subject_hash = ? AND window_started_at = ?
         """,
-        counted.windowStartedAt(),
         counted.cooldownUntil(),
         scope,
-        subjectHash);
+        subjectHash,
+        counted.windowStartedAt());
   }
 
   public void assertAllowed(String email, String sourceIp) {

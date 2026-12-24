@@ -53,6 +53,7 @@ class AuthControllerHttpTest {
 
   private AuthService authService;
   private UserRepository users;
+  private long storedVersion;
   private AuthFeatureConfiguration authFeatures;
   private AuthenticationManager authenticationManager;
   private GoogleIdentityService googleIdentityService;
@@ -119,7 +120,9 @@ class AuthControllerHttpTest {
             new com.dirtyduty.app.analytics.InsightsAccess(""),
             java.time.Clock.systemUTC(),
             new com.dirtyduty.app.security.SessionCredentials(FULL_TIMEOUT),
-            AuthControllerHttpTest::versionedPrincipal);
+            email ->
+                new com.dirtyduty.app.security.CredentialsVersionedUser(
+                    email, "", true, true, List.of(), storedVersion));
     LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
     validator.afterPropertiesSet();
     mockMvc =
@@ -215,6 +218,28 @@ class AuthControllerHttpTest {
 
     // The password just saved isn't hashed a second time to sign in.
     org.mockito.Mockito.verifyNoInteractions(authenticationManager);
+  }
+
+  @Test
+  void registrationDoesNotSignInOnceItsPasswordWasReplaced() throws Exception {
+    org.mockito.Mockito.when(
+            authService.register(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(new RegisterResponse(UUID.randomUUID(), "Person", "person@example.com"));
+    storedVersion = 1;
+
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType(APPLICATION_JSON)
+                .content(
+                    """
+                    {"displayName":"Person","email":"person@example.com","password":"%s",
+                     "termsAccepted":true,"privacyPolicyAcknowledged":true}
+                    """
+                        .formatted("Pw-" + UUID.randomUUID())))
+        .andExpect(status().isUnauthorized());
+    org.mockito.Mockito.verifyNoInteractions(sessionAuthenticationStrategy);
   }
 
   @Test
@@ -441,6 +466,7 @@ class AuthControllerHttpTest {
     user.setId(UUID.randomUUID());
     user.setEmail("person@example.com");
     user.setDisplayName("Person");
+    user.setPasswordHash("");
     org.mockito.Mockito.when(
             authService.register(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))

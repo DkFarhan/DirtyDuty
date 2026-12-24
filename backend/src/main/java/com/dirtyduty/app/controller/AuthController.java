@@ -26,6 +26,7 @@ import com.dirtyduty.app.exception.PasswordResetRateLimitedException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.security.ClientIps;
+import com.dirtyduty.app.security.CredentialsVersionedUser;
 import com.dirtyduty.app.security.SecurityEvents;
 import com.dirtyduty.app.security.SessionCredentials;
 import com.dirtyduty.app.service.AccountRecoveryService;
@@ -43,7 +44,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -138,7 +141,10 @@ public class AuthController {
       deliveryState = emailVerificationService.sendReservedInitial(response.userId());
     }
     establishSession(
-        justSetPassword(request.email().trim().toLowerCase(Locale.ROOT)),
+        // A new account starts at version 0, and every later password change raises it.
+        justSetPassword(
+            request.email().trim().toLowerCase(Locale.ROOT),
+            details -> details.getCredentialsVersion() == 0),
         httpRequest,
         httpResponse);
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -221,7 +227,12 @@ public class AuthController {
     }
     // Recovery verified the mailbox; completeRecovery() has committed by now.
     productEvents.emailVerified(user.getId());
-    establishSession(justSetPassword(user.getEmail()), httpRequest, httpResponse);
+    String savedHash = user.getPasswordHash();
+    establishSession(
+        justSetPassword(
+            user.getEmail(), details -> Objects.equals(savedHash, details.getPassword())),
+        httpRequest,
+        httpResponse);
     return ResponseEntity.ok(loginResponse(user));
   }
 
@@ -350,9 +361,16 @@ public class AuthController {
   /**
    * Signed in as someone whose password this request has just saved. Checking it again would only
    * hash it twice, and could be refused as busy after the change had already been made.
+   *
+   * @param stillSaved whether the account still has that password; if it was replaced meanwhile,
+   *     the answer is as for a wrong password
    */
-  private Authentication justSetPassword(String email) {
+  private Authentication justSetPassword(
+      String email, Predicate<CredentialsVersionedUser> stillSaved) {
     UserDetails details = userDetailsService.loadUserByUsername(email);
+    if (!(details instanceof CredentialsVersionedUser user) || !stillSaved.test(user)) {
+      throw new BadCredentialsException("The password was replaced meanwhile.");
+    }
     return UsernamePasswordAuthenticationToken.authenticated(
         details, null, details.getAuthorities());
   }

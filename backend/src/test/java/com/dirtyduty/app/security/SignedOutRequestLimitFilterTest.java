@@ -56,5 +56,10 @@ class SignedOutRequestLimitFilterTest {
     assertThat(get(start, "203.0.113.7").getStatus()).isEqualTo(200);
     assertThat(get(start, "203.0.113.7").getRedirectedUrl())
         .isEqualTo("https://dirtyduty.test/?auth=google-error");
+    MockHttpServletRequest options = new MockHttpServletRequest("OPTIONS", start);
+    options.setRemoteAddr("203.0.113.7");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    filter.doFilter(options, response, new MockFilterChain());
+    assertThat(response.getRedirectedUrl()).isNotNull();
   }
 }

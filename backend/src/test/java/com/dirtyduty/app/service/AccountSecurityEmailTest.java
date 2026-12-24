@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 import java.util.regex.Pattern;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -23,13 +24,21 @@ class AccountSecurityEmailTest {
   private static final String HOME = "https://dirtyduty.test";
 
   @ParameterizedTest
-  @EnumSource(AccountSecurityNotice.Kind.class)
-  void saysWhatChangedAndLinksOnlyToTheAppsHome(AccountSecurityNotice.Kind kind) throws Exception {
+  @CsvSource({
+    "PASSWORD_CHANGED,true",
+    "PASSWORD_RESET,true",
+    "GOOGLE_LINKED,true",
+    "PASSWORD_CHANGED,false",
+    "GOOGLE_LINKED,false"
+  })
+  void saysWhatChangedAndLinksOnlyToTheAppsHome(
+      AccountSecurityNotice.Kind kind, boolean resetByEmail) throws Exception {
     JavaMailSender sender = mock(JavaMailSender.class);
     MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
     when(sender.createMimeMessage()).thenReturn(message);
 
-    new SmtpAccountSecurityMailer(sender, "hello@dirtyduty.test", "DirtyDuty", HOME + "/")
+    new SmtpAccountSecurityMailer(
+            sender, "hello@dirtyduty.test", "DirtyDuty", HOME + "/", resetByEmail)
         .send(new AccountSecurityNotice("person@example.com", kind));
 
     verify(sender).send(message);
@@ -45,6 +54,9 @@ class AccountSecurityEmailTest {
             .map(match -> match.group())
             .distinct();
     assertThat(links).containsExactly(HOME);
+    // Forgot password is only mentioned where it sends an email.
+    assertThat(raw.toString(StandardCharsets.UTF_8).contains("Forgot password"))
+        .isEqualTo(resetByEmail);
   }
 
   @ParameterizedTest

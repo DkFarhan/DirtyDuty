@@ -79,6 +79,19 @@ class WriteRateLimitsTest {
   }
 
   @Test
+  void anIdWrittenShorterCountsAgainstTheSameLimit() {
+    String path = "/api/households/%s/chores/batch";
+    String full = path.formatted("01234567-89ab-4cde-8fab-0123456789ab");
+    String shorter = path.formatted("1234567-89ab-4cde-8fab-123456789ab");
+    for (int i = 0; i < 5; i++) {
+      assertThat(post("ana@example.com", "POST", full)).isTrue();
+      assertThat(post("ana@example.com", "POST", shorter)).isTrue();
+    }
+    assertThatThrownBy(() -> post("ana@example.com", "POST", shorter))
+        .isInstanceOf(WriteRateLimitException.class);
+  }
+
+  @Test
   void pushTestsAreLimitedToFiveAMinute() {
     String path = "/api/notifications/push-subscriptions/test";
     for (int i = 0; i < 5; i++) assertThat(post("ana@example.com", "POST", path)).isTrue();

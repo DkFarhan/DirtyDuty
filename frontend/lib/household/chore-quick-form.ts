@@ -1023,8 +1023,10 @@ export function buildQuickRequest(
     }
   }
 
-  const notes = values.description.trim()
-  if (notes.length > MAX_NOTES && notes !== context.savedNotes) {
+  // Untouched notes go back exactly as they were saved.
+  const untouched = values.description !== "" && values.description === context.savedNotes
+  const notes = untouched ? values.description : values.description.trim()
+  if (notes.length > MAX_NOTES && !untouched) {
     return { error: { field: "more", message: `Notes can be at most ${MAX_NOTES} characters.` } }
   }
 

@@ -25,43 +25,53 @@ public class SmtpAccountSecurityMailer implements AccountSecurityMailer {
   private final String fromAddress;
   private final String fromName;
   private final String homeUrl;
+  private final boolean resetByEmail;
 
   public SmtpAccountSecurityMailer(
       JavaMailSender mailSender,
       @Value("${MAIL_FROM_ADDRESS:}") String fromAddress,
       @Value("${MAIL_FROM_NAME:DirtyDuty}") String fromName,
-      @Value("${app.base-url}") String appBaseUrl) {
+      @Value("${app.base-url}") String appBaseUrl,
+      @Value("${app.auth.password-reset.enabled:false}") boolean resetByEmail) {
     this.mailSender = mailSender;
     this.fromAddress = fromAddress;
     this.fromName = fromName;
     this.homeUrl = appBaseUrl.replaceAll("/+$", "");
+    this.resetByEmail = resetByEmail;
   }
 
   private record Copy(String subject, String happened, String ifNotYou) {}
 
-  private static Copy copy(AccountSecurityNotice.Kind kind) {
-    String resetNow =
-        "If it wasn't, open DirtyDuty, choose Forgot password and set a new password right away.";
+  private Copy copy(AccountSecurityNotice.Kind kind) {
+    // Only what this server offers someone who may be signed out.
+    String support =
+        "contact DirtyDuty support. The address is in the Privacy Policy, linked from the home"
+            + " page.";
+    String ifNotYou =
+        resetByEmail
+            ? "If it wasn't, open DirtyDuty, choose Forgot password and set a new password right"
+                + " away. Then "
+                + support
+            : "If it wasn't, " + support;
     return switch (kind) {
       case PASSWORD_CHANGED ->
           new Copy(
               "Your DirtyDuty password was changed",
               "The password for your DirtyDuty account was changed, and every device was signed"
                   + " out.",
-              resetNow);
+              ifNotYou);
       case PASSWORD_RESET ->
           new Copy(
               "Your DirtyDuty password was reset",
               "A new password was set for your DirtyDuty account from an email we sent you, and"
                   + " every device was signed out.",
-              resetNow);
+              ifNotYou);
       case GOOGLE_LINKED ->
           new Copy(
               "Google sign-in was added to your DirtyDuty account",
               "You can now sign in to your DirtyDuty account with Google as well as your"
                   + " password.",
-              "If this wasn't you, open DirtyDuty, choose Forgot password and set a new password,"
-                  + " then contact support from Help & support.");
+              ifNotYou);
     };
   }
 

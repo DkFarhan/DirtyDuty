@@ -81,6 +81,7 @@ class SessionAndPasswordHardeningIntegrationTest {
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"))
             .andReturn();
+    perform(post("/api/auth/csrf")).andExpect(status().isForbidden());
     assertThat(read.getResponse().getCookie("SESSION")).isNull();
     assertThat(write.getResponse().getCookie("SESSION")).isNull();
     assertThat(sessionsCreatedSince(started)).isZero();

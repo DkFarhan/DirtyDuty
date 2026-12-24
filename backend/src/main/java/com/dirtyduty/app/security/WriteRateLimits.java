@@ -24,19 +24,20 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  */
 @Configuration
 public class WriteRateLimits implements WebMvcConfigurer, HandlerInterceptor {
-  private static final String UUID = "[0-9a-fA-F-]{36}";
+  /** Any one path segment: an ID can be written in more than one way. */
+  private static final String ID = "[^/]+";
 
   record Rule(String name, Set<String> methods, Pattern path, BeaconGuard window) {}
 
   private final List<Rule> rules;
 
   public WriteRateLimits(Clock clock) {
-    String household = "/api/households/" + UUID;
+    String household = "/api/households/" + ID;
     rules =
         List.of(
             rule("board-post", household + "/board/posts", 10, clock),
-            rule("board-remind", household + "/board/posts/" + UUID + "/remind", 10, clock),
-            rule("list-item", household + "/board/lists/" + UUID + "/items", 60, clock),
+            rule("board-remind", household + "/board/posts/" + ID + "/remind", 10, clock),
+            rule("list-item", household + "/board/lists/" + ID + "/items", 60, clock),
             rule("thanks", household + "/thanks", 30, clock),
             rule("invite-reset", household + "/invite-link/reset", 5, clock),
             rule("push-test", "/api/notifications/push-subscriptions/test", 5, clock),
@@ -45,32 +46,22 @@ public class WriteRateLimits implements WebMvcConfigurer, HandlerInterceptor {
             rule("chore-batch", household + "/chores/batch", 10, clock),
             rule(
                 "chore-request",
-                household + "/requests(/" + UUID + "/(accept|decline|cancel))?",
+                household + "/requests(/" + ID + "/(accept|decline|cancel))?",
                 30,
                 clock),
             rule("category-create", household + "/chore-categories", 60, clock),
             rule("list-create", household + "/board/lists", 30, clock),
             // Edits that tell other people.
-            rule("chore-edit", Set.of("PUT"), household + "/chores/" + UUID, 60, clock),
+            rule("chore-edit", Set.of("PUT"), household + "/chores/" + ID, 60, clock),
             rule(
                 "chore-reassign",
                 Set.of("PUT"),
-                household + "/assignments/" + UUID + "/assignees",
+                household + "/assignments/" + ID + "/assignees",
                 60,
                 clock),
-            rule("board-post-edit", Set.of("PUT"), household + "/board/posts/" + UUID, 30, clock),
-            rule(
-                "list-item-edit",
-                Set.of("PUT"),
-                household + "/board/list-items/" + UUID,
-                60,
-                clock),
-            rule(
-                "away",
-                Set.of("POST", "PUT"),
-                household + "/members/" + UUID + "/away",
-                30,
-                clock));
+            rule("board-post-edit", Set.of("PUT"), household + "/board/posts/" + ID, 30, clock),
+            rule("list-item-edit", Set.of("PUT"), household + "/board/list-items/" + ID, 60, clock),
+            rule("away", Set.of("POST", "PUT"), household + "/members/" + ID + "/away", 30, clock));
   }
 
   private static Rule rule(String name, String path, int perMinute, Clock clock) {

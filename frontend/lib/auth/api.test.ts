@@ -242,6 +242,13 @@ describe("auth API client", () => {
       .mockResolvedValueOnce(outdated())
     await expect(api.post("/api/auth/login", {})).rejects.toMatchObject({ kind: "forbidden" })
     expect(fetchMock).toHaveBeenCalledTimes(7)
+
+    // A signed-in write is never sent again by itself: the account may have changed.
+    fetchMock
+      .mockResolvedValueOnce(json(200, { token: "token", headerName: "X-CSRF-TOKEN" }))
+      .mockResolvedValueOnce(outdated())
+    await expect(api.post("/api/auth/sign-out-others")).rejects.toMatchObject({ status: 403 })
+    expect(fetchMock).toHaveBeenCalledTimes(9)
   })
 
   it("normalizes duplicate and validation responses without exposing backend internals", async () => {

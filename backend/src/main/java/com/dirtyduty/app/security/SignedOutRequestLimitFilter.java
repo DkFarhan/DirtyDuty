@@ -39,7 +39,7 @@ public class SignedOutRequestLimitFilter extends OncePerRequestFilter {
     String path = RequestPaths.of(request);
     boolean csrf = path.equals(CsrfEndpointTokenRepository.PATH);
     boolean oauthStart = path.startsWith(OAUTH_START_PATH + "/");
-    if ((!csrf && !oauthStart) || request.getMethod().equals("OPTIONS") || isSignedIn()) {
+    if ((!csrf && !oauthStart) || isSignedIn()) {
       filterChain.doFilter(request, response);
       return;
     }
