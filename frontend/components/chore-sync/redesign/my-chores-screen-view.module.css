@@ -49,6 +49,7 @@
   --state-title: #f7f8f1;
   --state-body: #a9c1c2;
   --state-footnote: #82a4a7;
+  composes: app-screen from global;
   position: relative;
   width: 100%;
   height: 100vh;
@@ -254,7 +255,6 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 780px;
   min-height: 100%;
   margin-inline: auto;
   padding-bottom: 16px;
@@ -1014,12 +1014,6 @@
   }
 }
 
-@media (min-width: 900px) {
-  .content {
-    max-width: 820px;
-  }
-}
-
 @media (max-width: 359px) {
   .header {
     padding-right: 18px;
@@ -1099,4 +1093,54 @@
   display: grid;
   gap: 12px;
   margin: 12px 20px 0;
+}
+
+/* Tablet and desktop: everything on the shared content column (--content-inset). */
+@media (min-width: 600px) {
+  .content {
+    --ring-inset: 0px;
+    width: auto;
+    margin-inline: var(--content-inset);
+  }
+
+  .header {
+    padding-inline: 0;
+  }
+
+  .calendarButton {
+    right: 0;
+  }
+
+  .header:has([data-progress-ring]) .calendarButton {
+    right: calc(48px + 12px);
+  }
+
+  .tabs {
+    width: 100%;
+  }
+
+  .attentionHeading,
+  .upNextHeading,
+  .upcomingList,
+  .upcomingFootnote,
+  .completedEyebrow,
+  .completedSection > h2,
+  .completedList,
+  .completedFootnote,
+  .emptyPanel,
+  .errorPanel,
+  .stateFootnote,
+  .refreshError,
+  .loadingState,
+  .jobList,
+  .requestsCard,
+  .attentionSection > .cards {
+    margin-inline: 0;
+  }
+
+  /* The glow stays behind the ring, as on phones. */
+  .headerBloom,
+  .lightTheme .headerBloom {
+    right: calc(var(--content-inset) - 46px);
+  }
 }

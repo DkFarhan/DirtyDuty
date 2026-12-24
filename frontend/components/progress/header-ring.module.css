@@ -35,3 +35,10 @@
   pointer-events: none;
   animation: var(--pg-kf-pulse) var(--dur-emph) var(--ease-settle) 1 both;
 }
+
+/* On the content column's right edge. */
+@media (min-width: 600px) {
+  .corner {
+    right: var(--ring-inset, var(--content-inset));
+  }
+}

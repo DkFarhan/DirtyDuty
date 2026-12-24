@@ -52,8 +52,9 @@
 }
 
 .page {
+  composes: app-screen from global;
   display: flex;
-  width: min(100%, 430px);
+  width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
   flex-direction: column;
@@ -381,6 +382,28 @@
   padding-top: 4px;
 }
 
+/* Tablet and desktop: everything on the shared content column (--content-inset). */
+@media (min-width: 600px) {
+  .header,
+  .main {
+    padding-inline: var(--content-inset);
+  }
+
+  .groupHeading {
+    padding-inline: 0;
+  }
+
+  .main > .primary,
+  .main > .secondary {
+    width: 100%;
+    align-self: center;
+  }
+
+  .rowText > * {
+    max-width: 65ch;
+  }
+}
+
 /* Sheets */
 .backdrop {
   position: fixed;
@@ -414,6 +437,8 @@
 @media (min-width: 640px) {
   .backdrop {
     align-items: center;
+    padding: calc(16px + env(safe-area-inset-top)) max(9px, env(safe-area-inset-right))
+      calc(16px + env(safe-area-inset-bottom)) max(9px, env(safe-area-inset-left));
   }
 }
 

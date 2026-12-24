@@ -1044,3 +1044,10 @@
   z-index: 1;
   margin: 24px 16px 0;
 }
+
+/* Home keeps its full-width layout, and the ring its corner. */
+@media (min-width: 600px) {
+  .screen {
+    --ring-inset: 20px;
+  }
+}

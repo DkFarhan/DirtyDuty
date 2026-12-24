@@ -243,3 +243,9 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+@media (min-width: 600px) {
+  .sectionNote {
+    max-width: 65ch;
+  }
+}

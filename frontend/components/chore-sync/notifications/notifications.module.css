@@ -353,3 +353,10 @@ button.row[data-new] strong {
     transition: none;
   }
 }
+
+@media (min-width: 600px) {
+  .save > button {
+    width: min(100%, 400px);
+    align-self: center;
+  }
+}

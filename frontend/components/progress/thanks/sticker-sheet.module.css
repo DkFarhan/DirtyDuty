@@ -69,7 +69,7 @@
 .sheet {
   position: relative;
   width: 100%;
-  max-width: 560px;
+  max-width: 430px;
   max-height: calc(100dvh - 48px);
   padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
   overflow-y: auto;
@@ -267,5 +267,18 @@
   }
   100% {
     transform: scale(1.1) rotate(0deg);
+  }
+}
+
+/* Centred on wide screens, like every other sheet. */
+@media (min-width: 640px) {
+  .layer {
+    align-items: center;
+  }
+
+  .sheet {
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--ts-border);
+    border-radius: 30px;
   }
 }

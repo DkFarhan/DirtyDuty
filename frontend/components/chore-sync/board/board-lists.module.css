@@ -661,3 +661,10 @@
   background: var(--danger-surface);
   color: var(--danger);
 }
+
+@media (min-width: 600px) {
+  .switcher {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}

@@ -2,6 +2,7 @@
    gold only marks something earned (best streak, the house streak, 1st place, records). */
 
 .screen {
+  composes: app-screen from global;
   position: relative;
   width: 100%;
   height: 100dvh;
@@ -39,7 +40,6 @@
 
 .scroll > * {
   position: relative;
-  max-width: 560px;
   margin-inline: auto;
 }
 
@@ -1215,4 +1215,39 @@
 .inviteButton:focus-visible {
   outline: 2px solid var(--pg-mint);
   outline-offset: 2px;
+}
+
+/* Tablet and desktop: everything on the shared content column (--content-inset). */
+@media (min-width: 600px) {
+  .header,
+  .tabEmpty,
+  .heroNext,
+  .pills,
+  .cards,
+  .section,
+  .skeleton,
+  .inviteWrap {
+    padding-inline: var(--content-inset);
+  }
+
+  .tabs,
+  .errorCard {
+    margin-inline: var(--content-inset);
+  }
+
+  .headerRing {
+    right: var(--content-inset);
+  }
+
+  .atmosphereCyan {
+    left: calc(var(--content-inset) - 80px);
+  }
+
+  .inviteBody {
+    max-width: 65ch;
+  }
+
+  .inviteButton {
+    max-width: 400px;
+  }
 }

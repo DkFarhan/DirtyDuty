@@ -37,7 +37,6 @@
 .calendar {
   display: flex;
   width: 100%;
-  max-width: 760px;
   flex-direction: column;
   align-self: center;
   gap: 12px;
@@ -715,6 +714,10 @@ span.lineButton {
 @media (min-width: 640px) {
   .backdrop {
     align-items: center;
+  }
+
+  .sheet {
+    margin-bottom: 0;
   }
 }
 
