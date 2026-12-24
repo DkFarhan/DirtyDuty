@@ -34,6 +34,7 @@ public class HouseholdSettingsService {
   private final UserRepository userRepository;
   private final MembershipExitCleanupService membershipExitCleanupService;
   private final MembershipNotices notices;
+  private final HouseholdOwnershipLimit ownershipLimit;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   public HouseholdSettingsService(
@@ -41,12 +42,14 @@ public class HouseholdSettingsService {
       HouseholdMembershipRepository membershipRepository,
       UserRepository userRepository,
       MembershipExitCleanupService membershipExitCleanupService,
-      MembershipNotices notices) {
+      MembershipNotices notices,
+      HouseholdOwnershipLimit ownershipLimit) {
     this.jdbc = jdbc;
     this.membershipRepository = membershipRepository;
     this.userRepository = userRepository;
     this.membershipExitCleanupService = membershipExitCleanupService;
     this.notices = notices;
+    this.ownershipLimit = ownershipLimit;
   }
 
   @Transactional(readOnly = true)
@@ -212,6 +215,11 @@ public class HouseholdSettingsService {
       if (targetMembership.getRole() == HouseholdRole.OWNER) {
         throw new InvalidHouseholdException("The target member is already the household owner.");
       }
+
+      // Both user rows in ID order, before recording the exit on one of them.
+      membershipExitCleanupService.lockExistingUsers(
+          java.util.List.of(membership.getUser().getId(), newOwnerUserId));
+      ownershipLimit.requireRoomToReceive(newOwnerUserId);
 
       membershipExitCleanupService.recordExit(
           membership.getUser().getId(), householdId, MembershipStatus.LEFT, now);

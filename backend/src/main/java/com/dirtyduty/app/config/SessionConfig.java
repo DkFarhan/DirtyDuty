@@ -8,13 +8,18 @@ import org.springframework.session.config.SessionRepositoryCustomizer;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.jdbc.config.annotation.web.http.EnableJdbcHttpSession;
 
+/**
+ * A new session starts with the short signed-out timeout; {@link
+ * com.dirtyduty.app.security.SessionCredentials} gives it the full one when someone signs in. Each
+ * stored session keeps its own timeout, so sessions already signed in are unaffected.
+ */
 @Configuration
 @EnableJdbcHttpSession
 public class SessionConfig {
 
   @Bean
   SessionRepositoryCustomizer<JdbcIndexedSessionRepository> sessionTimeoutCustomizer(
-      @Value("${spring.session.timeout:30d}") Duration sessionTimeout) {
-    return sessionRepository -> sessionRepository.setDefaultMaxInactiveInterval(sessionTimeout);
+      @Value("${app.auth.signed-out-session-timeout:30m}") Duration signedOutTimeout) {
+    return sessionRepository -> sessionRepository.setDefaultMaxInactiveInterval(signedOutTimeout);
   }
 }

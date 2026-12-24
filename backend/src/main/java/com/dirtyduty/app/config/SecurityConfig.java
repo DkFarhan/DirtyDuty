@@ -1,7 +1,10 @@
 package com.dirtyduty.app.config;
 
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.BoundedPasswordEncoder;
 import com.dirtyduty.app.security.CredentialsVersionFilter;
+import com.dirtyduty.app.security.CsrfAccessDeniedHandler;
+import com.dirtyduty.app.security.CsrfEndpointTokenRepository;
 import com.dirtyduty.app.security.CustomUserDetailsService;
 import com.dirtyduty.app.security.EmailVerificationFilter;
 import com.dirtyduty.app.security.GoogleAuthenticationFailureHandler;
@@ -9,6 +12,9 @@ import com.dirtyduty.app.security.GoogleAuthenticationSuccessHandler;
 import com.dirtyduty.app.security.GoogleLoginPromptResolver;
 import com.dirtyduty.app.security.LegalAcceptanceFilter;
 import com.dirtyduty.app.security.NoStoreAuthorizedClientRepository;
+import com.dirtyduty.app.security.PasswordHashingGate;
+import com.dirtyduty.app.security.SignedOutRequestLimitFilter;
+import com.dirtyduty.app.security.SignedOutRequestLimits;
 import com.dirtyduty.app.service.EmailVerificationService;
 import com.dirtyduty.app.service.LegalAcceptanceService;
 import java.time.Duration;
@@ -31,6 +37,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
@@ -39,8 +46,10 @@ import org.springframework.security.web.authentication.session.SessionAuthentica
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.web.cors.CorsConfiguration;
@@ -59,8 +68,9 @@ public class SecurityConfig {
   }
 
   @Bean
-  public CredentialsVersionFilter credentialsVersionFilter(UserRepository userRepository) {
-    return new CredentialsVersionFilter(userRepository);
+  public CredentialsVersionFilter credentialsVersionFilter(
+      UserRepository userRepository, SessionRepository<? extends Session> sessions) {
+    return new CredentialsVersionFilter(userRepository, sessions);
   }
 
   @Bean
@@ -80,7 +90,10 @@ public class SecurityConfig {
       GoogleAuthenticationFailureHandler googleFailureHandler,
       CredentialsVersionFilter credentialsVersionFilter,
       LegalAcceptanceFilter legalAcceptanceFilter,
-      EmailVerificationFilter emailVerificationFilter)
+      EmailVerificationFilter emailVerificationFilter,
+      SignedOutRequestLimits signedOutRequestLimits,
+      AuthFeatureConfiguration authFeatures,
+      JsonMapper jsonMapper)
       throws Exception {
     http.csrf(
             csrf ->
@@ -99,6 +112,14 @@ public class SecurityConfig {
                         // collector only bumps in-memory counters (size-capped, rate-limited).
                         PathPatternRequestMatcher.withDefaults()
                             .matcher(HttpMethod.POST, "/api/csp-report")))
+        // Before anything that starts a session for someone signed out.
+        .addFilterBefore(
+            new SignedOutRequestLimitFilter(
+                signedOutRequestLimits, jsonMapper, authFeatures.appBaseUrl()),
+            OAuth2AuthorizationRequestRedirectFilter.class)
+        // A JSON API: there is no page to return to after signing in, so nothing is remembered (the
+        // default stores the refused request in a new session).
+        .requestCache(cache -> cache.requestCache(new NullRequestCache()))
         // Same anchor, so these run in this order: a stale session is signed out before anything
         // else answers it.
         .addFilterBefore(
@@ -168,7 +189,10 @@ public class SecurityConfig {
                     .anyRequest()
                     .authenticated())
         .exceptionHandling(
-            exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint))
+            exceptions ->
+                exceptions
+                    .authenticationEntryPoint(authenticationEntryPoint)
+                    .accessDeniedHandler(new CsrfAccessDeniedHandler(jsonMapper)))
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
         .oauth2Login(
@@ -177,11 +201,11 @@ public class SecurityConfig {
                     .authorizationEndpoint(
                         endpoint ->
                             endpoint
-                                .baseUri("/api/auth/oauth2/authorization")
+                                .baseUri(SignedOutRequestLimitFilter.OAUTH_START_PATH)
                                 .authorizationRequestResolver(
                                     new GoogleLoginPromptResolver(
                                         clientRegistrationRepository,
-                                        "/api/auth/oauth2/authorization")))
+                                        SignedOutRequestLimitFilter.OAUTH_START_PATH)))
                     .redirectionEndpoint(
                         endpoint -> endpoint.baseUri("/api/auth/oauth2/callback/*"))
                     .authorizedClientRepository(new NoStoreAuthorizedClientRepository())
@@ -225,7 +249,7 @@ public class SecurityConfig {
 
   @Bean
   public CsrfTokenRepository csrfTokenRepository() {
-    return new HttpSessionCsrfTokenRepository();
+    return new CsrfEndpointTokenRepository();
   }
 
   @Bean
@@ -276,11 +300,11 @@ public class SecurityConfig {
   }
 
   @Bean
-  public PasswordEncoder passwordEncoder() {
+  public PasswordEncoder passwordEncoder(PasswordHashingGate gate) {
     Map<String, PasswordEncoder> encoders = new HashMap<>();
     encoders.put("bcrypt", new BCryptPasswordEncoder(12));
     encoders.put("argon2", new Argon2PasswordEncoder(16, 32, 1, 19456, 2));
 
-    return new DelegatingPasswordEncoder("argon2", encoders);
+    return new BoundedPasswordEncoder(new DelegatingPasswordEncoder("argon2", encoders), gate);
   }
 }

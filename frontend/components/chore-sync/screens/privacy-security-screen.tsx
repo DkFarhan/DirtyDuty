@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { AlertTriangle } from "lucide-react"
+import { AlertTriangle, MonitorSmartphone } from "lucide-react"
 import { ApiError, apiUrl } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
@@ -67,9 +67,15 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
     clearAccountDeletion,
     pendingAccountDeletionUserId,
   } = useChoreSync()
-  const { user, logout, changePassword, deleteAccount, features } = useAuth()
+  const { user, logout, changePassword, signOutOtherDevices, deleteAccount, features } = useAuth()
   const { households, refresh, selectHousehold } = useHouseholds()
   const [signOutBusy, setSignOutBusy] = useState(false)
+  const [othersOpen, setOthersOpen] = useState(false)
+  const [othersBusy, setOthersBusy] = useState(false)
+  const [othersError, setOthersError] = useState("")
+  const [othersDone, setOthersDone] = useState(false)
+  const othersDialogRef = useRef<HTMLElement>(null)
+  const othersButtonRef = useRef<HTMLButtonElement>(null)
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [error, setError] = useState("")
@@ -109,6 +115,14 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
     },
     () => reviewButtonRef.current,
   )
+  useDialogFocus(
+    othersDialogRef,
+    othersOpen,
+    () => {
+      if (!othersBusy) setOthersOpen(false)
+    },
+    () => othersButtonRef.current,
+  )
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -146,6 +160,25 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
       setError(cause instanceof ApiError ? cause.message : "Unable to sign out. Please try again.")
     } finally {
       setSignOutBusy(false)
+    }
+  }
+
+  const handleSignOutOthers = async () => {
+    if (othersBusy) return
+    setOthersBusy(true)
+    setOthersError("")
+    try {
+      await signOutOtherDevices()
+      setOthersDone(true)
+      setOthersOpen(false)
+    } catch (cause) {
+      setOthersError(
+        cause instanceof ApiError
+          ? cause.message
+          : "Unable to sign out your other devices. Please try again.",
+      )
+    } finally {
+      setOthersBusy(false)
     }
   }
 
@@ -383,6 +416,32 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
                   theme={theme}
                 />
               </button>
+              <div aria-hidden="true" className={profileStyles.privacyDivider} />
+              <button
+                className={profileStyles.privacySignOut}
+                onClick={() => {
+                  setOthersError("")
+                  setOthersDone(false)
+                  setOthersOpen(true)
+                }}
+                ref={othersButtonRef}
+                type="button"
+              >
+                <MonitorSmartphone aria-hidden="true" className={profileStyles.privacyActionIcon} />
+                <span>Sign out other devices</span>
+                <PrivacyAsset
+                  className={profileStyles.privacyChevron}
+                  name="chevron"
+                  theme={theme}
+                />
+              </button>
+              {othersDone && (
+                <div className="pt-5">
+                  <p role="status" className={profileStyles.uiStatus}>
+                    Your other devices are signed out. This one stays signed in.
+                  </p>
+                </div>
+              )}
             </>
           }
           {!hasPassword && hasGoogle && features.google && (
@@ -833,6 +892,55 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
                   type="button"
                 >
                   {deleteBusy ? "Deleting account…" : "Permanently delete account"}
+                </button>
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
+      {othersOpen &&
+        createPortal(
+          <div
+            className={`${profileStyles.uiTheme} ${theme === "light" ? profileStyles.uiLight : ""} ${profileStyles.uiDialogBackdrop}`}
+          >
+            <section
+              aria-describedby="sign-out-others-description"
+              aria-labelledby="sign-out-others-title"
+              aria-modal="true"
+              className={profileStyles.uiDialog}
+              ref={othersDialogRef}
+              role="dialog"
+              tabIndex={-1}
+            >
+              <h2 className={profileStyles.uiTitle} id="sign-out-others-title">
+                Sign out other devices?
+              </h2>
+              <p className={profileStyles.uiText} id="sign-out-others-description">
+                Every other phone, tablet and browser will need to sign in again. This device stays
+                signed in.
+              </p>
+              {othersError && (
+                <p role="alert" className={profileStyles.uiError}>
+                  {othersError}
+                </p>
+              )}
+              <div className={profileStyles.uiDialogActions}>
+                <button
+                  className={profileStyles.uiSecondary}
+                  disabled={othersBusy}
+                  onClick={() => setOthersOpen(false)}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  aria-busy={othersBusy}
+                  className={profileStyles.uiPrimary}
+                  disabled={othersBusy}
+                  onClick={() => void handleSignOutOthers()}
+                  type="button"
+                >
+                  {othersBusy ? "Signing out…" : "Sign out others"}
                 </button>
               </div>
             </section>

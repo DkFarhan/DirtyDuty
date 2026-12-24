@@ -12,5 +12,7 @@ public interface ChoreRepository extends JpaRepository<Chore, UUID> {
 
   List<Chore> findByHousehold_IdOrderByCreatedAtDesc(UUID householdId);
 
+  long countByHousehold_IdAndArchivedAtIsNull(UUID householdId);
+
   Optional<Chore> findByIdAndHousehold_Id(UUID id, UUID householdId);
 }

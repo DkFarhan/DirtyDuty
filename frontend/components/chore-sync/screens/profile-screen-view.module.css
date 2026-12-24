@@ -1060,7 +1060,7 @@
 .route[data-destination="privacy-security"] > .privacyMain > .privacyAccountCard {
   box-sizing: border-box;
   min-height: 171px;
-  padding: 18px 14px 0;
+  padding: 18px 14px 20px;
 }
 
 .privacyAccountSummary {
@@ -1151,6 +1151,15 @@
   width: 19px;
   height: 19px;
   flex: 0 0 auto;
+}
+
+/* An inline icon in the same colour as the sign-out image. */
+svg.privacyActionIcon {
+  color: #8eb0b6;
+}
+
+.light svg.privacyActionIcon {
+  color: #58777a;
 }
 
 .privacyChevron {

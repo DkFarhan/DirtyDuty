@@ -18,6 +18,7 @@ import com.dirtyduty.app.notification.NotificationEventService;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.HouseholdRepository;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.ClientIps;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -289,7 +290,7 @@ public class HouseholdInviteLinkService {
 
   /** Per-IP limit on the public preview, the same store as the auth endpoints. */
   public void checkPreviewRate(String sourceIp) {
-    String ip = sourceIp == null ? "unknown" : sourceIp;
+    String ip = ClientIps.key(sourceIp);
     boolean shortWindow =
         rateLimiter.allow("HOUSEHOLD_LINK_PREVIEW_IP", ip, 30, Duration.ofMinutes(10));
     boolean daily =
@@ -306,10 +307,7 @@ public class HouseholdInviteLinkService {
         rateLimiter.allow("HOUSEHOLD_LINK_JOIN_ACCOUNT", account, 20, Duration.ofHours(1));
     boolean perIp =
         rateLimiter.allow(
-            "HOUSEHOLD_LINK_JOIN_IP",
-            sourceIp == null ? "unknown" : sourceIp,
-            60,
-            Duration.ofHours(1));
+            "HOUSEHOLD_LINK_JOIN_IP", ClientIps.key(sourceIp), 60, Duration.ofHours(1));
     if (!perAccount || !perIp) {
       throw new HouseholdLinkRateLimitException();
     }

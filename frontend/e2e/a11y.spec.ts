@@ -111,6 +111,10 @@ for (const theme of ["dark", "light"] as const) {
 
 async function openProgress(page: Page) {
   await openScreen(page, "progress")
+  // The one-time welcome can open a moment after the tabs show, so wait for it first.
+  await expect(page.getByRole("dialog", { name: "Welcome to Progress." })).toBeVisible({
+    timeout: 20_000,
+  })
   await passProgressWelcome(page)
 }
 

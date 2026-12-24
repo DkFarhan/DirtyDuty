@@ -25,6 +25,8 @@ import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.exception.PasswordResetRateLimitedException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.ClientIps;
+import com.dirtyduty.app.security.CredentialsVersionedUser;
 import com.dirtyduty.app.security.SecurityEvents;
 import com.dirtyduty.app.security.SessionCredentials;
 import com.dirtyduty.app.service.AccountRecoveryService;
@@ -42,7 +44,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -51,6 +55,8 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -82,6 +88,8 @@ public class AuthController {
   private final ProductEvents productEvents;
   private final InsightsAccess insightsAccess;
   private final java.time.Clock clock;
+  private final SessionCredentials sessionCredentials;
+  private final UserDetailsService userDetailsService;
 
   public AuthController(
       AuthService authService,
@@ -99,7 +107,9 @@ public class AuthController {
       EmailVerificationService emailVerificationService,
       ProductEvents productEvents,
       InsightsAccess insightsAccess,
-      java.time.Clock clock) {
+      java.time.Clock clock,
+      SessionCredentials sessionCredentials,
+      UserDetailsService userDetailsService) {
     this.authService = authService;
     this.authenticationManager = authenticationManager;
     this.securityContextRepository = securityContextRepository;
@@ -116,6 +126,8 @@ public class AuthController {
     this.productEvents = productEvents;
     this.insightsAccess = insightsAccess;
     this.clock = clock;
+    this.sessionCredentials = sessionCredentials;
+    this.userDetailsService = userDetailsService;
   }
 
   @PostMapping("/register")
@@ -123,16 +135,18 @@ public class AuthController {
       @Valid @RequestBody RegisterRequest request,
       HttpServletRequest httpRequest,
       HttpServletResponse httpResponse) {
-    RegisterResponse response = authService.register(request, httpRequest.getRemoteAddr());
+    RegisterResponse response = authService.register(request, ClientIps.of(httpRequest));
     String deliveryState = null;
     if (emailVerificationService.isEnabled()) {
       deliveryState = emailVerificationService.sendReservedInitial(response.userId());
     }
-    Authentication authentication =
-        authenticationManager.authenticate(
-            new UsernamePasswordAuthenticationToken(
-                request.email().trim().toLowerCase(Locale.ROOT), request.password()));
-    establishSession(authentication, httpRequest, httpResponse);
+    establishSession(
+        // A new account starts at version 0, and every later password change raises it.
+        justSetPassword(
+            request.email().trim().toLowerCase(Locale.ROOT),
+            details -> details.getCredentialsVersion() == 0),
+        httpRequest,
+        httpResponse);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             new RegisterResponse(
@@ -166,7 +180,7 @@ public class AuthController {
   @PostMapping("/email-verification/resend")
   public EmailVerificationStatusResponse resendVerificationCode(
       Authentication authentication, HttpServletRequest request) {
-    emailVerificationService.resend(authentication.getName(), request.getRemoteAddr());
+    emailVerificationService.resend(authentication.getName(), ClientIps.of(request));
     return emailVerificationService.status(authentication.getName());
   }
 
@@ -176,7 +190,7 @@ public class AuthController {
       Authentication authentication,
       HttpServletRequest httpRequest) {
     if (!emailVerificationService.verify(
-        authentication.getName(), request.code(), httpRequest.getRemoteAddr())) {
+        authentication.getName(), request.code(), ClientIps.of(httpRequest))) {
       throw new com.dirtyduty.app.exception.EmailVerificationInvalidCodeException();
     }
     // verify() has committed by now.
@@ -191,7 +205,7 @@ public class AuthController {
       @Valid @RequestBody CorrectPendingEmailRequest request,
       Authentication authentication,
       HttpServletRequest httpRequest) {
-    authenticatePassword(authentication.getName(), request.password(), httpRequest.getRemoteAddr());
+    authenticatePassword(authentication.getName(), request.password(), ClientIps.of(httpRequest));
     emailVerificationService.correctPendingEmail(authentication.getName(), request.email());
     SecurityContextHolder.clearContext();
     if (httpRequest.getSession(false) != null) httpRequest.getSession(false).invalidate();
@@ -207,16 +221,18 @@ public class AuthController {
     try {
       user =
           emailVerificationService.completeRecovery(
-              request.email(), request.code(), request.newPassword(), httpRequest.getRemoteAddr());
+              request.email(), request.code(), request.newPassword(), ClientIps.of(httpRequest));
     } catch (PasswordResetSamePasswordException exception) {
       return ResponseEntity.badRequest().body(java.util.Map.of("message", exception.getMessage()));
     }
     // Recovery verified the mailbox; completeRecovery() has committed by now.
     productEvents.emailVerified(user.getId());
-    Authentication authentication =
-        authenticationManager.authenticate(
-            new UsernamePasswordAuthenticationToken(user.getEmail(), request.newPassword()));
-    establishSession(authentication, httpRequest, httpResponse);
+    String savedHash = user.getPasswordHash();
+    establishSession(
+        justSetPassword(
+            user.getEmail(), details -> Objects.equals(savedHash, details.getPassword())),
+        httpRequest,
+        httpResponse);
     return ResponseEntity.ok(loginResponse(user));
   }
 
@@ -224,7 +240,7 @@ public class AuthController {
   public ResponseEntity<java.util.Map<String, String>> requestPasswordReset(
       @Valid @RequestBody PasswordResetRequest request, HttpServletRequest httpRequest) {
     String message =
-        accountRecoveryService.requestInstructions(request.email(), httpRequest.getRemoteAddr());
+        accountRecoveryService.requestInstructions(request.email(), ClientIps.of(httpRequest));
     return ResponseEntity.ok(java.util.Map.of("message", message));
   }
 
@@ -235,7 +251,7 @@ public class AuthController {
   @PostMapping("/password-reset/check")
   public ResponseEntity<java.util.Map<String, Boolean>> checkPasswordReset(
       @RequestBody PasswordResetCheckRequest request, HttpServletRequest httpRequest) {
-    Boolean valid = passwordResetService.check(request.token(), httpRequest.getRemoteAddr());
+    Boolean valid = passwordResetService.check(request.token(), ClientIps.of(httpRequest));
     if (valid == null) {
       return ResponseEntity.status(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS).build();
     }
@@ -249,7 +265,7 @@ public class AuthController {
     try {
       changed =
           passwordResetService.confirm(
-              request.token(), request.newPassword(), httpRequest.getRemoteAddr());
+              request.token(), request.newPassword(), ClientIps.of(httpRequest));
     } catch (PasswordResetSamePasswordException exception) {
       return ResponseEntity.badRequest().body(java.util.Map.of("message", exception.getMessage()));
     } catch (PasswordResetRateLimitedException exception) {
@@ -284,7 +300,7 @@ public class AuthController {
 
     try {
       Authentication authentication =
-          authenticatePassword(verifiedEmail, request.password(), httpRequest.getRemoteAddr());
+          authenticatePassword(verifiedEmail, request.password(), ClientIps.of(httpRequest));
       googleIdentityService.linkToPasswordAccount(providerSubject, verifiedEmail);
       sessionAuthenticationStrategy.onAuthentication(authentication, httpRequest, httpResponse);
       session.removeAttribute(GoogleIdentityService.PENDING_SUBJECT);
@@ -292,7 +308,7 @@ public class AuthController {
       session.removeAttribute(GoogleIdentityService.PENDING_CREATED);
       session.setAttribute(
           GoogleIdentityService.REAUTHENTICATION_TIME, Instant.now().toEpochMilli());
-      SessionCredentials.signIn(
+      sessionCredentials.signIn(
           authentication, securityContextRepository, httpRequest, httpResponse);
       return ResponseEntity.noContent().build();
     } catch (BadCredentialsException exception) {
@@ -330,7 +346,7 @@ public class AuthController {
       HttpServletResponse httpResponse) {
     String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
     Authentication authentication =
-        authenticatePassword(normalizedEmail, request.password(), httpRequest.getRemoteAddr());
+        authenticatePassword(normalizedEmail, request.password(), ClientIps.of(httpRequest));
 
     establishSession(authentication, httpRequest, httpResponse);
 
@@ -342,40 +358,39 @@ public class AuthController {
     return loginResponse(user);
   }
 
+  /**
+   * Signed in as someone whose password this request has just saved. Checking it again would only
+   * hash it twice, and could be refused as busy after the change had already been made.
+   *
+   * @param stillSaved whether the account still has that password; if it was replaced meanwhile,
+   *     the answer is as for a wrong password
+   */
+  private Authentication justSetPassword(
+      String email, Predicate<CredentialsVersionedUser> stillSaved) {
+    UserDetails details = userDetailsService.loadUserByUsername(email);
+    if (!(details instanceof CredentialsVersionedUser user) || !stillSaved.test(user)) {
+      throw new BadCredentialsException("The password was replaced meanwhile.");
+    }
+    return UsernamePasswordAuthenticationToken.authenticated(
+        details, null, details.getAuthorities());
+  }
+
   private void establishSession(
       Authentication authentication,
       HttpServletRequest httpRequest,
       HttpServletResponse httpResponse) {
     sessionAuthenticationStrategy.onAuthentication(authentication, httpRequest, httpResponse);
-    SessionCredentials.signIn(authentication, securityContextRepository, httpRequest, httpResponse);
+    sessionCredentials.signIn(authentication, securityContextRepository, httpRequest, httpResponse);
   }
 
   private Authentication authenticatePassword(String email, String password, String sourceIp) {
-    PasswordAuthenticationResult result =
-        loginProtection.withAdmissionLock(
-            email,
-            sourceIp,
-            () -> {
-              loginProtection.assertAllowed(email, sourceIp);
-              try {
-                Authentication authentication =
-                    authenticationManager.authenticate(
-                        new UsernamePasswordAuthenticationToken(email, password));
-                loginProtection.clearAccountFailures(email);
-                return new PasswordAuthenticationResult(authentication, null);
-              } catch (BadCredentialsException exception) {
-                loginProtection.recordFailure(email, sourceIp);
-                return new PasswordAuthenticationResult(null, exception);
-              }
-            });
-    if (result.failure() != null) {
-      throw result.failure();
-    }
-    return result.authentication();
+    return loginProtection.attempt(
+        email,
+        sourceIp,
+        () ->
+            authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(email, password)));
   }
-
-  private record PasswordAuthenticationResult(
-      Authentication authentication, BadCredentialsException failure) {}
 
   @GetMapping("/me")
   public LoginResponse me(Authentication authentication, HttpServletRequest request) {
@@ -456,9 +471,24 @@ public class AuthController {
 
   @PostMapping("/change-password")
   public ResponseEntity<Void> changePassword(
-      @Valid @RequestBody ChangePasswordRequest request, Authentication authentication) {
+      @Valid @RequestBody ChangePasswordRequest request,
+      Authentication authentication,
+      HttpServletRequest httpRequest) {
     authService.changePassword(
-        authentication.getName(), request.currentPassword(), request.newPassword());
+        authentication.getName(),
+        request.currentPassword(),
+        request.newPassword(),
+        ClientIps.of(httpRequest));
+    return ResponseEntity.noContent().build();
+  }
+
+  /** Signs out every other session of this account; this one stays signed in. */
+  @PostMapping("/sign-out-others")
+  public ResponseEntity<Void> signOutOtherDevices(
+      Authentication authentication, HttpServletRequest httpRequest) {
+    var session = httpRequest.getSession(false);
+    if (session == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    authService.signOutOtherDevices(authentication.getName(), session.getId());
     return ResponseEntity.noContent().build();
   }
 
@@ -469,7 +499,11 @@ public class AuthController {
       HttpServletRequest httpRequest) {
     boolean recent = recentReauthenticationService.consume(httpRequest);
     authService.deleteAccount(
-        authentication.getName(), request.password(), request.email(), recent);
+        authentication.getName(),
+        request.password(),
+        request.email(),
+        recent,
+        ClientIps.of(httpRequest));
     SecurityContextHolder.clearContext();
     if (httpRequest.getSession(false) != null) {
       httpRequest.getSession(false).invalidate();

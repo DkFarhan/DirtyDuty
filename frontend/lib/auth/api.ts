@@ -268,6 +268,8 @@ const CHORE_KIND_MESSAGES = new Set([
   "Enter a step, or remove it.",
   "Keep each step to 80 characters.",
   "Choose between 1 and 10 chores to add.",
+  "Notes can be at most 2000 characters.",
+  "A household can have at most 300 chores. Archive one to make room.",
   // Reminder levels (E13)
   "Choose a reminder level.",
 ])
@@ -277,6 +279,25 @@ const REMINDER_SETTING_MESSAGES = new Set([
   "Choose a reminder level.",
   "Only the household owner or an admin can change reminders for new chores.",
 ])
+
+/** How many households one person may own, as the server words it. */
+const HOUSEHOLD_LIMIT_MESSAGES = new Set([
+  "You can own at most 10 households. Transfer or delete one first.",
+  "They already own 10 households, so they can't take over this one.",
+])
+
+/** The server's code for a 403 that only means the CSRF token is missing or out of date. */
+const CSRF_TOKEN_INVALID = "CSRF_TOKEN_INVALID"
+
+/**
+ * Writes made before signing in, sent again by themselves with a new CSRF token. A signed-in write
+ * isn't: this browser may have changed account in another tab since the screen was opened.
+ */
+const SIGNED_OUT_PATHS =
+  /^\/api\/(auth\/(login|register|google\/link|password-reset\/(request|check|confirm)|email-verification\/recovery\/complete)|household-links\/preview)$/
+
+/** Every sign-in or password check is busy: nothing was checked or changed. */
+const BUSY_MESSAGE = "DirtyDuty is busy right now. Please try again in a moment."
 
 function messageFor(
   status: number,
@@ -486,6 +507,26 @@ function messageFor(
   ) {
     return payload.message
   }
+  if (
+    status === 400 &&
+    path.startsWith("/api/households") &&
+    payload !== null &&
+    typeof payload === "object" &&
+    "message" in payload &&
+    typeof payload.message === "string" &&
+    HOUSEHOLD_LIMIT_MESSAGES.has(payload.message)
+  ) {
+    return payload.message
+  }
+  if (
+    status === 503 &&
+    payload !== null &&
+    typeof payload === "object" &&
+    "message" in payload &&
+    payload.message === BUSY_MESSAGE
+  ) {
+    return payload.message
+  }
   if (status === 401 && path === "/api/auth/login") return "Invalid email or password"
   // Invalid, reset or expired: one neutral message that never says which.
   if (status === 404 && path.startsWith("/api/household-links/")) return INVALID_INVITE_LINK_MESSAGE
@@ -519,11 +560,21 @@ function messageFor(
     return "Unable to complete registration with this email. If you've registered before, try signing in or recovering your account."
   if (status === 409 && path === "/api/auth/delete-account") return "You still own households."
   if (status === 409) return "This request conflicts with the current state."
+  if (
+    status === 429 &&
+    payload !== null &&
+    typeof payload === "object" &&
+    "message" in payload &&
+    payload.message === "You're doing that a lot. Wait a minute and try again."
+  ) {
+    return payload.message
+  }
+  if (status === 429) return "Too many attempts. Please wait a few minutes and try again."
   if (status >= 400 && status < 500) return "Please check your information and try again."
   return "Something went wrong. Please try again."
 }
 
-/** The server's machine-readable reason for a 403 (email verification, legal acceptance). */
+/** The server's machine-readable reason for a 403 (email verification, legal acceptance, CSRF). */
 function hasCode(payload: unknown, code: string) {
   return (
     payload !== null && typeof payload === "object" && "code" in payload && payload.code === code
@@ -598,16 +649,33 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
     headers.set(csrf.headerName, csrf.token)
   }
 
-  let response: Response
-  try {
-    response = await fetch(apiUrl(path), {
-      method,
-      credentials: "include",
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    })
-  } catch {
-    throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+  const send = async () => {
+    try {
+      return await fetch(apiUrl(path), {
+        method,
+        credentials: "include",
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      })
+    } catch {
+      throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+    }
+  }
+
+  let response = await send()
+  let payload = response.ok ? null : await readPayload(response)
+  if (
+    SIGNED_OUT_PATHS.test(path) &&
+    response.status === 403 &&
+    hasCode(payload, CSRF_TOKEN_INVALID)
+  ) {
+    // The token's session ended, e.g. a sign-in page left open for a while. The server refused the
+    // request before doing anything, so it is safe to send once more with a new token.
+    csrfState = null
+    const csrf = await getCsrfToken()
+    headers.set(csrf.headerName, csrf.token)
+    response = await send()
+    payload = response.ok ? null : await readPayload(response)
   }
 
   if (!response.ok) {
@@ -621,7 +689,6 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
       csrfState = null
       sessionEndedHandler?.()
     }
-    const payload = await readPayload(response)
     throw new ApiError(
       messageFor(response.status, path, payload, method),
       response.status,
@@ -631,8 +698,7 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
   }
 
   if (SESSION_CHANGING_PATHS.has(path)) authGeneration += 1
-  const payload = await readPayload(response)
-  return payload as T
+  return (await readPayload(response)) as T
 }
 
 export async function getCsrfToken(): Promise<CsrfResponse> {

@@ -96,6 +96,7 @@ class EmailVerificationFilterTest {
                 org.springframework.security.crypto.password.PasswordEncoder.class),
             org.mockito.Mockito.mock(
                 org.springframework.transaction.PlatformTransactionManager.class),
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
             "",
             false);
     EmailVerificationFilter disabledFilter =

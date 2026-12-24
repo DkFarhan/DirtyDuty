@@ -79,6 +79,19 @@ class WriteRateLimitsTest {
   }
 
   @Test
+  void anIdWrittenShorterCountsAgainstTheSameLimit() {
+    String path = "/api/households/%s/chores/batch";
+    String full = path.formatted("01234567-89ab-4cde-8fab-0123456789ab");
+    String shorter = path.formatted("1234567-89ab-4cde-8fab-123456789ab");
+    for (int i = 0; i < 5; i++) {
+      assertThat(post("ana@example.com", "POST", full)).isTrue();
+      assertThat(post("ana@example.com", "POST", shorter)).isTrue();
+    }
+    assertThatThrownBy(() -> post("ana@example.com", "POST", shorter))
+        .isInstanceOf(WriteRateLimitException.class);
+  }
+
+  @Test
   void pushTestsAreLimitedToFiveAMinute() {
     String path = "/api/notifications/push-subscriptions/test";
     for (int i = 0; i < 5; i++) assertThat(post("ana@example.com", "POST", path)).isTrue();
@@ -87,9 +100,35 @@ class WriteRateLimitsTest {
   }
 
   @Test
+  void creatingThingsAndEditsThatTellOtherPeopleAreLimited() {
+    String household = "/api/households/" + UUID.randomUUID();
+    String id = "/" + UUID.randomUUID();
+    assertLimit(10, "POST", "/api/households");
+    assertLimit(60, "POST", household + "/chores");
+    assertLimit(10, "POST", household + "/chores/batch");
+    assertLimit(30, "POST", household + "/requests" + id + "/accept");
+    assertLimit(60, "POST", household + "/chore-categories");
+    assertLimit(30, "POST", household + "/board/lists");
+    assertLimit(60, "PUT", household + "/chores" + id);
+    assertLimit(60, "PUT", household + "/assignments" + id + "/assignees");
+    assertLimit(30, "PUT", household + "/board/posts" + id);
+    assertLimit(60, "PUT", household + "/board/list-items" + id);
+    assertLimit(30, "PUT", household + "/members" + id + "/away");
+  }
+
+  private void assertLimit(int perMinute, String method, String path) {
+    String person = UUID.randomUUID() + "@example.com";
+    for (int i = 0; i < perMinute; i++) assertThat(post(person, method, path)).isTrue();
+    assertThatThrownBy(() -> post(person, method, path))
+        .as(method + " " + path)
+        .isInstanceOf(WriteRateLimitException.class);
+  }
+
+  @Test
   void otherWritesAndSignedOutRequestsPassThrough() {
-    String chores = "/api/households/" + UUID.randomUUID() + "/chores";
-    for (int i = 0; i < 100; i++) assertThat(post("ana@example.com", "POST", chores)).isTrue();
+    String completions =
+        "/api/households/" + UUID.randomUUID() + "/assignments/" + UUID.randomUUID() + "/complete";
+    for (int i = 0; i < 100; i++) assertThat(post("ana@example.com", "POST", completions)).isTrue();
     SecurityContextHolder.clearContext();
     MockHttpServletRequest anonymous = new MockHttpServletRequest("POST", POSTS);
     for (int i = 0; i < 20; i++) {

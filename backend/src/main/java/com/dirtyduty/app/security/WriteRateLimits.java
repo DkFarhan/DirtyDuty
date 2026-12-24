@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -16,32 +17,60 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Per-person limits on writes that notify other people or cost a push: far above what anyone does
- * by hand, low enough that a script can't flood a household. In memory, per backend instance,
- * one-minute fixed windows keyed by the signed-in user (no addresses kept). Over the limit: 429.
+ * Per-person limits on writes that notify other people, cost a push or add things to keep: far
+ * above what anyone does by hand, low enough that a script can't flood a household. In memory, per
+ * backend instance, one-minute fixed windows keyed by the signed-in user (no addresses kept). Over
+ * the limit: 429.
  */
 @Configuration
 public class WriteRateLimits implements WebMvcConfigurer, HandlerInterceptor {
-  private static final String UUID = "[0-9a-fA-F-]{36}";
+  /** Any one path segment: an ID can be written in more than one way. */
+  private static final String ID = "[^/]+";
 
-  record Rule(String name, Pattern path, BeaconGuard window) {}
+  record Rule(String name, Set<String> methods, Pattern path, BeaconGuard window) {}
 
   private final List<Rule> rules;
 
   public WriteRateLimits(Clock clock) {
-    String household = "/api/households/" + UUID;
+    String household = "/api/households/" + ID;
     rules =
         List.of(
             rule("board-post", household + "/board/posts", 10, clock),
-            rule("board-remind", household + "/board/posts/" + UUID + "/remind", 10, clock),
-            rule("list-item", household + "/board/lists/" + UUID + "/items", 60, clock),
+            rule("board-remind", household + "/board/posts/" + ID + "/remind", 10, clock),
+            rule("list-item", household + "/board/lists/" + ID + "/items", 60, clock),
             rule("thanks", household + "/thanks", 30, clock),
             rule("invite-reset", household + "/invite-link/reset", 5, clock),
-            rule("push-test", "/api/notifications/push-subscriptions/test", 5, clock));
+            rule("push-test", "/api/notifications/push-subscriptions/test", 5, clock),
+            rule("household-create", "/api/households", 10, clock),
+            rule("chore-create", household + "/chores", 60, clock),
+            rule("chore-batch", household + "/chores/batch", 10, clock),
+            rule(
+                "chore-request",
+                household + "/requests(/" + ID + "/(accept|decline|cancel))?",
+                30,
+                clock),
+            rule("category-create", household + "/chore-categories", 60, clock),
+            rule("list-create", household + "/board/lists", 30, clock),
+            // Edits that tell other people.
+            rule("chore-edit", Set.of("PUT"), household + "/chores/" + ID, 60, clock),
+            rule(
+                "chore-reassign",
+                Set.of("PUT"),
+                household + "/assignments/" + ID + "/assignees",
+                60,
+                clock),
+            rule("board-post-edit", Set.of("PUT"), household + "/board/posts/" + ID, 30, clock),
+            rule("list-item-edit", Set.of("PUT"), household + "/board/list-items/" + ID, 60, clock),
+            rule("away", Set.of("POST", "PUT"), household + "/members/" + ID + "/away", 30, clock));
   }
 
   private static Rule rule(String name, String path, int perMinute, Clock clock) {
-    return new Rule(name, Pattern.compile(path), new BeaconGuard(perMinute, clock));
+    return rule(name, Set.of("POST"), path, perMinute, clock);
+  }
+
+  private static Rule rule(
+      String name, Set<String> methods, String path, int perMinute, Clock clock) {
+    return new Rule(name, methods, Pattern.compile(path), new BeaconGuard(perMinute, clock));
   }
 
   @Override
@@ -52,13 +81,13 @@ public class WriteRateLimits implements WebMvcConfigurer, HandlerInterceptor {
   @Override
   public boolean preHandle(
       HttpServletRequest request, HttpServletResponse response, Object handler) {
-    if (!"POST".equals(request.getMethod())) return true;
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null || !authentication.isAuthenticated()) return true;
     // The routed (decoded) path, so ".../board/%70osts" counts as ".../board/posts".
     String path = RequestPaths.of(request);
     for (Rule rule : rules) {
-      if (rule.path().matcher(path).matches()
+      if (rule.methods().contains(request.getMethod())
+          && rule.path().matcher(path).matches()
           && !rule.window().allow(rule.name() + ":" + authentication.getName())) {
         SecurityEvents.rateLimited(rule.name());
         throw new WriteRateLimitException();

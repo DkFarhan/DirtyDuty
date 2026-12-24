@@ -16,6 +16,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -37,8 +39,12 @@ public class CredentialsVersionFilter extends OncePerRequestFilter {
 
   private final UserRepository users;
 
-  public CredentialsVersionFilter(UserRepository users) {
+  private final SessionRepository<? extends Session> sessions;
+
+  public CredentialsVersionFilter(
+      UserRepository users, SessionRepository<? extends Session> sessions) {
     this.users = users;
+    this.sessions = sessions;
   }
 
   @Override
@@ -63,12 +69,35 @@ public class CredentialsVersionFilter extends OncePerRequestFilter {
             ? 0L
             : SessionCredentials.stampedVersion(
                 session.getAttribute(SessionCredentials.VERSION_ATTRIBUTE));
-    if (state.isEmpty() || state.get().credentialsVersion() != stamped) {
+    if (state.isEmpty()
+        || (state.get().credentialsVersion() != stamped
+            && !restampedMeanwhile(session, authentication.getName()))) {
       signOut(request, session);
     } else {
       request.setAttribute(STATE_ATTRIBUTE, state.get());
     }
     filterChain.doFilter(request, response);
+  }
+
+  /**
+   * "Sign out other devices" raises the version and re-stamps the session that asked, in one
+   * transaction. A request of that same session that was loaded just before still carries the old
+   * stamp, so a mismatch is checked again against the stored session. The two reads aren't one
+   * snapshot (another re-stamp can land between them), hence a few tries.
+   */
+  private boolean restampedMeanwhile(HttpSession session, String email) {
+    if (session == null) return false;
+    for (int attempt = 0; attempt < 3; attempt++) {
+      Session stored = sessions.findById(session.getId());
+      if (stored == null) return false;
+      long stamped =
+          SessionCredentials.stampedVersion(
+              stored.getAttribute(SessionCredentials.VERSION_ATTRIBUTE));
+      Optional<UserSessionState> state = users.findSessionStateByEmail(email);
+      if (state.isEmpty()) return false;
+      if (state.get().credentialsVersion() == stamped) return true;
+    }
+    return false;
   }
 
   private void signOut(HttpServletRequest request, HttpSession session) {

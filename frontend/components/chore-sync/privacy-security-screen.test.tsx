@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   resetUserData: vi.fn(),
   logout: vi.fn(),
   changePassword: vi.fn(),
+  signOutOtherDevices: vi.fn(),
   deleteAccount: vi.fn(),
   refresh: vi.fn(),
   selectHousehold: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("@/lib/auth/auth-context", () => ({
     user: mocks.user,
     logout: mocks.logout,
     changePassword: mocks.changePassword,
+    signOutOtherDevices: mocks.signOutOtherDevices,
     deleteAccount: mocks.deleteAccount,
     features: mocks.features,
   }),
@@ -94,6 +96,28 @@ describe("PrivacySecurityScreen", () => {
       "true",
     )
     expect(mocks.changePassword).not.toHaveBeenCalled()
+  })
+
+  it("signs out other devices only after confirming, and says so", async () => {
+    mocks.signOutOtherDevices.mockRejectedValueOnce(
+      new ApiError("Something went wrong. Please try again.", 500, "server"),
+    )
+    mocks.signOutOtherDevices.mockResolvedValueOnce(undefined)
+    render(<PrivacySecurityScreen />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out other devices" }))
+    const dialog = screen.getByRole("dialog", { name: "Sign out other devices?" })
+    expect(mocks.signOutOtherDevices).not.toHaveBeenCalled()
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out others" }))
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Something went wrong")
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out others" }))
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Your other devices are signed out. This one stays signed in.",
+    )
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
   it("provides accessible links to both public legal documents", () => {
