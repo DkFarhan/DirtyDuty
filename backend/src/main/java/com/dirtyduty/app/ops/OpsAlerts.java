@@ -16,6 +16,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -27,15 +28,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
  * Emails the owner when the server needs a look: a full disk, unusual security counts, a scheduled
  * job that fails or stops finishing, or pushes that mostly fail. Reads a few numbers every five
- * minutes on the scheduler thread (so a job that hangs holds this up too), and sends at most one
- * email per kind of alert every six hours (a restart may repeat one). The emails hold numbers and
- * job names only, never anything about a person.
+ * minutes on a thread of its own ({@link OpsAlertScheduler}), and sends at most one email per kind
+ * of alert every six hours (a restart may repeat one). The emails hold numbers and job names only,
+ * never anything about a person.
  */
 @Component
 @EnableConfigurationProperties(OpsAlertSettings.class)
@@ -60,7 +60,7 @@ public class OpsAlerts {
   private final Map<Job, Boolean> enabledJobs = new HashMap<>();
   private final Instant startedAt;
 
-  /** Only touched by the scheduler thread. */
+  /** Only touched in {@link #run()}. */
   private final Map<String, Instant> lastSent = new HashMap<>();
 
   private Instant mailPausedUntil = Instant.MIN;
@@ -112,10 +112,8 @@ public class OpsAlerts {
     log.info("Operational alerts are {}.", isOn() ? "on" : "off (no address or no mail server)");
   }
 
-  @Scheduled(
-      fixedDelayString = "${app.ops.alerts.check-delay:300000}",
-      initialDelayString = "${app.ops.alerts.check-delay:300000}")
-  void run() {
+  /** Synchronized for a restart while the last email is still under way. */
+  synchronized void run() {
     if (!isOn()) return;
     List<Alert> alerts = new ArrayList<>();
     collect("disk", () -> diskAlert(alerts));
@@ -136,11 +134,11 @@ public class OpsAlerts {
     }
   }
 
-  private boolean isOn() {
+  boolean isOn() {
     return !recipients.isEmpty() && mailer.isConfigured();
   }
 
-  /** One check that can't be read never stops the others, or the scheduler. */
+  /** One check that can't be read never stops the others. */
   private static void collect(String name, Runnable check) {
     try {
       check.run();
@@ -207,14 +205,14 @@ public class OpsAlerts {
 
   private void jobAlerts(List<Alert> alerts) {
     Instant now = clock.instant();
-    List<Job> failed = new ArrayList<>();
+    Map<Job, Integer> failed = new EnumMap<>(Job.class);
     List<String> failures = new ArrayList<>();
     List<String> overdue = new ArrayList<>();
     for (Job job : Job.values()) {
       if (!enabledJobs.getOrDefault(job, true)) continue;
       JobStatus status = signals.status(job);
       if (status.failures() > 0) {
-        failed.add(job);
+        failed.put(job, status.failures());
         failures.add(
             "%s: %d (last: %s)".formatted(job.label, status.failures(), status.lastError()));
       }

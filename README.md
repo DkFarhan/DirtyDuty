@@ -86,8 +86,8 @@ There is at most one email per kind of alert every six hours. An alert counts as
 sent once one address got it; if none did, checks try again after 30 minutes and
 send what is still over its limit then. Counts live in
 memory, so a restart resets them and may repeat an email. The emails hold numbers
-and job names only. The checks run on the same thread as the jobs, so they can't
-report a job that hangs, or a backend that is down.
+and job names only. The checks and their emails have their own thread, so a job
+that hangs is reported too. A backend that is down can't report itself.
 
 Optional settings, each with its default:
 

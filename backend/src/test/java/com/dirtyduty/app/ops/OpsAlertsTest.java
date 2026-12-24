@@ -162,6 +162,21 @@ class OpsAlertsTest {
   }
 
   @Test
+  void aFailureDuringTheEmailIsKeptForTheNextOne() {
+    fail(Job.WEEK_CLOSE);
+    doAnswer(
+            call -> {
+              fail(Job.WEEK_CLOSE);
+              return sent.add(call.getArgument(2));
+            })
+        .when(mailer)
+        .send(anyString(), anyString(), anyString());
+    alerts.run();
+    assertThat(sent).hasSize(1);
+    assertThat(signals.status(Job.WEEK_CLOSE).failures()).isEqualTo(1);
+  }
+
+  @Test
   void aJobThatStopsFinishingIsReported() {
     signals.track(Job.NOTIFICATIONS, () -> {});
     now = now.plus(Duration.ofMinutes(15));

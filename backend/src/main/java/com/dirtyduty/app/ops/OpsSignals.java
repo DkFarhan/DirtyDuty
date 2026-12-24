@@ -102,9 +102,13 @@ public final class OpsSignals {
     }
   }
 
-  void failuresReported(Job job) {
+  /** Only the {@code reported} ones are done with: more may have come in during the email. */
+  void failuresReported(Job job, int reported) {
     synchronized (jobs) {
-      jobs.put(job, new JobStatus(status(job).lastSuccess(), 0, null));
+      JobStatus status = status(job);
+      int left = status.failures() - reported;
+      jobs.put(
+          job, new JobStatus(status.lastSuccess(), left, left > 0 ? status.lastError() : null));
     }
   }
 
