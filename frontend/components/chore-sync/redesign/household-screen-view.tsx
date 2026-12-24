@@ -3,7 +3,17 @@
 import { memberInitials } from "@/lib/names"
 import { useId, useRef, type CSSProperties } from "react"
 import { createPortal } from "react-dom"
-import { Crown, Plane, ShieldCheck, ShieldMinus, UserMinus, X, type LucideIcon } from "lucide-react"
+import {
+  ChevronRight,
+  Crown,
+  History,
+  Plane,
+  ShieldCheck,
+  ShieldMinus,
+  UserMinus,
+  X,
+  type LucideIcon,
+} from "lucide-react"
 import type { HouseholdMemberDTO } from "@/lib/household/api"
 import { useBackCloses } from "../use-back-closes"
 import { useDialogFocus } from "../use-dialog-focus"
@@ -62,6 +72,9 @@ export interface HouseholdScreenViewProps {
   onNavigate: (destination: HouseholdNavigationDestination) => void
   onOpenInvite: () => void
   onManageChores: () => void
+  onOpenActivity: () => void
+  /** The Activity tile's line: the latest event, or undefined while it loads. */
+  latestActivity?: string
   onHouseholdSettings: () => void
   onRetry: () => void
   onToggleMemberMenu: (memberId: string) => void
@@ -756,6 +769,20 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
                 <small>Home details</small>
               </button>
             </div>
+            <button className={styles.activityTile} onClick={props.onOpenActivity} type="button">
+              <span aria-hidden="true" className={styles.activityIcon}>
+                <History size={19} strokeWidth={2} />
+              </span>
+              <span className={styles.activityText}>
+                <strong>Activity</strong>
+                {props.latestActivity === undefined ? (
+                  <span aria-hidden="true" className={styles.activityLoading} />
+                ) : (
+                  <small>{props.latestActivity}</small>
+                )}
+              </span>
+              <ChevronRight aria-hidden="true" size={14} strokeWidth={2.6} />
+            </button>
           </section>
         )}
 

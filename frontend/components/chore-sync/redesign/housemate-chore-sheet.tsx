@@ -2,7 +2,7 @@
 
 import { useId, useRef } from "react"
 import { createPortal } from "react-dom"
-import { Bell, BellRing, Check, CircleAlert, Clock, ListChecks } from "lucide-react"
+import { Bell, BellRing, Check, CircleAlert, Clock, History, ListChecks } from "lucide-react"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import { useDialogFocus } from "../use-dialog-focus"
@@ -26,6 +26,7 @@ export function HousemateChoreSheet({
   onComplete,
   onRemind,
   onOpenSteps,
+  onOpenHistory,
   onClose,
   inline = false,
 }: {
@@ -38,6 +39,8 @@ export function HousemateChoreSheet({
   onRemind: () => void
   /** "View steps": the chore's checklist sheet. */
   onOpenSteps?: () => void
+  /** "View history": everything that happened with this chore. */
+  onOpenHistory: () => void
   onClose: () => void
   /** Draws the sheet in place, without the backdrop or portal (the design preview). */
   inline?: boolean
@@ -51,7 +54,6 @@ export function HousemateChoreSheet({
   )
   const reminder = view.reminder
   const sent = reminder?.state === "reminder-sent"
-  const hasInfo = Boolean(view.stepsLabel || view.lastDone)
 
   const sheet = (
     <section
@@ -83,44 +85,52 @@ export function HousemateChoreSheet({
         )}
         {view.statusText}
       </p>
-      {hasInfo && (
-        <>
-          <hr className={styles.divider} />
-          <div className={styles.infoList}>
-            {view.stepsLabel && (
-              <div className={styles.info}>
-                <ListChecks aria-hidden="true" size={16} strokeWidth={2} />
-                <span>{view.stepsLabel}</span>
-                {onOpenSteps && (
-                  <button
-                    aria-haspopup="dialog"
-                    aria-label={`View steps for ${view.title}`}
-                    className={styles.link}
-                    onClick={onOpenSteps}
-                    type="button"
-                  >
-                    View steps
-                  </button>
-                )}
-              </div>
-            )}
-            {view.lastDone && (
-              <div className={styles.info}>
-                <Clock aria-hidden="true" size={16} strokeWidth={2} />
-                <span>{view.lastDone.label}</span>
-                {/* Thanks belong to Progress: shown only when the household has it on. */}
-                {progressEnabled && (
-                  <ThanksRow
-                    detail={view.lastDone.detail}
-                    summary={view.lastDone.thanks}
-                    variant="inline"
-                  />
-                )}
-              </div>
+      <hr className={styles.divider} />
+      <div className={styles.infoList}>
+        {view.stepsLabel && (
+          <div className={styles.info}>
+            <ListChecks aria-hidden="true" size={16} strokeWidth={2} />
+            <span>{view.stepsLabel}</span>
+            {onOpenSteps && (
+              <button
+                aria-haspopup="dialog"
+                aria-label={`View steps for ${view.title}`}
+                className={styles.link}
+                onClick={onOpenSteps}
+                type="button"
+              >
+                View steps
+              </button>
             )}
           </div>
-        </>
-      )}
+        )}
+        {view.lastDone && (
+          <div className={styles.info}>
+            <Clock aria-hidden="true" size={16} strokeWidth={2} />
+            <span>{view.lastDone.label}</span>
+            {/* Thanks belong to Progress: shown only when the household has it on. */}
+            {progressEnabled && (
+              <ThanksRow
+                detail={view.lastDone.detail}
+                summary={view.lastDone.thanks}
+                variant="inline"
+              />
+            )}
+          </div>
+        )}
+        <div className={styles.info}>
+          <History aria-hidden="true" size={16} strokeWidth={2} />
+          <span>History</span>
+          <button
+            aria-label={`View history for ${view.title}`}
+            className={styles.link}
+            onClick={onOpenHistory}
+            type="button"
+          >
+            View history
+          </button>
+        </div>
+      </div>
       {(view.canComplete || view.canRemind) && (
         <div className={styles.actions}>
           {view.canComplete && (

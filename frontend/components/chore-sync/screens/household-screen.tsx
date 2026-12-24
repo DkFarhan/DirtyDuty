@@ -8,6 +8,7 @@ import { useHouseholds } from "@/lib/household/household-context"
 import { type MemberAction } from "../member-card"
 import { InviteHousemateDialog } from "../invite-housemate-dialog"
 import { HouseholdScreenView, type HouseholdVisualTheme } from "../redesign/household-screen-view"
+import { useLatestActivity } from "@/lib/activity/use-latest-activity"
 import { createHouseholdApplicationViewModel } from "../redesign/household-application-adapter"
 
 export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTheme }) {
@@ -241,6 +242,7 @@ export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTh
         ? memberRefreshError
         : null,
   })
+  const latestActivity = useLatestActivity(household, householdViewModel.canManage, members)
   return (
     <>
       <HouseholdScreenView
@@ -275,7 +277,9 @@ export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTh
         }}
         onHouseholdSettings={() => navigate("household-settings")}
         onManageChores={() => navigate("admin", "chores")}
+        latestActivity={latestActivity}
         onMemberAction={handleMemberAction}
+        onOpenActivity={() => navigate("activity")}
         onNavigate={(destination) => navigate(destination)}
         onOpenInvite={() => setInviteOpen(true)}
         onOpenLeave={openLeaveFlow}

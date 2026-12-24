@@ -33,7 +33,7 @@ import designStyles from "../redesign/household-secondary-design-preview.module.
 
 /** The household calendar (6c), opened from My Chores: Week and Month, everyone's chores. */
 export function CalendarScreen({ theme = "dark" }: { theme?: PreviewTheme }) {
-  const { state, navigate, startChoreDraft } = useChoreSync()
+  const { state, navigate, startChoreDraft, openChoreHistory } = useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const householdId = household?.id ?? null
   const timeZone = household?.timezone ?? "UTC"
@@ -173,6 +173,11 @@ export function CalendarScreen({ theme = "dark" }: { theme?: PreviewTheme }) {
           householdId={household.id}
           householdTimezone={household.timezone}
           onClose={() => setActionTarget(null)}
+          onOpenHistory={() => {
+            const { choreId, title } = actionTarget
+            setActionTarget(null)
+            openChoreHistory({ id: choreId, title }, "calendar")
+          }}
           onRequestSent={(_, message) => {
             setActionTarget(null)
             setNotice(message)

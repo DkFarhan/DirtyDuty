@@ -49,17 +49,24 @@ function occurrence(overrides: Partial<AssignmentDTO> = {}): AssignmentDTO {
 function renderSheet(assignment: AssignmentDTO) {
   const onSubmit = vi.fn()
   const onClose = vi.fn()
+  const onOpenHistory = vi.fn()
   render(
     <OccurrenceActionSheet
       assignment={assignment}
       householdId="home-1"
       householdTimezone="UTC"
       onClose={onClose}
+      onOpenHistory={onOpenHistory}
       onSubmit={onSubmit}
       theme="light"
     />,
   )
-  return { onSubmit, onClose, dialog: screen.getByRole("dialog", { name: "Kitchen clean-up" }) }
+  return {
+    onSubmit,
+    onClose,
+    onOpenHistory,
+    dialog: screen.getByRole("dialog", { name: "Kitchen clean-up" }),
+  }
 }
 
 describe("OccurrenceActionSheet", () => {
@@ -85,7 +92,15 @@ describe("OccurrenceActionSheet", () => {
     const items = within(dialog)
       .getAllByRole("listitem")
       .map((item) => item.textContent)
-    expect(items).toEqual(["Move to another day"])
+    expect(items).toEqual(["Move to another day", "History"])
+  })
+
+  it("offers History alone when the viewer may do nothing else", () => {
+    const { dialog, onOpenHistory } = renderSheet(occurrence({ actions: undefined }))
+    const items = within(dialog).getAllByRole("listitem")
+    expect(items.map((item) => item.textContent)).toEqual(["History"])
+    fireEvent.click(within(dialog).getByRole("button", { name: "History" }))
+    expect(onOpenHistory).toHaveBeenCalledOnce()
   })
 
   it("offers only Undo skip on a skipped day and submits it", () => {
@@ -105,7 +120,7 @@ describe("OccurrenceActionSheet", () => {
       within(dialog)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Undo skip"])
+    ).toEqual(["Undo skip", "History"])
     fireEvent.click(within(dialog).getByRole("button", { name: "Undo skip" }))
     expect(onSubmit).toHaveBeenCalledWith({ kind: "unskip" })
   })

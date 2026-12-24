@@ -7,7 +7,7 @@ import { ChoreSyncProvider, useChoreSync } from "@/lib/chore-sync/store"
 import { notificationResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import type { Notification, NotificationPage, WaitingRequest } from "@/lib/notifications/api"
 import { notificationApi } from "@/lib/notifications/api"
-import { mergeFirstPage } from "./notifications/notification-list"
+import { mergeFirstPage } from "@/lib/merge-first-page"
 import { NotificationsScreen } from "./screens/notifications-screen"
 
 const household = vi.hoisted(() => ({ select: vi.fn() }))
@@ -242,6 +242,15 @@ describe("notifications", () => {
     expect(screen.getByText("Nothing else new")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Show all 4 requests" }))
     expect(within(waiting).getAllByRole("article")).toHaveLength(4)
+
+    // Older notifications below don't change what is waiting.
+    page.mockResolvedValue(
+      pageOf([note("old", "2026-12-20T12:00:00Z", { readAt: "2026-12-21T00:00:00Z" })], {
+        waiting: ["Cy"].map(request),
+      }),
+    )
+    await comeBack()
+    expect(await screen.findByText("1 request waiting")).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button", { name: /^Open request: Cy/ }))
     expect(await screen.findByText("On dashboard")).toBeTruthy()

@@ -33,6 +33,7 @@ function renderHouseholdView(
     onManageChores: vi.fn(),
     onMemberAction,
     onNavigate: vi.fn(),
+    onOpenActivity: vi.fn(),
     onOpenInvite: vi.fn(),
     onOpenLeave: vi.fn(),
     onRetry: vi.fn(),
@@ -300,6 +301,7 @@ describe("Member actions sheet (F31, F32)", () => {
             onMemberAction(action, member)
           }}
           onNavigate={vi.fn()}
+          onOpenActivity={vi.fn()}
           onOpenInvite={vi.fn()}
           onOpenLeave={vi.fn()}
           onRetry={vi.fn()}

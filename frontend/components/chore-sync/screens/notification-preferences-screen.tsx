@@ -15,14 +15,9 @@ import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 import { usePushSubscriptionHealth } from "@/lib/notifications/push-health"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { useUnsavedChangesWarning } from "@/lib/use-unsaved-changes-warning"
-import {
-  InlineMessage,
-  NoticeCard,
-  NotificationSheet,
-  NotificationsPage,
-  type ResolvedTheme,
-} from "../notifications/notification-parts"
+import { InlineMessage, NoticeCard, BottomSheet, SubPage, type ResolvedTheme } from "../page-parts"
 import styles from "../notifications/notifications.module.css"
+import shared from "../page-parts.module.css"
 import { useBackCloses } from "../use-back-closes"
 
 type Toggle = {
@@ -199,7 +194,7 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
   }
 
   const page = (children: ReactNode) => (
-    <NotificationsPage
+    <SubPage
       eyebrow="NOTIFICATIONS"
       onBack={() => (dirty ? setLeaving(true) : leave())}
       subtitle="Choose what reaches you"
@@ -207,7 +202,7 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
       title="Preferences"
     >
       {children}
-    </NotificationsPage>
+    </SubPage>
   )
 
   if (!preferences) {
@@ -335,7 +330,7 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
                       Quiet hours can’t start and end at the same time.
                     </p>
                   ) : (
-                    <p className={styles.footnote}>
+                    <p className={shared.footnote}>
                       Notifications wait until the end of quiet hours. They still appear in the app
                       right away. Times are in your time zone ({timeZone}).
                     </p>
@@ -368,7 +363,7 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
           <div className={styles.save}>
             {saveError && <InlineMessage>{saveError}</InlineMessage>}
             <button
-              className={styles.primary}
+              className={shared.primary}
               disabled={!canSave}
               onClick={() => void save()}
               type="button"
@@ -387,17 +382,17 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
         </div>,
       )}
       {pickingStyle && (
-        <NotificationSheet
+        <BottomSheet
           eyebrow="NOTIFICATIONS"
           onClose={() => setPickingStyle(false)}
           theme={theme}
           title="Notification style"
         >
-          <div aria-label="Notification style" className={styles.options} role="radiogroup">
+          <div aria-label="Notification style" className={shared.options} role="radiogroup">
             {[null, ...notificationStyles].map((style) => (
               <button
                 aria-checked={preferences.notificationStyleOverride === style}
-                className={styles.option}
+                className={shared.option}
                 key={style ?? "default"}
                 onClick={() => {
                   update({ notificationStyleOverride: style })
@@ -415,7 +410,7 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
                     </span>
                   )}
                 </span>
-                <span aria-hidden="true" className={styles.mark}>
+                <span aria-hidden="true" className={shared.mark}>
                   {preferences.notificationStyleOverride === style && (
                     <Check size={14} strokeWidth={3.1} />
                   )}
@@ -423,10 +418,10 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
               </button>
             ))}
           </div>
-        </NotificationSheet>
+        </BottomSheet>
       )}
       {leaving && (
-        <NotificationSheet
+        <BottomSheet
           eyebrow="PREFERENCES"
           onClose={() => setLeaving(false)}
           text="You changed your notification preferences but haven’t saved them."
@@ -434,11 +429,11 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
           title="Save your changes?"
         >
           <div className={styles.sheetActions}>
-            <button className={styles.secondary} onClick={leave} type="button">
+            <button className={shared.secondary} onClick={leave} type="button">
               Don’t save
             </button>
             <button
-              className={styles.primary}
+              className={shared.primary}
               disabled={busy || quietInvalid}
               onClick={async () => {
                 if (await save()) leave()
@@ -449,7 +444,7 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
               {busy ? "Saving…" : "Save"}
             </button>
           </div>
-        </NotificationSheet>
+        </BottomSheet>
       )}
     </>
   )
@@ -457,11 +452,11 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
 
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className={styles.group}>
-      <div className={styles.groupHeading}>
+    <section aria-label={title} className={shared.group}>
+      <div className={shared.groupHeading}>
         <h2>{title}</h2>
       </div>
-      <div className={`${styles.card} ${styles.settings}`}>{children}</div>
+      <div className={`${shared.card} ${styles.settings}`}>{children}</div>
     </section>
   )
 }
@@ -556,17 +551,17 @@ function PreferencesSkeleton() {
   return (
     <div aria-label="Loading preferences" className={styles.preferences} role="status">
       {[2, 5].map((rows) => (
-        <div className={styles.group} key={rows}>
-          <span className={styles.skeleton} style={{ width: 120, height: 18 }} />
-          <div className={`${styles.card} ${styles.settings}`}>
+        <div className={shared.group} key={rows}>
+          <span className={shared.skeleton} style={{ width: 120, height: 18 }} />
+          <div className={`${shared.card} ${styles.settings}`}>
             {Array.from({ length: rows }, (_, row) => (
               <div className={styles.skeletonSetting} key={row}>
-                <span className={styles.skeletonLines}>
-                  <span className={styles.skeleton} style={{ width: 130 + row * 9, height: 12 }} />
-                  <span className={styles.skeleton} style={{ width: 200 - row * 8, height: 10 }} />
+                <span className={shared.skeletonLines}>
+                  <span className={shared.skeleton} style={{ width: 130 + row * 9, height: 12 }} />
+                  <span className={shared.skeleton} style={{ width: 200 - row * 8, height: 10 }} />
                 </span>
                 <span
-                  className={styles.skeleton}
+                  className={shared.skeleton}
                   style={{ width: 42, height: 26, borderRadius: 13 }}
                 />
               </div>

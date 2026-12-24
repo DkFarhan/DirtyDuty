@@ -8,17 +8,6 @@ export type OccurrenceAction =
   | { kind: "unskip" }
   | { kind: "reassign"; assignees: { userId: string; displayName: string }[] }
 
-/** Whether the viewer may do anything with this occurrence, so a "More" button is worth showing. */
-export function hasOccurrenceActions(assignment: AssignmentDTO) {
-  const actions = assignment.actions
-  return Boolean(
-    (actions && (actions.canMove || actions.canSkip || actions.canUnskip || actions.canReassign)) ||
-    // Asking someone to take it, or to swap (E11), lives in the same menu.
-    assignment.requests?.canAsk ||
-    assignment.requests?.open?.mine,
-  )
-}
-
 /** Calls the server for the chosen action and returns the updated occurrence. */
 export function runOccurrenceAction(
   householdId: string,

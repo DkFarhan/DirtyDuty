@@ -104,8 +104,8 @@ function DoneLine({
             {entry.undoing ? "Undoing…" : "Undo"}
           </button>
         )}
-        {/* A skipped day keeps its menu, for Undo skip. */}
-        {!entry.canUndo && entry.card.hasActions && onOpenActions && (
+        {/* A skipped day's menu has Undo skip; every one has its chore's history. */}
+        {entry.card.hasActions && onOpenActions && (
           <OccurrenceMoreButton
             onClick={() => onOpenActions(entry.id, entry.surface)}
             title={entry.title}

@@ -17,7 +17,7 @@ import {
 } from "@/lib/household/household-jobs"
 import type { RequestItemView } from "@/lib/household/requests"
 import { houseToday, jobsSummary, upcomingOwner, yoursToday } from "./home-today"
-import { hasOccurrenceActions, movedFromLabel } from "@/lib/household/occurrence-actions"
+import { movedFromLabel } from "@/lib/household/occurrence-actions"
 import { awayNote } from "@/lib/household/away"
 import { stepsChip } from "@/lib/household/steps"
 import { myWeeksLine, weekChip } from "@/lib/household/week-by-week"
@@ -126,7 +126,8 @@ function mapChore(
     weekChip: weekChip(assignment, input.currentUserId),
     steps: stepsChip(assignment),
     request: cardRequestView(assignment, input.currentUserId),
-    hasActions: hasOccurrenceActions(assignment),
+    // Its history is always there, whatever else the viewer may do.
+    hasActions: true,
     completedBy: assignment.completedByDisplayName,
     overdue: assignment.overdue && assignment.status === "PENDING",
     canComplete:
@@ -273,7 +274,8 @@ export function createHomeApplicationViewModel(
       weekChip: weekChip(assignment, input.currentUserId),
       steps: stepsChip(assignment),
       request: cardRequestView(assignment, input.currentUserId),
-      hasActions: hasOccurrenceActions(assignment),
+      // Its history is always there, whatever else the viewer may do.
+      hasActions: true,
       feedback: feedbackFor(assignment, feedback, "card"),
       owner: upcomingOwner(assignment, input.currentUserId, livingAlone),
     })),

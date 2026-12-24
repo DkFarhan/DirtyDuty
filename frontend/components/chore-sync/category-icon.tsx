@@ -90,10 +90,13 @@ const glyphs = {
   },
 } satisfies Record<string, { offset: [number, number]; paths: string[] }>
 
+/** Sets `--category`, its colour, on an element with `data-category`. */
+export const categoryTint = styles.tint
+
 export function CategoryIcon({ name }: { name: CategoryIconName }) {
   const { offset, paths } = glyphs[name]
   return (
-    <span aria-hidden="true" className={styles.tile} data-category={name}>
+    <span aria-hidden="true" className={`${styles.tile} ${styles.tint}`} data-category={name}>
       <svg
         fill="none"
         height="20"

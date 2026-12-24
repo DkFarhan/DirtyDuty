@@ -14,6 +14,8 @@ const authenticatedScreens = new Set<Screen>([
   "board-post-form",
   "board-past",
   "away-mode",
+  "activity",
+  "chore-history",
   "household",
   "admin",
   "create-chore",

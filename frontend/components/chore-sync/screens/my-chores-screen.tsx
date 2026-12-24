@@ -34,7 +34,7 @@ import { createMyChoresApplicationViewModel } from "../redesign/my-chores-applic
 import type { HomeNavigationDestination, HomeVisualTheme } from "../redesign/home-screen-view"
 
 export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } = {}) {
-  const { state, navigate } = useChoreSync()
+  const { state, navigate, openChoreHistory } = useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const progressMoments = useProgressMoments()
   const { refresh: refreshProgress } = useProgress()
@@ -617,6 +617,11 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
           householdTimezone={household.timezone}
           viewerId={state.currentUser.id}
           onClose={() => setActionTargetId(null)}
+          onOpenHistory={() => {
+            const { choreId, title } = actionTarget
+            setActionTargetId(null)
+            openChoreHistory({ id: choreId, title }, "my-chores")
+          }}
           onOpenSteps={() => {
             const target = actionTarget.id
             setActionTargetId(null)

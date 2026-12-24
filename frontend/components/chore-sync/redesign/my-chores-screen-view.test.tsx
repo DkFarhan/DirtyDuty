@@ -458,6 +458,7 @@ describe("Needs doing instead of Overdue (F53)", () => {
           inline
           onClose={vi.fn()}
           onComplete={vi.fn()}
+          onOpenHistory={vi.fn()}
           onRemind={vi.fn()}
           theme="light"
           view={housemateSheetView(bins(fromFlag, SAM), ME.userId, "UTC", NOW, (a) => a.title)}

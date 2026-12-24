@@ -10,7 +10,7 @@ import {
 import { doneByLine } from "@/lib/household/credits"
 import { categoryWithRepeat, isHouseholdJob, isViewersTurn } from "@/lib/household/household-jobs"
 import type { CardSurface } from "@/lib/household/card-feedback"
-import { hasOccurrenceActions, movedFromLabel } from "@/lib/household/occurrence-actions"
+import { movedFromLabel } from "@/lib/household/occurrence-actions"
 import { weekChip } from "@/lib/household/week-by-week"
 import { stepsChip } from "@/lib/household/steps"
 import { showBasics } from "@/lib/household/basics"
@@ -161,7 +161,8 @@ function cardViewModel(
     weekChip: null,
     steps: stepsChip(assignment),
     request: cardRequestView(assignment, input.currentUserId),
-    hasActions: hasOccurrenceActions(assignment),
+    // Its history is always there, whatever else the viewer may do.
+    hasActions: true,
     overdue: assignment.overdue && assignment.status === "PENDING",
     canComplete:
       assignment.status === "PENDING" &&

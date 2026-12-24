@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AssignmentDTO } from "./chores"
-import {
-  hasOccurrenceActions,
-  localTime,
-  movedFromLabel,
-  optimisticOccurrence,
-  zonedInstant,
-} from "./occurrence-actions"
+import { localTime, movedFromLabel, optimisticOccurrence, zonedInstant } from "./occurrence-actions"
 
 const base: AssignmentDTO = {
   id: "a",
@@ -41,17 +35,6 @@ const base: AssignmentDTO = {
 }
 
 describe("occurrence actions", () => {
-  it("knows when there is nothing the viewer may do", () => {
-    expect(hasOccurrenceActions(base)).toBe(true)
-    expect(hasOccurrenceActions({ ...base, actions: undefined })).toBe(false)
-    expect(
-      hasOccurrenceActions({
-        ...base,
-        actions: { ...base.actions!, canMove: false, canSkip: false, canReassign: false },
-      }),
-    ).toBe(false)
-  })
-
   it("predicts a move, keeping the time and the original day", () => {
     const moved = optimisticOccurrence(
       base,

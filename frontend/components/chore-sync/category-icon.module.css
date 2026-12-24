@@ -1,4 +1,5 @@
 .tile {
+  color: var(--category);
   display: inline-flex;
   width: 38px;
   height: 38px;
@@ -10,64 +11,65 @@
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
 
-.tile[data-category="done"] {
-  color: #0d706c;
+/* The category's colour, for its icon and whatever else is drawn in it. */
+.tint[data-category="done"] {
+  --category: #0d706c;
 }
 
-:global(.dark) .tile[data-category="done"] {
-  color: #7ae8da;
+:global(.dark) .tint[data-category="done"] {
+  --category: #7ae8da;
 }
 
-.tile[data-category="schedule"] {
-  color: #2563b0;
+.tint[data-category="schedule"] {
+  --category: #2563b0;
 }
 
-:global(.dark) .tile[data-category="schedule"] {
-  color: #7db7ff;
+:global(.dark) .tint[data-category="schedule"] {
+  --category: #7db7ff;
 }
 
-.tile[data-category="who"] {
-  color: #6b4bc4;
+.tint[data-category="who"] {
+  --category: #6b4bc4;
 }
 
-:global(.dark) .tile[data-category="who"] {
-  color: #b79cff;
+:global(.dark) .tint[data-category="who"] {
+  --category: #b79cff;
 }
 
-.tile[data-category="setup"],
-.tile[data-category="progress"] {
-  color: #8f5a08;
+.tint[data-category="setup"],
+.tint[data-category="progress"] {
+  --category: #8f5a08;
 }
 
-:global(.dark) .tile[data-category="setup"],
-:global(.dark) .tile[data-category="progress"] {
-  color: #f0be6a;
+:global(.dark) .tint[data-category="setup"],
+:global(.dark) .tint[data-category="progress"] {
+  --category: #f0be6a;
 }
 
-.tile[data-category="board"],
-.tile[data-category="thanks"] {
-  color: #a8377b;
+.tint[data-category="board"],
+.tint[data-category="thanks"] {
+  --category: #a8377b;
 }
 
-:global(.dark) .tile[data-category="board"],
-:global(.dark) .tile[data-category="thanks"] {
-  color: #f59ac8;
+:global(.dark) .tint[data-category="board"],
+:global(.dark) .tint[data-category="thanks"] {
+  --category: #f59ac8;
 }
 
-.tile[data-category="household"] {
-  color: #47627a;
+.tint[data-category="household"] {
+  --category: #47627a;
 }
 
-:global(.dark) .tile[data-category="household"] {
-  color: #b4cbdd;
+:global(.dark) .tint[data-category="household"] {
+  --category: #b4cbdd;
 }
 
-.tile[data-category="undone"],
-.tile[data-category="removed"] {
-  color: #b3263f;
+.tint[data-category="undone"],
+.tint[data-category="removed"] {
+  --category: #b3263f;
 }
 
-:global(.dark) .tile[data-category="undone"],
-:global(.dark) .tile[data-category="removed"] {
-  color: #ff8b96;
+:global(.dark) .tint[data-category="undone"],
+:global(.dark) .tint[data-category="removed"] {
+  --category: #ff8b96;
 }

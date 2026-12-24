@@ -33,7 +33,7 @@ export function AdminScreen({
   theme?: PreviewTheme
 }) {
   void initialTab
-  const { navigate, editChore, startChoreDraft } = useChoreSync()
+  const { navigate, editChore, startChoreDraft, openChoreHistory } = useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const [chores, setChores] = useState<Chore[]>([])
   const [choreState, setChoreState] = useState<"loading" | "loaded" | "error">("loading")
@@ -457,6 +457,14 @@ export function AdminScreen({
                           : chore.active
                             ? "Pause"
                             : "Activate"}
+                      </button>
+                      <button
+                        onClick={() =>
+                          openChoreHistory({ id: chore.id, title: chore.title }, "admin")
+                        }
+                        type="button"
+                      >
+                        History
                       </button>
                       <button
                         className={designStyles.menuDanger}

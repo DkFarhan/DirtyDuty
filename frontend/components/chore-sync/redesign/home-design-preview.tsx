@@ -170,6 +170,7 @@ export function HomeDesignPreview() {
           />
           {sheet && sheetAssignment && (
             <HousemateChoreSheet
+              onOpenHistory={() => undefined}
               onClose={() => setSheet(null)}
               onComplete={() => {
                 setSheet(null)
