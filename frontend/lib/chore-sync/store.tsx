@@ -21,6 +21,7 @@ import {
   writeScreenEntry,
   type ScreenWrite,
 } from "@/lib/sheet-history"
+import type { ActivityVisit } from "@/lib/activity/visit"
 import type { AppState, Chore, Member, Screen } from "./types"
 import { initialState } from "./mock-data"
 import { createVisitViews, type VisitViews } from "./visit-views"
@@ -69,6 +70,7 @@ const restorableScreens = new Set<Screen>([
   "privacy-security",
   "help-support",
   "insights",
+  "activity",
 ])
 
 /** The screen a reload starts on (see {@link restorableScreens} and refusedRestoreFallback). */
@@ -94,6 +96,7 @@ const refusedRestoreFallback: Partial<Record<Screen, Screen>> = {
   "board-post": "board",
   "board-post-form": "board",
   "away-mode": "profile",
+  "chore-history": "dashboard",
 }
 
 function historyScreen(state: unknown): Screen | null {
@@ -176,6 +179,12 @@ export type ChoreDraft = {
   returnTo: Screen
 }
 
+/** The chore whose history is open; its title shows until the server's arrives. */
+export type HistoryChore = { id: string; title: string }
+
+/** Activity stays as it was while one of these is on top of it. */
+const keepsActivity = new Set<Screen>(["activity", "chore-history"])
+
 /**
  * Everything a screen reads besides the screen itself: which chore, post, list, tab or person it
  * is showing, and where its back button goes. Kept as one object so every history entry carries
@@ -194,6 +203,8 @@ type View = {
   choreDraft: ChoreDraft | null
   awayTarget: AwayTarget
   awayReturn: Screen
+  historyChore: HistoryChore | null
+  historyReturn: Screen
   notificationReturnScreen: Screen | null
   pendingAccountDeletionUserId: string | null
   trophyTab: "medals" | "titles"
@@ -211,6 +222,8 @@ const initialView: View = {
   choreDraft: null,
   awayTarget: null,
   awayReturn: "profile",
+  historyChore: null,
+  historyReturn: "dashboard",
   notificationReturnScreen: null,
   pendingAccountDeletionUserId: null,
   trophyTab: "medals",
@@ -243,6 +256,16 @@ interface ChoreSyncContextValue {
   awayTarget: AwayTarget
   awayReturn: Screen
   openAwayMode: (target: AwayTarget, returnTo: Screen) => void
+  /** The chore whose history is open, and where Back goes. */
+  historyChore: HistoryChore | null
+  historyReturn: Screen
+  openChoreHistory: (chore: HistoryChore, returnTo: Screen) => void
+  /**
+   * Activity's search, filters, list and scroll position, kept (in memory only) while a chore's
+   * history is open on top of it, and gone once Activity is left.
+   */
+  keepActivity: (visit: ActivityVisit | null) => void
+  keptActivity: () => ActivityVisit | null
   pendingAccountDeletionUserId: string | null
   /** The trophy case's open tab. */
   trophyTab: "medals" | "titles"
@@ -353,6 +376,8 @@ export function ChoreSyncProvider({
     [syncEntryView, visitViews],
   )
 
+  const activityVisit = useRef<ActivityVisit | null>(null)
+
   const show = useCallback(
     (next: Screen, mode: HistoryMode = "push", patch?: Partial<View>) => {
       const left = {
@@ -382,6 +407,7 @@ export function ChoreSyncProvider({
           if (write?.pending()) queuedEntryRef.current = { box, write }
         }
       }
+      if (!keepsActivity.has(next)) activityVisit.current = null
       screenRef.current = next
       setScreen(next)
     },
@@ -549,6 +575,17 @@ export function ChoreSyncProvider({
     [show],
   )
 
+  const keepActivity = useCallback((visit: ActivityVisit | null) => {
+    activityVisit.current = visit
+  }, [])
+  const keptActivity = useCallback(() => activityVisit.current, [])
+
+  const openChoreHistory = useCallback(
+    (chore: HistoryChore, returnTo: Screen) =>
+      show("chore-history", "push", { historyChore: chore, historyReturn: returnTo }),
+    [show],
+  )
+
   const startChoreDraft = useCallback(
     (draft: ChoreDraft) => show("create-chore", "push", { choreDraft: draft }),
     [show],
@@ -564,6 +601,7 @@ export function ChoreSyncProvider({
 
   const resetUserData = useCallback(() => {
     userIdRef.current = null
+    activityVisit.current = null
     setState(initialState)
     patchView({
       editingChoreId: null,
@@ -573,6 +611,7 @@ export function ChoreSyncProvider({
       requestedBoardListId: null,
       choreDraft: null,
       awayTarget: null,
+      historyChore: null,
       pendingAccountDeletionUserId: null,
     })
   }, [patchView])
@@ -608,6 +647,11 @@ export function ChoreSyncProvider({
       awayTarget: view.awayTarget,
       awayReturn: view.awayReturn,
       openAwayMode,
+      historyChore: view.historyChore,
+      historyReturn: view.historyReturn,
+      openChoreHistory,
+      keepActivity,
+      keptActivity,
       pendingAccountDeletionUserId: view.pendingAccountDeletionUserId,
       lastMainTab,
       trophyTab: view.trophyTab,
@@ -636,6 +680,9 @@ export function ChoreSyncProvider({
       view,
       screen,
       openAwayMode,
+      openChoreHistory,
+      keepActivity,
+      keptActivity,
       lastMainTab,
       openTrophyCase,
       navigate,

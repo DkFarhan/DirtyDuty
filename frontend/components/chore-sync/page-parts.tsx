@@ -11,10 +11,10 @@ import {
 import { createPortal } from "react-dom"
 import { CircleAlert, X } from "lucide-react"
 import type { Theme } from "@/components/theme/theme-provider"
-import { SubScreenBackButton, subScreenTitleClass } from "../sub-screen-header"
-import { useBackCloses } from "../use-back-closes"
-import { useDialogFocus } from "../use-dialog-focus"
-import styles from "./notifications.module.css"
+import { SubScreenBackButton, subScreenTitleClass } from "./sub-screen-header"
+import { useBackCloses } from "./use-back-closes"
+import { useDialogFocus } from "./use-dialog-focus"
+import styles from "./page-parts.module.css"
 
 export type ResolvedTheme = Exclude<Theme, "system">
 type Glyph = ComponentType<{ "aria-hidden"?: "true"; size?: number; strokeWidth?: number }>
@@ -23,7 +23,7 @@ export function themeClass(theme: ResolvedTheme) {
   return theme === "dark" ? styles.dark : styles.light
 }
 
-export function NotificationsPage({
+export function SubPage({
   theme,
   eyebrow,
   title,
@@ -62,6 +62,7 @@ export function NoticeCard({
   title,
   text,
   onRetry,
+  action,
   roomy = false,
 }: {
   icon: Glyph
@@ -69,6 +70,8 @@ export function NoticeCard({
   text: string
   /** Present when it is an error: shows "Try again". */
   onRetry?: () => void
+  /** What to do about it when it isn't an error. */
+  action?: { label: string; onClick: () => void }
   roomy?: boolean
 }) {
   return (
@@ -85,6 +88,11 @@ export function NoticeCard({
       {onRetry && (
         <button className={styles.secondary} onClick={onRetry} type="button">
           Try again
+        </button>
+      )}
+      {action && (
+        <button className={styles.secondary} onClick={action.onClick} type="button">
+          {action.label}
         </button>
       )}
     </section>
@@ -122,7 +130,7 @@ export function InlineMessage({
 const DRAG_CLOSE_PX = 80
 
 /** A bottom sheet that closes with X, a tap outside, a swipe down, Escape or Back. */
-export function NotificationSheet({
+export function BottomSheet({
   theme,
   eyebrow,
   title,
@@ -207,5 +215,18 @@ export function NotificationSheet({
       </section>
     </div>,
     document.body,
+  )
+}
+
+/** A row still loading: its icon and two lines, as wide as given. */
+export function SkeletonRow({ lines: [title, message] }: { lines: number[] }) {
+  return (
+    <div className={styles.skeletonRow}>
+      <span className={styles.skeleton} style={{ width: 38, height: 38, borderRadius: 13 }} />
+      <span className={styles.skeletonLines}>
+        <span className={styles.skeleton} style={{ width: title, height: 12 }} />
+        <span className={styles.skeleton} style={{ width: message, height: 10 }} />
+      </span>
+    </div>
   )
 }

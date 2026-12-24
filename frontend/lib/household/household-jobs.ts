@@ -227,7 +227,8 @@ export function householdJobView(
     canFlag,
     // Whoever's turn it is never asks themselves; the backend allows one flag per window.
     reminder: canFlag && !yourTurn ? jobReminder(flag?.at ?? null, timeZone, now) : null,
-    hasActions: open && Boolean(assignment.actions?.canReassign),
+    // Its history is always there, whatever else the viewer may do.
+    hasActions: true,
     thanks: lastDone?.thanks ?? null,
     thanksDetail: lastDone
       ? finishedLine(assignment.title, lastDone.at, timeZone, null, new Date(now))

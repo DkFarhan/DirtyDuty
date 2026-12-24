@@ -187,6 +187,9 @@ class AccessControlIntegrationTest {
     adminOnly.put(
         "POST /api/households/{householdId}/members/{userId}/away",
         "{\"startsOn\":\"" + today + "\",\"endsOn\":\"" + today + "\"}");
+    adminOnly.put("GET /api/households/{householdId}/activity", "{}");
+    adminOnly.put("GET /api/households/{householdId}/activity/latest", "{}");
+    adminOnly.put("GET /api/households/{householdId}/activity/people", "{}");
 
     Map<String, String> ids = new LinkedHashMap<>(victim.ids());
     ids.put("userId", victim.owner().userId().toString());
@@ -197,6 +200,14 @@ class AccessControlIntegrationTest {
       if (status != 403) failures.add(action.getKey() + " -> " + status);
     }
     assertThat(failures).as("owner/admin actions a plain member could reach").isEmpty();
+    // A chore's own history is for every member.
+    assertThat(
+            call(
+                victim.member(),
+                new Endpoint("GET", "/api/households/{householdId}/chores/{choreId}/history"),
+                ids,
+                "{}"))
+        .isEqualTo(200);
     assertThat(role(victim.householdId(), victim.owner().userId())).isEqualTo("OWNER");
     assertThat(role(victim.householdId(), victim.member().userId())).isEqualTo("MEMBER");
     assertVictimUntouched(victim);
@@ -217,7 +228,15 @@ class AccessControlIntegrationTest {
         .isLessThan(300);
 
     for (String path :
-        List.of("/chores", "/my-chores", "/board", "/members", "/invite-link", "/dashboard")) {
+        List.of(
+            "/chores",
+            "/chores/" + victim.ids().get("choreId") + "/history",
+            "/my-chores",
+            "/activity",
+            "/board",
+            "/members",
+            "/invite-link",
+            "/dashboard")) {
       assertThat(status(victim.member(), get(household + path)))
           .as("GET %s after removal", path)
           .isIn(403, 404);

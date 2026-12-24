@@ -33,6 +33,8 @@ export type Screen =
   | "help-support"
   | "insights"
   | "away-mode"
+  | "activity"
+  | "chore-history"
   | "legal-acceptance"
 
 type ChoreStatus = "pending" | "completed"

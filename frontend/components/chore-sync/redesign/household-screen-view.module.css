@@ -792,6 +792,69 @@
   background-image: url("./assets/household/light-chores-chevron.svg");
 }
 
+/* Activity (Figma A1, A13): full width under the two, its latest event on one line. */
+.activityTile {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 13px;
+  margin-top: 10px;
+  padding: 19px 16px 19px 15px;
+  border: 1px solid var(--management-tile-border);
+  border-radius: 22px;
+  background: var(--management-tile-surface);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.activityTile > svg {
+  flex: 0 0 auto;
+}
+
+.activityIcon {
+  display: grid;
+  width: 37px;
+  height: 37px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--management-icon-surface);
+}
+
+.activityText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.activityText strong {
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.activityText small {
+  overflow: hidden;
+  color: var(--secondary-text);
+  font-size: 11px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activityLoading {
+  width: 150px;
+  height: 10px;
+  margin-block: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--secondary-text) 16%, transparent);
+}
+
 .leaveSection {
   margin: 26px 24px 0;
   padding-top: 20px;

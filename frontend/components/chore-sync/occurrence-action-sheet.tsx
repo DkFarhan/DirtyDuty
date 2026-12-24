@@ -8,6 +8,7 @@ import {
   Check,
   Ellipsis,
   Handshake,
+  History,
   ListChecks,
   RotateCcw,
   SkipForward,
@@ -15,7 +16,7 @@ import {
   X,
 } from "lucide-react"
 import { ApiError } from "@/lib/auth/api"
-import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
+import { choreApi, type AssignmentDTO, type OccurrenceActions } from "@/lib/household/chores"
 import {
   dayLabel,
   localTime,
@@ -66,6 +67,17 @@ export function OccurrenceMoreButton({
   )
 }
 
+/** An occurrence without any (an older response): only its history. */
+const NO_ACTIONS: OccurrenceActions = {
+  canMove: false,
+  canSkip: false,
+  canUnskip: false,
+  canReassign: false,
+  moveEarliest: null,
+  moveLatest: null,
+  maxAssignees: 1,
+}
+
 /**
  * Move, skip, undo a skip, or reassign one chore occurrence. Only the actions the server allows
  * this viewer are listed. Choosing one hands it to {@link onSubmit}, which applies it optimistically.
@@ -81,6 +93,7 @@ export function OccurrenceActionSheet({
   onRequestSent,
   onCancelRequest,
   onOpenSteps,
+  onOpenHistory,
 }: {
   assignment: AssignmentDTO
   householdId: string
@@ -96,8 +109,10 @@ export function OccurrenceActionSheet({
   onCancelRequest?: (requestId: string) => void
   /** Opens the chore's checklist tick sheet (E12). */
   onOpenSteps?: () => void
+  /** Opens the chore's history: always offered, last. */
+  onOpenHistory: () => void
 }) {
-  const actions = assignment.actions
+  const actions = assignment.actions ?? NO_ACTIONS
   const [panel, setPanel] = useState<Panel>("menu")
   const [date, setDate] = useState(() => clampDate(assignment.scheduledFor, actions))
   const currentTime = localTime(assignment.dueAt, householdTimezone)
@@ -111,7 +126,7 @@ export function OccurrenceActionSheet({
   const dialogRef = useRef<HTMLElement | null>(null)
   const ids = useId()
   const titleId = `${ids}-title`
-  const maxPeople = Math.max(1, actions?.maxAssignees ?? 1)
+  const maxPeople = Math.max(1, actions.maxAssignees)
 
   // Focus returns to this chore's "More" button, wherever the chore now shows. If it left the
   // list (skipped, or given to someone else), focus goes to the screen's main region instead.
@@ -169,7 +184,6 @@ export function OccurrenceActionSheet({
     }
   }, [assignment.choreId, assignment.kind, householdId, members, panel])
 
-  if (!actions) return null
   const requestItems = onRequestSent ? requestMenuItems(assignment.requests) : []
   const requestPanel = panel === "handoff" || panel === "swap"
   const myOpenRequest = assignment.requests?.open?.mine ? assignment.requests.open : null
@@ -378,6 +392,12 @@ export function OccurrenceActionSheet({
                 </button>
               </li>
             )}
+            <li>
+              <button className={styles.menuItem} onClick={onOpenHistory} type="button">
+                <History aria-hidden="true" size={20} />
+                History
+              </button>
+            </li>
           </ul>
         )}
         {panel === "menu" && requestItems.length > 0 && (

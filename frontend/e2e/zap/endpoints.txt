@@ -26,6 +26,9 @@ GET /api/households
 POST /api/households
 GET /api/households/removal
 DELETE /api/households/{householdId}
+GET /api/households/{householdId}/activity
+GET /api/households/{householdId}/activity/latest
+GET /api/households/{householdId}/activity/people
 GET /api/households/{householdId}/assignments/{assignmentId}
 PUT /api/households/{householdId}/assignments/{assignmentId}/assignees
 POST /api/households/{householdId}/assignments/{assignmentId}/complete
@@ -79,6 +82,7 @@ GET /api/households/{householdId}/chores/{choreId}
 PUT /api/households/{householdId}/chores/{choreId}
 POST /api/households/{householdId}/chores/{choreId}/activate
 POST /api/households/{householdId}/chores/{choreId}/archive
+GET /api/households/{householdId}/chores/{choreId}/history
 POST /api/households/{householdId}/chores/{choreId}/pause
 GET /api/households/{householdId}/dashboard
 GET /api/households/{householdId}/invite-link

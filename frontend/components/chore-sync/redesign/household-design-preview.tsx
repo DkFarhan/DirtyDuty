@@ -155,6 +155,8 @@ export function HouseholdDesignPreview() {
           }))
         }
         onNavigate={setActiveDestination}
+        latestActivity="Farhan moved Take out trash"
+        onOpenActivity={() => undefined}
         onOpenInvite={() => setFixture((current) => ({ ...current, inviteOpen: true }))}
         onOpenLeave={openLeave}
         onRetry={() =>

@@ -60,7 +60,8 @@ import { useBoard } from "../board/use-board"
 import { useStartWithBasics } from "../use-start-with-basics"
 
 export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } = {}) {
-  const { state, navigate, openNotifications, openBoardPost, openBoardLists } = useChoreSync()
+  const { state, navigate, openNotifications, openBoardPost, openBoardLists, openChoreHistory } =
+    useChoreSync()
   const progressMoments = useProgressMoments()
   const {
     state: pushHealth,
@@ -694,6 +695,11 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
           householdTimezone={household.timezone}
           viewerId={state.currentUser.id}
           onClose={() => setActionTargetId(null)}
+          onOpenHistory={() => {
+            const { choreId, title } = findDashboardAssignment(currentDashboard, actionTargetId)!
+            setActionTargetId(null)
+            openChoreHistory({ id: choreId, title }, "dashboard")
+          }}
           onOpenSteps={() => {
             const target = actionTargetId
             setActionTargetId(null)
@@ -729,6 +735,11 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
             const target = houseTarget
             setHouseTarget(null)
             choreSteps.requestComplete(target.id, target.surface)
+          }}
+          onOpenHistory={() => {
+            const { choreId, title } = houseAssignment
+            setHouseTarget(null)
+            openChoreHistory({ id: choreId, title }, "dashboard")
           }}
           onOpenSteps={() => {
             const target = houseTarget

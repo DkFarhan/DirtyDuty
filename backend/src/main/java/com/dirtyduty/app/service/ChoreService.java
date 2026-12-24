@@ -280,13 +280,14 @@ public class ChoreService {
     choreRepository.save(chore);
     applySchedule(chore, household, householdId, request.schedule());
     choreSteps.replace(chore.getId(), request.steps());
+    ChoreResponse created = toResponse(chore);
     recordChore(
         actorMembership,
         ActivityType.CHORE_CREATED,
         chore,
-        ActivityDetails.titled(chore.getTitle()));
+        repeats(ActivityDetails.titled(created.title()), null, created.schedule()));
     productEvents.choreActive(householdId);
-    return toResponse(chore);
+    return created;
   }
 
   /**
@@ -496,13 +497,7 @@ public class ChoreService {
     if (now == null) {
       return details;
     }
-    return details
-        .change(Field.KIND, was == null ? null : was.kind(), now.kind())
-        .change(Field.REPEAT, was == null ? null : was.recurrenceRule(), now.recurrenceRule())
-        .change(Field.INTERVAL, was == null ? null : interval(was), interval(now))
-        .change(Field.BACKSTOP_DAYS, was == null ? null : was.backstopDays(), now.backstopDays())
-        .change(Field.STARTS_ON, was == null ? null : was.startsOn(), now.startsOn())
-        .change(Field.ENDS_ON, was == null ? null : was.endsOn(), now.endsOn())
+    return repeats(details, was, now)
         .change(Field.DUE_TIME, was == null ? null : was.dueTime(), now.dueTime())
         .change(
             Field.STRATEGY, was == null ? null : was.assignmentStrategy(), now.assignmentStrategy())
@@ -513,6 +508,21 @@ public class ChoreService {
         .change(Field.EVERYONE, was == null ? null : was.everyone(), now.everyone())
         .change(
             Field.ROTATION_WEEKS, was == null ? null : was.rotationWeeks(), now.rotationWeeks());
+  }
+
+  /** How often and between which days. {@code was} is null for a new chore. */
+  private static ActivityDetails repeats(
+      ActivityDetails details, ChoreScheduleResponse was, ChoreScheduleResponse now) {
+    if (now == null) {
+      return details;
+    }
+    return details
+        .change(Field.KIND, was == null ? null : was.kind(), now.kind())
+        .change(Field.REPEAT, was == null ? null : was.recurrenceRule(), now.recurrenceRule())
+        .change(Field.INTERVAL, was == null ? null : interval(was), interval(now))
+        .change(Field.BACKSTOP_DAYS, was == null ? null : was.backstopDays(), now.backstopDays())
+        .change(Field.STARTS_ON, was == null ? null : was.startsOn(), now.startsOn())
+        .change(Field.ENDS_ON, was == null ? null : was.endsOn(), now.endsOn());
   }
 
   private static String interval(ChoreScheduleResponse schedule) {

@@ -351,7 +351,10 @@ class ActivityIntegrationTest {
   @Test
   void choreSetup() {
     UUID chore = daily("Bins", ana);
-    assertThat(only(ActivityType.CHORE_CREATED).actor()).isEqualTo(owner);
+    Event created = only(ActivityType.CHORE_CREATED);
+    assertThat(created.actor()).isEqualTo(owner);
+    assertThat(created.change("repeat").path("to").asText()).isEqualTo("FREQ=DAILY");
+    assertThat(created.change("startsOn").path("to").asText()).isEqualTo(today.toString());
 
     chores.updateChore(household, chore, choreRequest("Bins", "Same", ana), auth(owner));
     Event notes = only(ActivityType.CHORE_EDITED);

@@ -706,6 +706,34 @@ describe("authentication screens", () => {
     expect(window.location.search).toBe("")
   })
 
+  it("still reads it after Google sign-in has loaded the page again, and only once", async () => {
+    let signedIn = false
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith("/api/auth/csrf")) {
+        return jsonResponse({ token: crypto.randomUUID(), headerName: "X-CSRF-TOKEN" })
+      }
+      if (url.includes("/api/auth/")) return signedIn ? jsonResponse(user) : jsonResponse({}, 401)
+      return jsonResponse([])
+    })
+    const alertReads = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/api/notifications/n-1/read"))
+    window.history.replaceState({}, "", "/?screen=my-chores&notificationId=n-1")
+    await openLogin()
+    // Only the id is kept, for this tab.
+    expect(Object.values({ ...sessionStorage })).toContain("n-1")
+
+    for (let load = 0; load < 2; load += 1) {
+      cleanup()
+      signedIn = true
+      window.history.replaceState({}, "", "/")
+      render(<AppShell />)
+      expect(await screen.findByText("Welcome!")).toBeTruthy()
+      await waitFor(() => expect(alertReads()).toHaveLength(1))
+    }
+    expect(Object.values({ ...sessionStorage })).not.toContain("n-1")
+  })
+
   it("shows generic credential failure for login 401 responses", async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({}, 401))

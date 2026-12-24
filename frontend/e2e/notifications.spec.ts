@@ -34,11 +34,11 @@ test("Notifications: a waiting request, reading on open, and one that closed mea
   await expect(today.getByText("asks for a hand")).toHaveCount(0)
   await expectAccessible(page, "notifications-list", testInfo)
 
-  // Opening it cleared the count; the next visit has no dots left.
+  // Opening it cleared the count; the next visit has no dots left, only the request.
   await page.getByRole("button", { name: "Back" }).click()
   await expect(bell).not.toHaveAccessibleName(/\d/)
   await bell.click()
-  await expect(page.getByText("You’re all caught up")).toBeVisible()
+  await expect(page.getByText("1 request waiting")).toBeVisible()
   await expect(today.getByRole("button", { name: /^New\. / })).toHaveCount(0)
 
   await owner.api.post(`/api/households/${house.id}/requests/${request.id}/cancel`, {})

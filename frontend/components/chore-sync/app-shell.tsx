@@ -25,6 +25,8 @@ import { JoinLinkProvider, useJoinLink } from "@/lib/household/join-link-context
 import { DashboardScreen } from "./screens/dashboard-screen"
 import { MyChoresScreen } from "./screens/my-chores-screen"
 import { HouseholdScreen } from "./screens/household-screen"
+import { ActivityScreen } from "./screens/activity-screen"
+import { ChoreHistoryScreen } from "./screens/chore-history-screen"
 import { AdminScreen } from "./screens/admin-screen"
 import { ChoreFormScreen } from "./screens/chore-form-screen"
 import { ProfileScreen } from "./screens/profile-screen"
@@ -57,6 +59,7 @@ import { ProgressScreen } from "./screens/progress-screen"
 import { HallOfFameScreen } from "./screens/hall-of-fame-screen"
 import { TrophyCaseScreen } from "./screens/trophy-case-screen"
 import { ProgressMomentsProvider } from "@/lib/progress/moments-context"
+import { rememberTappedAlert, takeTappedAlert } from "@/lib/notifications/tapped-alert"
 import { ProgressProvider } from "@/lib/progress/progress-context"
 import { ProgressStoriesProvider } from "@/lib/progress/stories-context"
 import { ThanksProvider } from "@/lib/progress/thanks-context"
@@ -103,7 +106,6 @@ function ScreenRouter() {
   const emailVerified = !verificationEnabled || user?.emailVerified === true
   const { pending: pendingLink } = useJoinLink()
   const { invalidate: refreshNotificationCounts } = useDataSync(notificationResource)
-  const tappedAlert = useRef<string | null>(null)
 
   // Before the query navigation below: the store tags every history entry with the signed-in
   // user, and an entry written before it knows them could not be restored by Back (effects run
@@ -138,7 +140,8 @@ function ScreenRouter() {
       params.delete("returnTo")
       params.delete("postId")
       params.delete("listId")
-      tappedAlert.current = params.get("notificationId")
+      const notificationId = params.get("notificationId")
+      if (notificationId) rememberTappedAlert(notificationId)
       params.delete("notificationId")
       const query = params.toString()
       window.history.replaceState(
@@ -152,9 +155,10 @@ function ScreenRouter() {
   // From a tapped phone alert: that notification is read, and only that one, after signing in if
   // needed. If this fails it stays new until Notifications is opened.
   useEffect(() => {
-    const notificationId = tappedAlert.current
-    if (isLoading || !isAuthenticated || !notificationId) return
-    tappedAlert.current = null
+    if (isLoading || !isAuthenticated) return
+    // Taken whoever signed in: another account can't read it, and it isn't kept for later.
+    const notificationId = takeTappedAlert()
+    if (!notificationId) return
     void notificationApi
       .markRead(notificationId)
       .then(refreshNotificationCounts)
@@ -342,6 +346,10 @@ function ScreenRouter() {
       return <HelpSupportScreen theme={resolvedTheme} />
     case "away-mode":
       return <AwayModeScreen theme={resolvedTheme} />
+    case "activity":
+      return <ActivityScreen theme={resolvedTheme} />
+    case "chore-history":
+      return <ChoreHistoryScreen theme={resolvedTheme} />
     case "legal-acceptance":
       return <LegalAcceptanceScreen />
     default:

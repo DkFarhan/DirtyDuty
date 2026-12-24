@@ -7,6 +7,7 @@ import { notificationResource, useDataSync } from "@/lib/data-sync/data-sync-con
 import { deviceTimeZone, resolveTimeZone } from "@/lib/datetime"
 import { useOptionalHouseholds } from "@/lib/household/household-context"
 import { focusRequestOnHome } from "@/lib/household/requests"
+import { mergeFirstPage } from "@/lib/merge-first-page"
 import {
   notificationApi,
   type Notification,
@@ -15,14 +16,10 @@ import {
 } from "@/lib/notifications/api"
 import { CategoryIcon } from "../category-icon"
 import { goneMessage, notificationKind, REQUEST_CLOSED } from "../notifications/notification-kinds"
-import { groupByDay, mergeFirstPage, rowTime } from "../notifications/notification-list"
-import {
-  InlineMessage,
-  NoticeCard,
-  NotificationsPage,
-  type ResolvedTheme,
-} from "../notifications/notification-parts"
+import { groupByDay, rowTime } from "../notifications/notification-list"
+import { InlineMessage, NoticeCard, SkeletonRow, SubPage, type ResolvedTheme } from "../page-parts"
 import styles from "../notifications/notifications.module.css"
+import shared from "../page-parts.module.css"
 
 /** Requests shown before "Show all". */
 const WAITING_SHOWN = 2
@@ -245,7 +242,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
   const subtitle = loaded
     ? loaded.newCount > 0
       ? `${loaded.newCount} new`
-      : waiting.length > 0 && loaded.items.length === 0
+      : waiting.length > 0
         ? `${requests(waiting.length)} waiting`
         : "You’re all caught up"
     : failed
@@ -253,11 +250,11 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
       : "Loading…"
 
   return (
-    <NotificationsPage
+    <SubPage
       action={
         <button
           aria-label="Notification preferences"
-          className={styles.tile}
+          className={shared.tile}
           onClick={() => navigate("notification-preferences")}
           type="button"
         >
@@ -283,8 +280,8 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
         />
       )}
       {waiting.length > 0 && (
-        <section aria-labelledby="waiting-heading" className={styles.group}>
-          <div className={styles.groupHeading}>
+        <section aria-labelledby="waiting-heading" className={shared.group}>
+          <div className={shared.groupHeading}>
             <h2 id="waiting-heading">Waiting for you</h2>
             <p>{requests(waiting.length)}</p>
           </div>
@@ -292,14 +289,14 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
             <article className={styles.request} key={request.id}>
               <div className={styles.requestText}>
                 <CategoryIcon name="who" />
-                <div className={styles.rowText}>
+                <div className={shared.rowText}>
                   <h3>{request.title}</h3>
                   <p>{request.message}</p>
                 </div>
               </div>
               <button
                 aria-label={`Open request: ${request.title}. ${request.message}`}
-                className={styles.primary}
+                className={shared.primary}
                 onClick={() => void openRequest(request)}
                 type="button"
               >
@@ -308,7 +305,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
             </article>
           ))}
           {!showAllWaiting && waiting.length > WAITING_SHOWN && (
-            <button className={styles.link} onClick={() => setShowAllWaiting(true)} type="button">
+            <button className={shared.link} onClick={() => setShowAllWaiting(true)} type="button">
               Show all {requests(waiting.length)}
             </button>
           )}
@@ -332,11 +329,11 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
       )}
       {loaded &&
         groupByDay(loaded.items, timeZone).map((group) => (
-          <section aria-label={group.label} className={styles.group} key={group.label}>
-            <div className={styles.groupHeading}>
+          <section aria-label={group.label} className={shared.group} key={group.label}>
+            <div className={shared.groupHeading}>
               <h2>{group.label}</h2>
             </div>
-            <ul className={styles.card}>
+            <ul className={shared.card}>
               {group.items.map((item) => {
                 const time = rowTime(item, group.label, timeZone)
                 const fresh = isNew(item)
@@ -349,7 +346,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
                       type="button"
                     >
                       <CategoryIcon name={notificationKind(item.type).icon} />
-                      <span className={styles.rowText}>
+                      <span className={shared.rowText}>
                         {fresh && <span className="sr-only">New. </span>}
                         <strong>
                           {item.title}
@@ -379,7 +376,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
       {loaded?.nextCursor && older !== "failed" && (
         <div
           aria-label={older === "loading" ? "Loading older notifications" : undefined}
-          className={styles.card}
+          className={shared.card}
           ref={endRef}
           role={older === "loading" ? "status" : undefined}
         >
@@ -392,7 +389,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
         </InlineMessage>
       )}
       {loaded && loaded.items.length > 0 && !loaded.nextCursor && (
-        <p className={styles.footnote}>Notifications are deleted after 30 days.</p>
+        <p className={shared.footnote}>Notifications are deleted after 30 days.</p>
       )}
       <div aria-live="polite" className={styles.toastArea} role="status">
         {toast && (
@@ -402,7 +399,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
           </p>
         )}
       </div>
-    </NotificationsPage>
+    </SubPage>
   )
 }
 
@@ -413,9 +410,9 @@ function Stop({ after }: { after: string }) {
 
 function ListSkeleton() {
   return (
-    <div aria-label="Loading notifications" className={styles.group} role="status">
-      <span className={styles.skeleton} style={{ width: 90, height: 18 }} />
-      <div className={styles.card}>
+    <div aria-label="Loading notifications" className={shared.group} role="status">
+      <span className={shared.skeleton} style={{ width: 90, height: 18 }} />
+      <div className={shared.card}>
         {[
           [150, 210],
           [190, 150],
@@ -426,18 +423,6 @@ function ListSkeleton() {
           <SkeletonRow key={lines.join("-")} lines={lines} />
         ))}
       </div>
-    </div>
-  )
-}
-
-function SkeletonRow({ lines: [title, message] }: { lines: number[] }) {
-  return (
-    <div className={styles.skeletonRow}>
-      <span className={styles.skeleton} style={{ width: 38, height: 38, borderRadius: 13 }} />
-      <span className={styles.skeletonLines}>
-        <span className={styles.skeleton} style={{ width: title, height: 12 }} />
-        <span className={styles.skeleton} style={{ width: message, height: 10 }} />
-      </span>
     </div>
   )
 }

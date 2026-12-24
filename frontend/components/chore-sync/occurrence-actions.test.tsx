@@ -253,7 +253,7 @@ describe("single-occurrence actions on Home and My Chores", () => {
     expect(screen.getByRole("button", { name: /^I did it/ })).toBeTruthy()
   })
 
-  it("shows the moved hint and offers More only where the viewer may act", async () => {
+  it("shows the moved hint and offers More on every card", async () => {
     // "Moved from Mon" needs the move to be under a week, so pin today to Wed, Nov 11 2026.
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-11-11T12:00:00Z"))
@@ -277,13 +277,13 @@ describe("single-occurrence actions on Home and My Chores", () => {
     })
     await startAtHome()
     expect(await screen.findByText("Moved from Mon")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "More actions for Bins out" })).toBeNull()
+    expect(screen.getByRole("button", { name: "More actions for Bins out" })).toBeTruthy()
     const dialog = await openActions("Water plants")
     expect(
       within(dialog)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Move to another day"])
+    ).toEqual(["Move to another day", "History"])
   })
 
   it("puts More after the title block and before I did it on Home and My Chores cards", async () => {

@@ -72,6 +72,24 @@ for (const theme of ["dark", "light"] as const) {
       () => page.getByRole("button", { name: "Actions for Maya Chen" }).click(),
       "member-sheet",
     )
+    await page.getByRole("button", { name: /^Activity/ }).click()
+    await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible()
+    await scan("activity")
+    for (const filter of ["Type", "Person", "Date"]) {
+      await sheet(
+        () => page.getByRole("button", { name: filter, exact: true }).click(),
+        `activity-${filter.toLowerCase()}-sheet`,
+      )
+    }
+    await sheet(
+      () => page.getByRole("button", { name: /created Take out the trash/ }).click(),
+      "activity-details-sheet",
+    )
+    await page.getByRole("button", { name: /created Take out the trash/ }).click()
+    await page.getByRole("button", { name: "See this chore’s history" }).click()
+    await expect(page.getByText(/created this chore/).first()).toBeVisible()
+    await scan("chore-history")
+
     await openScreen(page, "admin")
     await scan("manage-chores")
     await page.getByRole("button", { name: "Create chore", exact: true }).click()
