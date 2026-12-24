@@ -1,5 +1,6 @@
 package com.dirtyduty.app.analytics;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -62,7 +63,7 @@ public class ProductEventRollup {
   public void scheduledRun() {
     if (!enabled) return;
     try {
-      run();
+      OpsSignals.shared().track(OpsSignals.Job.USAGE_ROLLUP, this::run);
     } catch (RuntimeException exception) {
       log.warn("Product event rollup failed: {}", exception.getClass().getName());
     }
@@ -86,6 +87,7 @@ public class ProductEventRollup {
         // Oldest first, and stop: rolling later days would move MAX(day) past this one, and the
         // catch-up would never come back for it. It keeps its old totals and is retried tomorrow.
         log.warn("Product event rollup for {} failed: {}", day, exception.getClass().getName());
+        OpsSignals.shared().failed(OpsSignals.Job.USAGE_ROLLUP, exception);
         break;
       }
     }

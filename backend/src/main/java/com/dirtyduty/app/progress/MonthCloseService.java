@@ -1,5 +1,6 @@
 package com.dirtyduty.app.progress;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -104,6 +105,7 @@ public class MonthCloseService {
             householdId,
             exception.getClass().getSimpleName());
         log.debug("Monthly close failure for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     return budget.closed();
@@ -266,6 +268,7 @@ public class MonthCloseService {
             completionId,
             exception.getClass().getSimpleName());
         log.debug("Monthly close scoring failure for completion {}", completionId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     if (pastGrace) {

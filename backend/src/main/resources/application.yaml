@@ -104,6 +104,20 @@ app:
       # Nightly daily totals and the 180-day purge of raw usage events. Spring cron, UTC.
       enabled: ${INSIGHTS_ROLLUP_ENABLED:true}
       cron: ${INSIGHTS_ROLLUP_CRON:0 35 0 * * *}
+  ops:
+    # Emails to the owner about the disk, security counts, scheduled jobs and pushes. See README.
+    alerts:
+      # Comma-separated. Empty: INSIGHTS_ADMIN_EMAILS; both empty, or no mail server: alerts are off.
+      emails: ${OPS_ALERT_EMAILS:}
+      disk-percent: ${OPS_ALERT_DISK_PERCENT:80}
+      disk-critical-percent: ${OPS_ALERT_DISK_CRITICAL_PERCENT:90}
+      login-failures: ${OPS_ALERT_LOGIN_FAILURES:200}
+      login-throttles: ${OPS_ALERT_LOGIN_THROTTLES:100}
+      rate-limited: ${OPS_ALERT_RATE_LIMITED:500}
+      access-denied: ${OPS_ALERT_ACCESS_DENIED:500}
+      csp-reports: ${OPS_ALERT_CSP_REPORTS:1000}
+      push-minimum: ${OPS_ALERT_PUSH_MINIMUM:20}
+      check-delay: ${OPS_ALERT_CHECK_DELAY:300000}
   security:
     session-cookie-secure: ${SESSION_COOKIE_SECURE:true}
     # True once frontend/proxy.ts sends the enforcing CSP header (docs/security, "Enforcing the CSP").

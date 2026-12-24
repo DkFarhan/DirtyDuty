@@ -1,5 +1,6 @@
 package com.dirtyduty.app.analytics;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -72,6 +73,7 @@ public class CspReports {
     Key key = new Key(directiveName(directive), blockedHost(blocked), documentPath(document));
     if (key.directive().isEmpty()) return;
     total.incrementAndGet();
+    OpsSignals.shared().count(OpsSignals.Event.CSP_REPORT);
     Instant now = clock.instant();
     if (!entries.containsKey(key) && entries.size() >= MAX_KEYS) {
       dropped.incrementAndGet();

@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 
 import com.dirtyduty.app.dto.board.BoardPostRequest;
 import com.dirtyduty.app.exception.DuplicateResourceException;
+import com.dirtyduty.app.ops.OpsSignalReadings;
+import com.dirtyduty.app.ops.OpsSignals;
 import com.dirtyduty.app.service.BoardPostService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -611,6 +613,48 @@ class QuietHoursIntegrationTest {
         .containsEntry("kind", "CHORES")
         .containsEntry("message", "Take out organic is overdue, and 2 more today");
     assertThat(sendAt(digests.getFirst())).isEqualTo(local(2030, 3, 14, 8, 0, TORONTO));
+  }
+
+  @Test
+  void aGroupedPushCountsForTheFailureRateLikeAnyOther() throws Exception {
+    long sent = OpsSignalReadings.lastHour(OpsSignals.Event.PUSH_SENT);
+    long failed = OpsSignalReadings.lastHour(OpsSignals.Event.PUSH_FAILED);
+    sendOneGroupedPush();
+    assertThat(OpsSignalReadings.lastHour(OpsSignals.Event.PUSH_SENT)).isEqualTo(sent + 1);
+    assertThat(OpsSignalReadings.lastHour(OpsSignals.Event.PUSH_FAILED)).isEqualTo(failed);
+  }
+
+  @Test
+  void aRejectedGroupedPushCountsAsFailedAndAGoneSubscriptionDoesNot() throws Exception {
+    long failed = OpsSignalReadings.lastHour(OpsSignals.Event.PUSH_FAILED);
+    pushServiceAnswers(410);
+    sendOneGroupedPush();
+    assertThat(OpsSignalReadings.lastHour(OpsSignals.Event.PUSH_FAILED)).isEqualTo(failed);
+
+    jdbc.update("UPDATE push_subscriptions SET active=TRUE WHERE user_id=?", ana);
+    jdbc.update(
+        "UPDATE notification_push_digests SET status='PENDING' WHERE recipient_user_id=?", ana);
+    pushServiceAnswers(503);
+    release.sendDue(List.of(ana));
+    assertThat(OpsSignalReadings.lastHour(OpsSignals.Event.PUSH_FAILED)).isEqualTo(failed + 1);
+  }
+
+  /** Three held chore pushes become one grouped push, sent in the morning. */
+  private void sendOneGroupedPush() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    for (String type : List.of("CHORE_OVERDUE", "CHORE_DUE_NOW", "CHORE_ASSIGNED")) {
+      publish(type, "CHORE_ASSIGNMENT", assignment("Chore " + type, ana, null), ana);
+    }
+    morning();
+    assertThat(digests(ana)).hasSize(1);
+    release.sendDue(List.of(ana));
+  }
+
+  private void pushServiceAnswers(int status) throws Exception {
+    when(webPushClient.send(
+            anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), any()))
+        .thenReturn(status);
   }
 
   @Test

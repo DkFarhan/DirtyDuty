@@ -8,6 +8,7 @@ import com.dirtyduty.app.exception.EmailVerificationInvalidCodeException;
 import com.dirtyduty.app.exception.EmailVerificationRateLimitException;
 import com.dirtyduty.app.exception.EmailVerificationUnavailableException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
+import com.dirtyduty.app.ops.OpsSignals;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.repository.UserSessionState;
 import com.dirtyduty.app.security.ClientIps;
@@ -322,6 +323,10 @@ public class EmailVerificationService {
 
   @Scheduled(cron = "${app.auth.email-verification.cleanup-cron:0 20 3 * * *}")
   public void cleanupExpiredCodesAndAbandonedRegistrations() {
+    OpsSignals.shared().track(OpsSignals.Job.ACCOUNT_RETENTION, this::cleanUp);
+  }
+
+  private void cleanUp() {
     transactions.executeWithoutResult(
         transaction -> {
           jdbc.update(

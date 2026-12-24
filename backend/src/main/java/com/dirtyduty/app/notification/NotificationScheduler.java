@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import com.dirtyduty.app.progress.ProgressPushService;
 import com.dirtyduty.app.progress.ThanksPushService;
 import com.dirtyduty.app.service.AwayPeriods;
@@ -30,7 +31,6 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
@@ -141,6 +141,10 @@ public class NotificationScheduler {
       fixedDelayString = "${app.notifications.scheduler-delay:60000}",
       initialDelayString = "${app.notifications.scheduler-initial-delay:0}")
   public void run() {
+    OpsSignals.shared().track(OpsSignals.Job.NOTIFICATIONS, this::runOnce);
+  }
+
+  private void runOnce() {
     long started = System.nanoTime();
     // Hand-off and swap requests past their deadline (or whose chores changed) close first, each
     // household in its own transaction, before this pass takes any lock (E11).
@@ -164,6 +168,7 @@ public class NotificationScheduler {
         written++;
       } catch (RuntimeException exception) {
         log.warn("Notification run failed for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.NOTIFICATIONS, exception);
       }
     }
     List<UUID> people = reads.execute(status -> peopleWithAccountLevelWork(live));
@@ -175,6 +180,7 @@ public class NotificationScheduler {
         longestLock = Math.max(longestLock, millisSince(lockStarted));
       } catch (RuntimeException exception) {
         log.warn("Notification run failed for user {}", userId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.NOTIFICATIONS, exception);
       }
     }
     log.debug(
@@ -1283,8 +1289,15 @@ public class NotificationScheduler {
   }
 
   @Scheduled(cron = "${app.notifications.retention-cron:0 10 3 * * *}")
-  @Transactional
   public void cleanupReadNotifications() {
+    // In a transaction of its own making, so a failing commit counts as a failed job too.
+    OpsSignals.shared()
+        .track(
+            OpsSignals.Job.NOTIFICATION_RETENTION,
+            () -> writes.executeWithoutResult(status -> cleanUp()));
+  }
+
+  private void cleanUp() {
     // Board posts move to Past when their time is up and are deleted 30 days later.
     boardPostService.runRetention();
     // List items go a day after they're bought; Today flags clear when the day ends.

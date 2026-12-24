@@ -1,5 +1,6 @@
 package com.dirtyduty.app.progress;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import com.dirtyduty.app.progress.WeekRules.HouseClose;
 import com.dirtyduty.app.progress.WeekRules.HouseState;
 import com.dirtyduty.app.progress.WeekRules.MemberClose;
@@ -169,6 +170,7 @@ public class WeekCloseService {
             householdId,
             exception.getClass().getSimpleName());
         log.debug("Weekly close failure for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     return budget.closed();
@@ -242,6 +244,7 @@ public class WeekCloseService {
           householdId,
           exception.getClass().getSimpleName());
       log.debug("Quests after-close failure for household {}", householdId, exception);
+      OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
     }
   }
 
@@ -329,6 +332,7 @@ public class WeekCloseService {
             completionId,
             exception.getClass().getSimpleName());
         log.debug("Weekly close scoring failure for completion {}", completionId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     return true;

@@ -4,15 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 
 import com.dirtyduty.app.dto.notification.NotificationPreferencesRequest;
 import com.dirtyduty.app.dto.progress.ProgressMeResponse;
+import com.dirtyduty.app.notification.NotificationEventService;
 import com.dirtyduty.app.notification.NotificationScheduler;
 import com.dirtyduty.app.notification.QuietHoursRelease;
 import com.dirtyduty.app.notification.QuietHoursService;
 import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.ops.OpsSignalReadings;
+import com.dirtyduty.app.ops.OpsSignals;
 import com.dirtyduty.app.progress.ProgressPushService;
 import com.dirtyduty.app.progress.ProgressService;
 import com.dirtyduty.app.progress.ProgressWeeks;
@@ -43,6 +47,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * Progress's opt-in pushes end to end on UTC households: the Monday recap after a week close and
@@ -115,6 +120,7 @@ class ProgressPushIntegrationTest {
   @Autowired private NotificationScheduler scheduler;
   @Autowired private NotificationService notificationService;
   @MockitoBean private WebPushClient webPushClient;
+  @MockitoSpyBean private NotificationEventService events;
 
   private final List<UUID> userIds = new ArrayList<>();
   private final List<UUID> householdIds = new ArrayList<>();
@@ -230,6 +236,28 @@ class ProgressPushIntegrationTest {
     assertThat(lastPushPayload())
         .contains("140 points · #2 of 4 · 6 of 7 chores done.")
         .contains("/?screen=progress");
+  }
+
+  @Test
+  void aRecapOrStreakPushThatCannotBeWrittenIsNotedAsAJobFailure() {
+    UUID ana = user("Ana", true, true);
+    UUID house = household("The Flat", ana);
+    LocalDate week = ProgressWeeks.latestClosedWeek(CLOCK.instant(), UTC);
+    result(house, ana, week, 7, 6, 140, 1);
+    doThrow(new IllegalStateException("publish")).when(events).publish(any());
+
+    int failures = OpsSignalReadings.failures(OpsSignals.Job.WEEK_CLOSE);
+    assertThat(pushes.recapAfterClose(house, week)).isZero();
+    assertThat(OpsSignalReadings.failures(OpsSignals.Job.WEEK_CLOSE)).isEqualTo(failures + 1);
+
+    LocalDate riskWeek = riskWeek();
+    streak(house, ana, 4, 0);
+    chore(house, ana, riskWeek.plusDays(6));
+    done(house, chore(house, ana, riskWeek.plusDays(1)), ana, morning(riskWeek.plusDays(1)));
+    closedThrough(house, riskWeek.minusWeeks(1));
+    at(riskWeek.plusDays(5).atTime(19, 0).toInstant(ZoneOffset.UTC));
+    assertThat(pushes.sendStreakRisks()).isZero();
+    assertThat(OpsSignalReadings.failures(OpsSignals.Job.WEEK_CLOSE)).isEqualTo(failures + 2);
   }
 
   @Test

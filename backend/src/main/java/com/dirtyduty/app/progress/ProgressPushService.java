@@ -2,6 +2,7 @@ package com.dirtyduty.app.progress;
 
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
+import com.dirtyduty.app.ops.OpsSignals;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -145,6 +146,7 @@ public class ProgressPushService {
             householdId,
             exception.getClass().getSimpleName());
         log.debug("Monday recap push failure for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     return sent;
@@ -261,6 +263,7 @@ public class ProgressPushService {
             householdId,
             exception.getClass().getSimpleName());
         log.debug("Monday recap push failure for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     return sent;
@@ -329,6 +332,7 @@ public class ProgressPushService {
             householdId,
             exception.getClass().getSimpleName());
         log.debug("Streak-at-risk push failure for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     return sent;
@@ -411,6 +415,7 @@ public class ProgressPushService {
             householdId,
             exception.getClass().getSimpleName());
         log.debug("Streak-at-risk push failure for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     return sent;
