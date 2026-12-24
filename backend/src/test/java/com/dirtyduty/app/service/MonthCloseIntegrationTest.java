@@ -12,6 +12,8 @@ import com.dirtyduty.app.dto.progress.ProgressWallsResponse;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.ops.OpsSignalReadings;
+import com.dirtyduty.app.ops.OpsSignals;
 import com.dirtyduty.app.progress.MonthCloseService;
 import com.dirtyduty.app.progress.ProgressDetailsService;
 import com.dirtyduty.app.progress.ProgressMomentsService;
@@ -278,8 +280,10 @@ class MonthCloseIntegrationTest {
     doThrow(new IllegalStateException("scoring down")).when(scoringSpy).scoreCompletion(any());
     weekCloseService.closeDueWeeks(householdId, 500);
 
+    int failures = OpsSignalReadings.failures(OpsSignals.Job.WEEK_CLOSE);
     WeekCloseService.Budget budget = new WeekCloseService.Budget(10, 2);
     monthCloseService.closeDueMonths(householdId, budget);
+    assertThat(OpsSignalReadings.failures(OpsSignals.Job.WEEK_CLOSE)).isEqualTo(failures + 2);
 
     // October is long past November 1 + the grace: it closes with what is scored (nothing).
     assertThat(budget.closed()).isEqualTo(1);

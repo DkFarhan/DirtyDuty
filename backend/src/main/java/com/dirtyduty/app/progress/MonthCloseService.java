@@ -268,6 +268,7 @@ public class MonthCloseService {
             completionId,
             exception.getClass().getSimpleName());
         log.debug("Monthly close scoring failure for completion {}", completionId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.WEEK_CLOSE, exception);
       }
     }
     if (pastGrace) {

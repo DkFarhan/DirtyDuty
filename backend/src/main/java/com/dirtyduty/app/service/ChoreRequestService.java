@@ -11,6 +11,7 @@ import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
+import com.dirtyduty.app.ops.OpsSignals;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -475,6 +476,7 @@ public class ChoreRequestService {
         closed += count == null ? 0 : count;
       } catch (RuntimeException exception) {
         log.warn("Request maintenance failed for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.NOTIFICATIONS, exception);
       }
     }
     return closed;

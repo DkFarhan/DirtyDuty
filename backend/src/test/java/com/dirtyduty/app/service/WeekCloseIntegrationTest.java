@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 
 import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
 import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.ops.OpsSignalReadings;
+import com.dirtyduty.app.ops.OpsSignals;
 import com.dirtyduty.app.progress.ProgressReconciler;
 import com.dirtyduty.app.progress.ProgressScoringService;
 import com.dirtyduty.app.progress.ProgressWeeks;
@@ -360,7 +362,9 @@ class WeekCloseIntegrationTest {
         .when(scoringSpy)
         .scoreCompletion(unscorable);
 
+    int failures = OpsSignalReadings.failures(OpsSignals.Job.WEEK_CLOSE);
     weekCloseService.closeDueWeeks(householdId, 100);
+    assertThat(OpsSignalReadings.failures(OpsSignals.Job.WEEK_CLOSE)).isGreaterThan(failures);
 
     // Streaks read the completion directly; only Ana's ranking points are missing.
     assertThat(result(ana, week))

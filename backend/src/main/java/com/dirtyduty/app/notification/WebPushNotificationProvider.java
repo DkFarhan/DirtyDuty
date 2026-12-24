@@ -441,16 +441,19 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
               if (status >= 200 && status < 300) {
                 accepted = true;
                 used.add(subscription.id());
+                OpsSignals.shared().count(OpsSignals.Event.PUSH_SENT);
               } else if (status == 404 || status == 410) {
                 gone.add(subscription.id());
               } else {
                 logger.warn("Grouped Web Push was rejected (HTTP {}).", status);
+                OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
               }
             } catch (IOException
                 | GeneralSecurityException
                 | JoseException
                 | ExecutionException exception) {
               logger.warn("Grouped Web Push failed (provider error).");
+              OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
             } catch (InterruptedException exception) {
               Thread.currentThread().interrupt();
               logger.warn("Grouped Web Push was interrupted.");
