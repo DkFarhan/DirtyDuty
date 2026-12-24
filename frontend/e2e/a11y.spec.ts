@@ -100,6 +100,14 @@ for (const theme of ["dark", "light"] as const) {
       await openScreen(page, screen)
       await scan(screen)
     }
+    await openScreen(page, "notifications")
+    await page.getByRole("button", { name: "Notification preferences" }).click()
+    await expect(page.getByRole("switch", { name: "Quiet hours" })).toBeVisible()
+    await scan("notification-preferences")
+    await sheet(
+      () => page.getByRole("button", { name: /^Notification style/ }).click(),
+      "notification-style-sheet",
+    )
     await openScreen(page, "profile")
     await page.getByRole("button", { name: "Help & support" }).click()
     await expect(page.locator("h1").first()).toBeVisible()

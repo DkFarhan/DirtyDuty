@@ -1,9 +1,13 @@
 package com.dirtyduty.app.controller;
 
 import com.dirtyduty.app.dto.notification.HouseholdStyleRequest;
+import com.dirtyduty.app.dto.notification.NotificationPageResponse;
 import com.dirtyduty.app.dto.notification.NotificationPreferencesRequest;
 import com.dirtyduty.app.dto.notification.NotificationPreferencesResponse;
+import com.dirtyduty.app.dto.notification.NotificationReadUpToRequest;
+import com.dirtyduty.app.dto.notification.NotificationReadUpToResponse;
 import com.dirtyduty.app.dto.notification.NotificationResponse;
+import com.dirtyduty.app.dto.notification.NotificationTargetResponse;
 import com.dirtyduty.app.dto.notification.PushPublicKeyResponse;
 import com.dirtyduty.app.dto.notification.PushSubscriptionHealthRequest;
 import com.dirtyduty.app.dto.notification.PushSubscriptionHealthResponse;
@@ -27,6 +31,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -51,6 +56,19 @@ public class NotificationController {
     return notificationService.list(authentication);
   }
 
+  @GetMapping("/page")
+  public NotificationPageResponse page(
+      @RequestParam(required = false) String cursor, Authentication authentication) {
+    return notificationService.page(cursor, authentication);
+  }
+
+  @GetMapping("/{notificationId}/target")
+  public NotificationTargetResponse target(
+      @PathVariable UUID notificationId, Authentication authentication) {
+    return new NotificationTargetResponse(
+        notificationService.targetAvailable(notificationId, authentication));
+  }
+
   @GetMapping("/unread-count")
   public UnreadCountResponse unreadCount(Authentication authentication) {
     return new UnreadCountResponse(notificationService.unreadCount(authentication));
@@ -60,6 +78,13 @@ public class NotificationController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void markRead(@PathVariable UUID notificationId, Authentication authentication) {
     notificationService.markRead(notificationId, authentication);
+  }
+
+  @PatchMapping("/read-up-to")
+  public NotificationReadUpToResponse markReadUpTo(
+      @Valid @RequestBody NotificationReadUpToRequest request, Authentication authentication) {
+    return new NotificationReadUpToResponse(
+        notificationService.markReadUpTo(request.upTo(), authentication));
   }
 
   @PatchMapping("/read-all")

@@ -22,6 +22,7 @@ import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.notification.DefaultNotificationGenerator;
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
+import com.dirtyduty.app.notification.NotificationRevisions;
 import com.dirtyduty.app.repository.UserRepository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -780,17 +781,6 @@ public class BoardListService {
       String listName,
       String message,
       OffsetDateTime scheduledAt) {
-    Integer earlier =
-        jdbc.queryForObject(
-            """
-                SELECT COUNT(*) FROM notifications
-                WHERE reference_type=? AND reference_id=? AND recipient_user_id=? AND type=?
-                """,
-            Integer.class,
-            REFERENCE_TYPE,
-            listId,
-            recipient,
-            NEEDED_TODAY);
     Map<String, String> variables = new HashMap<>();
     variables.put("list_name", listName);
     variables.put("notification_title", listName);
@@ -798,9 +788,10 @@ public class BoardListService {
     if (scheduledAt != null) {
       variables.put("scheduled_at", scheduledAt.withOffsetSameInstant(ZoneOffset.UTC).toString());
     }
-    if (earlier != null && earlier > 0) {
-      variables.put(DefaultNotificationGenerator.DEDUPLICATION_REVISION, "r" + (earlier + 1));
-    }
+    NotificationRevisions.next(jdbc, REFERENCE_TYPE, listId, recipient, NEEDED_TODAY)
+        .ifPresent(
+            revision ->
+                variables.put(DefaultNotificationGenerator.DEDUPLICATION_REVISION, revision));
     notificationEventService.publish(
         new NotificationEvent(
             NEEDED_TODAY,

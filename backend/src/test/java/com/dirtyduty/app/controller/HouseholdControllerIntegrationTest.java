@@ -1942,15 +1942,21 @@ class HouseholdControllerIntegrationTest {
     String recentReadKey = "retention-recent-read-" + UUID.randomUUID();
     String oldUnreadKey = "retention-old-unread-" + UUID.randomUUID();
 
-    insertRetentionNotification(userId, oldReadKey, "NOW() - INTERVAL '91 days'");
-    insertRetentionNotification(userId, recentReadKey, "NOW() - INTERVAL '89 days'");
+    insertRetentionNotification(userId, oldReadKey, "NOW() - INTERVAL '31 days'");
+    insertRetentionNotification(userId, recentReadKey, "NOW() - INTERVAL '29 days'");
     insertRetentionNotification(userId, oldUnreadKey, null);
+    // Deleted 30 days after delivery, read or not.
+    jdbcTemplate.update(
+        "UPDATE notifications SET sent_at=NOW() - INTERVAL '31 days',"
+            + " created_at=NOW() - INTERVAL '31 days' WHERE deduplication_key IN (?, ?)",
+        oldReadKey,
+        oldUnreadKey);
 
-    notificationScheduler.cleanupReadNotifications();
+    notificationScheduler.cleanupOldNotifications();
 
     assertThat(notificationCount(oldReadKey)).isZero();
     assertThat(notificationCount(recentReadKey)).isEqualTo(1);
-    assertThat(notificationCount(oldUnreadKey)).isEqualTo(1);
+    assertThat(notificationCount(oldUnreadKey)).isZero();
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM households WHERE id=?", Integer.class, householdId))

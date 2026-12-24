@@ -681,6 +681,31 @@ describe("authentication screens", () => {
     expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 
+  it("reads a tapped phone alert's notification once the person has signed in", async () => {
+    let signedIn = false
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith("/api/auth/csrf")) {
+        return jsonResponse({ token: crypto.randomUUID(), headerName: "X-CSRF-TOKEN" })
+      }
+      if (url.endsWith("/api/auth/login")) signedIn = true
+      if (url.includes("/api/auth/")) return signedIn ? jsonResponse(user) : jsonResponse({}, 401)
+      return jsonResponse([])
+    })
+    const alertReads = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/api/notifications/n-1/read"))
+    window.history.replaceState({}, "", "/?screen=my-chores&notificationId=n-1")
+
+    await openLogin()
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: user.email } })
+    expect(alertReads()).toHaveLength(0)
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: SECRET } })
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+
+    await waitFor(() => expect(alertReads()).toHaveLength(1))
+    expect(window.location.search).toBe("")
+  })
+
   it("shows generic credential failure for login 401 responses", async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({}, 401))

@@ -51,12 +51,12 @@ class OpsAlertsIntegrationTest {
   @Test
   void aFinishedCleanupIsNotedAndAFailingOneIsNotedAndPassedOn() {
     Instant before = Instant.now().minusMillis(1);
-    scheduler.cleanupReadNotifications();
+    scheduler.cleanupOldNotifications();
     assertThat(signals.status(Job.NOTIFICATION_RETENTION).lastSuccess()).isAfter(before);
 
     int failures = signals.status(Job.NOTIFICATION_RETENTION).failures();
     doThrow(new IllegalStateException("retention")).when(boardPosts).runRetention();
-    assertThatThrownBy(scheduler::cleanupReadNotifications)
+    assertThatThrownBy(scheduler::cleanupOldNotifications)
         .isInstanceOf(IllegalStateException.class);
     assertThat(signals.status(Job.NOTIFICATION_RETENTION).failures()).isEqualTo(failures + 1);
   }

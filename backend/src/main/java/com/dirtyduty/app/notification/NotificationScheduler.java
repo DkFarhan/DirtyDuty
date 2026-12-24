@@ -80,6 +80,7 @@ public class NotificationScheduler {
   private final QuietHoursService quietHours;
   private final ThanksPushService thanksPush;
   private final ProgressPushService progressPushes;
+  private final NotificationRetention notificationRetention;
 
   /** Unlocked reads (finding work, planning reminders). */
   private final TransactionTemplate reads;
@@ -102,6 +103,7 @@ public class NotificationScheduler {
       QuietHoursService quietHours,
       ThanksPushService thanksPush,
       ProgressPushService progressPushes,
+      NotificationRetention notificationRetention,
       PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
     this.eventService = eventService;
@@ -117,6 +119,7 @@ public class NotificationScheduler {
     this.quietHours = quietHours;
     this.thanksPush = thanksPush;
     this.progressPushes = progressPushes;
+    this.notificationRetention = notificationRetention;
     this.reads = new TransactionTemplate(transactionManager);
     this.reads.setReadOnly(true);
     this.writes = new TransactionTemplate(transactionManager);
@@ -1289,24 +1292,22 @@ public class NotificationScheduler {
   }
 
   @Scheduled(cron = "${app.notifications.retention-cron:0 10 3 * * *}")
-  public void cleanupReadNotifications() {
-    // In a transaction of its own making, so a failing commit counts as a failed job too.
+  public void cleanupOldNotifications() {
+    // In transactions of its own making, so a failing commit counts as a failed job too.
     OpsSignals.shared()
         .track(
             OpsSignals.Job.NOTIFICATION_RETENTION,
-            () -> writes.executeWithoutResult(status -> cleanUp()));
+            () -> {
+              writes.executeWithoutResult(status -> boardCleanUp());
+              notificationRetention.run();
+            });
   }
 
-  private void cleanUp() {
+  private void boardCleanUp() {
     // Board posts move to Past when their time is up and are deleted 30 days later.
     boardPostService.runRetention();
     // List items go a day after they're bought; Today flags clear when the day ends.
     boardListService.runRetention();
-    jdbc.update(
-        """
-                DELETE FROM notifications
-                WHERE read_at IS NOT NULL AND read_at < NOW() - INTERVAL '90 days'
-                """);
   }
 
   private record Assignment(

@@ -1,0 +1,73 @@
+.tile {
+  display: inline-flex;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 13px;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.tile[data-category="done"] {
+  color: #0d706c;
+}
+
+:global(.dark) .tile[data-category="done"] {
+  color: #7ae8da;
+}
+
+.tile[data-category="schedule"] {
+  color: #2563b0;
+}
+
+:global(.dark) .tile[data-category="schedule"] {
+  color: #7db7ff;
+}
+
+.tile[data-category="who"] {
+  color: #6b4bc4;
+}
+
+:global(.dark) .tile[data-category="who"] {
+  color: #b79cff;
+}
+
+.tile[data-category="setup"],
+.tile[data-category="progress"] {
+  color: #8f5a08;
+}
+
+:global(.dark) .tile[data-category="setup"],
+:global(.dark) .tile[data-category="progress"] {
+  color: #f0be6a;
+}
+
+.tile[data-category="board"],
+.tile[data-category="thanks"] {
+  color: #a8377b;
+}
+
+:global(.dark) .tile[data-category="board"],
+:global(.dark) .tile[data-category="thanks"] {
+  color: #f59ac8;
+}
+
+.tile[data-category="household"] {
+  color: #47627a;
+}
+
+:global(.dark) .tile[data-category="household"] {
+  color: #b4cbdd;
+}
+
+.tile[data-category="undone"],
+.tile[data-category="removed"] {
+  color: #b3263f;
+}
+
+:global(.dark) .tile[data-category="undone"],
+:global(.dark) .tile[data-category="removed"] {
+  color: #ff8b96;
+}
