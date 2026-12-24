@@ -2,6 +2,7 @@ package com.dirtyduty.app.analytics;
 
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.ClientIps;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.List;
@@ -69,7 +70,7 @@ public class CspReportController {
 
   private void handle(HttpServletRequest request) throws IOException {
     if (request.getContentLengthLong() > MAX_BODY_BYTES) return;
-    if (!reports.allow(request.getRemoteAddr())) return;
+    if (!reports.allow(ClientIps.of(request))) return;
     byte[] body = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
     if (body.length == 0 || body.length > MAX_BODY_BYTES) return;
     Object parsed = jsonMapper.readValue(body, Object.class);

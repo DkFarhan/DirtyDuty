@@ -3,6 +3,7 @@ package com.dirtyduty.app.controller;
 import com.dirtyduty.app.dto.household.HouseholdLinkJoinResponse;
 import com.dirtyduty.app.dto.household.HouseholdLinkPreviewResponse;
 import com.dirtyduty.app.dto.household.HouseholdLinkTokenRequest;
+import com.dirtyduty.app.security.ClientIps;
 import com.dirtyduty.app.service.HouseholdInviteLinkService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
@@ -34,7 +35,7 @@ public class HouseholdLinkController {
       @RequestBody HouseholdLinkTokenRequest request,
       Authentication authentication,
       HttpServletRequest httpRequest) {
-    inviteLinkService.checkPreviewRate(httpRequest.getRemoteAddr());
+    inviteLinkService.checkPreviewRate(ClientIps.of(httpRequest));
     return inviteLinkService.preview(request.token(), authentication);
   }
 
@@ -43,7 +44,7 @@ public class HouseholdLinkController {
       @RequestBody HouseholdLinkTokenRequest request,
       Authentication authentication,
       HttpServletRequest httpRequest) {
-    inviteLinkService.checkJoinRate(authentication, httpRequest.getRemoteAddr());
+    inviteLinkService.checkJoinRate(authentication, ClientIps.of(httpRequest));
     return inviteLinkService.join(request.token(), authentication);
   }
 }

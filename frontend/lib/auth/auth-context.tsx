@@ -71,6 +71,7 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<AuthUser>
   logout: () => Promise<void>
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>
+  signOutOtherDevices: () => Promise<void>
   deleteAccount: (password: string, confirmation: string) => Promise<void>
   requestPasswordReset: (email: string) => Promise<void>
   confirmPasswordReset: (token: string, newPassword: string) => Promise<void>
@@ -274,6 +275,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthNotice("Password changed successfully. Please sign in again.")
   }
 
+  /** Only this device stays signed in. */
+  const signOutOtherDevices = async () => {
+    await api.post<void>("/api/auth/sign-out-others")
+  }
+
   const deleteAccount = async (password: string, email: string) => {
     await api.post<void>("/api/auth/delete-account", { password, email })
     setUser(null)
@@ -320,6 +326,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       changePassword,
+      signOutOtherDevices,
       deleteAccount,
       requestPasswordReset,
       confirmPasswordReset,

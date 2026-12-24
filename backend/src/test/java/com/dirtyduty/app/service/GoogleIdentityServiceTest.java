@@ -43,7 +43,8 @@ class GoogleIdentityServiceTest {
         new GoogleIdentityService(
             userRepository,
             jdbc,
-            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class),
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
     GoogleIdentityService.Result result =
         service.authenticateVerifiedIdentity(
             "google-subject", "new-google@example.com", "Google User", true);

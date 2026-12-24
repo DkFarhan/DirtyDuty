@@ -51,6 +51,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ChoreService {
+  static final int MAX_DESCRIPTION = 2000;
+  static final int MAX_CHORES = 300;
+  private static final String DESCRIPTION_TOO_LONG =
+      "Notes can be at most " + MAX_DESCRIPTION + " characters.";
+  private static final String TOO_MANY_CHORES =
+      "A household can have at most " + MAX_CHORES + " chores. Archive one to make room.";
+
   static final String BALANCED_NOT_FOR_AS_NEEDED =
       "Balanced isn't available for When needed chores. Choose Take turns instead.";
   static final String WEEK_BY_WEEK_CALENDAR_ONLY =
@@ -227,6 +234,7 @@ public class ChoreService {
     lockHousehold(householdId);
     HouseholdMembership actorMembership = authorize(householdId, authentication);
     Household household = actorMembership.getHousehold();
+    requireRoomForAnotherChore(householdId);
     choreSteps.validate(request.steps());
     Chore chore = new Chore();
     chore.setHousehold(household);
@@ -384,9 +392,23 @@ public class ChoreService {
     return toResponse(chore);
   }
 
+  /** Paused chores count too: they can be turned back on. Under the household lock. */
+  private void requireRoomForAnotherChore(UUID householdId) {
+    if (choreRepository.countByHousehold_IdAndArchivedAtIsNull(householdId) >= MAX_CHORES) {
+      throw new InvalidHouseholdException(TOO_MANY_CHORES);
+    }
+  }
+
   private void applyChoreFields(Chore chore, UUID householdId, ChoreRequest request) {
     chore.setTitle(request.title().strip());
-    chore.setDescription(request.description() == null ? null : request.description().strip());
+    String description = request.description() == null ? null : request.description().strip();
+    // Longer notes saved before this limit stay, and don't get in the way of other edits.
+    if (description != null
+        && description.length() > MAX_DESCRIPTION
+        && !description.equals(chore.getDescription())) {
+      throw new InvalidHouseholdException(DESCRIPTION_TOO_LONG);
+    }
+    chore.setDescription(description);
     chore.setDefaultPriority(
         request.defaultPriority() == null ? ChorePriority.NORMAL : request.defaultPriority());
     chore.setDifficulty((short) (request.difficulty() == null ? 1 : request.difficulty()));

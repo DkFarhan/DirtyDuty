@@ -8,6 +8,7 @@ import com.dirtyduty.app.dto.household.HouseholdResponse;
 import com.dirtyduty.app.dto.household.RemoveMemberResponse;
 import com.dirtyduty.app.dto.household.UpdateMemberRoleRequest;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
+import com.dirtyduty.app.security.ClientIps;
 import com.dirtyduty.app.service.HouseholdInviteLinkService;
 import com.dirtyduty.app.service.HouseholdService;
 import com.dirtyduty.app.service.RecentReauthenticationService;
@@ -86,7 +87,8 @@ public class HouseholdController {
       Authentication authentication,
       HttpServletRequest httpRequest) {
     boolean recent = recentReauthenticationService.consume(httpRequest);
-    householdService.deleteHousehold(householdId, request, authentication, recent);
+    householdService.deleteHousehold(
+        householdId, request, authentication, recent, ClientIps.of(httpRequest));
   }
 
   @PutMapping("/{householdId}/members/{userId}/role")

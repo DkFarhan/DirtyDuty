@@ -10,6 +10,7 @@ import com.dirtyduty.app.exception.EmailVerificationUnavailableException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.repository.UserSessionState;
+import com.dirtyduty.app.security.ClientIps;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -19,12 +20,14 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,6 +49,7 @@ public class EmailVerificationService {
   private final PasswordEncoder passwordEncoder;
   private final TransactionTemplate transactions;
   private final TransactionTemplate reservationTransactions;
+  private final ApplicationEventPublisher events;
   private final byte[] secret;
   private final boolean enabled;
 
@@ -55,12 +59,14 @@ public class EmailVerificationService {
       EmailVerificationMailer mailer,
       PasswordEncoder passwordEncoder,
       PlatformTransactionManager transactionManager,
+      ApplicationEventPublisher events,
       @Value("${app.auth.password-reset.rate-limit-hmac-secret:}") String secret,
       @Value("${app.auth.email-verification.enabled:false}") boolean enabled) {
     this.jdbc = jdbc;
     this.users = users;
     this.mailer = mailer;
     this.passwordEncoder = passwordEncoder;
+    this.events = events;
     this.transactions = new TransactionTemplate(transactionManager);
     this.reservationTransactions = new TransactionTemplate(transactionManager);
     this.reservationTransactions.setPropagationBehavior(
@@ -247,6 +253,13 @@ public class EmailVerificationService {
     enforceAttemptLimits(normalizedEmail, sourceIp);
     User user = users.findByEmailIgnoreCase(normalizedEmail).orElse(null);
     if (user == null) throw new EmailVerificationInvalidCodeException();
+    // Hashed before the transaction, which checks the code for real under its locks. Not hashed at
+    // all for a code that is already wrong.
+    boolean codeLooksRight = isValid(currentRecord(user.getId()), user, code);
+    String oldHash = user.getPasswordHash();
+    boolean samePassword =
+        codeLooksRight && oldHash != null && passwordEncoder.matches(newPassword, oldHash);
+    String newHash = codeLooksRight && !samePassword ? passwordEncoder.encode(newPassword) : null;
     User recovered =
         transactions.execute(
             transaction -> {
@@ -262,16 +275,22 @@ public class EmailVerificationService {
                 recordFailedAttempt(current.getId(), record);
                 return null;
               }
-              if (current.getPasswordHash() != null
-                  && passwordEncoder.matches(newPassword, current.getPasswordHash())) {
+              if (samePassword) {
                 throw new PasswordResetSamePasswordException();
               }
+              // The code or the password was replaced since the look above: ask for the new code.
+              if (newHash == null || !Objects.equals(oldHash, current.getPasswordHash())) {
+                return null;
+              }
               current.setEmailVerifiedAt(OffsetDateTime.now(ZoneOffset.UTC));
-              current.setPasswordHash(passwordEncoder.encode(newPassword));
+              current.setPasswordHash(newHash);
               User saved = users.saveAndFlush(current);
               users.bumpCredentialsVersion(current.getId());
               jdbc.update("DELETE FROM email_verification WHERE user_id = ?", current.getId());
               invalidateSessions(normalizedEmail);
+              events.publishEvent(
+                  new AccountSecurityNotice(
+                      saved.getEmail(), AccountSecurityNotice.Kind.PASSWORD_RESET));
               return saved;
             });
     if (recovered == null) {
@@ -401,7 +420,7 @@ public class EmailVerificationService {
 
   private java.util.List<RateLimit> sendLimits(String email, String sourceIp) {
     String normalizedEmail = normalizeEmail(email);
-    String ip = normalizeIp(sourceIp);
+    String ip = ClientIps.key(sourceIp);
     return java.util.List.of(
         new RateLimit("SEND_EMAIL", normalizedEmail, 5, Duration.ofHours(1)),
         new RateLimit("SEND_EMAIL", normalizedEmail, 10, Duration.ofDays(1)),
@@ -413,7 +432,7 @@ public class EmailVerificationService {
     enforceRollingLimits(
         java.util.List.of(
             new RateLimit("VERIFY_EMAIL", normalizeEmail(email), 20, Duration.ofHours(1)),
-            new RateLimit("VERIFY_IP", normalizeIp(sourceIp), 100, Duration.ofHours(1))));
+            new RateLimit("VERIFY_IP", ClientIps.key(sourceIp), 100, Duration.ofHours(1))));
   }
 
   private void enforceRollingLimits(java.util.List<RateLimit> limits) {
@@ -477,11 +496,20 @@ public class EmailVerificationService {
   }
 
   private VerificationRecord selectForUpdate(UUID userId) {
+    return selectRecord(userId, " FOR UPDATE");
+  }
+
+  /** The record as it is now, without locking it. */
+  private VerificationRecord currentRecord(UUID userId) {
+    return selectRecord(userId, "");
+  }
+
+  private VerificationRecord selectRecord(UUID userId, String locking) {
     return jdbc.query(
         """
         SELECT email, code_hash, issued_at, expires_at, attempt_count, delivery_state, reclaimable
-        FROM email_verification WHERE user_id = ? FOR UPDATE
-        """,
+        FROM email_verification WHERE user_id = ?"""
+            + locking,
         rs ->
             rs.next()
                 ? new VerificationRecord(
@@ -612,10 +640,6 @@ public class EmailVerificationService {
 
   private String normalizeEmail(String email) {
     return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
-  }
-
-  private String normalizeIp(String ip) {
-    return ip == null || ip.isBlank() ? "unknown" : ip.trim();
   }
 
   private String rateHash(String scope, String identifier) {

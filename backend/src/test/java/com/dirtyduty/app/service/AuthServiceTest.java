@@ -54,7 +54,11 @@ class AuthServiceTest {
             rateLimiter,
             org.mockito.Mockito.mock(MembershipExitCleanupService.class),
             org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
-            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class),
+            org.mockito.Mockito.mock(PasswordRecheckService.class),
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
+            org.mockito.Mockito.mock(
+                org.springframework.transaction.PlatformTransactionManager.class));
 
     var response =
         authService.register(
@@ -104,7 +108,11 @@ class AuthServiceTest {
             rateLimiter,
             org.mockito.Mockito.mock(MembershipExitCleanupService.class),
             org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
-            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class),
+            org.mockito.Mockito.mock(PasswordRecheckService.class),
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
+            org.mockito.Mockito.mock(
+                org.springframework.transaction.PlatformTransactionManager.class));
 
     assertThatThrownBy(
             () ->
@@ -153,7 +161,11 @@ class AuthServiceTest {
             rateLimiter,
             org.mockito.Mockito.mock(MembershipExitCleanupService.class),
             org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
-            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class),
+            org.mockito.Mockito.mock(PasswordRecheckService.class),
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
+            org.mockito.Mockito.mock(
+                org.springframework.transaction.PlatformTransactionManager.class));
 
     assertThatThrownBy(
             () ->
@@ -191,7 +203,11 @@ class AuthServiceTest {
             rateLimiter,
             org.mockito.Mockito.mock(MembershipExitCleanupService.class),
             org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
-            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class));
+            org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class),
+            org.mockito.Mockito.mock(PasswordRecheckService.class),
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
+            org.mockito.Mockito.mock(
+                org.springframework.transaction.PlatformTransactionManager.class));
     RegisterRequest request =
         new RegisterRequest("User", "repeated@example.com", "StrongPassword123!");
 

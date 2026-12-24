@@ -145,6 +145,16 @@ public class GlobalExceptionHandler {
         request.getRequestURI());
   }
 
+  @ExceptionHandler(PasswordHashingBusyException.class)
+  public ResponseEntity<ApiErrorResponse> handlePasswordHashingBusy(
+      PasswordHashingBusyException ex, HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "Service Unavailable",
+        ex.getMessage(),
+        request.getRequestURI());
+  }
+
   @ExceptionHandler(EmailVerificationRateLimitException.class)
   public ResponseEntity<ApiErrorResponse> handleEmailVerificationRateLimit(
       EmailVerificationRateLimitException ex, HttpServletRequest request) {

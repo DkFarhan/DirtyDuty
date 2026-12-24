@@ -27,9 +27,10 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class HouseholdService {
@@ -42,7 +43,10 @@ public class HouseholdService {
   private final MembershipExitCleanupService membershipExitCleanupService;
   private final UserRepository userRepository;
   private final JdbcTemplate jdbc;
-  private final PasswordEncoder passwordEncoder;
+  private final PasswordRecheckService passwordRecheck;
+  private final HouseholdOwnershipLimit ownershipLimit;
+  private final TransactionTemplate transactions;
+  private final TransactionTemplate readOnly;
   private final MembershipNotices notices;
   private final ProductEvents productEvents;
 
@@ -53,7 +57,9 @@ public class HouseholdService {
       UserRepository userRepository,
       MembershipExitCleanupService membershipExitCleanupService,
       JdbcTemplate jdbc,
-      PasswordEncoder passwordEncoder,
+      PasswordRecheckService passwordRecheck,
+      HouseholdOwnershipLimit ownershipLimit,
+      PlatformTransactionManager transactionManager,
       MembershipNotices notices,
       ProductEvents productEvents) {
     this.householdRepository = householdRepository;
@@ -62,7 +68,11 @@ public class HouseholdService {
     this.membershipExitCleanupService = membershipExitCleanupService;
     this.userRepository = userRepository;
     this.jdbc = jdbc;
-    this.passwordEncoder = passwordEncoder;
+    this.passwordRecheck = passwordRecheck;
+    this.ownershipLimit = ownershipLimit;
+    this.transactions = new TransactionTemplate(transactionManager);
+    this.readOnly = new TransactionTemplate(transactionManager);
+    this.readOnly.setReadOnly(true);
     this.notices = notices;
     this.productEvents = productEvents;
   }
@@ -126,6 +136,7 @@ public class HouseholdService {
     }
     household.setDescription(description);
     household.setCreatedByUser(user);
+    ownershipLimit.requireRoomToCreate(user.getId());
     householdRepository.save(household);
 
     ChoreCategoryDefaults.ensureFor(household, choreCategoryRepository);
@@ -144,17 +155,53 @@ public class HouseholdService {
     return HouseholdMapper.toResponse(household, HouseholdRole.OWNER);
   }
 
-  @Transactional
+  /**
+   * The password is checked first, before the household is locked; the deletion then checks
+   * everything again under the lock, and that the password is still the one checked.
+   */
   public void deleteHousehold(
       UUID householdId,
       DeleteHouseholdRequest request,
       Authentication authentication,
-      boolean recentlyReauthenticated) {
+      boolean recentlyReauthenticated,
+      String sourceIp) {
     if (request == null) {
       throw new InvalidHouseholdException("Household name and password are required.");
     }
+    String checkedHash =
+        readOnly
+            .execute(status -> requireDeletable(householdId, request, authentication).owner())
+            .getPasswordHash();
+    if (checkedHash == null) {
+      if (!recentlyReauthenticated) {
+        throw new HouseholdAccessDeniedException("Recent Google reauthentication is required.");
+      }
+    } else if (!passwordRecheck.matches(
+        authentication.getName(), sourceIp, request.password(), checkedHash)) {
+      throw new HouseholdAccessDeniedException("Current password is incorrect.");
+    }
+    transactions.executeWithoutResult(
+        status -> {
+          membershipExitCleanupService.lockHousehold(householdId);
+          Deletable deletable = requireDeletable(householdId, request, authentication);
+          if (!Objects.equals(checkedHash, deletable.owner().getPasswordHash())) {
+            throw new HouseholdAccessDeniedException("Current password is incorrect.");
+          }
+          deleteLockedHousehold(householdId, deletable.household());
+        });
+  }
 
-    membershipExitCleanupService.lockHousehold(householdId);
+  public void deleteHousehold(
+      UUID householdId, DeleteHouseholdRequest request, Authentication authentication) {
+    deleteHousehold(
+        householdId, request, authentication, false, "direct-service:" + authentication.getName());
+  }
+
+  private record Deletable(User owner, Household household) {}
+
+  /** The caller owns this household and typed its name. */
+  private Deletable requireDeletable(
+      UUID householdId, DeleteHouseholdRequest request, Authentication authentication) {
     User user = resolveUser(authentication);
     HouseholdMembership membership =
         householdMembershipRepository
@@ -176,15 +223,10 @@ public class HouseholdService {
     if (!Objects.equals(household.getName(), request.householdName())) {
       throw new InvalidHouseholdException("Household name does not match.");
     }
-    if (user.getPasswordHash() == null) {
-      if (!recentlyReauthenticated) {
-        throw new HouseholdAccessDeniedException("Recent Google reauthentication is required.");
-      }
-    } else if (request.password() == null
-        || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-      throw new HouseholdAccessDeniedException("Current password is incorrect.");
-    }
+    return new Deletable(user, household);
+  }
 
+  private void deleteLockedHousehold(UUID householdId, Household household) {
     // Every member leaves with the household: their last exit is LEFT (nobody removed them),
     // with the name copied before the household goes. Users are locked in ID order after the
     // household and before its schedules, as account deletion and the scheduler do.
@@ -223,12 +265,6 @@ public class HouseholdService {
     jdbc.update("DELETE FROM chore_categories WHERE household_id = ?", householdId);
     jdbc.update("DELETE FROM household_memberships WHERE household_id = ?", householdId);
     householdRepository.delete(household);
-  }
-
-  @Transactional
-  public void deleteHousehold(
-      UUID householdId, DeleteHouseholdRequest request, Authentication authentication) {
-    deleteHousehold(householdId, request, authentication, false);
   }
 
   @Transactional
@@ -366,6 +402,13 @@ public class HouseholdService {
     if (targetUserId.equals(actorUser.getId())) {
       throw new InvalidHouseholdException(
           "The household owner cannot transfer ownership to themselves.");
+    }
+
+    // The new owner's user row after the household and before memberships, as everywhere.
+    if (householdMembershipRepository.existsByHousehold_IdAndUser_IdAndStatus(
+        householdId, targetUserId, MembershipStatus.ACTIVE)) {
+      membershipExitCleanupService.lockExistingUsers(List.of(targetUserId));
+      ownershipLimit.requireRoomToReceive(targetUserId);
     }
 
     List<HouseholdMembership> activeMembers =

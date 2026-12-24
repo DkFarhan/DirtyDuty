@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
@@ -219,15 +220,15 @@ class PasswordLoginProtectionIntegrationTest {
                     throw new IllegalStateException("Concurrent test start timed out.");
                   }
                   try {
-                    protection.withAdmissionLock(
+                    protection.attempt(
                         email,
                         ip,
                         () -> {
-                          protection.assertAllowed(email, ip);
-                          protection.recordFailure(email, ip);
                           admitted.incrementAndGet();
-                          return null;
+                          throw new BadCredentialsException("wrong");
                         });
+                  } catch (BadCredentialsException expected) {
+                    return null;
                   } catch (LoginTemporarilyThrottledException expected) {
                     return null;
                   }
@@ -249,6 +250,85 @@ class PasswordLoginProtectionIntegrationTest {
                 accountHash))
         .isEqualTo(5);
     assertThat(cooldownSeconds("ACCOUNT", accountHash)).isBetween(29L, 30L);
+  }
+
+  @Test
+  void aRightPasswordClearsTheAccountAndTakesBackOnlyItsOwnAddressCount() throws Exception {
+    String email = trackAccount("right-" + UUID.randomUUID() + "@example.com");
+    String ip = trackIp("test-ip-" + UUID.randomUUID());
+    for (int attempt = 0; attempt < 4; attempt++) protection.recordFailure(email, ip);
+
+    // The fifth attempt is counted (with its cooldown) before the check, then taken back.
+    assertThat(protection.attempt(email, ip, () -> "signed in")).isEqualTo("signed in");
+
+    assertThat(windowCount("ACCOUNT", hash("ACCOUNT", email))).isNull();
+    assertThat(windowCount("IP", hash("IP", ip))).isEqualTo(4);
+  }
+
+  @Test
+  void anAttemptThatNeverJudgedThePasswordIsNotCounted() throws Exception {
+    String email = trackAccount("unjudged-" + UUID.randomUUID() + "@example.com");
+    String ip = trackIp("test-ip-" + UUID.randomUUID());
+    for (int attempt = 0; attempt < 4; attempt++) protection.recordFailure(email, ip);
+
+    assertThatThrownBy(
+            () ->
+                protection.attempt(
+                    email,
+                    ip,
+                    () -> {
+                      throw new IllegalStateException("database unavailable");
+                    }))
+        .isInstanceOf(IllegalStateException.class);
+
+    protection.assertAllowed(email, ip);
+    assertThat(windowCount("ACCOUNT", hash("ACCOUNT", email))).isEqualTo(4);
+    assertThat(windowCount("IP", hash("IP", ip))).isEqualTo(4);
+  }
+
+  @Test
+  void aWrongPasswordStaysCountedWhenARightOneClearsTheAccountMeanwhile() throws Exception {
+    String email = trackAccount("overlap-" + UUID.randomUUID() + "@example.com");
+    String ip = trackIp("test-ip-" + UUID.randomUUID());
+    String account = hash("ACCOUNT", email);
+
+    assertThatThrownBy(
+            () ->
+                protection.attempt(
+                    email,
+                    ip,
+                    () -> {
+                      protection.clearAccountFailures(email);
+                      throw new BadCredentialsException("wrong");
+                    }))
+        .isInstanceOf(BadCredentialsException.class);
+    assertThat(windowCount("ACCOUNT", account)).isEqualTo(1);
+
+    // And an attempt that is taken back leaves a count begun after the clear alone.
+    assertThatThrownBy(
+            () ->
+                protection.attempt(
+                    email,
+                    ip,
+                    () -> {
+                      protection.clearAccountFailures(email);
+                      protection.recordFailure(email, ip);
+                      throw new IllegalStateException("database unavailable");
+                    }))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(windowCount("ACCOUNT", account)).isEqualTo(1);
+  }
+
+  private Integer windowCount(String scope, String subjectHash) {
+    return jdbc
+        .queryForList(
+            "SELECT window_failure_count FROM auth_login_failure WHERE scope = ? AND subject_hash = ?",
+            Integer.class,
+            scope,
+            subjectHash)
+        .stream()
+        .findFirst()
+        .orElse(null);
   }
 
   @Test

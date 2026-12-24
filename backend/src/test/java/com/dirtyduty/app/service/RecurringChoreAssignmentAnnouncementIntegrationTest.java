@@ -254,7 +254,8 @@ class RecurringChoreAssignmentAnnouncementIntegrationTest {
                 householdId,
                 new DeleteHouseholdRequest("Test", null),
                 authentication(fixture.ownerId()),
-                true));
+                true,
+                "test-ip"));
 
     assertThat(
             jdbc.queryForObject(
