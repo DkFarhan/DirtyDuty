@@ -1,5 +1,9 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.entity.ChoreSchedule;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
@@ -85,6 +89,8 @@ public class MembershipExitCleanupService {
   private final ChoreRequestService choreRequests;
   private final ObjectProvider<OccurrenceService> occurrences;
   private final MembershipNotices notices;
+  private final ActivityRecorder activity;
+  private final AutomaticTurnChanges turnChanges;
 
   public MembershipExitCleanupService(
       JdbcTemplate jdbc,
@@ -92,13 +98,17 @@ public class MembershipExitCleanupService {
       EntityManager entityManager,
       ChoreRequestService choreRequests,
       ObjectProvider<OccurrenceService> occurrences,
-      MembershipNotices notices) {
+      MembershipNotices notices,
+      ActivityRecorder activity,
+      AutomaticTurnChanges turnChanges) {
     this.jdbc = jdbc;
     this.scheduleRepository = scheduleRepository;
     this.entityManager = entityManager;
     this.choreRequests = choreRequests;
     this.occurrences = occurrences;
     this.notices = notices;
+    this.activity = activity;
+    this.turnChanges = turnChanges;
   }
 
   /**
@@ -146,6 +156,7 @@ public class MembershipExitCleanupService {
     // the ones the re-plan fills (not the database server's date).
     LocalDate today = notices.today(householdId);
     Map<UUID, Map<UUID, MembershipNotices.Turn>> turnsBefore = notices.nextTurns(householdId);
+    Map<UUID, AutomaticTurnChanges.Turn> upcomingBefore = turnChanges.upcoming(householdId);
     String realName =
         jdbc.queryForObject("SELECT display_name FROM users WHERE id=?", String.class, userId);
     String memberName = accountDeleted ? MemberNames.FORMER_MEMBER : realName;
@@ -206,6 +217,17 @@ public class MembershipExitCleanupService {
       occurrenceService.replanAfterExit(schedule);
     }
     entityManager.flush();
+    turnChanges.record(householdId, upcomingBefore, ActivityDetails.Reason.MEMBER_LEFT);
+    for (ChoreSchedule schedule : outcome.needSomeone()) {
+      activity.record(
+          householdId,
+          null,
+          ActivityType.CHORE_PAUSED,
+          ActivityEntity.CHORE,
+          schedule.getChore().getId(),
+          ActivityDetails.titled(schedule.getChore().getTitle())
+              .because(ActivityDetails.Reason.MEMBER_LEFT));
+    }
 
     // Notifications last (lock order): the household update, chores with nobody left, then
     // whoever's next turn moved. Older notifications stop naming them.
@@ -770,20 +792,61 @@ public class MembershipExitCleanupService {
         """,
         householdId,
         userId);
-    jdbc.update(
+    Map<UUID, ActivityDetails> releasedPosts = new LinkedHashMap<>();
+    jdbc.query(
         """
         UPDATE board_posts SET handler_user_id=NULL, updated_at=NOW()
-        WHERE household_id=? AND handler_user_id=?
+        WHERE household_id=? AND handler_user_id=? RETURNING id, type, title, fixed_at
         """,
+        rs -> {
+          if (rs.getObject("fixed_at") == null) {
+            releasedPosts.put(
+                rs.getObject("id", UUID.class),
+                ActivityDetails.titled(rs.getString("title")).postType(rs.getString("type")));
+          }
+        },
         householdId,
         userId);
-    jdbc.update(
+    Map<UUID, ActivityDetails> releasedItems = new LinkedHashMap<>();
+    jdbc.query(
         """
-        UPDATE board_list_items SET claimed_by_user_id=NULL, claimed_at=NULL, updated_at=NOW()
-        WHERE household_id=? AND claimed_by_user_id=?
+        UPDATE board_list_items i SET claimed_by_user_id=NULL, claimed_at=NULL, updated_at=NOW()
+        FROM board_lists l
+        WHERE l.id=i.list_id AND i.household_id=? AND i.claimed_by_user_id=?
+        RETURNING i.id, i.name, i.bought_at, l.id list_id, l.name list_name
         """,
+        rs -> {
+          if (rs.getObject("bought_at") == null) {
+            releasedItems.put(
+                rs.getObject("id", UUID.class),
+                ActivityDetails.titled(rs.getString("name"))
+                    .list(rs.getObject("list_id", UUID.class), rs.getString("list_name")));
+          }
+        },
         householdId,
         userId);
+    releasedPosts.forEach(
+        (id, details) ->
+            activity.record(
+                householdId,
+                null,
+                ActivityType.POST_RELEASED,
+                ActivityEntity.BOARD_POST,
+                id,
+                details
+                    .change(ActivityDetails.Field.HANDLER, userId, null)
+                    .because(ActivityDetails.Reason.MEMBER_LEFT)));
+    releasedItems.forEach(
+        (id, details) ->
+            activity.record(
+                householdId,
+                null,
+                ActivityType.ITEM_RELEASED,
+                ActivityEntity.BOARD_LIST_ITEM,
+                id,
+                details
+                    .change(ActivityDetails.Field.CLAIMED_BY, userId, null)
+                    .because(ActivityDetails.Reason.MEMBER_LEFT)));
   }
 
   private void cancelMemberNotifications(UUID householdId, UUID userId) {

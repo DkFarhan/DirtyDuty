@@ -1,5 +1,10 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityDetails.Field;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.dto.chore.AssigneeResponse;
 import com.dirtyduty.app.dto.chore.AssignmentResponse;
 import com.dirtyduty.app.dto.chore.ChoreStatusResponse;
@@ -26,6 +31,7 @@ import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
 import com.dirtyduty.app.progress.ChoreCompletedEvent;
 import com.dirtyduty.app.progress.CompletionUndo;
+import com.dirtyduty.app.progress.CreditRules;
 import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.progress.ThanksService;
 import com.dirtyduty.app.progress.WeekSnapshotReader;
@@ -80,6 +86,7 @@ public class OccurrenceService {
   private final ThanksService thanks;
   private final CompletionUndo completionUndo;
   private final WeekSnapshotReader weekSnapshots;
+  private final ActivityRecorder activity;
 
   /** Set while {@link #replanAfterExit} runs: only then do exit-cancelled turns come back. */
   private final ThreadLocal<Boolean> replanningExit = ThreadLocal.withInitial(() -> false);
@@ -110,7 +117,9 @@ public class OccurrenceService {
       ThanksService thanks,
       CompletionUndo completionUndo,
       WeekSnapshotReader weekSnapshots,
-      @Value("${app.chores.occurrence-horizon-days:30}") int horizonDays) {
+      @Value("${app.chores.occurrence-horizon-days:30}") int horizonDays,
+      ActivityRecorder activity) {
+    this.activity = activity;
     if (horizonDays < 1 || horizonDays > 90) {
       throw new IllegalArgumentException("Occurrence horizon must be between 1 and 90 days.");
     }
@@ -2362,6 +2371,19 @@ public class OccurrenceService {
         flagDueAt,
         occurrence.id());
     recordAction(occurrence.id(), "FLAG", context.actorId());
+    if (asNeeded) {
+      // On a scheduled chore the same button only reminds its people, which isn't activity.
+      LocalDate newDay = pullForward ? context.today() : occurrence.scheduledFor();
+      OffsetDateTime newDueAt = pullForward ? now : occurrence.dueAt();
+      recordTurn(
+          context,
+          ActivityType.CHORE_NEEDS_DOING,
+          ActivityDetails.titled(occurrence.title())
+              .turn(occurrence.id(), newDay, newDueAt)
+              .assignees(context.assignees())
+              .change(Field.DAY, occurrence.scheduledFor(), newDay)
+              .change(Field.DUE_AT, occurrence.dueAt(), newDueAt));
+    }
     if (pullForward) {
       // Pending reminders for the old deadline go; the scheduler plans the overdue ones for the
       // new deadline. Reminders already delivered are never sent again.
@@ -2984,6 +3006,10 @@ public class OccurrenceService {
             next == null ? NO_NEXT_COPY : next.toString(),
             assignmentId);
       }
+      for (UUID completionId : completionIds) {
+        recordCompletion(
+            householdId, actorId, completionId, assignmentId, now, previousTurn, credited);
+      }
       String title =
           jdbc.queryForObject(
               "SELECT title_snapshot FROM chore_assignments WHERE id=? AND household_id=?",
@@ -3037,6 +3063,38 @@ public class OccurrenceService {
     }
     choreRequests.closeChanged(householdId, actor.getUser().getId());
     return assignmentResponse(assignmentId, actor.getUser().getId());
+  }
+
+  /** Same details as the V56 backfill gives an older completion. */
+  private void recordCompletion(
+      UUID householdId,
+      UUID actorId,
+      UUID completionId,
+      UUID assignmentId,
+      OffsetDateTime doneAt,
+      List<UUID> assignees,
+      List<UUID> credited) {
+    jdbc.query(
+        """
+            SELECT chore_id, title_snapshot, scheduled_for, due_at, away_from_user_id
+            FROM chore_assignments WHERE id=?
+            """,
+        rs -> {
+          OffsetDateTime dueAt = rs.getObject("due_at", OffsetDateTime.class);
+          activity.recordCompletion(
+              householdId,
+              actorId,
+              completionId,
+              rs.getObject("chore_id", UUID.class),
+              doneAt,
+              ActivityDetails.titled(rs.getString("title_snapshot"))
+                  .turn(assignmentId, rs.getObject("scheduled_for", LocalDate.class), dueAt)
+                  .assignees(assignees)
+                  .creditedTo(credited)
+                  .coveredFor(rs.getObject("away_from_user_id", UUID.class))
+                  .onTime(CreditRules.onTime(assignees.contains(actorId), doneAt, dueAt)));
+        },
+        assignmentId);
   }
 
   static String doneWithYouTitle(String tapper, String chore) {
@@ -3305,6 +3363,23 @@ public class OccurrenceService {
         assignmentId,
         DONE_WITH_YOU);
     recordAction(assignmentId, "UNCOMPLETE", actorId);
+    jdbc.query(
+        "SELECT chore_id, title_snapshot, scheduled_for, due_at FROM chore_assignments WHERE id=?",
+        rs -> {
+          activity.record(
+              householdId,
+              actorId,
+              ActivityType.CHORE_UNDONE,
+              ActivityEntity.CHORE,
+              rs.getObject("chore_id", UUID.class),
+              ActivityDetails.titled(rs.getString("title_snapshot"))
+                  .turn(
+                      assignmentId,
+                      rs.getObject("scheduled_for", LocalDate.class),
+                      rs.getObject("due_at", OffsetDateTime.class))
+                  .assignees(currentAssignees(assignmentId)));
+        },
+        assignmentId);
     completionUndo.settle(householdId, affected);
     return withThanks(
             householdId, actorId, List.of(List.of(assignmentResponse(assignmentId, actorId))))
@@ -3580,6 +3655,14 @@ public class OccurrenceService {
           occurrence.id());
     }
     recordAction(occurrence.id(), "MOVE", context.actorId());
+    recordTurn(
+        context,
+        ActivityType.TURN_MOVED,
+        ActivityDetails.titled(occurrence.title())
+            .turn(occurrence.id(), date, newDueAt)
+            .assignees(context.assignees())
+            .change(Field.DAY, occurrence.scheduledFor(), date)
+            .change(Field.DUE_AT, occurrence.dueAt(), newDueAt));
     if (dueChanged) {
       // Reminders follow the new deadline: pending ones go now and the notification scheduler
       // plans replacements. Delivered reminders are never sent again.
@@ -3621,6 +3704,8 @@ public class OccurrenceService {
             + "WHERE id=? AND status='PENDING'",
         occurrence.id());
     recordAction(occurrence.id(), "SKIP", context.actorId());
+    recordTurn(
+        context, ActivityType.TURN_SKIPPED, turnDetails(occurrence).assignees(context.assignees()));
     cancelPendingOccurrenceReminders(occurrence.id());
     if ("AFTER_COMPLETION".equals(occurrence.kind())
         && context.schedule() != null
@@ -3685,6 +3770,10 @@ public class OccurrenceService {
             + "WHERE id=? AND status='SKIPPED'",
         occurrence.id());
     recordAction(occurrence.id(), "UNSKIP", context.actorId());
+    recordTurn(
+        context,
+        ActivityType.TURN_UNSKIPPED,
+        turnDetails(occurrence).assignees(context.assignees()));
     return assignmentResponse(occurrence.id(), context.actorId());
   }
 
@@ -3730,6 +3819,10 @@ public class OccurrenceService {
         occurrence.id());
     insertAssignees(occurrence.id(), householdId, chosen);
     recordAction(occurrence.id(), "REASSIGN", context.actorId());
+    recordTurn(
+        context,
+        ActivityType.TURN_REASSIGNED,
+        turnDetails(occurrence).changePeople(Field.PEOPLE, previous, chosen));
     // Removed people stop getting reminders now; the scheduler plans the new people's reminders.
     cancelPendingRemindersFor(
         occurrence.id(), previous.stream().filter(userId -> !chosen.contains(userId)).toList());
@@ -3914,13 +4007,14 @@ public class OccurrenceService {
     LockedOccurrence occurrence =
         jdbc.queryForObject(
             """
-                SELECT id, status, scheduled_for, planned_for, due_at, title_snapshot,
+                SELECT id, chore_id, status, scheduled_for, planned_for, due_at, title_snapshot,
                        metadata->>'movedFrom' moved_from, kind_snapshot, flagged_at
                 FROM chore_assignments WHERE id=? AND household_id=? FOR UPDATE
                 """,
             (rs, row) ->
                 new LockedOccurrence(
                     rs.getObject("id", UUID.class),
+                    rs.getObject("chore_id", UUID.class),
                     rs.getString("status"),
                     rs.getObject("scheduled_for", LocalDate.class),
                     rs.getObject("planned_for", LocalDate.class),
@@ -3962,6 +4056,21 @@ public class OccurrenceService {
       throw new InvalidHouseholdException(
           "Only a chore that is still to do can be " + participle + ".");
     }
+  }
+
+  private static ActivityDetails turnDetails(LockedOccurrence occurrence) {
+    return ActivityDetails.titled(occurrence.title())
+        .turn(occurrence.id(), occurrence.scheduledFor(), occurrence.dueAt());
+  }
+
+  private void recordTurn(ActionContext context, ActivityType type, ActivityDetails details) {
+    activity.record(
+        context.householdId(),
+        context.actorId(),
+        type,
+        ActivityEntity.CHORE,
+        context.occurrence().choreId(),
+        details);
   }
 
   /** Records who acted last, by id only, for audit. Nothing is logged. */
@@ -4113,6 +4222,7 @@ public class OccurrenceService {
 
   private record LockedOccurrence(
       UUID id,
+      UUID choreId,
       String status,
       LocalDate scheduledFor,
       LocalDate plannedFor,

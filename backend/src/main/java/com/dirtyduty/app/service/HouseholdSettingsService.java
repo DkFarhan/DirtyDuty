@@ -1,5 +1,10 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityDetails.Field;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.dto.household.HouseholdRemindersRequest;
 import com.dirtyduty.app.dto.household.HouseholdSettingsRequest;
 import com.dirtyduty.app.dto.household.HouseholdSettingsResponse;
@@ -14,15 +19,13 @@ import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.UserRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.DateTimeException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +38,7 @@ public class HouseholdSettingsService {
   private final MembershipExitCleanupService membershipExitCleanupService;
   private final MembershipNotices notices;
   private final HouseholdOwnershipLimit ownershipLimit;
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final ActivityRecorder activity;
 
   public HouseholdSettingsService(
       JdbcTemplate jdbc,
@@ -43,13 +46,15 @@ public class HouseholdSettingsService {
       UserRepository userRepository,
       MembershipExitCleanupService membershipExitCleanupService,
       MembershipNotices notices,
-      HouseholdOwnershipLimit ownershipLimit) {
+      HouseholdOwnershipLimit ownershipLimit,
+      ActivityRecorder activity) {
     this.jdbc = jdbc;
     this.membershipRepository = membershipRepository;
     this.userRepository = userRepository;
     this.membershipExitCleanupService = membershipExitCleanupService;
     this.notices = notices;
     this.ownershipLimit = ownershipLimit;
+    this.activity = activity;
   }
 
   @Transactional(readOnly = true)
@@ -110,15 +115,25 @@ public class HouseholdSettingsService {
     if (!timezone.equals(storedTimezone)) {
       throw new InvalidHouseholdException("Household timezone cannot be changed after creation.");
     }
-    jdbc.update(
-        """
-                UPDATE households SET name=?, description=?, updated_at=?
-                WHERE id=?
+    // Each update below reads the old value in its own statement, with the lock the update takes
+    // anyway, so what is recorded as old is really what was replaced.
+    ActivityDetails details =
+        updated(
+            """
+                UPDATE households h SET name=?, description=?, updated_at=?
+                FROM (SELECT id, name, description FROM households WHERE id=? FOR NO KEY UPDATE) old
+                WHERE h.id=old.id
+                RETURNING old.name, old.description
                 """,
-        name,
-        description,
-        OffsetDateTime.now(ZoneOffset.UTC),
-        householdId);
+            (rs, row) ->
+                ActivityDetails.none()
+                    .change(Field.NAME, rs.getString(1), name)
+                    .change(Field.DESCRIPTION, rs.getString(2), description),
+            name,
+            description,
+            OffsetDateTime.now(ZoneOffset.UTC),
+            householdId);
+    recordSettings(householdId, membership, details);
     return get(householdId, authentication);
   }
 
@@ -139,11 +154,20 @@ public class HouseholdSettingsService {
     if (mode == null) {
       throw new InvalidHouseholdException(ReminderModes.INVALID);
     }
-    jdbc.update(
-        "UPDATE households SET default_reminder_mode=?, updated_at=? WHERE id=?",
-        mode,
-        OffsetDateTime.now(ZoneOffset.UTC),
-        householdId);
+    ActivityDetails details =
+        updated(
+            """
+                UPDATE households h SET default_reminder_mode=?, updated_at=?
+                FROM (SELECT id, default_reminder_mode FROM households WHERE id=?
+                      FOR NO KEY UPDATE) old
+                WHERE h.id=old.id
+                RETURNING old.default_reminder_mode
+                """,
+            (rs, row) -> ActivityDetails.none().change(Field.REMINDERS, rs.getString(1), mode),
+            mode,
+            OffsetDateTime.now(ZoneOffset.UTC),
+            householdId);
+    recordSettings(householdId, membership, details);
     return get(householdId, authentication);
   }
 
@@ -170,18 +194,26 @@ public class HouseholdSettingsService {
     if (request == null || request.enabled() == null) {
       throw new InvalidHouseholdException("Say whether the Wall of Shame is on or off.");
     }
-    jdbc.update(
-        """
-            UPDATE households
-            SET wall_of_shame_enabled=?, updated_at=?,
-                wall_of_shame_changed_at=CASE WHEN wall_of_shame_enabled IS DISTINCT FROM ?
-                                              THEN NOW() ELSE wall_of_shame_changed_at END
-            WHERE id=?
-            """,
-        request.enabled(),
-        OffsetDateTime.now(ZoneOffset.UTC),
-        request.enabled(),
-        householdId);
+    ActivityDetails details =
+        updated(
+            """
+                UPDATE households h
+                SET wall_of_shame_enabled=?, updated_at=?,
+                    wall_of_shame_changed_at=CASE WHEN h.wall_of_shame_enabled IS DISTINCT FROM ?
+                                                  THEN NOW() ELSE h.wall_of_shame_changed_at END
+                FROM (SELECT id, wall_of_shame_enabled FROM households WHERE id=?
+                      FOR NO KEY UPDATE) old
+                WHERE h.id=old.id
+                RETURNING old.wall_of_shame_enabled
+                """,
+            (rs, row) ->
+                ActivityDetails.none()
+                    .change(Field.WALL_OF_SHAME, rs.getBoolean(1), request.enabled()),
+            request.enabled(),
+            OffsetDateTime.now(ZoneOffset.UTC),
+            request.enabled(),
+            householdId);
+    recordSettings(householdId, membership, details);
     return get(householdId, authentication);
   }
 
@@ -228,19 +260,21 @@ public class HouseholdSettingsService {
       membership.setLeftAt(now);
       targetMembership.setRole(HouseholdRole.OWNER);
       membershipRepository.saveAll(java.util.List.of(membership, targetMembership));
+      activity.record(
+          householdId,
+          membership.getUser().getId(),
+          ActivityType.OWNERSHIP_TRANSFERRED,
+          ActivityEntity.HOUSEHOLD_MEMBERSHIP,
+          newOwnerUserId,
+          ActivityDetails.about(newOwnerUserId)
+              .change(Field.OWNER, membership.getUser().getId(), newOwnerUserId));
+      recordLeft(householdId, membership.getUser().getId());
       membershipExitCleanupService.cleanupMembershipExit(householdId, membership.getUser().getId());
       notices.ownerChanged(
           householdId,
           targetMembership.getUser().getId(),
           targetMembership.getUser().getDisplayName(),
           membership.getUser().getId());
-      recordActivityEvent(
-          householdId,
-          membership.getUser().getId(),
-          "OWNERSHIP_TRANSFERRED",
-          "HOUSEHOLD_MEMBERSHIP",
-          targetMembership.getUser().getId(),
-          java.util.Map.of("new_owner_id", targetMembership.getUser().getId().toString()));
       return;
     }
 
@@ -250,14 +284,8 @@ public class HouseholdSettingsService {
     membership.setLeftAt(now);
     membership.setRole(HouseholdRole.MEMBER);
     membershipRepository.save(membership);
+    recordLeft(householdId, membership.getUser().getId());
     membershipExitCleanupService.cleanupMembershipExit(householdId, membership.getUser().getId());
-    recordActivityEvent(
-        householdId,
-        membership.getUser().getId(),
-        "MEMBER_LEFT",
-        "HOUSEHOLD_MEMBERSHIP",
-        membership.getUser().getId(),
-        java.util.Map.of());
   }
 
   @Transactional
@@ -275,39 +303,43 @@ public class HouseholdSettingsService {
     membership.setLeftAt(OffsetDateTime.now(ZoneOffset.UTC));
     membership.setRole(HouseholdRole.MEMBER);
     membershipRepository.save(membership);
+    recordLeft(householdId, userId);
     membershipExitCleanupService.cleanupMembershipExit(householdId, userId, userId, true);
-    recordActivityEvent(
-        householdId, userId, "MEMBER_LEFT", "HOUSEHOLD_MEMBERSHIP", userId, Map.of());
   }
 
-  private void recordActivityEvent(
-      UUID householdId,
-      UUID actorUserId,
-      String eventType,
-      String entityType,
-      UUID entityId,
-      Map<String, String> metadata) {
-    String eventKey =
-        eventType + ":" + householdId + ":" + entityId + ":" + System.currentTimeMillis();
-    String json = "{}";
-    try {
-      json = objectMapper.writeValueAsString(metadata == null ? Map.of() : metadata);
-    } catch (JsonProcessingException ignored) {
-      // ignore and fall back to empty metadata
-    }
-    jdbc.update(
-        """
-                INSERT INTO activity_events (id, household_id, actor_user_id, event_type, entity_type, entity_id, event_key, metadata)
-                VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, CAST(? AS JSONB))
-                ON CONFLICT (event_key) DO NOTHING
-                """,
+  /** Before the clean-up, whose automatic changes it caused. */
+  private void recordLeft(UUID householdId, UUID userId) {
+    activity.record(
         householdId,
-        actorUserId,
-        eventType,
-        entityType,
-        entityId,
-        eventKey,
-        json);
+        userId,
+        ActivityType.MEMBER_LEFT,
+        ActivityEntity.HOUSEHOLD_MEMBERSHIP,
+        userId,
+        ActivityDetails.about(userId));
+  }
+
+  /** One household's update, returning what changed. No row: it was deleted meanwhile. */
+  private ActivityDetails updated(
+      String sql, RowMapper<ActivityDetails> changes, Object... arguments) {
+    return jdbc.query(sql, changes, arguments).stream()
+        .findFirst()
+        .orElseThrow(
+            () ->
+                new HouseholdAccessDeniedException(
+                    "You are not an active member of this household."));
+  }
+
+  private void recordSettings(
+      UUID householdId, HouseholdMembership membership, ActivityDetails details) {
+    if (details.changed()) {
+      activity.record(
+          householdId,
+          membership.getUser().getId(),
+          ActivityType.HOUSEHOLD_SETTINGS_CHANGED,
+          ActivityEntity.HOUSEHOLD,
+          householdId,
+          details);
+    }
   }
 
   private HouseholdMembership activeMembership(UUID householdId, Authentication authentication) {

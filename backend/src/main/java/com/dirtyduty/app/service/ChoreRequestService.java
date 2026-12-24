@@ -1,5 +1,10 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityDetails.Field;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.dto.chore.AssignmentResponse;
 import com.dirtyduty.app.dto.chore.ChoreRequestCreate;
 import com.dirtyduty.app.dto.chore.ChoreRequestListResponse;
@@ -90,16 +95,19 @@ public class ChoreRequestService {
   private final AwayPeriods awayPeriods;
   private final NotificationEventService notifications;
   private final TransactionTemplate separately;
+  private final ActivityRecorder activity;
   private Clock clock = Clock.systemUTC();
 
   public ChoreRequestService(
       JdbcTemplate jdbc,
       AwayPeriods awayPeriods,
       NotificationEventService notifications,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      ActivityRecorder activity) {
     this.jdbc = jdbc;
     this.awayPeriods = awayPeriods;
     this.notifications = notifications;
+    this.activity = activity;
     this.separately = new TransactionTemplate(transactionManager);
     this.separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
@@ -295,6 +303,7 @@ public class ChoreRequestService {
           ps.setObject(15, now);
         });
     Request request = load(id);
+    record(request, ActivityType.REQUEST_SENT, actor.userId());
     sendAsks(request, actor.userId());
     OffsetDateTime headsUp = headsUpAt(expiry, now);
     if (headsUp != null) {
@@ -333,7 +342,7 @@ public class ChoreRequestService {
             ? null
             : occurrence(householdId, request.swapOccurrenceId(), true);
     if (changed(request, occurrence, other)) {
-      close(request, "EXPIRED", null);
+      closeByItself(request);
       throw new DuplicateResourceException(CHANGED);
     }
     if (request.targetId() == null) {
@@ -344,6 +353,7 @@ public class ChoreRequestService {
     } else if (!request.targetId().equals(actor.userId())) {
       throw new HouseholdAccessDeniedException("This request is for someone else.");
     }
+    record(request, ActivityType.REQUEST_ACCEPTED, actor.userId());
     if (SWAP.equals(request.type())) {
       exchange(occurrence, request.requesterId(), actor.userId(), "SWAPPED", actor.userId());
       exchange(other, actor.userId(), request.requesterId(), "SWAPPED", actor.userId());
@@ -383,6 +393,7 @@ public class ChoreRequestService {
         throw new HouseholdAccessDeniedException("This request is for someone else.");
       }
       close(request, "DECLINED", actor.userId());
+      record(request, ActivityType.REQUEST_DECLINED, actor.userId());
       notifyDeclined(request, actor);
       return response(load(request.id()));
     }
@@ -391,11 +402,15 @@ public class ChoreRequestService {
     if (!eligible.contains(actor.userId())) {
       throw new HouseholdAccessDeniedException("You can't take this one.");
     }
-    jdbc.update(
-        "INSERT INTO chore_request_declines (request_id, user_id) VALUES (?, ?)"
-            + " ON CONFLICT DO NOTHING",
-        request.id(),
-        actor.userId());
+    int declined =
+        jdbc.update(
+            "INSERT INTO chore_request_declines (request_id, user_id) VALUES (?, ?)"
+                + " ON CONFLICT DO NOTHING",
+            request.id(),
+            actor.userId());
+    if (declined == 1) {
+      record(request, ActivityType.REQUEST_DECLINED, actor.userId());
+    }
     cancelLiveNotifications(request.id(), actor.userId());
     if (declined(request.id()).containsAll(eligible)) {
       close(request, "DECLINED", actor.userId());
@@ -417,6 +432,7 @@ public class ChoreRequestService {
       throw new DuplicateResourceException(CLOSED);
     }
     close(request, "CANCELLED", actor.userId());
+    record(request, ActivityType.REQUEST_CANCELLED, actor.userId());
     return response(load(request.id()));
   }
 
@@ -435,7 +451,7 @@ public class ChoreRequestService {
               ? null
               : occurrence(householdId, request.swapOccurrenceId(), false);
       if (changed(request, occurrence, other)) {
-        close(request, "EXPIRED", null);
+        closeByItself(request);
         if (!request.requesterId().equals(actorId)) {
           publish(
               "REQUEST_EXPIRED", null, request, variables(request), List.of(request.requesterId()));
@@ -452,6 +468,7 @@ public class ChoreRequestService {
     for (Request request : openRequests(householdId)) {
       if (request.requesterId().equals(userId) || userId.equals(request.targetId())) {
         close(request, "CANCELLED", null);
+        record(request, ActivityType.REQUEST_CANCELLED, null);
       }
     }
     closeChanged(householdId, null);
@@ -492,7 +509,7 @@ public class ChoreRequestService {
     int closed = 0;
     for (Request request : openRequests(householdId)) {
       if (!request.expiresAt().isAfter(now)) {
-        close(request, "EXPIRED", null);
+        closeByItself(request);
         closed++;
       }
     }
@@ -762,6 +779,15 @@ public class ChoreRequestService {
         occurrence.id());
     // The person who handed it on stops getting its reminders now; the scheduler plans the new
     // person's reminders on its next pass.
+    activity.record(
+        occurrence.householdId(),
+        actorId,
+        ActivityType.TURN_REASSIGNED,
+        ActivityEntity.CHORE,
+        occurrence.choreId(),
+        ActivityDetails.titled(occurrence.title())
+            .turn(occurrence.id(), occurrence.scheduledFor(), occurrence.dueAt())
+            .changePeople(Field.PEOPLE, occurrence.people(), people));
     for (String table :
         List.of("notifications", "notification_deliveries", "notification_push_delivery_targets")) {
       cancelRemindersIn(table, occurrence.id(), from);
@@ -800,21 +826,62 @@ public class ChoreRequestService {
     }
   }
 
+  /**
+   * Closes it as EXPIRED and records that, once. A request whose time had run out before its turn
+   * changed (maintenance hadn't come round yet) ran out.
+   */
+  private void closeByItself(Request request) {
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    if (close(request, "EXPIRED", null, now)) {
+      record(
+          request,
+          ActivityType.REQUEST_CLOSED,
+          null,
+          request.expiresAt().isAfter(now)
+              ? ActivityDetails.Reason.TURN_CHANGED
+              : ActivityDetails.Reason.EXPIRED);
+    }
+  }
+
+  private void record(Request request, ActivityType type, UUID actorId) {
+    record(request, type, actorId, null);
+  }
+
+  private void record(
+      Request request, ActivityType type, UUID actorId, ActivityDetails.Reason reason) {
+    Occurrence occurrence = occurrence(request.householdId(), request.occurrenceId(), false);
+    ActivityDetails details =
+        ActivityDetails.titled(occurrence.title())
+            .turn(occurrence.id(), occurrence.scheduledFor(), occurrence.dueAt())
+            .request(request.id(), request.type(), request.requesterId(), request.targetId())
+            .because(reason);
+    if (request.swapOccurrenceId() != null) {
+      Occurrence other = occurrence(request.householdId(), request.swapOccurrenceId(), false);
+      details.swapFor(other.choreId(), other.title(), other.id(), other.scheduledFor());
+    }
+    activity.record(
+        request.householdId(), actorId, type, ActivityEntity.CHORE, occurrence.choreId(), details);
+  }
+
   private void close(Request request, String status, UUID resolvedBy) {
     close(request, status, resolvedBy, OffsetDateTime.now(clock));
   }
 
-  private void close(Request request, String status, UUID resolvedBy, OffsetDateTime resolvedAt) {
-    jdbc.update(
-        """
+  /** Whether this closed it (false when it was closed already). */
+  private boolean close(
+      Request request, String status, UUID resolvedBy, OffsetDateTime resolvedAt) {
+    int closed =
+        jdbc.update(
+            """
             UPDATE chore_requests SET status=?, resolved_at=?, resolved_by_user_id=?
             WHERE id=? AND status='OPEN'
             """,
-        status,
-        resolvedAt,
-        resolvedBy,
-        request.id());
+            status,
+            resolvedAt,
+            resolvedBy,
+            request.id());
     cancelLiveNotifications(request.id(), null);
+    return closed == 1;
   }
 
   /**

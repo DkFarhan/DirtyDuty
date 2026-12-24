@@ -101,6 +101,7 @@ class MonthCloseIntegrationTest {
 
   @AfterEach
   void cleanUp() {
+    jdbc.update("DELETE FROM activity_events WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM chore_completions WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM chore_assignment_assignees WHERE household_id=?", householdId);
     jdbc.update("DELETE FROM chore_assignments WHERE household_id=?", householdId);

@@ -1,5 +1,9 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.dto.household.HouseholdInviteLinkResponse;
 import com.dirtyduty.app.dto.household.HouseholdLinkJoinResponse;
@@ -69,6 +73,8 @@ public class HouseholdInviteLinkService {
   private final MembershipNotices notices;
   private final PersistentAuthRateLimiter rateLimiter;
   private final ProductEvents productEvents;
+  private final ActivityRecorder activity;
+  private final AutomaticTurnChanges turnChanges;
   private final byte[] secret;
   private final String appBaseUrl;
 
@@ -83,6 +89,8 @@ public class HouseholdInviteLinkService {
       MembershipNotices notices,
       PersistentAuthRateLimiter rateLimiter,
       ProductEvents productEvents,
+      ActivityRecorder activity,
+      AutomaticTurnChanges turnChanges,
       @Value("${app.households.invite-link-secret:}") String secret,
       @Value("${app.base-url}") String appBaseUrl) {
     if (secret == null || secret.length() < MIN_SECRET_LENGTH) {
@@ -101,6 +109,8 @@ public class HouseholdInviteLinkService {
     this.notices = notices;
     this.rateLimiter = rateLimiter;
     this.productEvents = productEvents;
+    this.activity = activity;
+    this.turnChanges = turnChanges;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
     this.appBaseUrl =
         appBaseUrl.endsWith("/") ? appBaseUrl.substring(0, appBaseUrl.length() - 1) : appBaseUrl;
@@ -144,6 +154,14 @@ public class HouseholdInviteLinkService {
     String token = deriveToken(householdId, version);
     jdbc.update(
         "UPDATE households SET invite_link_hash=? WHERE id=?", hashToken(token), householdId);
+    // That it was reset, never the link.
+    activity.record(
+        householdId,
+        user.getId(),
+        ActivityType.INVITE_LINK_RESET,
+        ActivityEntity.HOUSEHOLD,
+        householdId,
+        ActivityDetails.none());
     return response(token);
   }
 
@@ -248,23 +266,20 @@ public class HouseholdInviteLinkService {
     // Chores shared with everyone take the new member in now (level), not on the next pass.
     // Anyone whose next turn moved because of that is told (not the person joining).
     householdMembershipRepository.flush();
+    activity.record(
+        householdId,
+        user.getId(),
+        rejoining ? ActivityType.MEMBER_REJOINED : ActivityType.MEMBER_JOINED,
+        ActivityEntity.HOUSEHOLD_MEMBERSHIP,
+        user.getId(),
+        ActivityDetails.about(user.getId()));
     Map<UUID, Map<UUID, MembershipNotices.Turn>> turnsBefore = notices.nextTurns(householdId);
+    Map<UUID, AutomaticTurnChanges.Turn> upcomingBefore = turnChanges.upcoming(householdId);
     occurrenceService.getObject().generateHousehold(householdId);
+    turnChanges.record(householdId, upcomingBefore, ActivityDetails.Reason.MEMBER_JOINED);
     notices.turnsMoved(
         householdId, turnsBefore, notices.nextTurns(householdId), Set.of(user.getId()));
 
-    if (rejoining) {
-      jdbc.update(
-          """
-          INSERT INTO activity_events (id, household_id, actor_user_id, event_type, entity_type, entity_id, event_key)
-          VALUES (gen_random_uuid(), ?, ?, 'MEMBER_REJOINED', 'HOUSEHOLD_MEMBERSHIP', ?, ?)
-          ON CONFLICT (event_key) DO NOTHING
-          """,
-          householdId,
-          user.getId(),
-          user.getId(),
-          "MEMBER_REJOINED:" + householdId + ":" + user.getId() + ":" + System.currentTimeMillis());
-    }
     List<UUID> otherMembers =
         householdMembershipRepository
             .findByHousehold_IdAndStatus(householdId, MembershipStatus.ACTIVE)

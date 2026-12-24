@@ -1,5 +1,10 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.activity.ActivityDetails;
+import com.dirtyduty.app.activity.ActivityDetails.Field;
+import com.dirtyduty.app.activity.ActivityEntity;
+import com.dirtyduty.app.activity.ActivityRecorder;
+import com.dirtyduty.app.activity.ActivityType;
 import com.dirtyduty.app.dto.household.AwayPeriodRequest;
 import com.dirtyduty.app.dto.household.AwayPreviewResponse;
 import com.dirtyduty.app.dto.household.AwayStatusResponse;
@@ -59,6 +64,8 @@ public class AwayModeService {
   private final AwayPeriods awayPeriods;
   private final MembershipNotices notices;
   private final CalendarService calendarService;
+  private final ActivityRecorder activity;
+  private final AutomaticTurnChanges turnChanges;
   private Clock clock = Clock.systemUTC();
 
   public AwayModeService(
@@ -71,7 +78,9 @@ public class AwayModeService {
       NotificationEventService notificationEventService,
       AwayPeriods awayPeriods,
       MembershipNotices notices,
-      CalendarService calendarService) {
+      CalendarService calendarService,
+      ActivityRecorder activity,
+      AutomaticTurnChanges turnChanges) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.occurrenceService = occurrenceService;
@@ -82,6 +91,8 @@ public class AwayModeService {
     this.awayPeriods = awayPeriods;
     this.notices = notices;
     this.calendarService = calendarService;
+    this.activity = activity;
+    this.turnChanges = turnChanges;
   }
 
   /** Tests pin the clock; {@code null} restores the system clock. */
@@ -146,6 +157,7 @@ public class AwayModeService {
               dates.endsOn());
       jdbc.update("UPDATE member_away_periods SET board_post_id=? WHERE id=?", postId, periodId);
     }
+    recordAway(access, ActivityType.AWAY_SET, null, dates);
     replan(access);
     return statusOf(access);
   }
@@ -178,6 +190,9 @@ public class AwayModeService {
           noticeDetails(dates),
           dates.endsOn());
     }
+    if (!dates.equals(existing.dates())) {
+      recordAway(access, ActivityType.AWAY_CHANGED, existing.dates(), dates);
+    }
     replan(access);
     return statusOf(access);
   }
@@ -196,7 +211,19 @@ public class AwayModeService {
     LocalDate yesterday = access.today().minusDays(1);
     if (existing.startsOn().isAfter(yesterday)) {
       remove(existing);
+      recordAway(
+          access,
+          existing.startsOn().isAfter(access.today())
+              ? ActivityType.AWAY_CANCELLED
+              : ActivityType.AWAY_ENDED,
+          existing.dates(),
+          null);
     } else {
+      recordAway(
+          access,
+          ActivityType.AWAY_ENDED,
+          existing.dates(),
+          new Dates(existing.startsOn(), yesterday, existing.untilBack()));
       jdbc.update(
           "UPDATE member_away_periods SET ends_on=?, updated_at=NOW() WHERE id=?",
           yesterday,
@@ -204,7 +231,7 @@ public class AwayModeService {
       if (existing.boardPostId() != null) {
         boardPostService.endAwayNotice(existing.boardPostId(), yesterday);
       }
-      levelReturned(householdId, access.today());
+      levelReturned(householdId, access.today(), existing.id());
     }
     replan(access);
     return statusOf(access);
@@ -223,6 +250,7 @@ public class AwayModeService {
           "Away mode has already started. Use I'm back now instead.");
     }
     remove(existing);
+    recordAway(access, ActivityType.AWAY_CANCELLED, existing.dates(), null);
     replan(access);
   }
 
@@ -248,17 +276,20 @@ public class AwayModeService {
     lockHousehold(householdId);
     ZoneId zone = householdZone(householdId);
     LocalDate today = LocalDate.now(clock.withZone(zone));
-    if (levelReturned(householdId, today)) {
+    if (levelReturned(householdId, today, null)) {
+      Map<UUID, AutomaticTurnChanges.Turn> before = turnChanges.upcoming(householdId);
       occurrenceService.replanForAway(householdId);
+      turnChanges.record(householdId, before, ActivityDetails.Reason.AWAY);
     }
     sendEndingReminders(householdId, zone);
   }
 
   /**
    * Brings every member back from a period that has ended (before {@code today}) level in each
-   * rotation they're in. Returns whether any period was levelled.
+   * rotation they're in. Returns whether any period was levelled. A period that ran out by itself
+   * is recorded as ended here, once; {@code endedByPerson} is the one someone just ended.
    */
-  private boolean levelReturned(UUID householdId, LocalDate today) {
+  private boolean levelReturned(UUID householdId, LocalDate today, UUID endedByPerson) {
     List<AwayPeriods.Period> periods = awayPeriods.household(householdId);
     List<AwayPeriods.Period> returned =
         periods.stream()
@@ -283,9 +314,19 @@ public class AwayModeService {
           scheduleRepository.saveAndFlush(schedule);
         }
       }
-      jdbc.update(
-          "UPDATE member_away_periods SET levelled_at=NOW() WHERE id=? AND levelled_at IS NULL",
-          period.id());
+      int levelled =
+          jdbc.update(
+              "UPDATE member_away_periods SET levelled_at=NOW() WHERE id=? AND levelled_at IS NULL",
+              period.id());
+      if (levelled == 1 && !period.id().equals(endedByPerson)) {
+        activity.record(
+            householdId,
+            null,
+            ActivityType.AWAY_ENDED,
+            ActivityEntity.HOUSEHOLD_MEMBERSHIP,
+            period.userId(),
+            ActivityDetails.about(period.userId()));
+      }
     }
     return true;
   }
@@ -331,11 +372,34 @@ public class AwayModeService {
 
   // ---- Helpers ---------------------------------------------------------------------------------
 
+  /** Null dates: there were none before, or are none now. */
+  private void recordAway(Access access, ActivityType type, Dates from, Dates to) {
+    activity.record(
+        access.householdId(),
+        access.actorId(),
+        type,
+        ActivityEntity.HOUSEHOLD_MEMBERSHIP,
+        access.targetId(),
+        ActivityDetails.about(access.targetId())
+            .change(
+                Field.STARTS_ON,
+                from == null ? null : from.startsOn(),
+                to == null ? null : to.startsOn())
+            .change(
+                Field.ENDS_ON, from == null ? null : from.endsOn(), to == null ? null : to.endsOn())
+            .change(
+                Field.UNTIL_BACK,
+                from == null ? null : from.untilBack(),
+                to == null ? null : to.untilBack()));
+  }
+
   private void replan(Access access) {
     // Every away member's covers, not only this member's: the re-plan can also bring back a turn
     // covered for someone else who is still away.
     Map<UUID, List<MembershipNotices.Cover>> coversBefore = notices.allCovers(access.householdId());
+    Map<UUID, AutomaticTurnChanges.Turn> turnsBefore = turnChanges.upcoming(access.householdId());
     occurrenceService.replanForAway(access.householdId());
+    turnChanges.record(access.householdId(), turnsBefore, ActivityDetails.Reason.AWAY);
     cancelAwayReminders(access.householdId(), access.targetId());
     // Turn notices kept for their return go at the new return morning (or now, if back).
     awayPeriods.rescheduleDeferred(access.householdId(), access.targetId());
@@ -591,7 +655,11 @@ public class AwayModeService {
       LocalDate today) {}
 
   private record Row(
-      UUID id, LocalDate startsOn, LocalDate endsOn, boolean untilBack, UUID boardPostId) {}
+      UUID id, LocalDate startsOn, LocalDate endsOn, boolean untilBack, UUID boardPostId) {
+    Dates dates() {
+      return new Dates(startsOn, endsOn, untilBack);
+    }
+  }
 
   record Dates(LocalDate startsOn, LocalDate endsOn, boolean untilBack) {}
 }
