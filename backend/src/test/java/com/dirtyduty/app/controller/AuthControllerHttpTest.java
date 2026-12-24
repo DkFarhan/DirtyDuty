@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.dirtyduty.app.config.AuthFeatureConfiguration;
 import com.dirtyduty.app.config.SecurityConfig;
 import com.dirtyduty.app.dto.auth.RegisterResponse;
+import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.GlobalExceptionHandler;
 import com.dirtyduty.app.repository.UserRepository;
@@ -48,7 +49,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 class AuthControllerHttpTest {
 
+  private static final java.time.Duration FULL_TIMEOUT = java.time.Duration.ofDays(30);
+
   private AuthService authService;
+  private UserRepository users;
   private AuthFeatureConfiguration authFeatures;
   private AuthenticationManager authenticationManager;
   private GoogleIdentityService googleIdentityService;
@@ -67,6 +71,7 @@ class AuthControllerHttpTest {
   @BeforeEach
   void setUp() {
     authService = org.mockito.Mockito.mock(AuthService.class);
+    users = org.mockito.Mockito.mock(UserRepository.class);
     authFeatures = org.mockito.Mockito.mock(AuthFeatureConfiguration.class);
     authenticationManager = org.mockito.Mockito.mock(AuthenticationManager.class);
     googleIdentityService = org.mockito.Mockito.mock(GoogleIdentityService.class);
@@ -81,7 +86,7 @@ class AuthControllerHttpTest {
             "If your account is eligible for recovery, we'll send instructions to your email.");
     org.mockito.Mockito.doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(2)).get())
         .when(loginProtection)
-        .withAdmissionLock(
+        .attempt(
             org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.<Supplier<?>>any());
@@ -101,7 +106,7 @@ class AuthControllerHttpTest {
             authenticationManager,
             new HttpSessionSecurityContextRepository(),
             sessionAuthenticationStrategy,
-            org.mockito.Mockito.mock(UserRepository.class),
+            users,
             googleIdentityService,
             passwordResetService,
             accountRecoveryService,
@@ -112,7 +117,9 @@ class AuthControllerHttpTest {
             emailVerificationService,
             org.mockito.Mockito.mock(com.dirtyduty.app.analytics.ProductEvents.class),
             new com.dirtyduty.app.analytics.InsightsAccess(""),
-            java.time.Clock.systemUTC());
+            java.time.Clock.systemUTC(),
+            new com.dirtyduty.app.security.SessionCredentials(FULL_TIMEOUT),
+            AuthControllerHttpTest::versionedPrincipal);
     LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
     validator.afterPropertiesSet();
     mockMvc =
@@ -206,8 +213,8 @@ class AuthControllerHttpTest {
         .andExpect(jsonPath("$.emailVerified").value(false))
         .andExpect(jsonPath("$.verificationDeliveryState").value("FAILED"));
 
-    org.mockito.Mockito.verify(authenticationManager)
-        .authenticate(org.mockito.ArgumentMatchers.any(Authentication.class));
+    // The password just saved isn't hashed a second time to sign in.
+    org.mockito.Mockito.verifyNoInteractions(authenticationManager);
   }
 
   @Test
@@ -345,10 +352,7 @@ class AuthControllerHttpTest {
 
     org.mockito.Mockito.verify(authenticationManager)
         .authenticate(org.mockito.ArgumentMatchers.any(Authentication.class));
-    org.mockito.Mockito.verify(loginProtection)
-        .recordFailure(
-            org.mockito.ArgumentMatchers.eq("person@example.com"),
-            org.mockito.ArgumentMatchers.any(String.class));
+    verifyAttempted("person@example.com");
     org.mockito.Mockito.verifyNoInteractions(googleIdentityService);
   }
 
@@ -375,10 +379,7 @@ class AuthControllerHttpTest {
                     org.hamcrest.Matchers.not(
                         org.hamcrest.Matchers.containsString("database unavailable"))));
 
-    org.mockito.Mockito.verify(loginProtection).assertAllowed("person@example.com", "127.0.0.1");
-    org.mockito.Mockito.verify(loginProtection, org.mockito.Mockito.never())
-        .recordFailure(
-            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+    verifyAttempted("person@example.com");
   }
 
   @Test
@@ -388,9 +389,10 @@ class AuthControllerHttpTest {
             new com.dirtyduty.app.exception.LoginTemporarilyThrottledException(
                 "Too many sign-in attempts. Please wait and try again, or reset your password."))
         .when(loginProtection)
-        .assertAllowed(
+        .attempt(
             org.mockito.ArgumentMatchers.eq("person@example.com"),
-            org.mockito.ArgumentMatchers.any(String.class));
+            org.mockito.ArgumentMatchers.any(String.class),
+            org.mockito.ArgumentMatchers.<Supplier<?>>any());
 
     mockMvc
         .perform(
@@ -424,11 +426,57 @@ class AuthControllerHttpTest {
 
     org.mockito.Mockito.verify(googleIdentityService)
         .linkToPasswordAccount("google-subject", "person@example.com");
+    assertThat(session.getMaxInactiveInterval()).isEqualTo((int) FULL_TIMEOUT.toSeconds());
     org.mockito.Mockito.verify(sessionAuthenticationStrategy)
         .onAuthentication(
             org.mockito.ArgumentMatchers.eq(authentication),
             org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any());
+  }
+
+  @Test
+  void signInRegistrationAndRecoveryAllGetTheFullSessionTimeout() throws Exception {
+    String secret = "Pw-" + UUID.randomUUID();
+    User user = new User();
+    user.setId(UUID.randomUUID());
+    user.setEmail("person@example.com");
+    user.setDisplayName("Person");
+    org.mockito.Mockito.when(
+            authService.register(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(new RegisterResponse(user.getId(), "Person", "person@example.com"));
+    org.mockito.Mockito.when(
+            emailVerificationService.completeRecovery(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(user);
+    org.mockito.Mockito.when(users.findByEmailIgnoreCase("person@example.com"))
+        .thenReturn(java.util.Optional.of(user));
+
+    for (var request :
+        java.util.Map.of(
+                "/api/auth/login",
+                "{\"email\":\"person@example.com\",\"password\":\"%s\"}",
+                "/api/auth/register",
+                "{\"displayName\":\"Person\",\"email\":\"person@example.com\",\"password\":\"%s\","
+                    + "\"termsAccepted\":true,\"privacyPolicyAcknowledged\":true}",
+                "/api/auth/email-verification/recovery/complete",
+                "{\"email\":\"person@example.com\",\"code\":\"123456\",\"newPassword\":\"%s\"}")
+            .entrySet()) {
+      MockHttpSession session = new MockHttpSession();
+      mockMvc
+          .perform(
+              post(request.getKey())
+                  .session(session)
+                  .contentType(APPLICATION_JSON)
+                  .content(request.getValue().formatted(secret)))
+          .andExpect(status().is2xxSuccessful());
+      assertThat(session.getMaxInactiveInterval())
+          .as(request.getKey())
+          .isEqualTo((int) FULL_TIMEOUT.toSeconds());
+    }
   }
 
   @Test
@@ -459,6 +507,14 @@ class AuthControllerHttpTest {
         .andExpect(
             org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
                 .string("Location", "/api/auth/oauth2/authorization/google"));
+  }
+
+  private void verifyAttempted(String email) {
+    org.mockito.Mockito.verify(loginProtection)
+        .attempt(
+            org.mockito.ArgumentMatchers.eq(email),
+            org.mockito.ArgumentMatchers.eq("127.0.0.1"),
+            org.mockito.ArgumentMatchers.<Supplier<?>>any());
   }
 
   private MockHttpSession pendingGoogleLinkSession(long createdAt) {

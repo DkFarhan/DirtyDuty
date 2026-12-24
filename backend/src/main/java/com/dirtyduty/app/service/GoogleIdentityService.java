@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
@@ -32,12 +33,17 @@ public class GoogleIdentityService {
   private final UserRepository userRepository;
   private final JdbcTemplate jdbc;
   private final ProductEvents productEvents;
+  private final ApplicationEventPublisher events;
 
   public GoogleIdentityService(
-      UserRepository userRepository, JdbcTemplate jdbc, ProductEvents productEvents) {
+      UserRepository userRepository,
+      JdbcTemplate jdbc,
+      ProductEvents productEvents,
+      ApplicationEventPublisher events) {
     this.userRepository = userRepository;
     this.jdbc = jdbc;
     this.productEvents = productEvents;
+    this.events = events;
   }
 
   @Transactional
@@ -133,6 +139,8 @@ public class GoogleIdentityService {
       userRepository.saveAndFlush(user);
       productEvents.emailVerified(user.getId());
     }
+    events.publishEvent(
+        new AccountSecurityNotice(user.getEmail(), AccountSecurityNotice.Kind.GOOGLE_LINKED));
     return user;
   }
 

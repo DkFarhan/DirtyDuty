@@ -3,6 +3,7 @@ package com.dirtyduty.app.analytics;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.ClientIps;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.Arrays;
@@ -72,7 +73,7 @@ public class ProductEventController {
       throws IOException {
     if (!allowedOrigins.contains(request.getHeader("Origin"))) return;
     if (BeaconGuard.isBot(request.getHeader("User-Agent"))) return;
-    if (!guard.allow(request.getRemoteAddr())) return;
+    if (!guard.allow(ClientIps.of(request))) return;
     // The body is read here, bounded, rather than bound by Spring (which buffers all of it first):
     // an oversized beacon costs at most MAX_BODY_BYTES + 1 bytes, chunked or not.
     if (request.getContentLengthLong() > MAX_BODY_BYTES) return;

@@ -46,9 +46,12 @@ class CaddyfileHeadersTest(unittest.TestCase):
                 block = self.text.split("\n" + site, 1)[1].split("\n}\n", 1)[0]
                 self.assertIn("import security_headers", block)
 
-    def test_proxy_blocks_are_unchanged(self):
+    def test_proxy_blocks_set_the_client_address_headers(self):
         self.assertIn(
-            "    reverse_proxy backend:8080 {\n      header_up X-Forwarded-For {remote_host}\n    }\n",
+            "    reverse_proxy backend:8080 {\n"
+            "      header_up X-Forwarded-For {remote_host}\n"
+            "      header_up -Forwarded\n"
+            "    }\n",
             self.text,
         )
         self.assertIn("    reverse_proxy frontend:3000\n", self.text)

@@ -363,7 +363,12 @@ export type QuickContext = {
   now?: string
   /** The household's level for new chores (E13); Standard when unknown. */
   defaultReminderMode?: ReminderMode
+  /** The saved chore's notes: longer ones from before the limit may stay as they are. */
+  savedNotes?: string | null
 }
+
+/** The most characters the server takes for a chore's notes. */
+export const MAX_NOTES = 2000
 
 function everyone(context: QuickContext) {
   return context.members.map((member) => member.userId)
@@ -1018,6 +1023,11 @@ export function buildQuickRequest(
     }
   }
 
+  const notes = values.description.trim()
+  if (notes.length > MAX_NOTES && notes !== context.savedNotes) {
+    return { error: { field: "more", message: `Notes can be at most ${MAX_NOTES} characters.` } }
+  }
+
   const stepError = stepsError(values.steps)
   if (stepError) return { error: { field: "more", message: stepError } }
 
@@ -1033,7 +1043,7 @@ export function buildQuickRequest(
   return {
     request: {
       title,
-      description: values.description.trim() || null,
+      description: notes || null,
       categoryId: values.categoryId,
       defaultPriority: values.priority,
       difficulty: values.difficulty,

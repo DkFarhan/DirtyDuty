@@ -18,6 +18,7 @@ POST /api/auth/password-reset/confirm
 POST /api/auth/password-reset/request
 GET /api/auth/providers
 POST /api/auth/register
+POST /api/auth/sign-out-others
 POST /api/events
 POST /api/household-links/join
 POST /api/household-links/preview

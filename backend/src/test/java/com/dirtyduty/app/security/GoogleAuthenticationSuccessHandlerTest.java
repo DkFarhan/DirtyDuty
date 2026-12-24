@@ -86,7 +86,11 @@ class GoogleAuthenticationSuccessHandlerTest {
 
     GoogleAuthenticationSuccessHandler handler =
         new GoogleAuthenticationSuccessHandler(
-            identities, userDetailsService, contextRepository, configuration);
+            identities,
+            userDetailsService,
+            contextRepository,
+            configuration,
+            new SessionCredentials(java.time.Duration.ofDays(30)));
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setSession(session);
     MockHttpServletResponse response = new MockHttpServletResponse();
@@ -98,6 +102,7 @@ class GoogleAuthenticationSuccessHandlerTest {
             reauthentication
                 ? "https://dirtyduty.test/?auth=google-reauthenticated&screen=privacy-security"
                 : "https://dirtyduty.test/?auth=google-success");
+    assertThat(session.getMaxInactiveInterval()).isEqualTo(30 * 24 * 60 * 60);
     verify(contextRepository)
         .saveContext(any(), any(HttpServletRequest.class), any(HttpServletResponse.class));
   }

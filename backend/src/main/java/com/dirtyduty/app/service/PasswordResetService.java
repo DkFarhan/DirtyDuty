@@ -13,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -192,26 +193,41 @@ public class PasswordResetService {
     if (newPassword == null || newPassword.length() < 12 || newPassword.length() > 128) {
       return false;
     }
+    Reset reset = tryReset(token, newPassword);
+    // The password was changed between the look and the lock: compare with the new one, once.
+    if (reset == Reset.PASSWORD_CHANGED_MEANWHILE) reset = tryReset(token, newPassword);
+    return reset == Reset.DONE;
+  }
+
+  private enum Reset {
+    DONE,
+    INVALID_LINK,
+    PASSWORD_CHANGED_MEANWHILE
+  }
+
+  private Reset tryReset(String token, String newPassword) {
     LinkCheck check = readOnly.execute(status -> checkLink(token));
     if (check == null) {
-      return false;
+      return Reset.INVALID_LINK;
     }
     if (check.unverified()) {
       transaction.executeWithoutResult(status -> useUpLink(token, check.userId()));
-      return false;
+      return Reset.INVALID_LINK;
     }
-    // Outside the check's transaction: bcrypt shouldn't hold a pooled connection.
+    // Outside the transactions: hashing shouldn't hold a pooled connection.
     if (check.passwordHash() != null
         && passwordEncoder.matches(newPassword, check.passwordHash())) {
       throw new PasswordResetSamePasswordException();
     }
+    String newHash = passwordEncoder.encode(newPassword);
     invalidateSessions(check.email());
-    String changedFor = transaction.execute(status -> resetPassword(token, newPassword));
-    if (changedFor == null) {
-      return false;
+    Reset reset =
+        transaction.execute(status -> resetPassword(token, newHash, check.passwordHash()));
+    if (reset != Reset.DONE) {
+      return reset;
     }
     try {
-      invalidateSessions(changedFor);
+      invalidateSessions(check.email());
     } catch (RuntimeException exception) {
       // No email or link here: sessions were already signed out before the change.
       log.warn(
@@ -219,7 +235,7 @@ public class PasswordResetService {
               + " changed and earlier sessions were signed out before it.",
           exception.getClass().getSimpleName());
     }
-    return true;
+    return Reset.DONE;
   }
 
   /** What the read-only check found: the account to sign out, or an unverified one. */
@@ -271,8 +287,11 @@ public class PasswordResetService {
         userId);
   }
 
-  /** The reset itself, in the caller's transaction. Returns the account's email, or null. */
-  private String resetPassword(String token, String newPassword) {
+  /**
+   * The reset itself, in the caller's transaction. {@code comparedHash} is the password hash the
+   * new password was already found to differ from.
+   */
+  private Reset resetPassword(String token, String newHash, String comparedHash) {
     UUID userId;
     try {
       userId =
@@ -287,7 +306,7 @@ public class PasswordResetService {
               UUID.class,
               tokenHash(token));
     } catch (org.springframework.dao.EmptyResultDataAccessException exception) {
-      return null;
+      return Reset.INVALID_LINK;
     }
 
     User user =
@@ -295,15 +314,14 @@ public class PasswordResetService {
             .findByIdForUpdate(userId)
             .filter(found -> found.getAccountStatus() == AccountStatus.ACTIVE)
             .orElse(null);
-    if (user == null) return null;
+    if (user == null) return Reset.INVALID_LINK;
     if (emailVerificationEnabled && user.getEmailVerifiedAt() == null) {
       useUpLink(token, userId);
-      return null;
+      return Reset.INVALID_LINK;
     }
 
-    if (user.getPasswordHash() != null
-        && passwordEncoder.matches(newPassword, user.getPasswordHash())) {
-      throw new PasswordResetSamePasswordException();
+    if (!Objects.equals(user.getPasswordHash(), comparedHash)) {
+      return Reset.PASSWORD_CHANGED_MEANWHILE;
     }
 
     try {
@@ -321,10 +339,10 @@ public class PasswordResetService {
           tokenHash(token),
           userId);
     } catch (org.springframework.dao.EmptyResultDataAccessException exception) {
-      return null;
+      return Reset.INVALID_LINK;
     }
 
-    user.setPasswordHash(passwordEncoder.encode(newPassword));
+    user.setPasswordHash(newHash);
     userRepository.saveAndFlush(user);
     // Signs out every session stamped before this commits, even if the sign-outs in confirm fail.
     userRepository.bumpCredentialsVersion(userId);
@@ -332,7 +350,9 @@ public class PasswordResetService {
     jdbc.update(
         "UPDATE password_reset_token SET used_at = COALESCE(used_at, NOW()) WHERE user_id = ?",
         userId);
-    return user.getEmail();
+    events.publishEvent(
+        new AccountSecurityNotice(user.getEmail(), AccountSecurityNotice.Kind.PASSWORD_RESET));
+    return Reset.DONE;
   }
 
   public String genericResponse() {

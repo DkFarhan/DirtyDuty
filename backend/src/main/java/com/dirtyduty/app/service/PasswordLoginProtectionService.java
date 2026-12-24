@@ -1,8 +1,11 @@
 package com.dirtyduty.app.service;
 
 import com.dirtyduty.app.exception.LoginTemporarilyThrottledException;
+import com.dirtyduty.app.security.ClientIps;
+import com.dirtyduty.app.security.PasswordHashingGate;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Locale;
@@ -11,8 +14,11 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class PasswordLoginProtectionService {
@@ -20,11 +26,19 @@ public class PasswordLoginProtectionService {
 
   private final JdbcTemplate jdbc;
   private final byte[] secret;
+  private final PasswordHashingGate hashingGate;
+  private final TransactionTemplate transactions;
 
   public PasswordLoginProtectionService(
       JdbcTemplate jdbc,
-      @Value("${app.auth.password-reset.rate-limit-hmac-secret:}") String secret) {
+      @Value("${app.auth.password-reset.rate-limit-hmac-secret:}") String secret,
+      PasswordHashingGate hashingGate,
+      PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
+    this.hashingGate = hashingGate;
+    // Its own transaction even if the caller has one: a counted failure must outlive a rollback.
+    this.transactions = new TransactionTemplate(transactionManager);
+    this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
     if (this.secret.length < 32) {
       throw new IllegalStateException(
@@ -32,23 +46,96 @@ public class PasswordLoginProtectionService {
     }
   }
 
-  @Transactional
-  public <T> T withAdmissionLock(String email, String sourceIp, Supplier<T> authentication) {
+  /**
+   * Checks a password for this account from this address, within the failure limits:
+   *
+   * <ol>
+   *   <li>a turn to hash is taken first, so few attempts are ever in progress;
+   *   <li>a short transaction refuses the attempt if either limit is reached, or else counts it as
+   *       a failure up front. However many arrive together, no more get through than one by one;
+   *   <li>the check runs with no transaction and no pooled connection held;
+   *   <li>if the password was right, another short transaction clears the account's failures and
+   *       takes back the one counted for the address.
+   * </ol>
+   *
+   * <p>The check says a password was wrong with a {@link BadCredentialsException}: the failure then
+   * stays counted. After any other exception no password was judged, so the count is taken back.
+   *
+   * @throws LoginTemporarilyThrottledException when a limit is reached; the check doesn't run
+   */
+  public <T> T attempt(String email, String sourceIp, Supplier<T> check) {
+    return hashingGate.run(
+        () -> {
+          Reservation reservation = transactions.execute(status -> reserve(email, sourceIp));
+          T result;
+          try {
+            result = check.get();
+          } catch (BadCredentialsException wrongPassword) {
+            throw wrongPassword;
+          } catch (RuntimeException | Error notJudged) {
+            try {
+              transactions.executeWithoutResult(
+                  status -> {
+                    takeBack("ACCOUNT", reservation.accountHash(), reservation.account());
+                    takeBack("IP", reservation.ipHash(), reservation.ip());
+                  });
+            } catch (RuntimeException exception) {
+              notJudged.addSuppressed(exception);
+            }
+            throw notJudged;
+          }
+          transactions.executeWithoutResult(
+              status -> {
+                clearAccountFailures(email);
+                takeBack("IP", reservation.ipHash(), reservation.ip());
+              });
+          return result;
+        });
+  }
+
+  /** What counting one attempt wrote, so exactly that can be taken back. */
+  private record Counted(OffsetDateTime windowStartedAt, OffsetDateTime cooldownUntil) {}
+
+  private record Reservation(String accountHash, Counted account, String ipHash, Counted ip) {}
+
+  private Reservation reserve(String email, String sourceIp) {
     long[] lockKeys = {
       admissionLockKey("ACCOUNT", normalizeEmail(email)),
-      admissionLockKey("IP", normalizeIp(sourceIp))
+      admissionLockKey("IP", ClientIps.key(sourceIp))
     };
     Arrays.sort(lockKeys);
     for (long lockKey : lockKeys) {
       jdbc.query(
           "SELECT pg_advisory_xact_lock(?)", (resultSet, rowNumber) -> Boolean.TRUE, lockKey);
     }
-    return authentication.get();
+    assertAllowed(email, sourceIp);
+    return countFailure(email, sourceIp);
+  }
+
+  private void takeBack(String scope, String subjectHash, Counted counted) {
+    jdbc.update(
+        """
+        UPDATE auth_login_failure SET
+            consecutive_failure_count = GREATEST(consecutive_failure_count - 1, 0),
+            window_failure_count = CASE
+                WHEN window_started_at = ? THEN GREATEST(window_failure_count - 1, 0)
+                ELSE window_failure_count
+            END,
+            cooldown_until = CASE
+                WHEN cooldown_until = CAST(? AS TIMESTAMPTZ) THEN NULL
+                ELSE cooldown_until
+            END
+        WHERE scope = ? AND subject_hash = ?
+        """,
+        counted.windowStartedAt(),
+        counted.cooldownUntil(),
+        scope,
+        subjectHash);
   }
 
   public void assertAllowed(String email, String sourceIp) {
     String accountHash = hash("ACCOUNT", normalizeEmail(email));
-    String ipHash = hash("IP", normalizeIp(sourceIp));
+    String ipHash = hash("IP", ClientIps.key(sourceIp));
     Boolean blocked =
         jdbc.queryForObject(
             """
@@ -69,22 +156,35 @@ public class PasswordLoginProtectionService {
     }
   }
 
-  @Transactional
-  public void recordFailure(String email, String sourceIp) {
-    incrementScopeFailure("ACCOUNT", hash("ACCOUNT", normalizeEmail(email)));
-    incrementScopeFailure("IP", hash("IP", normalizeIp(sourceIp)));
-    jdbc.update("DELETE FROM auth_login_failure WHERE updated_at < NOW() - INTERVAL '30 days'");
+  /** Counts one failure. */
+  void recordFailure(String email, String sourceIp) {
+    transactions.executeWithoutResult(status -> countFailure(email, sourceIp));
   }
 
-  @Transactional
+  private Reservation countFailure(String email, String sourceIp) {
+    String accountHash = hash("ACCOUNT", normalizeEmail(email));
+    String ipHash = hash("IP", ClientIps.key(sourceIp));
+    Counted account = incrementScopeFailure("ACCOUNT", accountHash);
+    Counted ip = incrementScopeFailure("IP", ipHash);
+    // Old rows of anyone, skipping any that another attempt is using.
+    jdbc.update(
+        """
+        DELETE FROM auth_login_failure WHERE (scope, subject_hash) IN (
+            SELECT scope, subject_hash FROM auth_login_failure
+            WHERE updated_at < NOW() - INTERVAL '30 days'
+            LIMIT 100 FOR UPDATE SKIP LOCKED)
+        """);
+    return new Reservation(accountHash, account, ipHash, ip);
+  }
+
   public void clearAccountFailures(String email) {
     jdbc.update(
         "DELETE FROM auth_login_failure WHERE scope = 'ACCOUNT' AND subject_hash = ?",
         hash("ACCOUNT", normalizeEmail(email)));
   }
 
-  private void incrementScopeFailure(String scope, String subjectHash) {
-    jdbc.update(
+  private Counted incrementScopeFailure(String scope, String subjectHash) {
+    return jdbc.queryForObject(
         """
         INSERT INTO auth_login_failure(
             scope, subject_hash, consecutive_failure_count, window_started_at,
@@ -152,7 +252,12 @@ public class PasswordLoginProtectionService {
                 ELSE NULL
             END,
             updated_at = NOW()
+        RETURNING window_started_at, cooldown_until
         """,
+        (rs, row) ->
+            new Counted(
+                rs.getObject("window_started_at", OffsetDateTime.class),
+                rs.getObject("cooldown_until", OffsetDateTime.class)),
         scope,
         subjectHash,
         MAX_CONSECUTIVE_FAILURES,
@@ -161,10 +266,6 @@ public class PasswordLoginProtectionService {
 
   private String normalizeEmail(String email) {
     return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
-  }
-
-  private String normalizeIp(String sourceIp) {
-    return sourceIp == null || sourceIp.isBlank() ? "unknown" : sourceIp.trim();
   }
 
   private String hash(String scope, String value) {

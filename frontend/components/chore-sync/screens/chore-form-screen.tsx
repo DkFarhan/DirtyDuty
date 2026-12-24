@@ -38,6 +38,7 @@ import {
   allowsGroups,
   applySuggestion,
   buildQuickRequest,
+  MAX_NOTES,
   initialQuickValues,
   moreLabel,
   oftenLabel,
@@ -349,7 +350,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
 
   const save = async () => {
     if (missingChore || !householdId || !values || savingRef.current) return
-    const result = buildQuickRequest(values, context)
+    const result = buildQuickRequest(values, { ...context, savedNotes: chore?.description })
     if ("error" in result) {
       setFieldError(result.error)
       if (result.error.field === "more") setMoreOpen(true)
@@ -843,6 +844,11 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
           placeholder="Anything helpful, like where the bags are"
           value={values.description}
         />
+        {values.description.length >= MAX_NOTES - 100 && (
+          <span className={styles.counter}>
+            {values.description.length}/{MAX_NOTES}
+          </span>
+        )}
       </label>
       {/* "Ask for a quick check" is hidden (it has no workflow); requiresVerification is kept as it
           is saved, untouched. */}

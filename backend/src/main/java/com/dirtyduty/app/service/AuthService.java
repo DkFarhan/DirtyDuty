@@ -15,19 +15,28 @@ import com.dirtyduty.app.exception.EmailVerificationRateLimitException;
 import com.dirtyduty.app.exception.InvalidCredentialsException;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.security.SessionCredentials;
 import jakarta.persistence.EntityManager;
-import jakarta.transaction.Transactional;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.serializer.support.DeserializingConverter;
+import org.springframework.core.serializer.support.SerializingConverter;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
+  private static final String WRONG_CURRENT_PASSWORD = "Current password is incorrect.";
 
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
@@ -41,6 +50,9 @@ public class AuthService {
   private final MembershipExitCleanupService membershipExitCleanupService;
   private final EntityManager entityManager;
   private final ProductEvents productEvents;
+  private final PasswordRecheckService passwordRecheck;
+  private final ApplicationEventPublisher events;
+  private final TransactionTemplate transactions;
 
   public AuthService(
       UserRepository userRepository,
@@ -54,7 +66,10 @@ public class AuthService {
       PersistentAuthRateLimiter rateLimiter,
       MembershipExitCleanupService membershipExitCleanupService,
       EntityManager entityManager,
-      ProductEvents productEvents) {
+      ProductEvents productEvents,
+      PasswordRecheckService passwordRecheck,
+      ApplicationEventPublisher events,
+      PlatformTransactionManager transactionManager) {
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.jdbcTemplate = jdbcTemplate;
@@ -67,14 +82,16 @@ public class AuthService {
     this.membershipExitCleanupService = membershipExitCleanupService;
     this.entityManager = entityManager;
     this.productEvents = productEvents;
+    this.passwordRecheck = passwordRecheck;
+    this.events = events;
+    this.transactions = new TransactionTemplate(transactionManager);
   }
 
-  @Transactional
   public RegisterResponse register(RegisterRequest request) {
     return register(request, "direct-service:" + request.email());
   }
 
-  @Transactional
+  /** Hashes the password between transactions, so no pooled connection waits for it. */
   public RegisterResponse register(RegisterRequest request, String sourceIp) {
     String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
     String normalizedDisplayName = request.displayName().trim();
@@ -96,11 +113,12 @@ public class AuthService {
       throw new DuplicateResourceException("A user with this email already exists.");
     }
     emailVerificationService.reserveInitialDelivery(normalizedEmail);
+    String passwordHash = passwordEncoder.encode(request.password());
 
     User user = new User();
     user.setDisplayName(normalizedDisplayName);
     user.setEmail(normalizedEmail);
-    user.setPasswordHash(passwordEncoder.encode(request.password()));
+    user.setPasswordHash(passwordHash);
     user.setTimezone("UTC");
     user.setAccountStatus(AccountStatus.ACTIVE);
     user.setEmailVerifiedAt(null);
@@ -110,8 +128,13 @@ public class AuthService {
     legalAcceptanceService.acceptForRegistration(user);
 
     try {
-      User savedUser = userRepository.saveAndFlush(user);
-      productEvents.accountCreated(savedUser.getId(), ProductEvents.METHOD_EMAIL);
+      User savedUser =
+          transactions.execute(
+              status -> {
+                User saved = userRepository.saveAndFlush(user);
+                productEvents.accountCreated(saved.getId(), ProductEvents.METHOD_EMAIL);
+                return saved;
+              });
       return new RegisterResponse(
           savedUser.getId(), savedUser.getDisplayName(), savedUser.getEmail());
     } catch (DataIntegrityViolationException ex) {
@@ -119,40 +142,151 @@ public class AuthService {
     }
   }
 
-  @Transactional
   public void changePassword(String email, String currentPassword, String newPassword) {
-    User user =
+    changePassword(email, currentPassword, newPassword, "direct-service:" + email);
+  }
+
+  /**
+   * The passwords are checked and hashed first, with no transaction open; the change itself then
+   * only goes ahead if the account still has the password that was checked.
+   */
+  public void changePassword(
+      String email, String currentPassword, String newPassword, String sourceIp) {
+    User checked =
         userRepository
-            .findByEmailIgnoreCaseForUpdate(email)
+            .findByEmailIgnoreCase(email)
             .orElseThrow(() -> new InvalidCredentialsException("Your account could not be found."));
-
-    requireActive(user);
-    if (user.getPasswordHash() == null
-        || currentPassword == null
-        || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
-      throw new InvalidCredentialsException("Current password is incorrect.");
+    requireActive(checked);
+    String checkedHash = checked.getPasswordHash();
+    if (!passwordRecheck.matches(email, sourceIp, currentPassword, checkedHash)) {
+      throw new InvalidCredentialsException(WRONG_CURRENT_PASSWORD);
     }
-
     if (newPassword == null || newPassword.length() < 12 || newPassword.length() > 128) {
       throw new InvalidCredentialsException("Password must be between 12 and 128 characters.");
     }
-    if (user.getPasswordHash() != null
-        && passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+    // The current password was just checked, so this compares the two as typed.
+    if (newPassword.equals(currentPassword)) {
       throw new InvalidCredentialsException(
           "New password must be different from your current password.");
     }
+    String newHash = passwordEncoder.encode(newPassword);
 
-    user.setPasswordHash(passwordEncoder.encode(newPassword));
-    userRepository.saveAndFlush(user);
-    // Signs out every session; the deletes below are cleanup.
-    userRepository.bumpCredentialsVersion(user.getId());
-    loginProtection.clearAccountFailures(user.getEmail());
-    invalidateAllSessionsForUser(email);
+    transactions.executeWithoutResult(
+        status -> {
+          User user =
+              userRepository
+                  .findByIdForUpdate(checked.getId())
+                  .orElseThrow(
+                      () -> new InvalidCredentialsException("Your account could not be found."));
+          requireActive(user);
+          if (!checkedHash.equals(user.getPasswordHash())) {
+            throw new InvalidCredentialsException(WRONG_CURRENT_PASSWORD);
+          }
+          user.setPasswordHash(newHash);
+          userRepository.saveAndFlush(user);
+          // Signs out every session; the deletes below are cleanup.
+          userRepository.bumpCredentialsVersion(user.getId());
+          loginProtection.clearAccountFailures(user.getEmail());
+          invalidateAllSessionsForUser(email);
+          events.publishEvent(
+              new AccountSecurityNotice(
+                  user.getEmail(), AccountSecurityNotice.Kind.PASSWORD_CHANGED));
+        });
   }
 
-  @Transactional
+  /**
+   * Signs out every session of the account but this one. The version is raised and this session
+   * re-stamped in one transaction, so no request ever finds one without the other (see
+   * CredentialsVersionFilter). The stamp is written to the stored session directly: Spring Session
+   * would save it in a separate transaction, after this one.
+   *
+   * <p>If this session's stored stamp is no longer current (e.g. the password has just changed), it
+   * is itself signed out.
+   */
+  public void signOutOtherDevices(String email, String sessionId) {
+    transactions.executeWithoutResult(
+        status -> {
+          User user =
+              userRepository
+                  .findByEmailIgnoreCaseForUpdate(email)
+                  .filter(found -> found.getAccountStatus() == AccountStatus.ACTIVE)
+                  .filter(found -> found.getCredentialsVersion() == storedStamp(sessionId))
+                  .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+          byte[] newStamp = new SerializingConverter().convert(user.getCredentialsVersion() + 1);
+          userRepository.bumpCredentialsVersion(user.getId());
+          int stamped =
+              jdbcTemplate.update(
+                  """
+                  INSERT INTO spring_session_attributes(
+                      session_primary_id, attribute_name, attribute_bytes)
+                  SELECT primary_id, ?, ? FROM spring_session WHERE session_id = ?
+                  ON CONFLICT (session_primary_id, attribute_name)
+                  DO UPDATE SET attribute_bytes = EXCLUDED.attribute_bytes
+                  """,
+                  SessionCredentials.VERSION_ATTRIBUTE,
+                  newStamp,
+                  sessionId);
+          if (stamped == 0) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+          // Attributes go with their session (ON DELETE CASCADE).
+          jdbcTemplate.update(
+              "DELETE FROM spring_session WHERE principal_name = ? AND session_id <> ?",
+              email,
+              sessionId);
+        });
+  }
+
+  /** Read from the store: another request of this session may have re-stamped it meanwhile. */
+  private long storedStamp(String sessionId) {
+    return jdbcTemplate
+        .query(
+            """
+            SELECT a.attribute_bytes FROM spring_session_attributes a
+            JOIN spring_session s ON s.primary_id = a.session_primary_id
+            WHERE s.session_id = ? AND a.attribute_name = ?
+            """,
+            (rs, row) ->
+                SessionCredentials.stampedVersion(
+                    new DeserializingConverter().convert(rs.getBytes(1))),
+            sessionId,
+            SessionCredentials.VERSION_ATTRIBUTE)
+        .stream()
+        .findFirst()
+        .orElse(0L);
+  }
+
   public void deleteAccount(
       String email, String password, String emailConfirmation, boolean recentlyReauthenticated) {
+    deleteAccount(
+        email, password, emailConfirmation, recentlyReauthenticated, "direct-service:" + email);
+  }
+
+  /** The password is checked first, before any household or user row is locked. */
+  public void deleteAccount(
+      String email,
+      String password,
+      String emailConfirmation,
+      boolean recentlyReauthenticated,
+      String sourceIp) {
+    User checked =
+        userRepository
+            .findByEmailIgnoreCase(email)
+            .orElseThrow(() -> new InvalidCredentialsException("Your account could not be found."));
+    requireActive(checked);
+    String checkedHash = checked.getPasswordHash();
+    if (checkedHash == null) {
+      if (!recentlyReauthenticated) {
+        throw new InvalidCredentialsException("Recent Google reauthentication is required.");
+      }
+    } else if (!passwordRecheck.matches(email, sourceIp, password, checkedHash)) {
+      throw new InvalidCredentialsException("Password is incorrect.");
+    }
+    String unusableHash = passwordEncoder.encode(UUID.randomUUID().toString());
+    transactions.executeWithoutResult(
+        status -> deleteCheckedAccount(email, checkedHash, emailConfirmation, unusableHash));
+  }
+
+  private void deleteCheckedAccount(
+      String email, String checkedHash, String emailConfirmation, String unusableHash) {
     User user =
         userRepository
             .findByEmailIgnoreCase(email)
@@ -184,11 +318,8 @@ public class AuthService {
         user.getId());
     entityManager.refresh(user);
     requireActive(user);
-    if (user.getPasswordHash() == null) {
-      if (!recentlyReauthenticated) {
-        throw new InvalidCredentialsException("Recent Google reauthentication is required.");
-      }
-    } else if (password == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
+    // Changed since it was checked: what was checked no longer proves anything.
+    if (!Objects.equals(checkedHash, user.getPasswordHash())) {
       throw new InvalidCredentialsException("Password is incorrect.");
     }
 
@@ -266,16 +397,11 @@ public class AuthService {
     user.setDisplayName("Deleted User");
     user.setAvatarUrl(null);
     user.setTimezone("UTC");
-    user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+    user.setPasswordHash(unusableHash);
     user.setAccountStatus(AccountStatus.DELETED);
     user.setEmailVerifiedAt(null);
     userRepository.saveAndFlush(user);
     userRepository.bumpCredentialsVersion(user.getId());
-  }
-
-  @Transactional
-  public void deleteAccount(String email, String password, String emailConfirmation) {
-    deleteAccount(email, password, emailConfirmation, false);
   }
 
   private void requireActive(User user) {

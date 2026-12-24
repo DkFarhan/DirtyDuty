@@ -216,6 +216,34 @@ describe("auth API client", () => {
     expect(fetchMock.mock.calls[3][1].headers.get("X-CSRF-TOKEN")).toBe("new-token")
   })
 
+  it("fetches a new CSRF token and retries once when the server says the token is out of date", async () => {
+    const json = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      })
+    const outdated = () => json(403, { status: 403, code: "CSRF_TOKEN_INVALID" })
+    fetchMock
+      .mockResolvedValueOnce(json(200, { token: "old-token", headerName: "X-CSRF-TOKEN" }))
+      .mockResolvedValueOnce(outdated())
+      .mockResolvedValueOnce(json(200, { token: "new-token", headerName: "X-CSRF-TOKEN" }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await api.post("/api/auth/login", { email: "user@example.com" })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(fetchMock.mock.calls[3][0]).toContain("/api/auth/login")
+    expect(fetchMock.mock.calls[3][1].headers.get("X-CSRF-TOKEN")).toBe("new-token")
+    expect(fetchMock.mock.calls[3][1].body).toBe(fetchMock.mock.calls[1][1].body)
+
+    // Only once: a second refusal is reported.
+    fetchMock
+      .mockResolvedValueOnce(outdated())
+      .mockResolvedValueOnce(json(200, { token: "newer-token", headerName: "X-CSRF-TOKEN" }))
+      .mockResolvedValueOnce(outdated())
+    await expect(api.post("/api/auth/login", {})).rejects.toMatchObject({ kind: "forbidden" })
+    expect(fetchMock).toHaveBeenCalledTimes(7)
+  })
+
   it("normalizes duplicate and validation responses without exposing backend internals", async () => {
     fetchMock
       .mockResolvedValueOnce(

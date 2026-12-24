@@ -37,14 +37,20 @@ public class BeaconGuard {
 
   /** True when this request may be recorded: under the IP's limit for the current minute. */
   public boolean allow(String ip) {
+    return allow(ip, false);
+  }
+
+  /**
+   * As above; {@code whenFull} is the answer for a new address once {@link #MAX_TRACKED} are held.
+   * Beacons are dropped then, but requests people need to sign in are let through.
+   */
+  public boolean allow(String ip, boolean whenFull) {
     long now = clock.millis();
     long windowStart = now - (now % WINDOW_MILLIS);
     sweep(windowStart);
-    if (windows.size() > MAX_TRACKED) {
-      // Still full of this minute's addresses: refuse rather than grow without bound.
-      if (windows.size() > MAX_TRACKED) return false;
-    }
     String key = ip == null ? "" : ip;
+    // Still full of this minute's addresses: don't grow without bound.
+    if (windows.size() > MAX_TRACKED && !(whenFull && windows.containsKey(key))) return whenFull;
     Window window =
         windows.compute(
             key,

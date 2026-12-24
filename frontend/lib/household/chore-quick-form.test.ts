@@ -558,6 +558,19 @@ describe("editing", () => {
     },
   })
 
+  it("limits notes to 2000 characters, but keeps longer ones saved before", () => {
+    const { values } = valuesFromChore(chore({}), context)
+    const long = "x".repeat(2001)
+    const error = { field: "more", message: "Notes can be at most 2000 characters." }
+    expect(buildQuickRequest({ ...values, description: long }, context)).toEqual({ error })
+    expect(
+      buildQuickRequest({ ...values, description: long }, { ...context, savedNotes: long }),
+    ).toMatchObject({ request: { description: long } })
+    expect(
+      buildQuickRequest({ ...values, description: `${long}y` }, { ...context, savedNotes: long }),
+    ).toEqual({ error })
+  })
+
   it("prefills a simple weekly chore and sends it back unchanged", () => {
     const { values } = valuesFromChore(chore({}), context)
     expect(values).toMatchObject({ often: "WEEKLY", anchorWeekday: "MO", dueTime: "19:30" })

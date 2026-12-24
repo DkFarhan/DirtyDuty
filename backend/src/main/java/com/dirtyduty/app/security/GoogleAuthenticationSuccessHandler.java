@@ -25,16 +25,19 @@ public class GoogleAuthenticationSuccessHandler implements AuthenticationSuccess
   private final UserDetailsService userDetailsService;
   private final SecurityContextRepository contextRepository;
   private final AuthFeatureConfiguration configuration;
+  private final SessionCredentials sessionCredentials;
 
   public GoogleAuthenticationSuccessHandler(
       GoogleIdentityService identities,
       UserDetailsService userDetailsService,
       SecurityContextRepository contextRepository,
-      AuthFeatureConfiguration configuration) {
+      AuthFeatureConfiguration configuration,
+      SessionCredentials sessionCredentials) {
     this.identities = identities;
     this.userDetailsService = userDetailsService;
     this.contextRepository = contextRepository;
     this.configuration = configuration;
+    this.sessionCredentials = sessionCredentials;
   }
 
   @Override
@@ -122,7 +125,7 @@ public class GoogleAuthenticationSuccessHandler implements AuthenticationSuccess
     Authentication dirtyDutyAuthentication =
         org.springframework.security.authentication.UsernamePasswordAuthenticationToken
             .authenticated(details, null, details.getAuthorities());
-    SessionCredentials.signIn(dirtyDutyAuthentication, contextRepository, request, response);
+    sessionCredentials.signIn(dirtyDutyAuthentication, contextRepository, request, response);
   }
 
   private boolean isReauthReturnScreen(String screen) {
