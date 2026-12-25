@@ -315,6 +315,26 @@ class AgeCheckIntegrationTest {
   }
 
   @Test
+  void aLockedAccountGetsNoMorePushes() throws Exception {
+    User user = existingUser(secret());
+    User other = existingUser(secret());
+    for (User person : List.of(user, other)) {
+      jdbc.update(
+          "INSERT INTO push_subscriptions (user_id, endpoint, public_key, auth_secret)"
+              + " VALUES (?, ?, 'public', ?)",
+          person.getId(),
+          "https://push.example.test/" + person.getId(),
+          secret());
+    }
+
+    signedIn(user).accept(CHILD);
+
+    String active = "SELECT COUNT(*) FROM push_subscriptions WHERE user_id=? AND active";
+    assertThat(count(active, user.getId())).isZero();
+    assertThat(count(active, other.getId())).isEqualTo(1);
+  }
+
+  @Test
   void aHouseholdCannotBeHandedToALockedAccount() throws Exception {
     User owner = existingUser(secret());
     UUID household = household(owner);

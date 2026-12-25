@@ -125,6 +125,11 @@ public class LegalAcceptanceService {
     }
     user.setAgeRefusedAt(now());
     userRepository.saveAndFlush(user);
+    // Their devices stop getting household pushes too, which the locked screen can't hold back.
+    entityManager
+        .createNativeQuery("UPDATE push_subscriptions SET active=FALSE WHERE user_id=:user")
+        .setParameter("user", user.getId())
+        .executeUpdate();
     return new Result.Locked();
   }
 
