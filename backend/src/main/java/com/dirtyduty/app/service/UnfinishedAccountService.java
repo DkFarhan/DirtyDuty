@@ -89,4 +89,54 @@ public class UnfinishedAccountService {
     jdbc.update("DELETE FROM users WHERE id=?", userId);
     return true;
   }
+
+  /**
+   * Nightly: unfinished Google accounts more than 30 days old, each in its own short transaction.
+   * The row is locked first and everything is checked again under the lock, so someone finishing
+   * right now either keeps the account or finds it gone. Returns how many were deleted; one that
+   * fails is tried again the next night, and the first failure is thrown once the rest are done.
+   */
+  public int deleteAbandoned() {
+    OffsetDateTime cutoff = OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);
+    OffsetDateTime createdBefore = cutoff.minus(KEPT);
+    List<UUID> candidates =
+        jdbc.queryForList(
+            "SELECT u.id FROM users u WHERE u.created_at < ? AND "
+                + GOOGLE_ONLY
+                + " AND "
+                + UNFINISHED
+                + " ORDER BY u.id",
+            UUID.class,
+            createdBefore);
+    int deleted = 0;
+    RuntimeException failure = null;
+    for (UUID userId : candidates) {
+      try {
+        if (deleteIfStillAbandoned(userId)) deleted++;
+      } catch (RuntimeException exception) {
+        if (failure == null) failure = exception;
+      }
+    }
+    if (failure != null) throw failure;
+    return deleted;
+  }
+
+  private boolean deleteIfStillAbandoned(UUID userId) {
+    return Boolean.TRUE.equals(
+        transactions.execute(
+            status -> {
+              List<UUID> locked =
+                  jdbc.queryForList(
+                      "SELECT u.id FROM users u WHERE u.id=? FOR UPDATE", UUID.class, userId);
+              return !locked.isEmpty() && isGoogleOnly(userId) && deleteIfUnfinished(userId);
+            }));
+  }
+
+  private boolean isGoogleOnly(UUID userId) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM users u WHERE u.id=? AND " + GOOGLE_ONLY + ")",
+            Boolean.class,
+            userId));
+  }
 }

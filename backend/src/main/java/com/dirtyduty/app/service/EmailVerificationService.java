@@ -8,7 +8,6 @@ import com.dirtyduty.app.exception.EmailVerificationInvalidCodeException;
 import com.dirtyduty.app.exception.EmailVerificationRateLimitException;
 import com.dirtyduty.app.exception.EmailVerificationUnavailableException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
-import com.dirtyduty.app.ops.OpsSignals;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.repository.UserSessionState;
 import com.dirtyduty.app.security.ClientIps;
@@ -30,7 +29,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -321,12 +319,8 @@ public class EmailVerificationService {
         });
   }
 
-  @Scheduled(cron = "${app.auth.email-verification.cleanup-cron:0 20 3 * * *}")
+  /** Part of the nightly {@link AccountCleanupJob}. */
   public void cleanupExpiredCodesAndAbandonedRegistrations() {
-    OpsSignals.shared().track(OpsSignals.Job.ACCOUNT_RETENTION, this::cleanUp);
-  }
-
-  private void cleanUp() {
     transactions.executeWithoutResult(
         transaction -> {
           jdbc.update(
