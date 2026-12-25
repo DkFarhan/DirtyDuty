@@ -330,6 +330,18 @@ describe("AuthProvider", () => {
     },
   )
 
+  it("doesn't bring back an account whose session ended while it was being checked", async () => {
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path !== "/api/auth/me") return { google: false, passwordReset: false }
+      vi.mocked(currentAuthGeneration).mockReturnValue(1)
+      return user
+    })
+    renderAuth()
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"))
+    expect(screen.getByTestId("authenticated").textContent).toBe("false")
+    vi.mocked(currentAuthGeneration).mockReturnValue(0)
+  })
+
   it("shows the review of the account that is signed in now when it isn't the one asked", async () => {
     vi.mocked(api.get)
       .mockResolvedValueOnce(user)

@@ -252,6 +252,7 @@ public class HouseholdSettingsService {
       membershipExitCleanupService.lockExistingUsers(
           java.util.List.of(membership.getUser().getId(), newOwnerUserId));
       ownershipLimit.requireRoomToReceive(newOwnerUserId);
+      membershipExitCleanupService.requireAbleToOwn(newOwnerUserId);
 
       membershipExitCleanupService.recordExit(
           membership.getUser().getId(), householdId, MembershipStatus.LEFT, now);

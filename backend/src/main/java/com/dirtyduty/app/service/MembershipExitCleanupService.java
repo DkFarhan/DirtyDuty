@@ -278,7 +278,8 @@ public class MembershipExitCleanupService {
     // A day's thanks have many senders and so no actor: theirs are the pushes worded after a
     // thanks of theirs (the first one of a day makes the row, a moment later). "Sam, Maya and 2
     // more"
-    // names the first two only, so it is left alone for anyone who thanked after them.
+    // names the first two only (from four senders on, which the title counts), so it is left alone
+    // for anyone who thanked after them.
     rename(
         """
         SELECT n.id, n.type, n.title, n.message FROM notifications n
@@ -290,7 +291,7 @@ public class MembershipExitCleanupService {
                 AND t.recipient_user_id=n.recipient_user_id
                 AND t.created_at >= n.created_at - INTERVAL '1 minute'
                 AND t.created_at <= COALESCE(n.sent_at, n.scheduled_at, n.created_at)
-                AND (n.message !~ ' and [0-9]+ more(, for |[.] See who on Home[.]$)'
+                AND (n.title !~ '^([4-9]|[0-9]{2,}) people thanked you'
                      OR 2 > (
                          SELECT COUNT(DISTINCT o.sender_user_id) FROM thanks o
                          WHERE o.household_id=t.household_id

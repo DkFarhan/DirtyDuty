@@ -125,6 +125,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const generation = currentAuthGeneration()
     try {
       const currentUser = await api.get<AuthUser>("/api/auth/me")
+      // Signed out, or in again, while this was on its way: it describes the session before that.
+      if (generation !== currentAuthGeneration()) return null
       setUser(currentUser)
       if (currentUser.emailVerified) setEmailVerificationStatus(null)
       setAuthError(null)

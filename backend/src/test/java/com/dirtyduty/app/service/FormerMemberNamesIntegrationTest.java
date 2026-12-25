@@ -32,6 +32,7 @@ class FormerMemberNamesIntegrationTest {
   @Autowired private AuthService authService;
   @Autowired private HouseholdSettingsService settingsService;
   @Autowired private ProfileService profiles;
+  @Autowired private com.dirtyduty.app.progress.ThanksPushService thanksPush;
 
   private final List<UUID> userIds = new ArrayList<>();
   private UUID household;
@@ -63,6 +64,7 @@ class FormerMemberNamesIntegrationTest {
         household);
     jdbc.update("DELETE FROM notification_events WHERE household_id=?", household);
     jdbc.update("DELETE FROM activity_events WHERE household_id=?", household);
+    jdbc.update("DELETE FROM thanks_push_days WHERE household_id=?", household);
     jdbc.update("DELETE FROM thanks WHERE household_id=?", household);
     jdbc.update("DELETE FROM household_memberships WHERE household_id=?", household);
     jdbc.update("DELETE FROM households WHERE id=?", household);
@@ -150,6 +152,45 @@ class FormerMemberNamesIntegrationTest {
 
     settingsService.leave(household, null, auth(samLee));
     assertThat(words(thanks)).endsWith("|Former member, Sam Roy and 2 more. See who on Home.");
+  }
+
+  /** Three senders are all named; the chore's own words don't make it "... and 2 more". */
+  @Test
+  void aThirdSenderIsClearedWhateverTheChoreIsCalled() {
+    thanksFrom(samRoy, "earlier");
+    UUID kim = user("Kim Moss");
+    member(kim, "MEMBER");
+    thanksFrom(kim, "earlier");
+    UUID thanks =
+        thanksFrom(samLee, "Sam Roy, Kim Moss and Sam Lee, for Apples and 2 more, for tea");
+    jdbc.update("UPDATE notifications SET title='3 people thanked you today' WHERE id=?", thanks);
+
+    settingsService.leave(household, null, auth(samLee));
+
+    assertThat(words(thanks))
+        .endsWith("|Sam Roy, Kim Moss and Former member, for Apples and 2 more, for tea");
+  }
+
+  /** A push that is sent again is worded again, from the thanks as they are then. */
+  @Test
+  void aRetriedThanksPushDoesNotNameSomeoneWhoLeft() {
+    thanksFrom(samLee, "earlier");
+    thanksFrom(samRoy, "earlier");
+    UUID day =
+        jdbc.queryForObject(
+            """
+            INSERT INTO thanks_push_days (user_id, local_date, household_id, send_at)
+            VALUES (?, (NOW() AT TIME ZONE 'UTC')::date, ?, NOW()) RETURNING id
+            """,
+            UUID.class,
+            owner,
+            household);
+    assertThat(thanksPush.compose(day).orElseThrow().message()).startsWith("Sam Lee and Sam Roy");
+
+    settingsService.leave(household, null, auth(samLee));
+
+    assertThat(thanksPush.compose(day).orElseThrow().message())
+        .startsWith("Former member and Sam Roy");
   }
 
   @Test

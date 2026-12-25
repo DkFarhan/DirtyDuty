@@ -2,6 +2,7 @@ package com.dirtyduty.app.progress;
 
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
+import com.dirtyduty.app.service.MemberNames;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -155,7 +156,13 @@ public class ThanksPushService {
     List<String> stickers = new ArrayList<>();
     jdbc.query(
         """
-            SELECT t.sender_user_id, u.display_name, t.sticker_key,
+            SELECT t.sender_user_id,
+                   -- Worded again for each retry, so someone who left meanwhile isn't named again.
+                   CASE WHEN EXISTS (SELECT 1 FROM household_memberships m
+                                     WHERE m.household_id=t.household_id
+                                       AND m.user_id=t.sender_user_id AND m.status='ACTIVE')
+                       THEN u.display_name ELSE ? END AS display_name,
+                   t.sticker_key,
                    CASE t.source_type
                        WHEN 'COMPLETION' THEN (SELECT a.title_snapshot FROM chore_completions c
                                                JOIN chore_assignments a ON a.id=c.assignment_id
@@ -176,6 +183,7 @@ public class ThanksPushService {
           }
           stickers.add(rs.getString("sticker_key"));
         },
+        MemberNames.FORMER_MEMBER,
         day.get("user_id"),
         day.get("household_id"),
         from.atOffset(ZoneOffset.UTC),

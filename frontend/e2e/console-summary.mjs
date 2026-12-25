@@ -17,9 +17,12 @@ for (const entry of entries.filter((e) => e.kind === "csp")) {
 // which Chrome logs as a failed resource. That one is expected.
 const signedOutCheck = (e) =>
   e.kind === "error" && /status of 401/.test(e.text) && /\/api\/auth\/me$/.test(e.url)
-// Someone under 13 is refused an account with a 403, which Chrome logs the same way.
+// The under-13 test is refused an account with a 403, which Chrome logs the same way.
 const ageRefusal = (e) =>
-  e.kind === "error" && /status of 403/.test(e.text) && /\/api\/auth\/register$/.test(e.url)
+  /^someone under 13\b/.test(e.test) &&
+  e.kind === "error" &&
+  /status of 403/.test(e.text) &&
+  /\/api\/auth\/register$/.test(e.url)
 const expected = entries.filter(signedOutCheck)
 const refusals = entries.filter(ageRefusal)
 const errors = entries.filter((e) => e.kind !== "csp" && !signedOutCheck(e) && !ageRefusal(e))

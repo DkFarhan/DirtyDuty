@@ -334,6 +334,13 @@ class AgeCheckIntegrationTest {
 
     assertThat(response.getStatus()).isEqualTo(400);
     assertThat(response.getContentAsString()).contains("can't take over the household");
+    // Nor by handing it on while leaving.
+    MockHttpServletResponse leaving =
+        browser.post(
+            "/api/households/" + household + "/leave",
+            json.writeValueAsString(Map.of("newOwnerUserId", member.getId().toString())));
+    assertThat(leaving.getStatus()).isEqualTo(400);
+    assertThat(leaving.getContentAsString()).contains("can't take over the household");
     assertThat(
             jdbc.queryForObject(
                 "SELECT user_id FROM household_memberships WHERE household_id=? AND role='OWNER'",
