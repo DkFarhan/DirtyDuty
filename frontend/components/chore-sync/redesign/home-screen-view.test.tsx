@@ -52,6 +52,23 @@ function renderHome({
 describe("HomeScreenView", () => {
   afterEach(cleanup)
 
+  it.each(["loading", "error"] as const)(
+    "says nothing about the week while it doesn't know: %s",
+    (status) => {
+      const onRetry = vi.fn()
+      renderHome({ onRetry, viewModel: { ...homePreviewFixture, status } })
+      expect(document.querySelector(`.${styles.personalStats}`)).toBeNull()
+      expect(screen.queryByRole("region", { name: "Household weekly progress" })).toBeNull()
+      if (status === "loading") {
+        expect(screen.getByRole("status", { name: "Loading home overview" })).toBeTruthy()
+      } else {
+        expect(screen.getByRole("alert")).toBeTruthy()
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+        expect(onRetry).toHaveBeenCalledOnce()
+      }
+    },
+  )
+
   it("shows the week's counts as plain numbers, without zero padding", () => {
     renderHome({
       viewModel: {
