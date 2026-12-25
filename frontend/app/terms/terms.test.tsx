@@ -24,14 +24,15 @@ describe("Terms of Service page", () => {
     expect(
       screen.getByRole("heading", { name: "DirtyDuty Terms of Service", level: 1 }),
     ).toBeTruthy()
-    expect(screen.getByText("Effective date: October 16, 2026")).toBeTruthy()
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(20)
-    expect(screen.getByRole("heading", { name: "20. Contact" })).toBeTruthy()
+    expect(screen.getByText("Effective date: December 26, 2026")).toBeTruthy()
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(19)
+    expect(screen.getByRole("heading", { name: "18. Contact" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Privacy Policy" }).getAttribute("href")).toBe(
       "/privacy",
     )
-    expect(screen.getByRole("link", { name: "support@dirtyduty.test" }).getAttribute("href")).toBe(
-      "mailto:support@dirtyduty.test",
+    const contacts = screen.getAllByRole("link", { name: "support@dirtyduty.test" })
+    expect(contacts.map((link) => link.getAttribute("href"))).toEqual(
+      Array(5).fill("mailto:support@dirtyduty.test"),
     )
     await waitFor(() => {
       expect(screen.getByRole("link", { name: "Back to DirtyDuty" }).getAttribute("href")).toBe("/")
@@ -43,13 +44,24 @@ describe("Terms of Service page", () => {
     render(<TermsPage />)
 
     const links = screen.getByRole("navigation", { name: "On this page" }).querySelectorAll("a")
-    expect(links).toHaveLength(20)
+    expect(links).toHaveLength(19)
     expect(
       Array.from(links).every((link) => {
         const id = link.getAttribute("href")?.slice(1)
         return id !== undefined && document.getElementById(id) !== null
       }),
     ).toBe(true)
+  })
+
+  it("still reads properly without a support address", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "")
+    render(<TermsPage />)
+
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull()
+    const text = document.querySelector("article")!.textContent!
+    expect(text).toContain("report it privately to our support address. Don’t access")
+    expect(text).toContain("write to our support address and we will review it")
+    expect(text).toContain("please write to our support address first")
   })
 
   it("returns to Privacy & Security when opened from that screen", async () => {

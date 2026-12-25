@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   ApiError,
+  ageRefusal,
   api,
   clearCsrfToken,
   getCsrfToken,
+  isBirthMonthError,
   registerFieldErrors,
   setSessionEndedHandler,
 } from "./api"
@@ -625,6 +627,19 @@ describe("auth API client", () => {
     const message = (failure as ApiError).message
     expect(message).toBe("Verify your email to continue.")
     expect(message).not.toMatch(/security token/)
+  })
+})
+
+describe("age check errors", () => {
+  const refused = (error: string, status = 403) => new ApiError("x", status, "forbidden", { error })
+
+  it("tells a deleted account from a locked one, and leaves other errors alone", () => {
+    expect(ageRefusal(refused("AGE_REQUIREMENT"))).toBe("not-allowed")
+    expect(ageRefusal(refused("AGE_REFUSED"))).toBe("locked")
+    expect(ageRefusal(refused("Forbidden"))).toBeNull()
+    expect(ageRefusal(new Error("x"))).toBeNull()
+    expect(isBirthMonthError(refused("BIRTH_MONTH_INVALID", 400))).toBe(true)
+    expect(isBirthMonthError(refused("Bad Request", 400))).toBe(false)
   })
 })
 

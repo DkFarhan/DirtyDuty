@@ -1,9 +1,10 @@
 import type { Metadata } from "next"
-import { getSupportEmail } from "@/components/chore-sync/support-message"
-import { LegalDocumentLink } from "@/components/chore-sync/legal-document-link"
+import { LegalContact, LegalContactBlock } from "@/components/chore-sync/legal-contact"
 import {
   LegalDocumentContents,
   LegalDocumentLayout,
+  LegalSection,
+  LegalTable,
   type LegalDocumentSectionLink,
 } from "@/components/chore-sync/legal-document-layout"
 import styles from "@/components/chore-sync/legal-document-layout.module.css"
@@ -13,657 +14,368 @@ export const metadata: Metadata = {
   description: "Privacy Policy for DirtyDuty.",
 }
 
-function PolicySection({ title, children }: { title: string; children: React.ReactNode }) {
-  const id = `privacy-${title.split(" ")[0].replace(".", "")}`
-  return (
-    <section aria-labelledby={id} className={styles.section}>
-      <h2 id={id}>{title}</h2>
-      <div className={styles.sectionBody}>{children}</div>
-    </section>
-  )
-}
-
-function PolicySubheading({ children }: { children: React.ReactNode }) {
-  return <h3>{children}</h3>
-}
-
-function PolicyList({ children }: { children: React.ReactNode }) {
-  return <ul>{children}</ul>
-}
-
-const privacySections: LegalDocumentSectionLink[] = [
-  { id: "privacy-at-a-glance", label: "Privacy at a glance" },
-  { id: "privacy-1", label: "1. About this Privacy Policy" },
-  { id: "privacy-2", label: "2. Information we collect" },
-  { id: "privacy-3", label: "3. Information we do not intentionally collect" },
-  { id: "privacy-4", label: "4. How we use personal information" },
-  { id: "privacy-5", label: "5. Information visible to other household members" },
-  { id: "privacy-6", label: "6. How we share personal information" },
-  { id: "privacy-7", label: "7. International processing" },
-  { id: "privacy-8", label: "8. Cookies, sessions and local storage" },
-  { id: "privacy-9", label: "9. Push notifications" },
-  { id: "privacy-10", label: "10. Email communications" },
-  { id: "privacy-11", label: "11. Passwords and authentication security" },
-  { id: "privacy-12", label: "12. Data retention" },
-  { id: "privacy-13", label: "13. Account and household deletion" },
-  { id: "privacy-14", label: "14. Security safeguards" },
-  { id: "privacy-15", label: "15. Your choices" },
-  { id: "privacy-16", label: "16. Access and correction" },
-  { id: "privacy-17", label: "17. Children and minors" },
-  {
-    id: "privacy-18",
-    label: "18. No sale of personal information or behavioural advertising",
-  },
-  { id: "privacy-19", label: "19. Changes to this Privacy Policy" },
-  { id: "privacy-20", label: "20. Privacy accountability and complaints" },
-  { id: "privacy-21", label: "21. Contact us" },
+const sections: LegalDocumentSectionLink[] = [
+  { id: "privacy-short-version", label: "The short version" },
+  { id: "privacy-1", label: "1. Who we are" },
+  { id: "privacy-2", label: "2. What we collect and why" },
+  { id: "privacy-3", label: "3. Who can see it in your household" },
+  { id: "privacy-4", label: "4. Who else receives it" },
+  { id: "privacy-5", label: "5. Where it is stored" },
+  { id: "privacy-6", label: "6. Cookies and storage on your device" },
+  { id: "privacy-7", label: "7. Emails and notifications" },
+  { id: "privacy-8", label: "8. How long we keep it" },
+  { id: "privacy-9", label: "9. Deleting your account or household" },
+  { id: "privacy-10", label: "10. How we protect it" },
+  { id: "privacy-11", label: "11. Your choices and rights" },
+  { id: "privacy-12", label: "12. Children and teens" },
+  { id: "privacy-13", label: "13. Changes to this policy" },
+  { id: "privacy-14", label: "14. Contact" },
 ]
 
 export default function PrivacyPage() {
-  const supportEmail = getSupportEmail()
-
   return (
+    // The date must match LegalDocumentVersions in the backend (see legal-pages.test.tsx).
     <LegalDocumentLayout
-      effectiveDate="October 17, 2026"
+      effectiveDate="December 26, 2026"
       eyebrow="PRIVACY"
       title="DirtyDuty Privacy Policy"
     >
       <main className={styles.main}>
         <article className={styles.article}>
-          <LegalDocumentContents sections={privacySections} />
-          <section aria-labelledby="privacy-at-a-glance" className={styles.glance}>
-            <h2 id="privacy-at-a-glance">Privacy at a glance</h2>
+          <LegalDocumentContents sections={sections} />
+          <section aria-labelledby="privacy-short-version" className={styles.glance}>
+            <h2 id="privacy-short-version">The short version</h2>
             <div className={styles.glanceBody}>
-              <p>
-                DirtyDuty is a household chore-management service. We collect only information
-                reasonably needed to provide, secure and improve the Service.
-              </p>
-              <p>In particular:</p>
-              <PolicyList>
-                <li>We collect account information such as your name and email address.</li>
+              <ul>
                 <li>
-                  We process household, chore, assignment and activity information that you and
-                  other household members create.
+                  We collect what we need to run a shared chore app: your name, your email and what
+                  your household adds.
                 </li>
                 <li>
-                  Other members of a household may see information you share within that household,
-                  including your display name, assignments and relevant chore activity.
+                  People in your household can see most of what you do in it. That is the point of
+                  the app.
                 </li>
-                <li>
-                  If you enable notifications, we process the information necessary to deliver them.
-                </li>
-                <li>
-                  We use service providers for functions such as authentication, hosting, email
-                  delivery and browser push notifications.
-                </li>
-                <li>We do not sell your personal information.</li>
-                <li>
-                  We do not currently use your personal information for third-party behavioural
-                  advertising.
-                </li>
-                <li>
-                  You can request access to, correction of or deletion of your personal information,
-                  subject to applicable legal and operational requirements.
-                </li>
-              </PolicyList>
-              <p>The sections below explain these practices in more detail.</p>
+                <li>We don’t sell your information, show ads or use outside tracking tools.</li>
+                <li>You can delete your account in the app.</li>
+                <li>DirtyDuty is for people aged 13 and over.</li>
+              </ul>
             </div>
           </section>
 
           <div className={styles.sections}>
-            <PolicySection title="1. About this Privacy Policy">
+            <LegalSection id="privacy-1" title="1. Who we are">
               <p>
-                This Privacy Policy explains how DirtyDuty collects, uses, discloses, stores and
-                protects personal information when you use the DirtyDuty website, progressive web
-                application and related services (the &quot;Service&quot;).
-              </p>
-              <p>DirtyDuty is operated from Nova Scotia, Canada.</p>
-              <p>
-                By using the Service, you acknowledge the privacy practices described in this
-                Policy.
+                DirtyDuty is operated by Farhan Habib in Nova Scotia, Canada (“DirtyDuty”, “we”,
+                “us”). Farhan Habib is also the person responsible for privacy.
               </p>
               <p>
-                Where consent is required by applicable law, DirtyDuty will seek consent appropriate
-                to the nature and sensitivity of the information and the purpose for which it is
-                collected, used or disclosed.
+                Privacy contact: <LegalContact />
               </p>
-            </PolicySection>
+              <p>This policy covers the DirtyDuty website and app (the “Service”).</p>
+            </LegalSection>
 
-            <PolicySection title="2. Information we collect">
-              <p>The information DirtyDuty collects depends on how you use the Service.</p>
-              <PolicySubheading>Account information</PolicySubheading>
-              <p>When you create or use an account, we may collect:</p>
-              <PolicyList>
-                <li>your display name</li>
-                <li>your email address</li>
-                <li>account status and account-related timestamps</li>
-                <li>authentication-related information</li>
+            <LegalSection id="privacy-2" title="2. What we collect and why">
+              <LegalTable
+                columns={["Information", "What it includes", "Why we use it"]}
+                rows={[
+                  [
+                    "Account",
+                    "Display name, email address, time zone, whether your email is verified, that you confirmed you are 13 or over, and which versions of our terms and policy you accepted and when",
+                    "To create and secure your account and to show who is who in a household",
+                  ],
+                  [
+                    "Sign-in",
+                    "A protected (hashed) form of your password, never the password itself. With Google Sign-In: your name, email address and a Google account identifier",
+                    "To sign you in",
+                  ],
+                  [
+                    "Household",
+                    "Household name, description and time zone, members, roles, and joining or leaving dates",
+                    "To run shared households",
+                  ],
+                  [
+                    "Chores",
+                    "Chores, checklists, categories, schedules, who is assigned, requests to swap or hand over a chore, answers to them, and who completed what and when",
+                    "To plan chores and share them out",
+                  ],
+                  [
+                    "Board",
+                    "Posts, events, shared lists and items, who has seen a post, and who added, claimed or bought an item",
+                    "To share news and lists",
+                  ],
+                  [
+                    "Away dates",
+                    "The days you are away, or that you are away until you return. An owner or admin can also set these for you",
+                    "To pause chores or pass them to others",
+                  ],
+                  [
+                    "Progress",
+                    "Points, streaks, quests, medals, titles, monthly awards and thanks",
+                    "To show progress and recognise people",
+                  ],
+                  [
+                    "Activity",
+                    "A record of changes in the household, such as a chore being created, completed or reassigned",
+                    "So members can see what happened and settle mix-ups",
+                  ],
+                  [
+                    "Notifications",
+                    "Your notification settings, the notifications sent to you and, if you turn on push, the address your browser gives us to reach your device",
+                    "To remind you and tell you about changes",
+                  ],
+                  [
+                    "Usage",
+                    "A few steps, such as opening the app, signing up, joining a household or finishing a first chore, plus whether you used a phone or computer and whether the app is installed",
+                    "To see where people get stuck and improve the Service",
+                  ],
+                  [
+                    "Technical and security",
+                    "IP address, browser details, request times, session identifiers and records of failed sign-ins",
+                    "To keep the Service working and stop abuse",
+                  ],
+                  ["Support", "Your email address and what you write to us", "To answer you"],
+                ]}
+              />
+              <p>
+                We don’t ask for payment details, precise location, contacts, health information or
+                government ID. Please don’t put sensitive information in chores, posts or lists.
+              </p>
+              <p>
+                Most of this comes from you. Some comes from other members, for example when someone
+                assigns you a chore, and some comes from Google if you sign in with it.
+              </p>
+            </LegalSection>
+
+            <LegalSection id="privacy-3" title="3. Who can see it in your household">
+              <p>
+                Members of your household can see your display name, role, chores, completed chores,
+                posts, list activity, requests and answers, away dates, streaks, medals, awards and
+                thanks.
+              </p>
+              <ul>
                 <li>
-                  records showing which versions of our{" "}
-                  <LegalDocumentLink className="font-semibold underline" path="/terms">
-                    Terms of Service
-                  </LegalDocumentLink>{" "}
-                  and Privacy Policy you accepted or acknowledged and when
+                  <strong>Activity:</strong> owners and admins can see the household’s full activity
+                  record. Every member can see the history of an individual chore.
                 </li>
-              </PolicyList>
-              <p>
-                If you create a password for DirtyDuty, we store a cryptographic password hash
-                rather than your plain-text password.
-              </p>
-              <PolicySubheading>Google Sign-In information</PolicySubheading>
-              <p>
-                If you use Google Sign-In, DirtyDuty may receive basic identity information made
-                available through Google&apos;s authentication service, such as:
-              </p>
-              <PolicyList>
-                <li>your email address</li>
-                <li>your name or profile information where provided</li>
                 <li>
-                  a stable Google account identifier used to associate your Google account with your
-                  DirtyDuty account
+                  <strong>Wall of Shame:</strong> this is an optional monthly joke award that names
+                  the member who left the most chores unfinished. Owners and admins can turn it on
+                  or off for the household.
                 </li>
-              </PolicyList>
-              <p>DirtyDuty does not receive or store your Google password.</p>
-              <PolicySubheading>Household information</PolicySubheading>
-              <p>When you create or join a household, we may process information such as:</p>
-              <PolicyList>
-                <li>household name</li>
-                <li>household description</li>
-                <li>household membership</li>
-                <li>member roles such as owner, administrator or member</li>
-                <li>household invitations</li>
-                <li>membership and role activity</li>
-              </PolicyList>
-              <PolicySubheading>Chore and activity information</PolicySubheading>
-              <p>
-                DirtyDuty processes information necessary to provide its chore-management features,
-                including:
-              </p>
-              <PolicyList>
-                <li>chore names and descriptions</li>
-                <li>categories</li>
-                <li>schedules and recurrence information</li>
-                <li>assignments</li>
-                <li>estimated durations</li>
-                <li>completion records</li>
-                <li>household activity relating to chores</li>
-                <li>related status and history information</li>
-              </PolicyList>
-              <PolicySubheading>Notification information</PolicySubheading>
-              <p>If you use notification features, we may process:</p>
-              <PolicyList>
-                <li>your notification preferences</li>
-                <li>notification status and related delivery information</li>
                 <li>
-                  browser or device push-subscription information necessary to deliver web push
-                  notifications, such as subscription endpoints and associated public cryptographic
-                  keys
+                  <strong>After you leave:</strong> past chores and activity stay with the household
+                  and can still show your name until you delete your account.
                 </li>
-              </PolicyList>
-              <p>Push notifications require permission from your browser or device.</p>
-              <PolicySubheading>Support and feedback information</PolicySubheading>
-              <p>If you contact DirtyDuty for support or send feedback, we may receive:</p>
-              <PolicyList>
-                <li>your email address</li>
-                <li>information you include in your message</li>
-                <li>technical or diagnostic information you choose to provide</li>
-                <li>communications relating to your support request</li>
-              </PolicyList>
-              <PolicySubheading>Technical and security information</PolicySubheading>
-              <p>
-                When you use DirtyDuty, the Service or its infrastructure may process technical
-                information reasonably necessary for operation and security, such as:
-              </p>
-              <PolicyList>
-                <li>session identifiers</li>
-                <li>IP addresses</li>
-                <li>browser and device information</li>
-                <li>request timestamps</li>
-                <li>security and rate-limiting information</li>
-                <li>server and application logs</li>
-                <li>authentication events</li>
-              </PolicyList>
-              <p>
-                We use this information primarily to operate, protect, troubleshoot and secure
-                DirtyDuty.
-              </p>
-            </PolicySection>
+              </ul>
+              <p>Join only households with people you are happy to share this with.</p>
+            </LegalSection>
 
-            <PolicySection title="3. Information we do not intentionally collect">
-              <p>DirtyDuty&apos;s current Service does not require users to provide:</p>
-              <PolicyList>
-                <li>payment card information</li>
-                <li>precise GPS location</li>
-                <li>address-book contacts</li>
-                <li>government identification</li>
-                <li>health information</li>
-              </PolicyList>
+            <LegalSection id="privacy-4" title="4. Who else receives it">
+              <p>We don’t sell your information, and we don’t share it for advertising.</p>
+              <p>We use these companies to run the Service:</p>
+              <LegalTable
+                columns={["Provider", "What it does"]}
+                rows={[
+                  ["Oracle Cloud", "Hosts the app and database in Toronto, Canada"],
+                  [
+                    "Resend",
+                    "Delivers account emails, such as verification, password-reset and security messages",
+                  ],
+                  ["Google", "Provides Google Sign-In, if you choose it"],
+                  [
+                    "Apple, Google, Microsoft or Mozilla",
+                    "Delivers push notifications to your device, depending on your browser, if you turn them on",
+                  ],
+                  [
+                    "Our email provider",
+                    "Receives and stores messages you send to our support address",
+                  ],
+                ]}
+              />
               <p>
-                If DirtyDuty introduces functionality requiring materially different categories of
-                personal information, this Policy and any required consent process will be updated.
+                We may also share information when the law requires it, to investigate abuse or a
+                security problem, or to protect someone’s safety. If DirtyDuty is ever transferred
+                to a new owner or company, your information may move with it. This policy will
+                continue to apply, and we will tell you before anything changes.
               </p>
-            </PolicySection>
+            </LegalSection>
 
-            <PolicySection title="4. How we use personal information">
-              <p>We may use personal information to:</p>
-              <PolicyList>
-                <li>create and maintain DirtyDuty accounts</li>
-                <li>authenticate users</li>
-                <li>support Google Sign-In and account linking</li>
-                <li>provide household collaboration features</li>
-                <li>create, assign, schedule and track chores</li>
-                <li>display household membership and relevant household activity</li>
-                <li>send requested or necessary notifications</li>
-                <li>send password-reset and account-security communications</li>
-                <li>respond to support requests and feedback</li>
-                <li>prevent abuse, fraud and unauthorized access</li>
-                <li>apply security controls and rate limits</li>
-                <li>diagnose technical problems</li>
-                <li>maintain the reliability and security of the Service</li>
+            <LegalSection id="privacy-5" title="5. Where it is stored">
+              <p>
+                Our servers are in Toronto, Canada. Our providers may handle information in other
+                countries, including the United States. Courts and authorities in those countries
+                may be able to access it under their laws. We remain responsible for information our
+                providers handle for us.
+              </p>
+            </LegalSection>
+
+            <LegalSection id="privacy-6" title="6. Cookies and storage on your device">
+              <ul>
                 <li>
-                  enforce our{" "}
-                  <LegalDocumentLink className="font-semibold underline" path="/terms">
-                    Terms of Service
-                  </LegalDocumentLink>
+                  <strong>Cookies:</strong> we use only the cookies needed to keep you signed in and
+                  protect your session.
                 </li>
-                <li>comply with applicable legal obligations</li>
-                <li>protect DirtyDuty, our users and others</li>
-              </PolicyList>
-              <p>
-                We do not use personal information for materially different purposes without
-                providing appropriate notice and obtaining consent where required.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="5. Information visible to other household members">
-              <p>DirtyDuty is designed for shared household use.</p>
-              <p>
-                When you join a household, other members of that household may be able to see
-                information relevant to collaboration, including:
-              </p>
-              <PolicyList>
-                <li>your display name</li>
-                <li>your household role</li>
-                <li>chores assigned to you</li>
-                <li>chore completion information</li>
-                <li>household activity associated with your account</li>
-                <li>other information you intentionally share within the household</li>
-              </PolicyList>
-              <p>
-                Household owners and administrators may have additional access or management
-                capabilities as described in the Service and the Terms of Service.
-              </p>
-              <p>
-                You should only join households containing people with whom you are comfortable
-                sharing household-related information.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="6. How we share personal information">
-              <p>DirtyDuty does not sell personal information.</p>
-              <p>We may disclose personal information in the following circumstances.</p>
-              <PolicySubheading>Other household members</PolicySubheading>
-              <p>
-                Information needed for household collaboration may be shared with other members of
-                your household as described above.
-              </p>
-              <PolicySubheading>Service providers</PolicySubheading>
-              <p>
-                We may use service providers to operate parts of DirtyDuty, including services for:
-              </p>
-              <PolicyList>
-                <li>cloud hosting and infrastructure</li>
-                <li>authentication</li>
-                <li>email delivery</li>
-                <li>DNS or network services</li>
-                <li>browser and device push notifications</li>
-              </PolicyList>
-              <p>
-                These providers may process information on our behalf as necessary to provide their
-                services.
-              </p>
-              <p>For example, DirtyDuty currently uses or is designed to use services such as:</p>
-              <PolicyList>
-                <li>Google for supported Google authentication</li>
-                <li>Resend for transactional email delivery</li>
-                <li>cloud infrastructure providers for application and database hosting</li>
                 <li>
-                  browser or operating-system push services when web push notifications are enabled
+                  <strong>Browser storage:</strong> we store preferences such as your theme, small
+                  reminders of what you have already seen, an invite link you opened but haven’t
+                  used yet and, briefly, a password-reset code while you use it.
                 </li>
-              </PolicyList>
-              <p>
-                Service providers are subject to their own terms, privacy practices and security
-                obligations.
-              </p>
-              <PolicySubheading>Legal and safety reasons</PolicySubheading>
-              <p>We may disclose information where reasonably necessary to:</p>
-              <PolicyList>
-                <li>comply with applicable law, legal process or lawful government requests</li>
-                <li>investigate fraud, abuse or security incidents</li>
-                <li>protect the rights, safety or security of DirtyDuty, our users or others</li>
-                <li>establish, exercise or defend legal claims</li>
-              </PolicyList>
-            </PolicySection>
+                <li>
+                  <strong>Usage identifier:</strong> before you sign in, a random identifier in your
+                  browser counts visits and sign-up steps. When you sign up or sign in, it is linked
+                  to your account so we can measure those steps.
+                </li>
+                <li>
+                  <strong>Do Not Track and Global Privacy Control:</strong> if your browser sends
+                  either signal, we don’t create or send that identifier. Steps you take once signed
+                  in are still counted.
+                </li>
+              </ul>
+              <p>We don’t let other companies track you across websites through DirtyDuty.</p>
+            </LegalSection>
 
-            <PolicySection title="7. International processing">
+            <LegalSection id="privacy-7" title="7. Emails and notifications">
               <p>
-                Some service providers may process or store information outside your province or
-                outside Canada.
+                We email you to verify your address, reset your password and tell you important
+                things about your account or the Service. We don’t send marketing emails. If that
+                changes, we will ask first, and every message will have an unsubscribe link.
               </p>
               <p>
-                As a result, personal information may be subject to the laws of jurisdictions where
-                a service provider operates and may be accessible to courts, law-enforcement
-                agencies or regulatory authorities in those jurisdictions in accordance with
-                applicable law.
+                Push notifications are optional. You can turn them off in the app or in your device
+                settings.
               </p>
-              <p>
-                We remain responsible for personal information under our control and take reasonable
-                steps to use service providers appropriate to the nature of the information and
-                services involved.
-              </p>
-            </PolicySection>
+            </LegalSection>
 
-            <PolicySection title="8. Cookies, sessions and local storage">
-              <p>DirtyDuty uses technologies necessary to provide and secure the Service.</p>
-              <PolicySubheading>Session cookies</PolicySubheading>
+            <LegalSection id="privacy-8" title="8. How long we keep it">
+              <LegalTable
+                columns={["Information", "Kept for"]}
+                rows={[
+                  ["Account details", "Until you delete your account"],
+                  ["Chores, completed chores and progress", "As long as the household exists"],
+                  ["Activity record", "12 months"],
+                  ["Notifications", "30 days, or until an open request in one is settled"],
+                  ["Board posts", "30 days after they move to past posts"],
+                  [
+                    "Bought list items",
+                    "Up to 2 days after they are bought. Up to 200 recent item names stay as suggestions for the household",
+                  ],
+                  [
+                    "Individual usage events",
+                    "180 days. Daily totals that don’t identify anyone are kept",
+                  ],
+                  ["Unfinished sign-ups", "Normally 30 days"],
+                  ["Sign-in sessions", "30 days after you last used the app"],
+                  ["Server logs", "A limited time, until they are overwritten"],
+                  ["Backups", "A limited time, until they are replaced"],
+                ]}
+              />
               <p>
-                DirtyDuty uses session cookies or equivalent technologies to maintain authenticated
-                sessions and help protect account access.
+                We may keep something longer if the law requires it or if we need it to resolve a
+                dispute or security problem.
               </p>
-              <p>
-                Production authentication cookies are intended to use appropriate security
-                protections such as secure transmission and restrictions on client-side script
-                access where supported.
-              </p>
-              <PolicySubheading>Security mechanisms</PolicySubheading>
-              <p>
-                DirtyDuty may use browser and server mechanisms necessary for security, including
-                protections against cross-site request forgery and unauthorized session use.
-              </p>
-              <PolicySubheading>Local storage</PolicySubheading>
-              <p>
-                DirtyDuty may use browser local storage for non-sensitive preferences, such as the
-                user&apos;s Light, Dark or System appearance preference.
-              </p>
-              <p>
-                DirtyDuty does not intentionally store your DirtyDuty password in browser local
-                storage.
-              </p>
-              <PolicySubheading>Usage analytics</PolicySubheading>
-              <p>
-                To understand how people sign up and set up their household, DirtyDuty records a few
-                usage events on its own servers: no third-party analytics, no tracking cookies and
-                no IP addresses are kept. Before you sign in, this is a random identifier kept in
-                your browser&apos;s local storage, not linked to your name or email, and it is not
-                sent at all if your browser has Global Privacy Control or Do Not Track turned on.
-                When you sign up or sign in, that identifier is linked to your account only to
-                measure the sign-up and setup steps. Individual events are deleted after 180 days
-                (daily totals are kept), and when you delete your account its events are removed
-                from it.
-              </p>
-              <PolicySubheading>Service worker and PWA functionality</PolicySubheading>
-              <p>
-                As a progressive web application, DirtyDuty may use a service worker and browser
-                storage to support application loading, installation and notification functionality.
-              </p>
-            </PolicySection>
+            </LegalSection>
 
-            <PolicySection title="9. Push notifications">
+            <LegalSection id="privacy-9" title="9. Deleting your account or household">
               <p>
-                Push notifications are optional and require permission through your browser or
-                device.
+                You can delete your account in the app under Privacy & Security. If you own a
+                household, first transfer it or delete it. If you haven’t finished signing up, your
+                account is normally deleted after 30 days, or sooner if you write to us.
               </p>
               <p>
-                If you enable them, DirtyDuty may store and process a push subscription associated
-                with your browser or installed web application.
+                <strong>When you delete your account:</strong>
+              </p>
+              <ul>
+                <li>
+                  We remove your name, email address, sign-in details, Google link, notifications,
+                  notification settings, push details and away dates.
+                </li>
+                <li>Your usage events are disconnected from you.</li>
+                <li>Board posts and list items stay for the household without your name.</li>
+                <li>
+                  Records of chores, activity and progress stay so the household’s history still
+                  adds up. They no longer show your name.
+                </li>
+                <li>
+                  Words you or others typed, such as a name in a chore title or post, stay until
+                  someone in the household removes them.
+                </li>
+              </ul>
+              <p>
+                <strong>When an owner deletes a household,</strong> its chores, history, activity,
+                Board, lists and progress are permanently deleted for everyone. Members keep the
+                medals and level they earned.
               </p>
               <p>
-                Notification delivery may involve the push service operated by your browser, device
-                or operating-system provider.
+                Deleted information can remain in backups until those backups expire. Neither kind
+                of deletion can be undone.
               </p>
-              <p>
-                You can disable notifications through DirtyDuty where supported or through your
-                browser/device settings.
-              </p>
-              <p>
-                Disabling push notifications does not prevent DirtyDuty from providing essential
-                account or security communications through other available channels where necessary.
-              </p>
-            </PolicySection>
+            </LegalSection>
 
-            <PolicySection title="10. Email communications">
-              <p>DirtyDuty may send transactional email for purposes such as:</p>
-              <PolicyList>
-                <li>password resets</li>
-                <li>account security</li>
-                <li>account or Service administration</li>
-                <li>other functionality you request</li>
-              </PolicyList>
+            <LegalSection id="privacy-10" title="10. How we protect it">
               <p>
-                DirtyDuty does not currently use account email addresses for third-party
-                advertising.
+                We use encrypted connections, hashed passwords, limits on repeated sign-in attempts
+                and checks on who can see each household. Only the operator can access the live
+                systems, and only to run, fix or secure the Service or to help you.
               </p>
               <p>
-                If optional marketing communications are introduced in the future, they will be
-                handled separately and any consent required by applicable law will be obtained.
+                No system is perfectly secure. If a breach creates a real risk of significant harm
+                to you, we will tell you and report it to the authorities as the law requires.
               </p>
-            </PolicySection>
+            </LegalSection>
 
-            <PolicySection title="11. Passwords and authentication security">
+            <LegalSection id="privacy-11" title="11. Your choices and rights">
+              <p>Wherever you live, you can:</p>
+              <ul>
+                <li>ask what information we hold about you and get a copy</li>
+                <li>correct your name in the app, or ask us to correct something else</li>
+                <li>delete your account</li>
+                <li>
+                  withdraw your consent, although we may then be unable to provide the Service
+                </li>
+                <li>ask a question or make a complaint</li>
+              </ul>
               <p>
-                For accounts using a DirtyDuty password, DirtyDuty stores a cryptographic password
-                hash rather than the original password.
+                Write to <LegalContact />. We will reply within 30 days and may need to confirm it’s
+                you first. We won’t treat you differently for using these rights.
               </p>
               <p>
-                Password-reset credentials are designed to be temporary, single-use and securely
-                processed.
+                If you aren’t satisfied, people in Canada can contact the{" "}
+                <a href="https://www.priv.gc.ca/">Office of the Privacy Commissioner of Canada</a>.
+                You can also contact the privacy regulator or attorney general where you live.
               </p>
-              <p>
-                Google authentication is handled using supported authentication protocols, and
-                DirtyDuty does not receive your Google password.
-              </p>
-              <p>
-                No method of electronic storage or transmission can guarantee absolute security, but
-                DirtyDuty uses technical and organizational safeguards appropriate to the nature of
-                the Service and information involved.
-              </p>
-            </PolicySection>
+            </LegalSection>
 
-            <PolicySection title="12. Data retention">
+            <LegalSection id="privacy-12" title="12. Children and teens">
               <p>
-                DirtyDuty retains personal information only for as long as reasonably necessary for
-                the purposes described in this Policy, including providing the Service, maintaining
-                security, resolving disputes and satisfying applicable legal obligations.
+                DirtyDuty is for people aged 13 and over, and we don’t knowingly collect information
+                from anyone younger. We ask for your birth month and year to check this. We don’t
+                keep them, only the date the check was passed or refused. If you are under the age
+                of majority where you live, a parent or guardian must agree to you using it.
               </p>
               <p>
-                Retention periods may differ depending on the type of information and its purpose.
+                If you think a child under 13 has an account, write to <LegalContact />. We will
+                look into it and delete the account and its information. If someone who already has
+                an account tells us they are under 13, we lock the account straight away and
+                normally delete it within 30 days. This gives a parent or guardian time to write to
+                us if it was a mistake.
               </p>
               <p>
-                Notifications are deleted 30 days after they are delivered, in a cleanup that runs
-                every night. One about a request that is still waiting for an answer is kept until
-                the request closes, and one that is still being sent to a device is kept until that
-                ends. A household&apos;s activity, the record of who did what, is kept for 12
-                months.
+                Please don’t add details about younger children to chores or posts beyond what your
+                household needs.
               </p>
-              <p>
-                When an account or household is deleted, associated information may be removed or
-                scheduled for deletion in accordance with DirtyDuty&apos;s deletion processes.
-              </p>
-              <p>Limited information may be retained where reasonably necessary for:</p>
-              <PolicyList>
-                <li>security</li>
-                <li>fraud prevention</li>
-                <li>legal compliance</li>
-                <li>dispute resolution</li>
-                <li>enforcing agreements</li>
-                <li>maintaining system integrity</li>
-              </PolicyList>
-              <p>
-                Residual copies may also remain temporarily in backups or logs until they are
-                overwritten or expire through normal retention cycles.
-              </p>
-            </PolicySection>
+            </LegalSection>
 
-            <PolicySection title="13. Account and household deletion">
+            <LegalSection id="privacy-13" title="13. Changes to this policy">
               <p>
-                DirtyDuty provides supported methods for deleting accounts and households where the
-                user has the necessary permissions.
+                We will change the effective date whenever we update this policy. If a change
+                matters to how we use your information, we will tell you in the app or by email
+                before it applies and ask you to review it. You can ask us for earlier versions.
               </p>
-              <p>
-                Account or household deletion may permanently remove associated information and may
-                not be reversible.
-              </p>
-              <p>Deleting your account may also remove your access to household information.</p>
-              <p>
-                Information belonging to or required by other household members may be handled
-                according to the structure of the household and applicable deletion rules.
-              </p>
-            </PolicySection>
+            </LegalSection>
 
-            <PolicySection title="14. Security safeguards">
-              <p>
-                DirtyDuty uses safeguards intended to protect personal information against
-                unauthorized access, use, alteration or disclosure.
-              </p>
-              <p>Depending on the context, these safeguards may include:</p>
-              <PolicyList>
-                <li>encrypted HTTPS connections in production</li>
-                <li>securely hashed passwords</li>
-                <li>secure session management</li>
-                <li>access controls</li>
-                <li>household authorization controls</li>
-                <li>protections against unauthorized requests</li>
-                <li>hashed or otherwise protected security tokens</li>
-                <li>rate limiting</li>
-                <li>database and infrastructure security controls</li>
-                <li>security-oriented logging and monitoring</li>
-                <li>restricted handling of application secrets</li>
-              </PolicyList>
-              <p>Security practices may evolve as the Service changes.</p>
-              <p>
-                If a privacy or security breach occurs, DirtyDuty will assess and respond to the
-                incident and provide notifications where required by applicable law.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="15. Your choices">
-              <p>Depending on the feature, you may be able to:</p>
-              <PolicyList>
-                <li>update account information</li>
-                <li>manage notification preferences</li>
-                <li>revoke browser push-notification permission</li>
-                <li>leave a household</li>
-                <li>delete a household where authorized</li>
-                <li>delete your DirtyDuty account</li>
-                <li>stop using the Service</li>
-              </PolicyList>
-              <p>You may also contact DirtyDuty regarding privacy-related questions or requests.</p>
-              <p>
-                Withdrawing consent or deleting information may affect our ability to provide some
-                or all of the Service where that information is necessary for the requested
-                functionality.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="16. Access and correction">
-              <p>
-                Depending on applicable law and the circumstances, you may have the right to request
-                access to personal information DirtyDuty holds about you and request correction of
-                information that is inaccurate or incomplete.
-              </p>
-              <p>
-                To make a privacy-related access or correction request, contact the DirtyDuty
-                privacy contact using the support information provided in the Service.
-              </p>
-              <p>We may need to verify your identity before responding to a request.</p>
-              <p>
-                Certain information may be withheld where permitted or required by applicable law.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="17. Children and minors">
-              <p>
-                DirtyDuty is not intended for children under 13 to independently create or operate
-                accounts.
-              </p>
-              <p>
-                If you are under the age of majority where you live, you should use DirtyDuty only
-                with the permission and supervision of a parent or legal guardian.
-              </p>
-              <p>
-                If we learn that personal information was collected from a child in circumstances
-                where appropriate authorization was required but not obtained, we may take
-                reasonable steps to delete or otherwise address that information.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="18. No sale of personal information or behavioural advertising">
-              <p>DirtyDuty does not sell or rent users&apos; personal information.</p>
-              <p>
-                DirtyDuty does not currently use personal information to provide third-party
-                behavioural advertising.
-              </p>
-              <p>
-                If these practices materially change, we will update this Policy and obtain any
-                consent required by applicable law before applying the new practice where necessary.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="19. Changes to this Privacy Policy">
-              <p>
-                We may update this Privacy Policy as DirtyDuty evolves or as legal, operational or
-                security requirements change.
-              </p>
-              <p>The current Policy will display its effective date.</p>
-              <p>
-                If we make material changes to how personal information is collected, used or
-                disclosed, we will take reasonable steps to provide notice and obtain additional
-                consent or acknowledgement where required.
-              </p>
-              <p>
-                Users may be required to acknowledge a new version of this Privacy Policy before
-                continuing to use the Service.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="20. Privacy accountability and complaints">
-              <p>DirtyDuty is responsible for personal information under its control.</p>
-              <p>
-                Privacy questions, access requests, correction requests or complaints should first
-                be directed to the DirtyDuty privacy contact using the support contact shown in the
-                Service.
-              </p>
-              <p>
-                We will review privacy concerns and make reasonable efforts to respond
-                appropriately.
-              </p>
-              <p>
-                Depending on where you live and the law that applies, you may also have the right to
-                contact an applicable privacy regulator.
-              </p>
-            </PolicySection>
-
-            <PolicySection title="21. Contact us">
-              <p>
-                For questions about this Privacy Policy or DirtyDuty&apos;s privacy practices,
-                contact the DirtyDuty support/privacy contact shown in the Service.
-              </p>
-              {supportEmail && (
-                <p>
-                  <a
-                    className="font-semibold underline underline-offset-2"
-                    href={`mailto:${supportEmail}`}
-                  >
-                    {supportEmail}
-                  </a>
-                </p>
-              )}
-              <p>
-                <LegalDocumentLink className="font-semibold underline" path="/terms">
-                  Terms of Service
-                </LegalDocumentLink>
-              </p>
-            </PolicySection>
+            <LegalSection id="privacy-14" title="14. Contact">
+              <LegalContactBlock name="Farhan Habib, DirtyDuty" />
+            </LegalSection>
           </div>
         </article>
       </main>

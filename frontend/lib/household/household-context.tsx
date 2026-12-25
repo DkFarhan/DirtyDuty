@@ -34,6 +34,9 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, isLoading: isAuthLoading, features } = useAuth()
   const userId = user?.userId ?? null
   const isVerified = features.emailVerification === false || user?.emailVerified === true
+  // Every household API is refused until the terms and age check are done, so nothing is asked and
+  // it stays "loading": accepting then loads them, and nobody is sent away from where they were.
+  const reviewDue = user?.legalAcceptanceRequired === true
   const [households, setHouseholds] = useState<Household[]>([])
   const [selectedHouseholdId, setSelectedHouseholdId] = useState<string | null>(null)
   const [status, setStatus] = useState<HouseholdStatus>("loading")
@@ -113,8 +116,9 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       return
     }
     setStatus("loading")
+    if (reviewDue) return
     void refresh().catch(() => undefined)
-  }, [isAuthenticated, isAuthLoading, isVerified, refresh, userId])
+  }, [isAuthenticated, isAuthLoading, isVerified, refresh, reviewDue, userId])
 
   const create = useCallback(
     async (input: CreateHouseholdInput) => {

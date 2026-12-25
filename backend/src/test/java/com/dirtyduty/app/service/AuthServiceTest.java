@@ -15,6 +15,16 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 class AuthServiceTest {
+  private static LegalAcceptanceService legalAcceptance(UserRepository users) {
+    java.time.Clock clock = java.time.Clock.systemUTC();
+    return new LegalAcceptanceService(
+        users,
+        new AgeCheck(clock),
+        org.mockito.Mockito.mock(UnfinishedAccountService.class),
+        org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
+        clock);
+  }
+
   @Test
   void registrationDoesNotMarkEmailVerifiedWhenDeliveryFeatureIsDisabled() {
     UserRepository userRepository = org.mockito.Mockito.mock(UserRepository.class);
@@ -48,7 +58,7 @@ class AuthServiceTest {
             org.mockito.Mockito.mock(
                 com.dirtyduty.app.repository.HouseholdMembershipRepository.class),
             org.mockito.Mockito.mock(HouseholdSettingsService.class),
-            new LegalAcceptanceService(userRepository),
+            legalAcceptance(userRepository),
             org.mockito.Mockito.mock(PasswordLoginProtectionService.class),
             emailVerificationService,
             rateLimiter,
@@ -102,7 +112,7 @@ class AuthServiceTest {
             org.mockito.Mockito.mock(
                 com.dirtyduty.app.repository.HouseholdMembershipRepository.class),
             org.mockito.Mockito.mock(HouseholdSettingsService.class),
-            new LegalAcceptanceService(userRepository),
+            legalAcceptance(userRepository),
             org.mockito.Mockito.mock(PasswordLoginProtectionService.class),
             org.mockito.Mockito.mock(EmailVerificationService.class),
             rateLimiter,
@@ -155,7 +165,7 @@ class AuthServiceTest {
             jdbcTemplate,
             membershipRepository,
             householdSettingsService,
-            new LegalAcceptanceService(userRepository),
+            legalAcceptance(userRepository),
             org.mockito.Mockito.mock(PasswordLoginProtectionService.class),
             org.mockito.Mockito.mock(EmailVerificationService.class),
             rateLimiter,
@@ -197,7 +207,7 @@ class AuthServiceTest {
             org.mockito.Mockito.mock(
                 com.dirtyduty.app.repository.HouseholdMembershipRepository.class),
             org.mockito.Mockito.mock(HouseholdSettingsService.class),
-            new LegalAcceptanceService(userRepository),
+            legalAcceptance(userRepository),
             org.mockito.Mockito.mock(PasswordLoginProtectionService.class),
             org.mockito.Mockito.mock(EmailVerificationService.class),
             rateLimiter,

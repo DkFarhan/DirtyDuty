@@ -1,50 +1,39 @@
 "use client"
 
 import { useState } from "react"
-import { ApiError } from "@/lib/auth/api"
+import { AGE_REFUSAL_MESSAGE, ApiError, ageRefusal, isBirthMonthError } from "@/lib/auth/api"
+import { wasAgeRefused } from "@/lib/auth/age-refusal"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
-import { useHouseholds } from "@/lib/household/household-context"
 import { BrandHeader } from "@/components/brand/brand-header"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
+import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { ArrowRight } from "lucide-react"
+import {
+  BIRTH_MONTH_MESSAGE,
+  BirthMonthFields,
+  NO_BIRTH_MONTH,
+  toBirthMonth,
+} from "../birth-month-fields"
+import { getSupportEmail } from "../support-message"
 import styles from "./setup-screens.module.css"
 
+const TERMS_MESSAGE = "Please accept the Terms of Service and acknowledge the Privacy Policy."
+
+/**
+ * Shown over every screen until someone has accepted the current terms and answered when they were
+ * born. Under 13, an existing account stays here, locked.
+ */
 export function LegalAcceptanceScreen() {
-  const { completeLegalAcceptance, logout } = useAuth()
+  const { user, logout } = useAuth()
   const { redirect, resetUserData } = useChoreSync()
-  const { refresh } = useHouseholds()
-  const [accepted, setAccepted] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState("")
-
-  const continueToDirtyDuty = async () => {
-    if (busy) return
-    if (!accepted) {
-      setError("Please accept the Terms of Service and acknowledge the Privacy Policy.")
-      return
-    }
-
-    setBusy(true)
-    setError("")
-    try {
-      await completeLegalAcceptance()
-      await refresh()
-      redirect("welcome")
-    } catch (cause) {
-      setError(
-        cause instanceof ApiError
-          ? cause.message
-          : "Unable to save your acknowledgement. Please try again.",
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const ownedHouseholds = user?.ownedHouseholds ?? []
 
   const signOut = async () => {
-    if (busy) return
-    setBusy(true)
+    if (signingOut) return
+    setSigningOut(true)
     setError("")
     try {
       await logout()
@@ -53,9 +42,25 @@ export function LegalAcceptanceScreen() {
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to sign out. Please try again.")
     } finally {
-      setBusy(false)
+      setSigningOut(false)
     }
   }
+
+  // A new account on a browser where sign-up was just refused doesn't get to answer again.
+  const refusedHere = !user?.ageRefused && user?.signUpUnfinished === true && wasAgeRefused()
+  const heading = user?.ageRefused
+    ? { eyebrow: "Account locked", title: "Your account is locked", text: AGE_REFUSAL_MESSAGE }
+    : refusedHere
+      ? {
+          eyebrow: "Create account",
+          title: "Sign-up isn’t available",
+          text: AGE_REFUSAL_MESSAGE,
+        }
+      : {
+          eyebrow: "Legal updates",
+          title: "Review our policies",
+          text: "DirtyDuty's Terms of Service and Privacy Policy have been updated or need your acknowledgement. Please review both to continue using your account.",
+        }
 
   return (
     <main className={styles.page}>
@@ -63,61 +68,23 @@ export function LegalAcceptanceScreen() {
         <BrandHeader />
         <section className={styles.formContent}>
           <div className={styles.formHeading}>
-            <p className={styles.eyebrow}>Legal updates</p>
-            <h1 className={styles.title}>Review our policies</h1>
-            <p className={styles.description}>
-              DirtyDuty&apos;s Terms of Service and Privacy Policy have been updated or need your
-              acknowledgement. Please review both to continue using your account.
-            </p>
+            <p className={styles.eyebrow}>{heading.eyebrow}</p>
+            <h1 className={styles.title}>{heading.title}</h1>
+            <p className={styles.description}>{heading.text}</p>
           </div>
           <div className={styles.formCard}>
-            <div className={styles.policyList}>
-              <a
-                className={styles.policyLink}
-                href={getLegalDocumentUrl("/terms", "legal-acceptance")}
-              >
-                Terms of Service <span aria-hidden="true">↗</span>
-              </a>
-              <a
-                className={styles.policyLink}
-                href={getLegalDocumentUrl("/privacy", "legal-acceptance")}
-              >
-                Privacy Policy <span aria-hidden="true">↗</span>
-              </a>
-            </div>
-
-            <label className={styles.consent}>
-              <input
-                aria-describedby={error ? "legal-acceptance-error" : undefined}
-                checked={accepted}
-                onChange={(event) => {
-                  setAccepted(event.target.checked)
-                  if (event.target.checked) setError("")
-                }}
-                type="checkbox"
-              />
-              <span>I agree to the Terms of Service and acknowledge the Privacy Policy.</span>
-            </label>
+            {user?.ageRefused && <LockedAccountHelp ownsHousehold={ownedHouseholds.length > 0} />}
+            {!user?.ageRefused && !refusedHere && <ReviewForm busy={signingOut} />}
 
             {error && (
-              <p className={styles.error} id="legal-acceptance-error" role="alert">
+              <p className={styles.error} role="alert">
                 {error}
               </p>
             )}
-
             <div className={styles.personalizationActions}>
               <button
-                className={styles.primaryButton}
-                disabled={busy}
-                onClick={() => void continueToDirtyDuty()}
-                type="button"
-              >
-                {busy ? "Saving…" : "Continue"}
-                <ArrowRight aria-hidden="true" size={17} />
-              </button>
-              <button
                 className={styles.quietButton}
-                disabled={busy}
+                disabled={signingOut}
                 onClick={() => void signOut()}
                 type="button"
               >
@@ -128,5 +95,144 @@ export function LegalAcceptanceScreen() {
         </section>
       </div>
     </main>
+  )
+}
+
+function ReviewForm({ busy: leaving }: { busy: boolean }) {
+  const { user, completeLegalAcceptance } = useAuth()
+  const { redirect, resetUserData } = useChoreSync()
+  const asksAge = user?.ageConfirmationRequired === true
+  const [accepted, setAccepted] = useState(false)
+  // Only ever in this form's memory: not in storage, a URL or analytics.
+  const [born, setBorn] = useState(NO_BIRTH_MONTH)
+  const [bornError, setBornError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const { containerRef, focusError } = useFocusOnError()
+  const busy = leaving || saving
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (busy) return
+    const bornIn = asksAge ? toBirthMonth(born) : null
+    const bornMissing = asksAge && !bornIn
+    setBornError(bornMissing ? BIRTH_MONTH_MESSAGE : null)
+    setError(accepted ? "" : TERMS_MESSAGE)
+    if (bornMissing || !accepted) {
+      focusError()
+      return
+    }
+
+    setSaving(true)
+    try {
+      // The app then goes on to the screen or invite link this one was covering.
+      await completeLegalAcceptance(bornIn ?? undefined)
+    } catch (cause) {
+      const refusal = ageRefusal(cause)
+      if (refusal === "not-allowed") {
+        // The new account is gone. The sign-up screen says so, for the rest of this session.
+        resetUserData()
+        redirect("register")
+        return
+      }
+      if (refusal === "locked") return
+      if (isBirthMonthError(cause)) setBornError(BIRTH_MONTH_MESSAGE)
+      else {
+        setError(
+          cause instanceof ApiError
+            ? cause.message
+            : "Unable to save your acknowledgement. Please try again.",
+        )
+      }
+      focusError()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={(event) => void submit(event)} ref={containerRef}>
+      <div className={styles.policyList}>
+        <a className={styles.policyLink} href={getLegalDocumentUrl("/terms", "legal-acceptance")}>
+          Terms of Service <span aria-hidden="true">↗</span>
+        </a>
+        <a className={styles.policyLink} href={getLegalDocumentUrl("/privacy", "legal-acceptance")}>
+          Privacy Policy <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+
+      {asksAge && (
+        <div className="mt-[21px]">
+          <BirthMonthFields
+            classNames={{
+              group: styles.field,
+              legend: "",
+              select: styles.input,
+              error: styles.fieldError,
+            }}
+            error={bornError}
+            onChange={(value) => {
+              setBorn(value)
+              setBornError(null)
+            }}
+            value={born}
+          />
+        </div>
+      )}
+
+      <label className={styles.consent}>
+        <input
+          aria-describedby={error ? "legal-acceptance-error" : undefined}
+          checked={accepted}
+          onChange={(event) => {
+            setAccepted(event.target.checked)
+            if (event.target.checked) setError("")
+          }}
+          type="checkbox"
+        />
+        <span>I agree to the Terms of Service and acknowledge the Privacy Policy.</span>
+      </label>
+
+      {error && (
+        <p className={styles.error} id="legal-acceptance-error" role="alert" tabIndex={-1}>
+          {error}
+        </p>
+      )}
+
+      <div className={styles.personalizationActions}>
+        <button className={styles.primaryButton} disabled={busy} type="submit">
+          {saving ? "Saving…" : "Continue"}
+          <ArrowRight aria-hidden="true" size={17} />
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** What happens to a locked account, and whom to write to. */
+function LockedAccountHelp({ ownsHousehold }: { ownsHousehold: boolean }) {
+  const supportEmail = getSupportEmail()
+  const contact = supportEmail ? (
+    <>
+      write to{" "}
+      <a className="font-bold underline underline-offset-2" href={`mailto:${supportEmail}`}>
+        {supportEmail}
+      </a>
+    </>
+  ) : (
+    "contact support"
+  )
+  return (
+    <div className="grid gap-3 text-[15px] leading-[1.7] text-[var(--page-muted)]">
+      {ownsHousehold ? (
+        <p>
+          Your account will be deleted after 30 days, once your household is transferred or deleted.
+          You own a household, so please {contact} to arrange that.
+        </p>
+      ) : (
+        <p>Your account will be deleted after 30 days.</p>
+      )}
+      <p>If this was a mistake, {contact}.</p>
+    </div>
   )
 }

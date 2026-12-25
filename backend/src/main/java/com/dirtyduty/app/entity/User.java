@@ -59,6 +59,14 @@ public class User {
   @Column(name = "legal_accepted_at")
   private OffsetDateTime legalAcceptedAt;
 
+  /** When they passed the 13+ check. What they answered is never kept. */
+  @Column(name = "age_confirmed_at")
+  private OffsetDateTime ageConfirmedAt;
+
+  /** When they were refused by it: the account is locked, then deleted 30 days later. */
+  @Column(name = "age_refused_at")
+  private OffsetDateTime ageRefusedAt;
+
   @Column(name = "display_name_personalization_completed", nullable = false)
   private boolean displayNamePersonalizationCompleted = true;
 

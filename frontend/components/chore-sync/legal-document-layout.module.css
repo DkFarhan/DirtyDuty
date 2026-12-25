@@ -235,6 +235,99 @@
   margin-top: 0.25rem;
 }
 
+.sectionBody strong {
+  color: var(--text-primary);
+  font-weight: 750;
+}
+
+/* Tables use the full width; the text around them keeps its line length. */
+.sectionBody:has(> .table) {
+  max-width: none;
+}
+
+.sectionBody:has(> .table) > :not(.table) {
+  max-width: 58ch;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.table th,
+.table td {
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.table thead th {
+  background: var(--glance);
+}
+
+@media (min-width: 600px) {
+  .table tbody th {
+    width: 24%;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table tbody th,
+  .table tbody td {
+    display: block;
+  }
+
+  /* Still there for screen readers; each cell shows its own label instead. */
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table tbody tr {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+  }
+
+  .table tbody tr + tr {
+    margin-top: 12px;
+  }
+
+  .table tbody th,
+  .table tbody td {
+    border: 0;
+    padding: 0;
+  }
+
+  .table tbody td {
+    margin-top: 8px;
+  }
+
+  .table tbody [data-label]::before {
+    display: block;
+    color: var(--text-muted);
+    content: attr(data-label);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+}
+
 .glance {
   margin-bottom: 32px;
   border: 1px solid var(--border);

@@ -3,32 +3,21 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { forgetAgeRefusal, wasAgeRefused } from "./age-refusal"
 import { AuthProvider, useAuth } from "./auth-context"
 import { ApiError, api, clearCsrfToken, getCsrfToken } from "./api"
 import { notificationApi } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 
-vi.mock("./api", () => {
-  class MockApiError extends Error {
-    status: number | null
-    kind: string
-
-    constructor(message: string, status: number | null, kind: string) {
-      super(message)
-      this.status = status
-      this.kind = kind
-    }
-  }
-
-  return {
-    ApiError: MockApiError,
-    api: { get: vi.fn(), post: vi.fn() },
-    clearCsrfToken: vi.fn(),
-    getCsrfToken: vi.fn(),
-    setSessionEndedHandler: vi.fn(),
-    currentAuthGeneration: vi.fn(() => 0),
-  }
-})
+// The real module, with only the network calls replaced.
+vi.mock("./api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api")>()),
+  api: { get: vi.fn(), post: vi.fn() },
+  clearCsrfToken: vi.fn(),
+  getCsrfToken: vi.fn(),
+  setSessionEndedHandler: vi.fn(),
+  currentAuthGeneration: vi.fn(() => 0),
+}))
 
 vi.mock("@/lib/notifications/api", () => ({
   notificationApi: { unsubscribePush: vi.fn() },
@@ -77,6 +66,7 @@ function Probe() {
               password: "password",
               termsAccepted: true,
               privacyPolicyAcknowledged: true,
+              bornIn: { month: 1, year: 1990 },
             })
             .then(
               () => setOperation("success"),
@@ -266,6 +256,7 @@ describe("AuthProvider", () => {
       password: "password",
       termsAccepted: true,
       privacyPolicyAcknowledged: true,
+      bornIn: { month: 1, year: 1990 },
     })
     expect(getCsrfToken).toHaveBeenCalledOnce()
     expect(api.get).toHaveBeenNthCalledWith(3, "/api/auth/me")
@@ -289,6 +280,34 @@ describe("AuthProvider", () => {
       privacyPolicyAcknowledged: true,
     })
     expect(api.get).toHaveBeenCalledWith("/api/auth/me")
+  })
+
+  it("forgets a new account the server deleted because they are under 13", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce(user)
+    vi.mocked(api.post).mockRejectedValueOnce(
+      new ApiError("Refused", 403, "forbidden", { error: "AGE_REQUIREMENT" }),
+    )
+    renderAuth()
+    await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"))
+    fireEvent.click(screen.getByRole("button", { name: "Complete legal acceptance" }))
+
+    await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("false"))
+    expect(wasAgeRefused()).toBe(true)
+    forgetAgeRefusal()
+  })
+
+  it("keeps an existing account signed in, locked, when they say they are under 13", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce(user)
+    vi.mocked(api.post).mockRejectedValueOnce(
+      new ApiError("Refused", 403, "forbidden", { error: "AGE_REFUSED" }),
+    )
+    renderAuth()
+    await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"))
+    fireEvent.click(screen.getByRole("button", { name: "Complete legal acceptance" }))
+
+    await waitFor(() => expect(screen.getByTestId("operation").textContent).toBe("error"))
+    expect(screen.getByTestId("authenticated").textContent).toBe("true")
+    expect(wasAgeRefused()).toBe(false)
   })
 
   it("clears authenticated state only after the backend confirms logout", async () => {

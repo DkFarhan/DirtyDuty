@@ -296,6 +296,10 @@ const CSRF_TOKEN_INVALID = "CSRF_TOKEN_INVALID"
 const SIGNED_OUT_PATHS =
   /^\/api\/(auth\/(login|register|google\/link|password-reset\/(request|check|confirm)|email-verification\/recovery\/complete)|household-links\/preview)$/
 
+export const AGE_REFUSAL_MESSAGE =
+  "You can't create a DirtyDuty account right now. DirtyDuty is for people aged 13 and over."
+export const BIRTH_MONTH_MESSAGE = "Choose the month and year you were born."
+
 /** Every sign-in or password check is busy: nothing was checked or changed. */
 const BUSY_MESSAGE = "DirtyDuty is busy right now. Please try again in a moment."
 
@@ -527,6 +531,8 @@ function messageFor(
   ) {
     return payload.message
   }
+  if (status === 403 && isAgeRefusal(payload)) return AGE_REFUSAL_MESSAGE
+  if (status === 400 && errorCode(payload) === "BIRTH_MONTH_INVALID") return BIRTH_MONTH_MESSAGE
   if (status === 401 && path === "/api/auth/login") return "Invalid email or password"
   // Invalid, reset or expired: one neutral message that never says which.
   if (status === 404 && path.startsWith("/api/household-links/")) return INVALID_INVITE_LINK_MESSAGE
@@ -580,6 +586,26 @@ function hasCode(payload: unknown, code: string) {
     payload !== null && typeof payload === "object" && "code" in payload && payload.code === code
   )
 }
+
+const errorCode = (payload: unknown) =>
+  payload !== null && typeof payload === "object" && "error" in payload ? payload.error : null
+
+const isAgeRefusal = (payload: unknown) =>
+  errorCode(payload) === "AGE_REQUIREMENT" || errorCode(payload) === "AGE_REFUSED"
+
+/**
+ * Someone answered that they are under 13. "not-allowed": there is no account (any more).
+ * "locked": their existing account is locked. Null for any other error.
+ */
+export function ageRefusal(error: unknown): "not-allowed" | "locked" | null {
+  if (!(error instanceof ApiError) || error.status !== 403) return null
+  if (errorCode(error.details) === "AGE_REQUIREMENT") return "not-allowed"
+  return errorCode(error.details) === "AGE_REFUSED" ? "locked" : null
+}
+
+/** The server couldn't use the month and year they chose. */
+export const isBirthMonthError = (error: unknown) =>
+  error instanceof ApiError && errorCode(error.details) === "BIRTH_MONTH_INVALID"
 
 async function readPayload(response: Response): Promise<unknown> {
   const contentType = response.headers.get("content-type") ?? ""

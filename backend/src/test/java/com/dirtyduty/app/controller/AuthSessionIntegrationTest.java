@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.dirtyduty.app.config.SecurityConfig;
+import com.dirtyduty.app.dto.auth.BirthMonth;
 import com.dirtyduty.app.dto.auth.CsrfResponse;
 import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.dto.auth.RegisterResponse;
@@ -234,7 +235,7 @@ class AuthSessionIntegrationTest {
                 "google-" + UUID.randomUUID(), googleEmail, "Google User", true)
             .user();
     testUserIds.add(googleUser.getId());
-    legalAcceptanceService.acceptCurrentVersions(googleEmail);
+    legalAcceptanceService.accept(googleEmail, new BirthMonth(1, 1990));
     mockMvc.perform(get("/api/households").with(user(googleEmail))).andExpect(status().isOk());
   }
 
@@ -267,7 +268,8 @@ class AuthSessionIntegrationTest {
                             "email": "%s",
                             "password": "StrongPassword123!",
                             "termsAccepted": true,
-                            "privacyPolicyAcknowledged": true
+                            "privacyPolicyAcknowledged": true,
+                      "bornIn": {"month": 1, "year": 1990}
                           }
                           """
                               .formatted(email)))
@@ -313,7 +315,8 @@ class AuthSessionIntegrationTest {
                       "email": "%s",
                       "password": "StrongPassword123!",
                       "termsAccepted": true,
-                      "privacyPolicyAcknowledged": true
+                      "privacyPolicyAcknowledged": true,
+                      "bornIn": {"month": 1, "year": 1990}
                     }
                     """
                         .formatted(email)))

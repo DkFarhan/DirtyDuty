@@ -30,6 +30,7 @@ vi.mock("@/lib/household/join-link-context", () => ({
   useOptionalJoinLink: () => mocks.joinLink,
 }))
 
+import { forgetAgeRefusal, rememberAgeRefusal } from "@/lib/auth/age-refusal"
 import { clearAllAuthDrafts, readHandedOffEmail } from "@/lib/auth/auth-draft"
 import { RegisterScreen } from "./register-screen"
 import styles from "./auth-screens.module.css"
@@ -45,13 +46,19 @@ function fill({
   password = generatedSecret(),
   confirm = password,
   terms = true,
-}: Partial<Record<"name" | "email" | "password" | "confirm", string>> & { terms?: boolean } = {}) {
+  born = { month: "6", year: "1990" },
+}: Partial<Record<"name" | "email" | "password" | "confirm", string>> & {
+  terms?: boolean
+  born?: { month: string; year: string }
+} = {}) {
   fireEvent.change(screen.getByLabelText("What should housemates call you?"), {
     target: { value: name },
   })
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } })
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } })
   fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: confirm } })
+  fireEvent.change(screen.getByLabelText("Month"), { target: { value: born.month } })
+  fireEvent.change(screen.getByLabelText("Year"), { target: { value: born.year } })
   if (terms) fireEvent.click(screen.getByRole("checkbox"))
   return password
 }
@@ -64,6 +71,7 @@ describe("RegisterScreen", () => {
     window.sessionStorage.clear()
     window.localStorage.clear()
     clearAllAuthDrafts()
+    forgetAgeRefusal()
   })
 
   afterEach(() => cleanup())
@@ -133,6 +141,7 @@ describe("RegisterScreen", () => {
       password,
       termsAccepted: true,
       privacyPolicyAcknowledged: true,
+      bornIn: { month: 6, year: 1990 },
     })
     expect(
       (screen.getByRole("button", { name: "Creating account…" }) as HTMLButtonElement).disabled,
@@ -257,6 +266,81 @@ describe("RegisterScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create account" }))
     expect(mocks.register).not.toHaveBeenCalled()
     expect(screen.getByText("Enter a valid email address.")).toBeTruthy()
+  })
+
+  it("asks when you were born above the terms, without saying why", () => {
+    render(<RegisterScreen />)
+    const question = screen.getByRole("group", { name: "When were you born?" })
+    const month = within(question).getByLabelText("Month") as HTMLSelectElement
+    expect(month.options).toHaveLength(13)
+    expect((within(question).getByLabelText("Year") as HTMLSelectElement).value).toBe("")
+    expect(
+      question.compareDocumentPosition(screen.getByRole("checkbox")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/\b13\b/)
+  })
+
+  it.each([
+    ["nothing chosen", { month: "", year: "" }],
+    ["no month", { month: "", year: "1990" }],
+    ["a month still to come", { month: "12", year: "2026" }],
+  ])("asks again for the month and year: %s", async (_name, born) => {
+    vi.useFakeTimers({ now: new Date("2026-11-15T12:00:00Z"), toFake: ["Date"] })
+    try {
+      render(<RegisterScreen />)
+      fill({ born })
+      fireEvent.click(screen.getByRole("button", { name: "Create account" }))
+      expect(mocks.register).not.toHaveBeenCalled()
+      const month = screen.getByLabelText("Month")
+      const error = screen.getByText("Choose the month and year you were born.")
+      expect(month.getAttribute("aria-invalid")).toBe("true")
+      expect(month.getAttribute("aria-describedby")).toBe(error.id)
+      await waitFor(() => expect(document.activeElement).toBe(month))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("shows the server's own objection to the month and year on the question", async () => {
+    mocks.register.mockRejectedValueOnce(
+      new ApiError("Choose the month and year you were born.", 400, "validation", {
+        error: "BIRTH_MONTH_INVALID",
+      }),
+    )
+    render(<RegisterScreen />)
+    fill()
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
+    await waitFor(() =>
+      expect(screen.getByLabelText("Year").getAttribute("aria-invalid")).toBe("true"),
+    )
+  })
+
+  it("replaces the form after an answer under 13", async () => {
+    mocks.register.mockRejectedValueOnce(
+      new ApiError("Refused", 403, "forbidden", { error: "AGE_REQUIREMENT" }),
+    )
+    render(<RegisterScreen />)
+    fill({ email: "kid@example.com" })
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
+
+    expect(
+      await screen.findByText(
+        "You can't create a DirtyDuty account right now. DirtyDuty is for people aged 13 and over.",
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByLabelText("Email")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Create account" })).toBeNull()
+  })
+
+  it("offers no form again in a browser session where sign-up was refused", () => {
+    rememberAgeRefusal()
+    // Only that it happened, never the answer.
+    expect({ ...window.sessionStorage }).toEqual({ "dirtyduty.sign-up-refused": "1" })
+    render(<RegisterScreen />)
+    expect(screen.queryByLabelText("Email")).toBeNull()
+    fireEvent.click(screen.getAllByRole("button", { name: "Back to sign in" })[0])
+    expect(mocks.navigate).toHaveBeenCalledWith("login")
   })
 
   it("marks every field and the consent box as required, with our own validation in charge", () => {

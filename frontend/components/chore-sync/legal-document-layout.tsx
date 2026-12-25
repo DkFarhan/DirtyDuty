@@ -60,3 +60,54 @@ export function LegalDocumentContents({ sections }: { sections: LegalDocumentSec
     </nav>
   )
 }
+
+export function LegalSection({
+  id,
+  title,
+  children,
+}: {
+  id: string
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <section aria-labelledby={id} className={styles.section}>
+      <h2 id={id}>{title}</h2>
+      <div className={styles.sectionBody}>{children}</div>
+    </section>
+  )
+}
+
+/**
+ * A normal table from 600px up. On smaller screens each row is a block with its column labels; the
+ * roles keep it a table for screen readers there, which the changed display would otherwise undo.
+ */
+export function LegalTable({ columns, rows }: { columns: string[]; rows: string[][] }) {
+  return (
+    <table className={styles.table} role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          {columns.map((column) => (
+            <th key={column} role="columnheader" scope="col">
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {rows.map(([heading, ...cells]) => (
+          <tr key={heading} role="row">
+            <th data-label={columns[0]} role="rowheader" scope="row">
+              {heading}
+            </th>
+            {cells.map((cell, index) => (
+              <td data-label={columns[index + 1]} key={columns[index + 1]} role="cell">
+                {cell}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}

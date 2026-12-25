@@ -117,6 +117,8 @@ async function fillAndSubmitRegistration() {
   fireEvent.change(screen.getByLabelText("Confirm password"), {
     target: { value: SECRET },
   })
+  fireEvent.change(screen.getByLabelText("Month"), { target: { value: "1" } })
+  fireEvent.change(screen.getByLabelText("Year"), { target: { value: "1990" } })
   fireEvent.click(screen.getByRole("checkbox", { name: /I agree to the Terms of Service/ }))
   fireEvent.click(screen.getByRole("button", { name: "Create account" }))
 }
@@ -159,6 +161,49 @@ describe("authentication screens", () => {
     )
     expect(screen.queryByText("Unable to load your households. Please try again.")).toBeNull()
     expect(window.location.search).toBe("")
+  })
+
+  it("returns someone who passes the review to the invite link they had opened", async () => {
+    let reviewDue = true
+    const token = "invite-token-".padEnd(43, "a")
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith("/api/auth/me"))
+        return jsonResponse({
+          ...user,
+          legalAcceptanceRequired: reviewDue,
+          ageConfirmationRequired: reviewDue,
+        })
+      if (url.endsWith("/api/auth/csrf"))
+        return jsonResponse({ token: "csrf", headerName: "X-CSRF-TOKEN" })
+      if (url.endsWith("/api/auth/legal-acceptance") && init?.method === "POST") {
+        reviewDue = false
+        return new Response(null, { status: 204 })
+      }
+      if (url.endsWith("/api/households")) return jsonResponse([])
+      return jsonResponse({}, 404)
+    })
+
+    render(<AppShell initialScreen="join-link" joinToken={token} />)
+    await screen.findByRole("heading", { name: "Review our policies" }, { timeout: 3_000 })
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/api/households"))).toBe(
+      false,
+    )
+    fireEvent.change(screen.getByLabelText("Month"), { target: { value: "1" } })
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "1990" } })
+    fireEvent.click(screen.getByRole("checkbox"))
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+
+    // The invite screen looks the link up; Welcome would never ask for it.
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            String(url).includes("invite") || String(init?.body ?? "").includes(token),
+        ),
+      ).toBe(true),
+    )
+    expect(screen.queryByRole("heading", { name: "Review our policies" })).toBeNull()
   })
 
   it("restores Privacy & security only after auth is ready and removes the consumed screen parameter", async () => {
@@ -479,6 +524,7 @@ describe("authentication screens", () => {
         password: SECRET,
         termsAccepted: true,
         privacyPolicyAcknowledged: true,
+        bornIn: { month: 1, year: 1990 },
       }),
     )
     expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get("X-CSRF-TOKEN")).toBe(

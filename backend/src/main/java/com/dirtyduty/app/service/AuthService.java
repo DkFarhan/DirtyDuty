@@ -93,6 +93,8 @@ public class AuthService {
 
   /** Hashes the password between transactions, so no pooled connection waits for it. */
   public RegisterResponse register(RegisterRequest request, String sourceIp) {
+    // First: someone under 13 leaves no trace here, not even a rate-limit count.
+    legalAcceptanceService.requireOldEnoughToRegister(request.bornIn());
     String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
     String normalizedDisplayName = request.displayName().trim();
 
@@ -285,6 +287,20 @@ public class AuthService {
         status -> deleteCheckedAccount(email, checkedHash, emailConfirmation, unusableHash));
   }
 
+  /** The households they would have to hand on before their account can be deleted. */
+  public List<OwnedHouseholdResponse> ownedHouseholds(UUID userId) {
+    return jdbcTemplate.query(
+        """
+        SELECT h.id, h.name FROM household_memberships m
+        JOIN households h ON h.id=m.household_id
+        WHERE m.user_id=? AND m.status='ACTIVE' AND m.role='OWNER'
+        ORDER BY h.name, h.id
+        """,
+        (rs, row) ->
+            new OwnedHouseholdResponse(rs.getObject("id", UUID.class), rs.getString("name")),
+        userId);
+  }
+
   private void deleteCheckedAccount(
       String email, String checkedHash, String emailConfirmation, String unusableHash) {
     User user =
@@ -403,6 +419,8 @@ public class AuthService {
     user.setPasswordHash(unusableHash);
     user.setAccountStatus(AccountStatus.DELETED);
     user.setEmailVerifiedAt(null);
+    user.setAgeConfirmedAt(null);
+    user.setAgeRefusedAt(null);
     userRepository.saveAndFlush(user);
     userRepository.bumpCredentialsVersion(user.getId());
   }

@@ -7,9 +7,21 @@ const backActionClassName =
   // Colours from the legal page's tokens (legal-document-layout.module.css .page).
   "flex min-h-11 items-center rounded-lg text-sm font-semibold text-[var(--text-body)] transition-colors hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
 
+/** The entry before this one is the app, not the other document or another site. */
+function openedFromTheApp() {
+  if (!document.referrer || window.history.length < 2) return false
+  const from = new URL(document.referrer)
+  return (
+    from.origin === window.location.origin &&
+    from.pathname !== "/terms" &&
+    from.pathname !== "/privacy"
+  )
+}
+
 export function LegalDocumentBackLink() {
   const [href, setHref] = useState<string | null>(null)
   const [signupReturn, setSignupReturn] = useState(false)
+  const [cameFromReview, setCameFromReview] = useState(false)
 
   useEffect(() => {
     const returnTo = new URLSearchParams(window.location.search).get("returnTo")
@@ -19,6 +31,7 @@ export function LegalDocumentBackLink() {
       return
     }
     setHref(getLegalReturnUrl(returnTo))
+    setCameFromReview(returnContext === "legal-acceptance" && openedFromTheApp())
   }, [])
 
   if (signupReturn) {
@@ -44,7 +57,17 @@ export function LegalDocumentBackLink() {
   }
 
   return (
-    <a aria-label="Back to DirtyDuty" className={backActionClassName} href={href}>
+    <a
+      aria-label="Back to DirtyDuty"
+      className={backActionClassName}
+      href={href}
+      onClick={(event) => {
+        // Really back, so accepting still leads to the page or invite link they had opened.
+        if (!cameFromReview || event.metaKey || event.ctrlKey || event.shiftKey) return
+        event.preventDefault()
+        window.history.back()
+      }}
+    >
       <span aria-hidden="true" className="mr-1 text-lg">
         ‹
       </span>

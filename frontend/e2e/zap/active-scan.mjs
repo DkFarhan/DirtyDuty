@@ -81,6 +81,7 @@ await call("POST", "/api/auth/register", {
   password: `${randomBytes(12).toString("base64url")}9a`,
   termsAccepted: true,
   privacyPolicyAcknowledged: true,
+  bornIn: { month: 1, year: 1990 },
 })
 await call("POST", "/api/auth/email-verification/verify", { code: await code(email) })
 const me = await call("GET", "/api/auth/me")

@@ -93,6 +93,7 @@ export async function signUp(name: string): Promise<ApiUser> {
     password,
     termsAccepted: true,
     privacyPolicyAcknowledged: true,
+    bornIn: { month: 1, year: 1990 },
   })
   api.resetCsrf()
   await api.post("/api/auth/email-verification/verify", { code: await verificationCode(email) })

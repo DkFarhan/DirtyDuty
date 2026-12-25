@@ -3,19 +3,37 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
+import { forgetAgeRefusal, rememberAgeRefusal } from "@/lib/auth/age-refusal"
+import { ApiError } from "@/lib/auth/api"
 import { LegalAcceptanceScreen } from "./screens/legal-acceptance-screen"
 
+const baseUser = {
+  userId: "user-1",
+  email: "user@example.com",
+  hasPassword: true,
+  authProviders: ["PASSWORD"],
+  legalAcceptanceRequired: true,
+  ageConfirmationRequired: true,
+  ageRefused: false,
+  signUpUnfinished: false,
+  ownedHouseholds: [] as { id: string; name: string }[],
+}
+
 const mocks = vi.hoisted(() => ({
+  user: {} as Record<string, unknown>,
   completeLegalAcceptance: vi.fn(),
+  deleteAccount: vi.fn(),
   logout: vi.fn(),
   navigate: vi.fn(),
   resetUserData: vi.fn(),
-  refresh: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/auth-context", () => ({
   useAuth: () => ({
+    user: mocks.user,
+    features: { google: true },
     completeLegalAcceptance: mocks.completeLegalAcceptance,
+    deleteAccount: mocks.deleteAccount,
     logout: mocks.logout,
   }),
 }))
@@ -25,22 +43,34 @@ vi.mock("@/lib/chore-sync/store", () => ({
     navigate: mocks.navigate,
     redirect: mocks.navigate,
     resetUserData: mocks.resetUserData,
+    clearAccountDeletion: vi.fn(),
   }),
 }))
 
-vi.mock("@/lib/household/household-context", () => ({
-  useHouseholds: () => ({ refresh: mocks.refresh }),
-}))
+const REFUSAL =
+  "You can't create a DirtyDuty account right now. DirtyDuty is for people aged 13 and over."
+
+function answer({ month = "6", year = "1990", accept = true } = {}) {
+  fireEvent.change(screen.getByLabelText("Month"), { target: { value: month } })
+  fireEvent.change(screen.getByLabelText("Year"), { target: { value: year } })
+  if (accept) fireEvent.click(screen.getByRole("checkbox"))
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+}
 
 describe("LegalAcceptanceScreen", () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "support@dirtyduty.test")
+    mocks.user = { ...baseUser }
     mocks.completeLegalAcceptance.mockResolvedValue(undefined)
     mocks.logout.mockResolvedValue(undefined)
-    mocks.refresh.mockResolvedValue([])
+    forgetAgeRefusal()
   })
 
-  afterEach(() => cleanup())
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllEnvs()
+  })
 
   it("opens both policies in the same tab with the acceptance screen as return target", () => {
     render(<LegalAcceptanceScreen />)
@@ -58,25 +88,80 @@ describe("LegalAcceptanceScreen", () => {
     expect(screen.getByRole("link", { name: /Privacy Policy/ }).getAttribute("target")).toBeNull()
   })
 
-  it("requires acknowledgement and refreshes household data after completion", async () => {
+  it("needs both answers, then saves them together and leaves people where they were", async () => {
     render(<LegalAcceptanceScreen />)
+    expect(document.body.textContent).not.toMatch(/\b13\b/)
 
     fireEvent.click(screen.getByRole("button", { name: "Continue" }))
-    expect(await screen.findByRole("alert")).toBeTruthy()
+    expect(screen.getByText("Choose the month and year you were born.")).toBeTruthy()
+    expect(screen.getByRole("alert").textContent).toContain("Terms of Service")
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Month")))
     expect(mocks.completeLegalAcceptance).not.toHaveBeenCalled()
 
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: "I agree to the Terms of Service and acknowledge the Privacy Policy.",
-      }),
+    answer()
+    await waitFor(() =>
+      expect(mocks.completeLegalAcceptance).toHaveBeenCalledWith({ month: 6, year: 1990 }),
     )
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+    // The app goes on to whatever this screen was covering, such as an invite link.
+    expect(mocks.navigate).not.toHaveBeenCalled()
+  })
 
-    await waitFor(() => {
-      expect(mocks.completeLegalAcceptance).toHaveBeenCalledOnce()
-      expect(mocks.refresh).toHaveBeenCalledOnce()
-      expect(mocks.navigate).toHaveBeenCalledWith("welcome")
-    })
+  it("asks only for the terms once the age check is done", async () => {
+    mocks.user = { ...baseUser, ageConfirmationRequired: false }
+    render(<LegalAcceptanceScreen />)
+    expect(screen.queryByText("When were you born?")).toBeNull()
+    fireEvent.click(screen.getByRole("checkbox"))
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+    await waitFor(() => expect(mocks.completeLegalAcceptance).toHaveBeenCalledWith(undefined))
+  })
+
+  it("sends a refused new account to the sign-up screen, which says why", async () => {
+    mocks.completeLegalAcceptance.mockRejectedValueOnce(
+      new ApiError(REFUSAL, 403, "forbidden", { error: "AGE_REQUIREMENT" }),
+    )
+    render(<LegalAcceptanceScreen />)
+    answer({ year: "2020" })
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("register"))
+    expect(mocks.resetUserData).toHaveBeenCalledOnce()
+  })
+
+  it("doesn't ask a new account again after a refusal in this browser session", () => {
+    rememberAgeRefusal()
+    mocks.user = { ...baseUser, signUpUnfinished: true }
+    render(<LegalAcceptanceScreen />)
+    expect(screen.getByText(REFUSAL)).toBeTruthy()
+    expect(screen.queryByText("When were you born?")).toBeNull()
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy()
+  })
+
+  it("still asks an existing account in that browser session", () => {
+    rememberAgeRefusal()
+    render(<LegalAcceptanceScreen />)
+    expect(screen.getByText("When were you born?")).toBeTruthy()
+  })
+
+  it("locks a refused account: what happens, whom to write to, and sign out", () => {
+    mocks.user = { ...baseUser, ageRefused: true }
+    render(<LegalAcceptanceScreen />)
+
+    expect(screen.getByText(REFUSAL)).toBeTruthy()
+    expect(screen.getByText("Your account will be deleted after 30 days.")).toBeTruthy()
+    expect(document.body.textContent).toContain(
+      "If this was a mistake, write to support@dirtyduty.test.",
+    )
+    expect(screen.queryByText("When were you born?")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy()
+  })
+
+  it("tells a refused owner to write to support, also without an address set", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "")
+    mocks.user = { ...baseUser, ageRefused: true, ownedHouseholds: [{ id: "h", name: "Home" }] }
+    render(<LegalAcceptanceScreen />)
+    expect(document.body.textContent).toContain(
+      "You own a household, so please contact support to arrange that.",
+    )
+    expect(document.body.textContent).toContain("If this was a mistake, contact support.")
   })
 
   it("allows users to sign out from the required-acceptance screen", async () => {
