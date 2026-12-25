@@ -93,6 +93,7 @@ export async function signUp(name: string): Promise<ApiUser> {
     password,
     termsAccepted: true,
     privacyPolicyAcknowledged: true,
+    bornIn: { month: 1, year: 1990 },
   })
   api.resetCsrf()
   await api.post("/api/auth/email-verification/verify", { code: await verificationCode(email) })
@@ -129,6 +130,8 @@ export async function createChore(
   household: Household,
   title: string,
   assignee: ApiUser,
+  /** Null: any time that day, so it is never overdue, however late the test runs. */
+  dueTime: string | null = "23:30",
 ) {
   return owner.api.post<{ id: string }>(`/api/households/${household.id}/chores`, {
     title,
@@ -138,7 +141,7 @@ export async function createChore(
       recurrenceRule: "FREQ=DAILY",
       timezone: "America/Toronto",
       startsOn: today(),
-      dueTime: "23:30",
+      dueTime,
       assignmentStrategy: "FIXED",
       fixedAssigneeUserId: assignee.userId,
     },

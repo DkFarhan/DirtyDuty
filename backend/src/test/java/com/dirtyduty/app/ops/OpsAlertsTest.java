@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -22,12 +23,15 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
 class OpsAlertsTest {
   private static final String OWNER = "owner@example.test";
@@ -158,7 +162,7 @@ class OpsAlertsTest {
     pass(OpsAlerts.COOL_DOWN);
     alerts.run();
     assertThat(sent).hasSize(2);
-    assertThat(sent.getLast()).contains("Expired code cleanup").doesNotContain("Weekly close");
+    assertThat(sent.getLast()).contains("Account cleanup").doesNotContain("Weekly close");
   }
 
   @Test
@@ -174,6 +178,56 @@ class OpsAlertsTest {
     alerts.run();
     assertThat(sent).hasSize(1);
     assertThat(signals.status(Job.WEEK_CLOSE).failures()).isEqualTo(1);
+  }
+
+  @Test
+  void eachRefusedAccountIsReportedOnceByIdAlone() {
+    UUID first = UUID.randomUUID();
+    UUID second = UUID.randomUUID();
+    refused("age_refused_at > ? ORDER BY", first);
+    Instant firstRefusal = now;
+    alerts.run();
+    alerts.run();
+    assertThat(sent).hasSize(1);
+    assertThat(sent.getFirst()).contains("refused by the age check", "account " + first);
+
+    refusedAt(firstRefusal, "age_refused_at > ? ORDER BY", first, second);
+    alerts.run();
+    assertThat(sent).hasSize(1);
+    pass(OpsAlerts.COOL_DOWN);
+    alerts.run();
+    assertThat(sent).hasSize(2);
+    assertThat(sent.getLast()).contains(second.toString()).doesNotContain(first.toString());
+
+    // Seven days before the end, once more, if they own a household.
+    refused("m.role='OWNER'", first);
+    alerts.run();
+    pass(OpsAlerts.COOL_DOWN);
+    alerts.run();
+    assertThat(sent).hasSize(3);
+    assertThat(sent.getLast()).contains("still owns a household", "account " + first);
+  }
+
+  @Test
+  void aSecondRefusalAfterAnUndoIsReportedAgain() {
+    UUID account = UUID.randomUUID();
+    refused("age_refused_at > ? ORDER BY", account);
+    alerts.run();
+    pass(OpsAlerts.COOL_DOWN);
+    refused("age_refused_at > ? ORDER BY", account);
+    alerts.run();
+    assertThat(sent).hasSize(2);
+    assertThat(sent.getLast()).contains("account " + account);
+  }
+
+  private void refused(String query, UUID... accounts) {
+    refusedAt(now, query, accounts);
+  }
+
+  @SuppressWarnings("unchecked")
+  private void refusedAt(Instant at, String query, UUID... accounts) {
+    when(jdbc.query(contains(query), any(RowMapper.class), any(Object[].class)))
+        .thenReturn(Arrays.stream(accounts).map(id -> new OpsAlerts.Refusal(id, at)).toList());
   }
 
   @Test

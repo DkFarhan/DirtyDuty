@@ -5,7 +5,7 @@ import { getLegalDocumentUrl, getLegalReturnContext } from "@/lib/chore-sync/leg
 
 type LegalDocumentLinkProps = {
   path: "/terms" | "/privacy"
-  className: string
+  className?: string
   children: React.ReactNode
 }
 

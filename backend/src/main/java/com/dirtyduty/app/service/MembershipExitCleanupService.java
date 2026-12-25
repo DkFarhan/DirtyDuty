@@ -10,6 +10,9 @@ import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.entity.enums.AssignmentStrategy;
 import com.dirtyduty.app.entity.enums.MembershipStatus;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
+import com.dirtyduty.app.exception.InvalidHouseholdException;
+import com.dirtyduty.app.notification.NotificationNames;
+import com.dirtyduty.app.notification.PersonNames;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
@@ -231,9 +234,10 @@ public class MembershipExitCleanupService {
 
     // Notifications last (lock order): the household update, chores with nobody left, then
     // whoever's next turn moved. Older notifications stop naming them.
-    renameInPastNotifications(householdId, userId, realName);
-    notices.memberLeft(householdId, memberName, actorId);
-    notices.needsSomeone(householdId, outcome.needSomeone(), memberName, actorId);
+    renameInPastNotifications(
+        householdId, userId, realName, MemberNames.FORMER_MEMBER, MemberNames.FORMER_MEMBER);
+    notices.memberLeft(householdId, userId, memberName, actorId);
+    notices.needsSomeone(householdId, outcome.needSomeone(), userId, memberName, actorId);
     notices.turnsMoved(
         householdId,
         turnsBefore,
@@ -244,48 +248,138 @@ public class MembershipExitCleanupService {
   }
 
   /**
-   * Notifications other people already have stop naming someone who left: a message or title that
-   * starts with their name ("Ben completed ...") reads "Former member completed ..." instead, the
-   * one label used for ex-members everywhere. That covers notices they acted in and notices about
-   * them that have no actor ("Ben is now the owner", stored with Ben as the subject).
+   * Notifications other people already have stop naming someone who left, by full or first name
+   * ("Ben completed ..." reads "Former member completed ..."), the one label used for ex-members
+   * everywhere. Only that person's own notices are read, so a housemate with the same name keeps
+   * theirs: the ones they acted in, the ones about them ("Ben is now the owner", stored with Ben as
+   * the subject), and the thanks they sent. The thanks list gets {@code full}, the rest {@code
+   * brief}.
    */
-  private void renameInPastNotifications(UUID householdId, UUID userId, String name) {
+  private void renameInPastNotifications(
+      UUID householdId, UUID userId, String name, String brief, String full) {
     if (name == null || name.isBlank()) {
       return;
     }
-    String renamed =
+    rename(
         """
-        CASE WHEN left(%1$s, length(?))=?
-                  AND (length(%1$s)=length(?) OR substr(%1$s, length(?)+1, 1) !~ '[[:alnum:]]')
-             THEN ? || substr(%1$s, length(?)+1) ELSE %1$s END
-        """;
-    jdbc.update(
-        "UPDATE notifications n SET title="
-            + renamed.formatted("n.title")
-            + ", message="
-            + renamed.formatted("n.message")
-            + """
-             FROM notification_events e
-            WHERE e.id=n.event_id AND e.household_id=?
-              AND (e.actor_user_id=? OR e.subject_user_id=?)
-              AND n.recipient_user_id<>?
-            """,
+        SELECT n.id, n.type, n.title, n.message FROM notifications n
+        JOIN notification_events e ON e.id=n.event_id
+        WHERE e.household_id=? AND (e.actor_user_id=? OR e.subject_user_id=?)
+          AND n.recipient_user_id<>?
+        ORDER BY n.id FOR UPDATE OF n
+        """,
         name,
-        name,
-        name,
-        name,
-        MemberNames.FORMER_MEMBER,
-        name,
-        name,
-        name,
-        name,
-        name,
-        MemberNames.FORMER_MEMBER,
-        name,
+        brief,
+        full,
         householdId,
         userId,
         userId,
         userId);
+    // A day's thanks have many senders and so no actor: theirs are the pushes worded after a
+    // thanks of theirs (the first one of a day makes the row, a moment later). "Sam, Maya and 2
+    // more"
+    // names the first two only (from four senders on, which the title counts), so it is left alone
+    // for anyone who thanked after them.
+    rename(
+        """
+        SELECT n.id, n.type, n.title, n.message FROM notifications n
+        JOIN notification_events e ON e.id=n.event_id
+        WHERE e.household_id=? AND n.type='THANKS_RECEIVED' AND n.recipient_user_id<>?
+          AND EXISTS (
+              SELECT 1 FROM thanks t
+              WHERE t.household_id=e.household_id AND t.sender_user_id=?
+                AND t.recipient_user_id=n.recipient_user_id
+                AND t.created_at >= n.created_at - INTERVAL '1 minute'
+                AND t.created_at <= COALESCE(n.sent_at, n.scheduled_at, n.created_at)
+                AND (n.title !~ '^([4-9]|[0-9]{2,}) people thanked you'
+                     OR 2 > (
+                         SELECT COUNT(DISTINCT o.sender_user_id) FROM thanks o
+                         WHERE o.household_id=t.household_id
+                           AND o.recipient_user_id=t.recipient_user_id
+                           AND o.sender_user_id<>t.sender_user_id
+                           AND o.created_at >= n.created_at - INTERVAL '1 minute'
+                           AND (o.created_at, o.id) < (t.created_at, t.id))))
+        ORDER BY n.id FOR UPDATE OF n
+        """,
+        name,
+        brief,
+        full,
+        householdId,
+        userId,
+        userId);
+  }
+
+  private void rename(String select, String name, String brief, String full, Object... args) {
+    record Words(UUID id, String type, String title, String message) {}
+    List<Words> found =
+        jdbc.query(
+            select,
+            (rs, row) ->
+                new Words(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("type"),
+                    rs.getString("title"),
+                    rs.getString("message")),
+            args);
+    for (Words words : found) {
+      String title = NotificationNames.replaceInTitle(words.type(), words.title(), name, brief);
+      String message =
+          NotificationNames.replaceInMessage(
+              words.type(),
+              words.message(),
+              name,
+              "THANKS_RECEIVED".equals(words.type()) ? full : brief);
+      if (!title.equals(words.title()) || !message.equals(words.message())) {
+        jdbc.update(
+            "UPDATE notifications SET title=LEFT(?, 200), message=? WHERE id=?",
+            title,
+            message,
+            words.id());
+      }
+    }
+  }
+
+  /**
+   * The same for someone deleting their account, in every household they were ever in: the notices
+   * of an earlier exit ("Ben is no longer in Maple Street") named them on purpose until now. The
+   * caller holds the user row.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void forgetNameInNotifications(UUID userId, String name) {
+    renameEverywhere(userId, name, MemberNames.FORMER_MEMBER, MemberNames.FORMER_MEMBER);
+  }
+
+  /**
+   * Someone changed their name: notifications others already have follow it, so leaving or deleting
+   * the account later still finds every one of them. The caller holds {@link #householdsEverIn} and
+   * then the user row.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void changeNameInNotifications(UUID userId, String oldName, String newName) {
+    if (!newName.equals(oldName)) {
+      renameEverywhere(userId, oldName, PersonNames.firstName(newName), newName);
+    }
+  }
+
+  /** The households someone is or was in, for {@link #lockExistingHouseholds}. */
+  public List<UUID> householdsEverIn(String email) {
+    return jdbc.queryForList(
+        """
+        SELECT m.household_id FROM household_memberships m JOIN users u ON u.id=m.user_id
+        WHERE LOWER(u.email)=LOWER(?)
+        """,
+        UUID.class,
+        email);
+  }
+
+  private void renameEverywhere(UUID userId, String name, String brief, String full) {
+    for (UUID householdId :
+        jdbc.queryForList(
+            "SELECT household_id FROM household_memberships WHERE user_id=? ORDER BY household_id",
+            UUID.class,
+            userId)) {
+      renameInPastNotifications(householdId, userId, name, brief, full);
+    }
   }
 
   /**
@@ -398,6 +492,22 @@ public class MembershipExitCleanupService {
       }
     }
     return List.copyOf(locked);
+  }
+
+  /**
+   * An account locked by the age check can't open the household, so it can't be given one. The
+   * caller holds the user row, which a refusal needs too.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void requireAbleToOwn(UUID userId) {
+    if (Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE id=? AND age_refused_at IS NOT NULL)",
+            Boolean.class,
+            userId))) {
+      throw new InvalidHouseholdException(
+          "This member can't take over the household. Choose someone else.");
+    }
   }
 
   @Transactional(propagation = Propagation.MANDATORY)

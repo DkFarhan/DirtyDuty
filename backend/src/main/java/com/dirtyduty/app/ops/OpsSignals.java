@@ -30,7 +30,7 @@ public final class OpsSignals {
     USAGE_ROLLUP("Usage rollup (daily)", Duration.ofHours(26)),
     NOTIFICATION_RETENTION("Notification and Board cleanup (daily)", Duration.ofHours(26)),
     ACTIVITY_RETENTION("Activity cleanup (daily)", Duration.ofHours(26)),
-    ACCOUNT_RETENTION("Expired code cleanup (daily)", Duration.ofHours(26));
+    ACCOUNT_RETENTION("Account cleanup (daily)", Duration.ofHours(26));
 
     final String label;
     final Duration window;

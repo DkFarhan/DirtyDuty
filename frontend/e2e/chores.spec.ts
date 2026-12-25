@@ -80,7 +80,8 @@ test("hand a chore off to a housemate, who accepts it", async ({ signIn }, testI
   const house = await createHousehold(owner)
   const maya = await signUp("Maya Chen")
   await join(owner, house, maya)
-  await createChore(owner, house, "Take out the trash", maya)
+  // No due time: a chore that is already due can't be handed off.
+  await createChore(owner, house, "Take out the trash", maya, null)
 
   const mayaPage = await signIn(maya)
   await openScreen(mayaPage, "dashboard")

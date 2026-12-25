@@ -172,6 +172,14 @@ public final class ActivityDetails {
     return allFuture ? put("allFuture", true) : this;
   }
 
+  /**
+   * Whether "Until I'm back" is on now. Said even when an edit left it as it was: its last day is
+   * then only the longest it can last, not a day someone chose.
+   */
+  public ActivityDetails untilBack(boolean on) {
+    return put("untilBack", on);
+  }
+
   /** The Board's heads-up about someone's away dates: its title names them, so it isn't kept. */
   public static ActivityDetails awayNotice() {
     return new ActivityDetails().put("awayNotice", true);

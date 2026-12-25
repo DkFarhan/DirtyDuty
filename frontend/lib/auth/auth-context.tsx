@@ -4,8 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { linkUser } from "@/lib/analytics"
 import { notificationApi } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
+import { rememberAgeRefusal } from "./age-refusal"
 import {
   ApiError,
+  ageRefusal,
   api,
   clearCsrfToken,
   currentAuthGeneration,
@@ -20,7 +22,16 @@ export type AuthUser = {
   emailVerified: boolean
   hasPassword: boolean
   authProviders: string[]
+  /** The review screen is due; every household API is refused until it is done. */
   legalAcceptanceRequired: boolean
+  /** The review screen also asks when they were born. */
+  ageConfirmationRequired?: boolean
+  /** They answered under 13: the account is locked, and deleted after 30 days. */
+  ageRefused?: boolean
+  /** A Google account that has never accepted any version of the terms. */
+  signUpUnfinished?: boolean
+  /** Only while the review screen is due: what stands in the way of deleting the account. */
+  ownedHouseholds?: { id: string; name: string }[]
   displayNamePersonalizationPending: boolean
   /** Owner-only Insights (C2): a verified email on the server's admin list. */
   insightsAdmin?: boolean
@@ -32,12 +43,16 @@ export type AuthFeatures = {
   emailVerification: boolean
 }
 
+/** Sent once and never kept: not in storage, a URL or analytics. */
+export type BirthMonth = { month: number; year: number }
+
 type RegisterInput = {
   displayName: string
   email: string
   password: string
   termsAccepted: true
   privacyPolicyAcknowledged: true
+  bornIn: BirthMonth
 }
 
 export type EmailVerificationStatus = {
@@ -67,7 +82,7 @@ type AuthContextValue = {
     code: string
     newPassword: string
   }) => Promise<AuthUser>
-  completeLegalAcceptance: () => Promise<void>
+  completeLegalAcceptance: (bornIn?: BirthMonth) => Promise<void>
   login: (email: string, password: string) => Promise<AuthUser>
   logout: () => Promise<void>
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>
@@ -110,6 +125,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const generation = currentAuthGeneration()
     try {
       const currentUser = await api.get<AuthUser>("/api/auth/me")
+      // Signed out, or in again, while this was on its way: it describes the session before that.
+      if (generation !== currentAuthGeneration()) return null
       setUser(currentUser)
       if (currentUser.emailVerified) setEmailVerificationStatus(null)
       setAuthError(null)
@@ -173,7 +190,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const register = async (input: RegisterInput) => {
-    await api.post<AuthUser>("/api/auth/register", input)
+    try {
+      await api.post<AuthUser>("/api/auth/register", input)
+    } catch (cause) {
+      if (ageRefusal(cause)) rememberAgeRefusal()
+      throw cause
+    }
     clearCsrfToken()
     await getCsrfToken()
     const authenticatedUser = await refreshUser()
@@ -227,11 +249,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return recoveredUser
   }
 
-  const completeLegalAcceptance = async () => {
-    await api.post("/api/auth/legal-acceptance", {
-      termsAccepted: true,
-      privacyPolicyAcknowledged: true,
-    })
+  /** With when they were born while {@link AuthUser.ageConfirmationRequired}. */
+  const completeLegalAcceptance = async (bornIn?: BirthMonth) => {
+    const generation = currentAuthGeneration()
+    try {
+      await api.post("/api/auth/legal-acceptance", {
+        // Whose answer this is: the server saves nothing if someone else is signed in by now.
+        userId: user?.userId,
+        termsAccepted: true,
+        privacyPolicyAcknowledged: true,
+        ...(bornIn ? { bornIn } : {}),
+      })
+    } catch (cause) {
+      const refusal = ageRefusal(cause)
+      if (refusal === "not-allowed") rememberAgeRefusal()
+      // A late answer from before a newer sign-in or sign-out says nothing about this session.
+      if (generation !== currentAuthGeneration()) return
+      if (refusal === "not-allowed") {
+        // The new account is gone, and its session with it.
+        setUser(null)
+        setEmailVerificationStatus(null)
+        clearCsrfToken()
+      } else if (refusal === "locked") {
+        setUser((current) => (current ? { ...current, ageRefused: true } : current))
+      } else if (cause instanceof ApiError && cause.kind === "conflict") {
+        // Another account signed in, in another tab: show that one's review.
+        await refreshUser().catch(() => null)
+      }
+      throw cause
+    }
     await refreshUser()
   }
 

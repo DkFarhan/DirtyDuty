@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from "react"
 import { trackAuthStart } from "@/lib/analytics"
-import { ApiError, registerFieldErrors, type RegisterField } from "@/lib/auth/api"
+import {
+  AGE_REFUSAL_MESSAGE,
+  ApiError,
+  ageRefusal,
+  isBirthMonthError,
+  registerFieldErrors,
+  type RegisterField,
+} from "@/lib/auth/api"
+import { wasAgeRefused } from "@/lib/auth/age-refusal"
 import { useAuth } from "@/lib/auth/auth-context"
 import { clearAuthDraft, handOffEmail, readAuthDraft, saveAuthDraft } from "@/lib/auth/auth-draft"
 import { useChoreSync } from "@/lib/chore-sync/store"
@@ -10,6 +18,12 @@ import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { useOptionalJoinLink } from "@/lib/household/join-link-context"
 import { PasswordInput } from "@/components/ui/password-input"
+import {
+  BIRTH_MONTH_MESSAGE,
+  BirthMonthFields,
+  NO_BIRTH_MONTH,
+  toBirthMonth,
+} from "../birth-month-fields"
 import { GoogleSignInButton } from "../google-sign-in-button"
 import { AuthScreenLayout } from "./auth-screen-layout"
 import styles from "./auth-screens.module.css"
@@ -90,7 +104,34 @@ function validate(form: Form): Partial<Record<FieldKey, string>> {
   return errors
 }
 
+/** After an answer under 13, for the rest of this browser session: no form to try again with. */
+function SignUpRefused({ onBack }: { onBack: () => void }) {
+  return (
+    <AuthScreenLayout
+      description={AGE_REFUSAL_MESSAGE}
+      eyebrow="Create account"
+      onBack={onBack}
+      title="Sign-up isn’t available"
+    >
+      <button
+        className={`${styles.primaryButton} auth-primary-button`}
+        onClick={onBack}
+        type="button"
+      >
+        Back to sign in
+      </button>
+    </AuthScreenLayout>
+  )
+}
+
 export function RegisterScreen() {
+  const { navigate } = useChoreSync()
+  const [refused, setRefused] = useState(wasAgeRefused)
+  if (refused) return <SignUpRefused onBack={() => navigate("login")} />
+  return <RegisterForm onRefused={() => setRefused(true)} />
+}
+
+function RegisterForm({ onRefused }: { onRefused: () => void }) {
   const { navigate, redirect } = useChoreSync()
   const { register, features } = useAuth()
   const joinLink = useOptionalJoinLink()
@@ -108,6 +149,9 @@ export function RegisterScreen() {
   const [error, setError] = useState("")
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [termsError, setTermsError] = useState("")
+  // Only ever in this form's memory: not in the draft, storage, a URL or analytics.
+  const [born, setBorn] = useState(NO_BIRTH_MONTH)
+  const [bornError, setBornError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [duplicateRegistration, setDuplicateRegistration] = useState(false)
   const { containerRef, focusError } = useFocusOnError()
@@ -124,10 +168,12 @@ export function RegisterScreen() {
     setDuplicateRegistration(false)
 
     const errors = validate(form)
+    const bornIn = toBirthMonth(born)
     const termsMissing = !termsAccepted
+    setBornError(bornIn ? null : BIRTH_MONTH_MESSAGE)
     setFieldErrors(errors)
     setTermsError(termsMissing ? TERMS_MESSAGE : "")
-    if (Object.keys(errors).length > 0 || termsMissing) {
+    if (Object.keys(errors).length > 0 || !bornIn || termsMissing) {
       focusError()
       return
     }
@@ -140,13 +186,21 @@ export function RegisterScreen() {
         password: form.password,
         termsAccepted: true,
         privacyPolicyAcknowledged: true,
+        bornIn,
       })
       clearAuthDraft("register")
       redirect(authenticatedUser.emailVerified ? "welcome" : "verify-email")
     } catch (cause) {
+      if (ageRefusal(cause)) {
+        clearAuthDraft("register")
+        onRefused()
+        return
+      }
       const serverFieldErrors = registerFieldErrors(cause)
       if (Object.keys(serverFieldErrors).length > 0) {
         setFieldErrors(serverFieldErrors)
+      } else if (isBirthMonthError(cause)) {
+        setBornError(BIRTH_MONTH_MESSAGE)
       } else if (cause instanceof ApiError) {
         setError(cause.message)
         setDuplicateRegistration(cause.status === 409)
@@ -248,6 +302,20 @@ export function RegisterScreen() {
               </div>
             )
           })}
+          <BirthMonthFields
+            classNames={{
+              group: styles.field,
+              legend: styles.label,
+              select: styles.input,
+              error: `${styles.fieldError} mt-[7px]`,
+            }}
+            error={bornError}
+            onChange={(value) => {
+              setBorn(value)
+              setBornError(null)
+            }}
+            value={born}
+          />
         </div>
 
         {error && (

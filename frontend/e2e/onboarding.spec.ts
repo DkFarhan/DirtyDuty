@@ -1,5 +1,12 @@
 import { expect, test } from "./support/fixtures"
-import { createHousehold, newPassword, signUp, uniqueEmail, verificationCode } from "./support/api"
+import {
+  Api,
+  createHousehold,
+  newPassword,
+  signUp,
+  uniqueEmail,
+  verificationCode,
+} from "./support/api"
 import { expectAccessible } from "./support/app"
 
 test("sign up, verify the email, name shows, create a household", async ({ page }, testInfo) => {
@@ -17,6 +24,8 @@ test("sign up, verify the email, name shows, create a household", async ({ page 
   await page.getByLabel("Email").fill(email)
   await page.getByLabel("Password", { exact: true }).fill(password)
   await page.getByLabel("Confirm password").fill(password)
+  await page.getByLabel("Month").selectOption({ label: "June" })
+  await page.getByLabel("Year").selectOption("1990")
   await page.getByRole("checkbox").check()
   await page.getByRole("button", { name: "Create account" }).click()
 
@@ -40,6 +49,59 @@ test("sign up, verify the email, name shows, create a household", async ({ page 
     timeout: 30_000,
   })
 })
+
+test("someone under 13 gets no account, and no second try", async ({ page }, testInfo) => {
+  const email = uniqueEmail("Robin")
+  const password = newPassword()
+  const lastYear = String(new Date().getFullYear() - 1)
+
+  await page.goto("/")
+  await page.getByRole("button", { name: "Sign up" }).click()
+  await expect(page.getByText("When were you born?")).toBeVisible()
+  await expect(page.locator("body")).not.toContainText(/\b13\b/)
+  await page.getByLabel("What should housemates call you?").fill("Robin Park")
+  await page.getByLabel("Email").fill(email)
+  await page.getByLabel("Password", { exact: true }).fill(password)
+  await page.getByLabel("Confirm password").fill(password)
+  await page.getByLabel("Month").selectOption({ label: "June" })
+  await page.getByLabel("Year").selectOption(lastYear)
+  await page.getByRole("checkbox").check()
+  await page.getByRole("button", { name: "Create account" }).click()
+
+  const refusal = page.getByText(
+    "You can't create a DirtyDuty account right now. DirtyDuty is for people aged 13 and over.",
+  )
+  await expect(refusal).toBeVisible()
+  await expectAccessible(page, "sign-up-refused", testInfo)
+
+  // Still refused after a reload, with only that fact kept in the browser.
+  await page.reload()
+  await expect(refusal).toBeVisible()
+  const stored = await page.evaluate(() =>
+    JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, document.cookie]),
+  )
+  expect(stored).not.toContain(lastYear)
+  expect(stored).not.toContain(email)
+
+  // Nothing was created: the address can't sign in.
+  const api = await Api.create()
+  await expect(api.post("/api/auth/login", { email, password })).rejects.toThrow("-> 401")
+})
+
+for (const width of [390, 768]) {
+  test(`the legal pages read well at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 })
+    for (const path of ["/privacy", "/terms"]) {
+      await page.goto(path)
+      await expect(page.getByText("Effective date: December 26, 2026")).toBeVisible()
+      await expectAccessible(page, `${path.slice(1)}-${width}`, testInfo)
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(overflow, `${path} scrolls sideways`).toBe(0)
+    }
+  })
+}
 
 test("sign out and sign back in", async ({ page }) => {
   const user = await signUp("Omar Haddad")

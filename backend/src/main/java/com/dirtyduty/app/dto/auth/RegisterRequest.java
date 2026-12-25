@@ -18,9 +18,11 @@ public record RegisterRequest(
         @Size(min = 12, max = 128, message = "Password must be between 12 and 128 characters")
         String password,
     @NotNull @AssertTrue Boolean termsAccepted,
-    @NotNull @AssertTrue Boolean privacyPolicyAcknowledged) {
+    @NotNull @AssertTrue Boolean privacyPolicyAcknowledged,
+    BirthMonth bornIn) {
 
+  /** An adult who accepts everything. */
   public RegisterRequest(String displayName, String email, String password) {
-    this(displayName, email, password, true, true);
+    this(displayName, email, password, true, true, new BirthMonth(1, 1990));
   }
 }

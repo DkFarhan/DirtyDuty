@@ -508,7 +508,7 @@ class RecurringChoreAssignmentAnnouncementIntegrationTest {
               return invocation.callRealMethod();
             })
         .when(notificationEventServiceSpy)
-        .publish(any(NotificationEvent.class));
+        .publish(any(NotificationEvent.class), any(), any());
 
     ExecutorService executor = Executors.newFixedThreadPool(2);
     try {

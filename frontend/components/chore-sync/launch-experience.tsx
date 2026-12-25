@@ -101,8 +101,10 @@ export function LaunchExperience({
 }
 
 export function AppLaunchGate({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuth()
-  const { status: householdStatus } = useHouseholds()
+  const { user, isAuthenticated, isLoading } = useAuth()
+  const { status } = useHouseholds()
+  // The review screen comes before any household is asked for.
+  const householdStatus = user?.legalAcceptanceRequired ? "empty" : status
   const isReady = !isLoading && (!isAuthenticated || householdStatus !== "loading")
   // Usage analytics: a signed-out visitor reached the app (at most once a day, fire-and-forget).
   const signedOutVisit = !isLoading && !isAuthenticated

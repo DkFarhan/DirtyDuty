@@ -106,6 +106,23 @@ public class GlobalExceptionHandler {
         HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage(), request.getRequestURI());
   }
 
+  /** The error field carries the code the client matches on. */
+  @ExceptionHandler(AgeRequirementException.class)
+  public ResponseEntity<ApiErrorResponse> handleAgeRequirement(
+      AgeRequirementException ex, HttpServletRequest request) {
+    return buildResponse(HttpStatus.FORBIDDEN, ex.code(), ex.getMessage(), request.getRequestURI());
+  }
+
+  @ExceptionHandler(InvalidBirthMonthException.class)
+  public ResponseEntity<ApiErrorResponse> handleInvalidBirthMonth(
+      InvalidBirthMonthException ex, HttpServletRequest request) {
+    return buildResponse(
+        HttpStatus.BAD_REQUEST,
+        InvalidBirthMonthException.CODE,
+        ex.getMessage(),
+        request.getRequestURI());
+  }
+
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(
       DataIntegrityViolationException ex, HttpServletRequest request) {

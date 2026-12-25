@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     user: { userId: "user-1", emailVerified: true } as {
       userId: string
       emailVerified: boolean
+      legalAcceptanceRequired?: boolean
     } | null,
     features: { emailVerification: true },
     isAuthenticated: true,
@@ -162,6 +163,22 @@ describe("household context refresh", () => {
     expect(mocks.list).not.toHaveBeenCalled()
     expect(screen.getByTestId("households").textContent).toBe("")
     view.unmount()
+  })
+
+  it("asks for nothing until the review is done, then loads by itself", async () => {
+    mocks.auth.user = { userId: "user-1", emailVerified: true, legalAcceptanceRequired: true }
+    mocks.list.mockResolvedValueOnce([firstHousehold])
+    const view = renderProvider()
+    expect(screen.getByTestId("status").textContent).toBe("loading")
+    expect(mocks.list).not.toHaveBeenCalled()
+
+    mocks.auth.user = { userId: "user-1", emailVerified: true, legalAcceptanceRequired: false }
+    view.rerender(
+      <HouseholdProvider>
+        <HouseholdHarness />
+      </HouseholdProvider>,
+    )
+    expect(await screen.findByText("First user's home")).toBeTruthy()
   })
 
   it("loads existing household data for unverified users when verification is disabled", async () => {

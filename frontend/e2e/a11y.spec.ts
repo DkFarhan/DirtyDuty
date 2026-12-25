@@ -15,8 +15,8 @@ for (const theme of ["dark", "light"] as const) {
     const house = await createHousehold(owner)
     const maya = await signUp("Maya Chen")
     await join(owner, house, maya)
-    await createChore(owner, house, "Wash the dishes", owner)
-    await createChore(owner, house, "Take out the trash", maya)
+    await createChore(owner, house, "Wash the dishes", owner, null)
+    await createChore(owner, house, "Take out the trash", maya, null)
 
     const page = await signIn(owner, theme)
     const scan = (label: string) => expectAccessible(page, `${label}-${theme}`, testInfo)

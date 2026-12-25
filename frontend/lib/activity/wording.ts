@@ -250,8 +250,8 @@ const DAY_MS = 86_400_000
 
 /**
  * Whether a last day away may be the internal limit of "Until I'm back" (90 days) instead of a day
- * someone chose. Only an edit that leaves "Until I'm back" as it was doesn't say which it is, so a
- * day this far ahead isn't shown for one.
+ * someone chose. Only for older entries: an edit that left "Until I'm back" as it was didn't say
+ * whether it was on, so a day this far ahead isn't shown for one.
  */
 export const mayBeAwayLimit = (day: string | null | undefined, occurredAt: string) =>
   day != null && Date.parse(day) - Date.parse(occurredAt) > 60 * DAY_MS
@@ -261,6 +261,9 @@ function awayEnd(event: ActivityEvent, side: "from" | "to") {
   const untilBack = find(event, "untilBack")
   const ends = find(event, "endsOn")
   if (untilBack) return untilBack[side] === "true" ? null : ends?.[side]
+  if (event.type === "AWAY_CHANGED" && event.untilBack != null) {
+    return event.untilBack ? null : ends?.[side]
+  }
   // Unchanged, so it's the same on both sides: a new last day that may be the limit hides both, and
   // one too near to be it shows that the old one was a day they chose.
   const mayBeLimit = mayBeAwayLimit(ends?.to, event.occurredAt)

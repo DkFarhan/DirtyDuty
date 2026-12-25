@@ -374,12 +374,7 @@ public class AwayModeService {
 
   /** Null dates: there were none before, or are none now. */
   private void recordAway(Access access, ActivityType type, Dates from, Dates to) {
-    activity.record(
-        access.householdId(),
-        access.actorId(),
-        type,
-        ActivityEntity.HOUSEHOLD_MEMBERSHIP,
-        access.targetId(),
+    ActivityDetails details =
         ActivityDetails.about(access.targetId())
             .change(
                 Field.STARTS_ON,
@@ -390,7 +385,17 @@ public class AwayModeService {
             .change(
                 Field.UNTIL_BACK,
                 from == null ? null : from.untilBack(),
-                to == null ? null : to.untilBack()));
+                to == null ? null : to.untilBack());
+    if (type == ActivityType.AWAY_CHANGED) {
+      details.untilBack(to.untilBack());
+    }
+    activity.record(
+        access.householdId(),
+        access.actorId(),
+        type,
+        ActivityEntity.HOUSEHOLD_MEMBERSHIP,
+        access.targetId(),
+        details);
   }
 
   private void replan(Access access) {

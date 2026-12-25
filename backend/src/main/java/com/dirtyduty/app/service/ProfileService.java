@@ -17,8 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProfileService {
   private final JdbcTemplate jdbc;
   private final UserRepository userRepository;
+  private final MembershipExitCleanupService names;
 
-  public ProfileService(JdbcTemplate jdbc, UserRepository userRepository) {
+  public ProfileService(
+      JdbcTemplate jdbc, UserRepository userRepository, MembershipExitCleanupService names) {
+    this.names = names;
     this.jdbc = jdbc;
     this.userRepository = userRepository;
   }
@@ -64,10 +67,16 @@ public class ProfileService {
     if (displayName.length() < 2 || displayName.length() > 100) {
       throw new InvalidHouseholdException("Display name must be between 2 and 100 characters.");
     }
+    // Households, then the user, then notifications: the lock order used everywhere.
+    if (authentication != null && authentication.getName() != null) {
+      names.lockExistingHouseholds(names.householdsEverIn(authentication.getName()));
+    }
     User user = currentUserForUpdate(authentication);
+    String oldName = user.getDisplayName();
     user.setDisplayName(displayName);
     user.setDisplayNamePersonalizationCompleted(true);
     userRepository.saveAndFlush(user);
+    names.changeNameInNotifications(user.getId(), oldName, displayName);
     return get(authentication);
   }
 

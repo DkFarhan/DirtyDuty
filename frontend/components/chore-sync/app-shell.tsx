@@ -224,15 +224,16 @@ function ScreenRouter() {
 
   useEffect(() => {
     if (isAuthenticated && screen === "legal-acceptance" && !user?.legalAcceptanceRequired) {
-      redirect("welcome")
+      // Reading a policy on the way loses where they were going; an invite link is still kept.
+      redirect(pendingLink ? "join-link" : "welcome")
     }
-  }, [isAuthenticated, redirect, screen, user?.legalAcceptanceRequired])
+  }, [isAuthenticated, pendingLink, redirect, screen, user?.legalAcceptanceRequired])
 
   if (isLoading) return <AppShellLoading />
 
   if (isAuthenticated && user?.legalAcceptanceRequired) {
     if (!emailVerified) return <EmailVerificationScreen />
-    return <LegalAcceptanceScreen />
+    return <LegalAcceptanceScreen theme={resolvedTheme} />
   }
 
   if (isAuthenticated && user && !emailVerified) return <EmailVerificationScreen />
@@ -351,7 +352,7 @@ function ScreenRouter() {
     case "chore-history":
       return <ChoreHistoryScreen theme={resolvedTheme} />
     case "legal-acceptance":
-      return <LegalAcceptanceScreen />
+      return <LegalAcceptanceScreen theme={resolvedTheme} />
     default:
       return <LoginScreen />
   }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import PrivacyPage from "./page"
 import styles from "@/components/chore-sync/legal-document-layout.module.css"
@@ -22,22 +22,18 @@ describe("Privacy Policy page", () => {
     expect(logo?.querySelector(".auth-logo-theme-dark")).toBeTruthy()
     expect(screen.getAllByRole("img", { name: "DirtyDuty" })).toHaveLength(1)
     expect(screen.getByRole("heading", { name: "DirtyDuty Privacy Policy", level: 1 })).toBeTruthy()
-    expect(screen.getByText("Effective date: October 17, 2026")).toBeTruthy()
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(22)
-    expect(screen.getByRole("heading", { name: "21. Contact us" })).toBeTruthy()
-    expect(screen.getByRole("link", { name: "support@dirtyduty.test" }).getAttribute("href")).toBe(
-      "mailto:support@dirtyduty.test",
+    expect(screen.getByText("Effective date: December 26, 2026")).toBeTruthy()
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(15)
+    expect(screen.getByRole("heading", { name: "14. Contact" })).toBeTruthy()
+    const contacts = screen.getAllByRole("link", { name: "support@dirtyduty.test" })
+    expect(contacts.map((link) => link.getAttribute("href"))).toEqual(
+      Array(4).fill("mailto:support@dirtyduty.test"),
     )
     await waitFor(() => {
       expect(screen.getByRole("link", { name: "Back to DirtyDuty" }).getAttribute("href")).toBe("/")
     })
-    expect(
-      screen
-        .getAllByRole("link", { name: "Terms of Service" })
-        .every((link) => link.getAttribute("href") === "/terms"),
-    ).toBe(true)
     expect(document.querySelector("main article")?.className).toBe(styles.article)
-    expect(document.querySelector("#privacy-at-a-glance")?.parentElement?.className).toBe(
+    expect(document.querySelector("#privacy-short-version")?.parentElement?.className).toBe(
       styles.glance,
     )
   })
@@ -46,7 +42,7 @@ describe("Privacy Policy page", () => {
     render(<PrivacyPage />)
 
     const links = screen.getByRole("navigation", { name: "On this page" }).querySelectorAll("a")
-    expect(links).toHaveLength(22)
+    expect(links).toHaveLength(15)
     expect(
       Array.from(links).every((link) => {
         const id = link.getAttribute("href")?.slice(1)
@@ -66,18 +62,65 @@ describe("Privacy Policy page", () => {
     })
   })
 
-  it("shows a close-tab action for Signup and preserves that context on Terms links", async () => {
+  it("shows a close-tab action for Signup", async () => {
     window.history.replaceState({}, "", "/privacy?returnTo=register")
     render(<PrivacyPage />)
 
     expect(await screen.findByRole("button", { name: "Back" })).toBeTruthy()
-    await waitFor(() => {
-      expect(
-        screen
-          .getAllByRole("link", { name: "Terms of Service" })
-          .some((link) => link.getAttribute("href") === "/terms?returnTo=register"),
-      ).toBe(true)
-    })
+  })
+
+  it("still reads properly without a support address", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "")
+    render(<PrivacyPage />)
+
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull()
+    const text = document.querySelector("article")!.textContent!
+    expect(text).toContain("Privacy contact: our support address")
+    expect(text).toContain("Write to our support address. We will reply within 30 days")
+    expect(text).toContain("has an account, write to our support address. We will look into it")
+  })
+
+  it("says what happens to levels, refused accounts and refused sign-ups", () => {
+    render(<PrivacyPage />)
+
+    const section = (id: string) =>
+      document.getElementById(id)!.closest("section")!.textContent!.replace(/\s+/g, " ")
+    expect(section("privacy-6")).toContain(
+      "a password-reset code while you use it. If a sign-up is refused because of age, your browser remembers that until you close the tab.",
+    )
+    expect(section("privacy-9")).toContain(
+      "Members keep the medals they earned there, but lose the points, which can lower their level.",
+    )
+    expect(section("privacy-12")).toContain(
+      "we lock the account straight away and normally delete it about 30 days later.",
+    )
+  })
+
+  it("keeps its tables readable as tables, with a label for every cell on small screens", () => {
+    render(<PrivacyPage />)
+
+    const tables = screen.getAllByRole("table")
+    expect(
+      tables.map((table) =>
+        within(table)
+          .getAllByRole("columnheader")
+          .map((header) => header.textContent),
+      ),
+    ).toEqual([
+      ["Information", "What it includes", "Why we use it"],
+      ["Provider", "What it does"],
+      ["Information", "Kept for"],
+    ])
+    for (const table of tables) {
+      const columns = within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+      for (const row of within(table).getAllByRole("row").slice(1)) {
+        expect(Array.from(row.children).map((cell) => cell.getAttribute("data-label"))).toEqual(
+          columns,
+        )
+      }
+    }
   })
 
   it.each(["", "?returnTo=https%3A%2F%2Fevil.example", "?returnTo=unknown-screen"])(

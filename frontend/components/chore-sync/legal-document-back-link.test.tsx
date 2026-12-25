@@ -30,6 +30,29 @@ describe("LegalDocumentBackLink", () => {
     expect(window.location.search).toBe("?returnTo=register")
   })
 
+  it.each([
+    ["the app", "/join/some-token", true],
+    ["the other policy", "/terms", false],
+  ])("from the review screen, goes really back only to %s", async (_name, from, goesBack) => {
+    window.history.pushState({}, "", "/privacy?returnTo=legal-acceptance")
+    vi.spyOn(document, "referrer", "get").mockReturnValue(window.location.origin + from)
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {})
+    render(<LegalDocumentBackLink />)
+
+    const link = await screen.findByRole("link", { name: "Back to DirtyDuty" })
+    expect(link.getAttribute("href")).toBe("/?screen=legal-acceptance")
+    link.addEventListener("click", (event) => event.preventDefault())
+    fireEvent.click(link)
+    expect(back).toHaveBeenCalledTimes(goesBack ? 1 : 0)
+
+    // An entry a section link added: still on this page, so on to the one before it.
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    expect(back).toHaveBeenCalledTimes(goesBack ? 2 : 0)
+    window.dispatchEvent(new Event("pagehide"))
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    expect(back).toHaveBeenCalledTimes(goesBack ? 2 : 0)
+  })
+
   it("calls close from the Back button without adding a fallback", async () => {
     window.history.replaceState({}, "", "/privacy?returnTo=register")
     closedDescriptor = Object.getOwnPropertyDescriptor(window, "closed")

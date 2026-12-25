@@ -250,6 +250,47 @@ class AccessControlIntegrationTest {
         .isIn(403, 404);
   }
 
+  /** The owner of a household, so nothing but the missing age check can be what refuses them. */
+  @Test
+  void everyBusinessApiIsRefusedUntilTheAgeCheckIsPassed() throws Exception {
+    Victim victim = victimHousehold();
+    UUID owner = victim.owner().userId();
+    for (String refusedAt : List.of("NULL", "NOW()")) {
+      jdbc.update(
+          "UPDATE users SET age_confirmed_at=NULL, age_refused_at=" + refusedAt + " WHERE id=?",
+          owner);
+      List<String> failures = new ArrayList<>();
+      for (Endpoint endpoint : endpoints()) {
+        // Signing in and out, accepting and deleting the account; and the two anonymous beacons.
+        if (endpoint.path().startsWith("/api/auth/")
+            || endpoint.path().equals("/api/events")
+            || endpoint.path().equals("/api/csp-report")) {
+          continue;
+        }
+        String path = endpoint.path();
+        for (Map.Entry<String, String> id : victim.ids().entrySet()) {
+          path = path.replace("{" + id.getKey() + "}", id.getValue());
+        }
+        path = path.replaceAll("\\{[^}]+}", owner.toString());
+        var response =
+            mockMvc
+                .perform(
+                    request(HttpMethod.valueOf(endpoint.method()), path)
+                        .cookie(victim.owner().cookie())
+                        .header(victim.owner().csrfHeader(), victim.owner().csrfToken())
+                        .contentType(APPLICATION_JSON)
+                        .content("{}"))
+                .andReturn()
+                .getResponse();
+        if (response.getStatus() != 403
+            || !response.getContentAsString().contains("LEGAL_ACCEPTANCE_REQUIRED")) {
+          failures.add(endpoint.key() + " -> " + response.getStatus());
+        }
+      }
+      assertThat(failures).as("business APIs open without the age check").isEmpty();
+    }
+  }
+
   @Test
   void insightsAreNotFoundForAnyoneOffTheAdminList() throws Exception {
     Session person = login("insights");

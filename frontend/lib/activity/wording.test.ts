@@ -179,6 +179,23 @@ const LINES: Record<ActivityType, [Partial<ActivityEvent>, string][]> = {
       { subject: farhan, changes: [change("endsOn", "2027-03-20", "2027-03-24")] },
       "Farhan changed the away dates",
     ],
+    // Newer entries say whether it's on, so nothing is guessed from how far ahead the day is.
+    [
+      {
+        subject: farhan,
+        untilBack: false,
+        changes: [change("endsOn", "2027-03-20", "2027-03-24")],
+      },
+      "Farhan changed the away dates | Until Mar 20 → Until Mar 24",
+    ],
+    [
+      {
+        subject: farhan,
+        untilBack: true,
+        changes: [change("endsOn", "2026-12-28", "2026-12-30")],
+      },
+      "Farhan changed the away dates",
+    ],
   ],
   AWAY_ENDED: [
     [{ subject: farhan }, "Farhan ended away mode early"],
@@ -571,6 +588,27 @@ describe("activity details", () => {
       changes: [people([salman], [nadia])],
     })
     expect(facts.at(-1)).toEqual({ label: "Why", value: "Salman is away" })
+  })
+
+  it("shows a far-off return day once the entry says someone chose it", () => {
+    const { cause } = awayCause("AWAY_CHANGED", "2027-03-24")
+    const { facts } = details("TURN_REASSIGNED", {
+      ...bins,
+      ...auto,
+      reason: "AWAY",
+      cause: { ...cause, untilBack: false },
+      changes: [people([salman], [nadia])],
+    })
+    expect(facts.at(-1)?.value).toMatch(/^Salman is away until Mar 24/)
+  })
+
+  it("doesn't list “Until I’m back” as a change when it didn't change", () => {
+    const { changes } = details("AWAY_CHANGED", {
+      subject: farhan,
+      untilBack: false,
+      changes: [change("endsOn", "2027-03-20", "2027-03-24")],
+    })
+    expect(changes).toEqual([{ label: "Away dates", from: "Until Mar 20", to: "Until Mar 24" }])
   })
 
   it("has no deadline, and a note, for what was saved before Activity", () => {

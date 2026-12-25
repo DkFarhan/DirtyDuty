@@ -425,6 +425,7 @@ public class HouseholdService {
         householdId, targetUserId, MembershipStatus.ACTIVE)) {
       membershipExitCleanupService.lockExistingUsers(List.of(targetUserId));
       ownershipLimit.requireRoomToReceive(targetUserId);
+      membershipExitCleanupService.requireAbleToOwn(targetUserId);
     }
 
     List<HouseholdMembership> activeMembers =

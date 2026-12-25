@@ -22,6 +22,7 @@ import com.dirtyduty.app.dto.auth.RegisterRequest;
 import com.dirtyduty.app.dto.auth.RegisterResponse;
 import com.dirtyduty.app.dto.auth.VerifyEmailRequest;
 import com.dirtyduty.app.entity.User;
+import com.dirtyduty.app.exception.AgeRequirementException;
 import com.dirtyduty.app.exception.PasswordResetRateLimitedException;
 import com.dirtyduty.app.exception.PasswordResetSamePasswordException;
 import com.dirtyduty.app.repository.UserRepository;
@@ -158,10 +159,33 @@ public class AuthController {
     return new CsrfResponse(csrfToken.getToken(), csrfToken.getHeaderName());
   }
 
+  /** Accepts the current terms and, while it is still needed, answers the age question. */
   @PostMapping("/legal-acceptance")
   public LegalAcceptanceResponse acceptLegalDocuments(
-      @Valid @RequestBody LegalAcceptanceRequest request, Authentication authentication) {
-    return legalAcceptanceService.acceptCurrentVersions(authentication.getName());
+      @Valid @RequestBody LegalAcceptanceRequest request,
+      Authentication authentication,
+      HttpServletRequest httpRequest) {
+    // accept() has committed by now, whichever way it went.
+    return switch (legalAcceptanceService.accept(
+        authentication.getName(), request.userId(), request.bornIn())) {
+      case LegalAcceptanceService.Result.Accepted accepted -> accepted.response();
+      case LegalAcceptanceService.Result.Locked locked ->
+          throw new AgeRequirementException(AgeRequirementException.ACCOUNT_LOCKED);
+      case LegalAcceptanceService.Result.OtherAccount other ->
+          throw new ResponseStatusException(
+              HttpStatus.CONFLICT, "You are signed in to a different account now.");
+      case LegalAcceptanceService.Result.Deleted deleted -> {
+        signOut(httpRequest);
+        throw new AgeRequirementException(AgeRequirementException.NOT_ALLOWED);
+      }
+    };
+  }
+
+  private static void signOut(HttpServletRequest httpRequest) {
+    SecurityContextHolder.clearContext();
+    if (httpRequest.getSession(false) != null) {
+      httpRequest.getSession(false).invalidate();
+    }
   }
 
   @GetMapping("/providers")
@@ -326,7 +350,7 @@ public class AuthController {
     if (!authFeatures.googleEnabled()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
-    if (!returnTo.equals("privacy-security") && !returnTo.equals("household-settings")) {
+    if (!GoogleIdentityService.isReauthReturnScreen(returnTo)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
     var session = request.getSession(true);
@@ -451,6 +475,7 @@ public class AuthController {
     List<String> providers = new ArrayList<>();
     if (user.getPasswordHash() != null) providers.add("PASSWORD");
     if (googleIdentityService.hasGoogleIdentity(user.getId())) providers.add("GOOGLE");
+    boolean reviewDue = legalAcceptanceService.isAcceptanceRequired(user);
     return new LoginResponse(
         user.getId(),
         user.getDisplayName(),
@@ -458,7 +483,11 @@ public class AuthController {
         user.getEmailVerifiedAt() != null,
         user.getPasswordHash() != null,
         List.copyOf(providers),
-        legalAcceptanceService.isAcceptanceRequired(user),
+        reviewDue,
+        legalAcceptanceService.isAgeConfirmationRequired(user),
+        user.getAgeRefusedAt() != null,
+        user.getLegalAcceptedAt() == null,
+        reviewDue ? authService.ownedHouseholds(user.getId()) : List.of(),
         !user.isDisplayNamePersonalizationCompleted(),
         insightsAccess.isAdmin(user));
   }
@@ -504,10 +533,7 @@ public class AuthController {
         request.email(),
         recent,
         ClientIps.of(httpRequest));
-    SecurityContextHolder.clearContext();
-    if (httpRequest.getSession(false) != null) {
-      httpRequest.getSession(false).invalidate();
-    }
+    signOut(httpRequest);
     return ResponseEntity.noContent().build();
   }
 }

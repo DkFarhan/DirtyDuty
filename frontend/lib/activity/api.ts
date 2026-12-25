@@ -48,7 +48,13 @@ export type ActivityEvent = {
   lastDay: string | null
   reason: string | null
   /** What made DirtyDuty do it: the event in which someone went away, came back, joined or left. */
-  cause: { type: string; person: ActivityPerson | null; awayUntil: string | null } | null
+  cause: {
+    type: string
+    person: ActivityPerson | null
+    awayUntil: string | null
+    /** As on the event. */
+    untilBack?: boolean | null
+  } | null
   requestType: string | null
   requestedBy: ActivityPerson | null
   asked: ActivityPerson | null
@@ -59,6 +65,8 @@ export type ActivityEvent = {
   allFuture: boolean
   awayNotice: boolean
   backfilled: boolean
+  /** Changed away dates: whether "Until I'm back" is on. Missing in entries from before it was kept. */
+  untilBack?: boolean | null
   changes: ActivityChange[]
 }
 

@@ -262,6 +262,10 @@ class ActivityIntegrationTest {
     assertThat(changed.details().path("userId").asText()).isEqualTo(ben.toString());
     assertChange(changed, "endsOn", today.plusDays(6).toString(), today.plusDays(8).toString());
     assertThat(changed.change("startsOn").isMissingNode()).isTrue();
+    // Said even though it stayed off, but not as a change.
+    assertThat(changed.details().path("untilBack").isBoolean()).isTrue();
+    assertThat(changed.details().path("untilBack").asBoolean()).isFalse();
+    assertThat(changed.change("untilBack").isMissingNode()).isTrue();
     awayMode.endNow(household, ben, auth(ben));
     assertThat(events(ActivityType.AWAY_SET)).hasSize(1);
     assertThat(events(ActivityType.AWAY_CANCELLED).size() + events(ActivityType.AWAY_ENDED).size())

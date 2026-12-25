@@ -2837,7 +2837,8 @@ svg.privacyActionIcon {
   line-height: 1.5;
 }
 
-.route .uiLabel {
+.route .uiLabel,
+.uiTheme .uiLabel {
   display: block;
   color: var(--ui-ink);
   font-size: 13px;
@@ -3017,14 +3018,16 @@ svg.privacyActionIcon {
   line-height: 1.45;
 }
 
-.route .uiNote {
+.route .uiNote,
+.uiTheme .uiNote {
   margin: 8px 0 0;
   color: var(--ui-muted);
   font-size: 12px;
   line-height: 1.5;
 }
 
-.route .uiCheckRow {
+.route .uiCheckRow,
+.uiTheme .uiCheckRow {
   display: flex;
   min-height: 44px;
   align-items: flex-start;

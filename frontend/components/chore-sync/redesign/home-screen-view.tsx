@@ -375,7 +375,8 @@ export function HomeScreenView({
           </section>
         )}
 
-        {!firstChore && (
+        {/* Only once loaded: before that, no chores yet would read as "nothing to do". */}
+        {viewModel.status === "loaded" && !firstChore && (
           <>
             <section aria-label="Household weekly progress" className={styles.householdHero}>
               <span aria-hidden="true" className={styles.householdAmbient} />
