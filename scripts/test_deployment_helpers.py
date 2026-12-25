@@ -1,15 +1,19 @@
 import base64
 import datetime as dt
 import importlib.util
+import json
 import os
+import shutil
 import stat
+import subprocess
 from unittest import mock
 import tempfile
 import unittest
 from pathlib import Path
 
 
-SCRIPTS = Path(__file__).parent
+SCRIPTS = Path(__file__).resolve().parent
+REPOSITORY = SCRIPTS.parent
 
 
 def load_script(name: str, module_name: str):
@@ -272,6 +276,19 @@ class ConfigFileValidationTests(unittest.TestCase):
                 volumes={"db": {"driver": "local", "driver_opts": {"type": "none", "o": "bind", "device": "/"}}}
             ),
             lambda c: c.update(volumes={"db": {"driver": "some-plugin"}}),
+            lambda c: c["services"]["backend"].update(security_opt=["seccomp:unconfined"]),
+            lambda c: c["services"]["backend"].update(
+                security_opt=["no-new-privileges:true", "apparmor:unconfined"]
+            ),
+            lambda c: c["services"]["backend"].update(
+                cap_drop=["ALL"], cap_add=["NET_BIND_SERVICE"]
+            ),
+            lambda c: c["services"]["caddy"].update(cap_drop=["ALL"], cap_add=["SYS_ADMIN"]),
+            lambda c: c["services"]["caddy"].update(cap_add=["NET_BIND_SERVICE"]),
+            lambda c: c.update(networks={"edge": {"external": True}}),
+            lambda c: c.update(networks={"edge": {"name": "another_project_default"}}),
+            lambda c: c.update(networks={"edge": {"driver": "macvlan"}}),
+            lambda c: c.update(networks={"edge": {"driver_opts": {"parent": "eth0"}}}),
         ):
             config = release_config()
             change(config)
@@ -281,6 +298,70 @@ class ConfigFileValidationTests(unittest.TestCase):
         plain = release_config()
         plain["volumes"] = {"db": {"name": "dirtyduty_db"}, "caddy_data": {"driver": "local"}}
         deploy.validate_compose_hardening(plain)
+
+    def test_accepts_rights_taken_away_and_the_projects_own_networks(self):
+        config = release_config()
+        for service in ("backend", "frontend", "caddy"):
+            config["services"][service].update(
+                security_opt=["no-new-privileges:true"], cap_drop=["ALL"]
+            )
+        config["services"]["caddy"]["cap_add"] = ["NET_BIND_SERVICE"]
+        config["networks"] = {
+            "edge": {"name": "dirtyduty_edge"},
+            "data": {"name": "dirtyduty_data", "internal": True},
+        }
+        deploy.validate_compose_hardening(config)
+
+    @unittest.skipUnless(shutil.which("docker"), "needs docker compose")
+    def test_the_production_compose_file_passes_and_only_the_backend_reaches_postgres(self):
+        config = json.loads(
+            subprocess.run(
+                [
+                    "docker",
+                    "compose",
+                    "-p",
+                    "dirtyduty",
+                    "--project-directory",
+                    str(deploy.ROOT),
+                    "--env-file",
+                    os.devnull,
+                    "-f",
+                    str(REPOSITORY / "docker-compose.production.yml"),
+                    "config",
+                    "--format",
+                    "json",
+                ],
+                env={
+                    **{
+                        name: value
+                        for name, value in os.environ.items()
+                        if not name.startswith(("DB_", "POSTGRES_"))
+                    },
+                    "BACKEND_IMAGE": BACKEND,
+                    "FRONTEND_IMAGE": FRONTEND,
+                    "POSTGRES_PASSWORD": "example-placeholder",
+                },
+                check=True,
+                capture_output=True,
+                timeout=60,
+            ).stdout
+        )
+        deploy.validate_release_compose(
+            config, {"backend_image": BACKEND, "frontend_image": FRONTEND}
+        )
+        deploy.validate_compose_hardening(config)
+        services = config["services"]
+
+        def networks(name):
+            return set(services[name].get("networks") or {"default": None})
+
+        self.assertTrue(networks("postgres") & networks("backend"))
+        self.assertFalse(networks("postgres") & (networks("frontend") | networks("caddy")))
+        # With the role variables unset, the app and Flyway keep the current database user.
+        environment = services["backend"]["environment"]
+        for role in ("APP", "MIGRATOR"):
+            self.assertEqual(environment[f"DB_{role}_USER"], "dirtyduty_user")
+            self.assertEqual(environment[f"DB_{role}_PASSWORD"], "example-placeholder")
 
     def test_rejects_a_postgres_image_change(self):
         candidate = release_config()

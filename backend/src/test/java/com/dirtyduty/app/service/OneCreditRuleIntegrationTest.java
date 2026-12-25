@@ -32,7 +32,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,7 +96,7 @@ class OneCreditRuleIntegrationTest {
   }
 
   @Autowired private JdbcTemplate jdbc;
-  @Autowired private DataSource dataSource;
+  @Autowired private com.dirtyduty.app.SchemaOwnerDatabase schemaOwner;
   @Autowired private OccurrenceService occurrenceService;
   @Autowired private ProgressService progressService;
   @Autowired private WeekSnapshotReader weekSnapshots;
@@ -517,8 +516,9 @@ class OneCreditRuleIntegrationTest {
   // ---- Helpers ---------------------------------------------------------------------------------
 
   private void migrate(String schema, String target) {
+    jdbc = schemaOwner.jdbc();
     Flyway.configure()
-        .dataSource(dataSource)
+        .dataSource(java.util.Objects.requireNonNull(jdbc.getDataSource()))
         .schemas(schema)
         .createSchemas(true)
         .locations("classpath:db/migration")

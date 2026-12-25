@@ -57,12 +57,14 @@ REQUEST_KEYS = {
 # container control of the host.
 FORBIDDEN_SERVICE_SETTINGS = (
     "privileged",
-    "cap_add",
     "devices",
-    "security_opt",
     "build",
     "device_cgroup_rules",
 )
+# The only values of these two settings a release may use: no-new-privileges takes rights away,
+# and Caddy needs one capability back (ports 80 and 443) after dropping all of them.
+ALLOWED_SECURITY_OPTIONS = {"no-new-privileges:true"}
+ALLOWED_ADDED_CAPABILITIES = {"caddy": {"NET_BIND_SERVICE"}}
 HOST_NAMESPACE_SETTINGS = ("network_mode", "pid", "ipc", "userns_mode", "uts", "cgroup")
 
 
@@ -336,6 +338,19 @@ def validate_compose_hardening(compose_config: dict[str, Any]) -> None:
                 raise DeploymentError(
                     f"Production Compose {name} uses a host-level setting ({setting})."
                 )
+        for setting, allowed in (
+            ("security_opt", ALLOWED_SECURITY_OPTIONS),
+            ("cap_add", ALLOWED_ADDED_CAPABILITIES.get(name, set())),
+        ):
+            values = service.get(setting) or []
+            if not isinstance(values, list) or any(value not in allowed for value in values):
+                raise DeploymentError(
+                    f"Production Compose {name} uses a host-level setting ({setting})."
+                )
+        if service.get("cap_add") and service.get("cap_drop") != ["ALL"]:
+            raise DeploymentError(
+                f"Production Compose {name} adds a capability without dropping the others."
+            )
         for setting in HOST_NAMESPACE_SETTINGS:
             value = service.get(setting)
             if isinstance(value, str) and (value == "host" or value.startswith("container:")):
@@ -374,6 +389,24 @@ def validate_compose_hardening(compose_config: dict[str, Any]) -> None:
         if volume.get("driver") not in (None, "local") or volume.get("driver_opts"):
             raise DeploymentError(
                 f"Production Compose volume {volume_name} sets a driver or driver options."
+            )
+    # Networks: only the project's own bridges, never another project's or the host's.
+    networks = compose_config.get("networks") or {}
+    if not isinstance(networks, dict):
+        raise DeploymentError("Production Compose networks are invalid.")
+    for network_name, network in networks.items():
+        if network is None:
+            continue
+        if not isinstance(network, dict):
+            raise DeploymentError("Production Compose networks are invalid.")
+        if (
+            network.get("external")
+            or network.get("driver") not in (None, "bridge")
+            or network.get("driver_opts")
+            or network.get("name") not in (None, f"{PROJECT}_{network_name}")
+        ):
+            raise DeploymentError(
+                f"Production Compose network {network_name} is not a plain project network."
             )
     caddy_mounts = services.get("caddy", {}).get("volumes") or []
     if not any(

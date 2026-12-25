@@ -3,6 +3,7 @@ package com.dirtyduty.app.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dirtyduty.app.SchemaOwnerDatabase;
 import com.dirtyduty.app.notification.WebPushClient;
 import java.time.LocalDate;
 import java.util.Objects;
@@ -24,13 +25,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
       "app.chores.generation.enabled=false"
     })
 class BoardPostsMigrationTest {
-  @Autowired private JdbcTemplate jdbc;
+  @Autowired private SchemaOwnerDatabase schemaOwner;
+  private JdbcTemplate jdbc;
   @MockitoBean private WebPushClient webPushClient;
 
   private String schema;
 
   @Test
   void v23AddsBoardTablesTemplatesAndTypeChecksWithoutTouchingExistingData() {
+    jdbc = schemaOwner.jdbc();
     schema = "board_upgrade_" + UUID.randomUUID().toString().replace("-", "");
     jdbc.execute("CREATE SCHEMA " + schema);
     try {

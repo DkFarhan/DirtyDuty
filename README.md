@@ -366,9 +366,11 @@ What the root entry point does with the release's config files:
   It must still define the four reviewed services with the release's
   digest-pinned ARM64 images, a single backend, and the live PostgreSQL and
   Caddy volumes. It must not change PostgreSQL's image or storage (that stays an
-  operator step), and no service may use privileged mode, added capabilities,
-  devices, host namespaces, any host mount other than the read-only
-  Caddyfile, or a volume with a non-local driver or driver options. A changed Caddyfile is checked with `caddy validate` in the running
+  operator step), and no service may use privileged mode, devices, host
+  namespaces, any host mount other than the read-only Caddyfile, a volume with a
+  non-local driver or driver options, a network outside the project, any security
+  option other than `no-new-privileges:true`, or an added capability other than
+  Caddy's `NET_BIND_SERVICE`. A changed Caddyfile is checked with `caddy validate` in the running
   Caddy. Any failure stops the deploy with the server files untouched.
 - **Installs atomically.** Each changed file is written to a temporary file in
   its own directory (root-owned, `0644`, fsynced) and moved into place with

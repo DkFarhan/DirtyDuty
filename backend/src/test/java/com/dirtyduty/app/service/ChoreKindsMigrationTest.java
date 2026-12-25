@@ -3,6 +3,7 @@ package com.dirtyduty.app.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dirtyduty.app.SchemaOwnerDatabase;
 import com.dirtyduty.app.notification.WebPushClient;
 import java.time.LocalDate;
 import java.util.Objects;
@@ -24,12 +25,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
       "app.chores.generation.enabled=false"
     })
 class ChoreKindsMigrationTest {
-  @Autowired private JdbcTemplate jdbc;
+  @Autowired private SchemaOwnerDatabase schemaOwner;
+  private JdbcTemplate jdbc;
   @MockitoBean private WebPushClient webPushClient;
 
   @Test
   void v22MakesEveryExistingChoreCalendarAndEnforcesOneOpenCopyForTheNewKinds() {
     String schema = "kinds_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+    jdbc = schemaOwner.jdbc();
     jdbc.execute("CREATE SCHEMA " + schema);
     try {
       migrate(schema, "21");

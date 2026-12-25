@@ -2,6 +2,7 @@ package com.dirtyduty.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dirtyduty.app.SchemaOwnerDatabase;
 import com.dirtyduty.app.notification.WebPushClient;
 import java.util.Objects;
 import java.util.UUID;
@@ -24,13 +25,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
       "app.chores.generation.enabled=false"
     })
 class ExitAndGiveAwayHistoryMigrationTest {
-  @Autowired private JdbcTemplate jdbc;
+  @Autowired private SchemaOwnerDatabase schemaOwner;
+  private JdbcTemplate jdbc;
   @MockitoBean private WebPushClient webPushClient;
 
   private String schema;
 
   @Test
   void v52BackfillsLastExitsAndGiveAwaysFromExistingRows() {
+    jdbc = schemaOwner.jdbc();
     schema = "exit_history_upgrade_" + UUID.randomUUID().toString().replace("-", "");
     jdbc.execute("CREATE SCHEMA " + schema);
     try {
