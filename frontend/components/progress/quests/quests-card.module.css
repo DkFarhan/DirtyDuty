@@ -303,3 +303,9 @@
   font-weight: 600;
   line-height: 15px;
 }
+
+@media (min-width: 600px) {
+  .section {
+    padding-inline: var(--content-inset);
+  }
+}

@@ -1,4 +1,5 @@
 .screen {
+  composes: app-screen from global;
   --screen-bg: #061923;
   --main-text: #f7f7f0;
   --secondary-text: #98b3b9;
@@ -1043,4 +1044,40 @@
   position: relative;
   z-index: 1;
   margin: 24px 16px 0;
+}
+
+/* Tablet and desktop: everything, the household card included, sits on the shared content column
+   (--content-inset). Inside, the card is spaced as on phones. */
+@media (min-width: 600px) {
+  .header {
+    padding-inline: var(--content-inset);
+  }
+
+  .headerActions {
+    margin-right: 0;
+  }
+
+  .header:has([data-progress-ring]) .headerActions {
+    margin-right: calc(48px + 8px);
+  }
+
+  .backgroundAtmosphereCyan {
+    left: calc(var(--content-inset) + 93px);
+  }
+
+  .backgroundAtmosphereTwilight {
+    left: calc(var(--content-inset) - 240px);
+  }
+
+  .householdHero,
+  .personalWeek,
+  .upcomingSection,
+  .pushNotice,
+  .feedbackNotices,
+  .loadingState,
+  .errorState,
+  .thanksTodaySlot,
+  .scrollContent .myWeeks {
+    margin-inline: var(--content-inset);
+  }
 }

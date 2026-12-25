@@ -2,6 +2,7 @@
    gold marks the winners (earned). The latest month's gold edge shimmers once on open. */
 
 .screen {
+  composes: app-screen from global;
   position: relative;
   width: 100%;
   height: 100dvh;
@@ -59,7 +60,6 @@
 
 .scroll > * {
   position: relative;
-  max-width: 520px;
   margin-inline: auto;
 }
 
@@ -623,4 +623,21 @@
 .countdown small {
   color: var(--pg-muted);
   font-size: 12px;
+}
+
+/* Tablet and desktop: everything on the shared content column (--content-inset). */
+@media (min-width: 600px) {
+  .scroll {
+    padding-inline: var(--content-inset);
+  }
+
+  .atmosphere {
+    left: calc(var(--content-inset) - 80px);
+  }
+}
+
+@media (max-width: 599.98px) {
+  .scroll > * {
+    max-width: 520px;
+  }
 }

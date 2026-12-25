@@ -246,9 +246,26 @@ function renamed(event: ActivityEvent, field = "title"): FromTo | null {
     : null
 }
 
+const DAY_MS = 86_400_000
+
+/**
+ * Whether a last day away may be the internal limit of "Until I'm back" (90 days) instead of a day
+ * someone chose. Only an edit that leaves "Until I'm back" as it was doesn't say which it is, so a
+ * day this far ahead isn't shown for one.
+ */
+export const mayBeAwayLimit = (day: string | null | undefined, occurredAt: string) =>
+  day != null && Date.parse(day) - Date.parse(occurredAt) > 60 * DAY_MS
+
 /** The last day away; none for "Until I'm back", which stores only the longest it can last. */
-const awayEnd = (event: ActivityEvent, side: "from" | "to") =>
-  find(event, "untilBack")?.[side] === "true" ? null : find(event, "endsOn")?.[side]
+function awayEnd(event: ActivityEvent, side: "from" | "to") {
+  const untilBack = find(event, "untilBack")
+  const ends = find(event, "endsOn")
+  if (untilBack) return untilBack[side] === "true" ? null : ends?.[side]
+  // Unchanged, so it's the same on both sides: a new last day that may be the limit hides both, and
+  // one too near to be it shows that the old one was a day they chose.
+  const mayBeLimit = mayBeAwayLimit(ends?.to, event.occurredAt)
+  return event.type === "AWAY_CHANGED" && mayBeLimit ? null : ends?.[side]
+}
 
 export const awayDays = (event: ActivityEvent, side: "from" | "to") =>
   dayRange(find(event, "startsOn")?.[side], awayEnd(event, side))
@@ -270,6 +287,7 @@ function awayChange(event: ActivityEvent): Pick<Wording, "detail" | "change"> {
       },
     }
   }
+  if (ends && !untilBack && !awayEnd(event, "to")) return {}
   if (ends) {
     return { change: { from: until(awayEnd(event, "from")), to: until(awayEnd(event, "to")) } }
   }

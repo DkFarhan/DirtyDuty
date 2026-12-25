@@ -23,6 +23,7 @@
   --danger: #f8b9ba;
   --danger-surface: #20323b;
   --danger-border: #b67c84;
+  composes: app-screen from global;
   position: relative;
   width: 100%;
   height: 100vh;
@@ -105,7 +106,7 @@
 }
 
 /* On phones the header itself extends under the status bar (see .householdHeader), so its
-   gradient fills that strip. On wide layouts this is the 24px gap above the header. */
+   gradient fills that strip. */
 .safeAreaSpacer {
   height: 0;
 }
@@ -1310,7 +1311,7 @@
   }
 }
 
-@media (min-width: 600px) {
+@media (min-width: 640px) {
   .dialogBackdrop {
     align-items: center;
     padding: 20px;
@@ -1319,36 +1320,6 @@
   .dialogSheet {
     border-radius: 26px;
     padding: 22px;
-  }
-}
-
-@media (min-width: 900px) {
-  /* With the header's 18px top padding, the eyebrow lands on --tab-header-top. */
-  .safeAreaSpacer {
-    height: calc(var(--tab-header-top) - 18px);
-  }
-
-  .householdHeader {
-    height: 125px;
-    padding-top: 18px;
-    padding-right: max(24px, calc((100% - 920px) / 2));
-    padding-left: max(24px, calc((100% - 920px) / 2));
-  }
-
-  .weekSection,
-  .inviteSection,
-  .managementSection {
-    width: min(100%, 920px);
-    box-sizing: border-box;
-    margin-right: auto;
-    margin-left: auto;
-  }
-
-  .leaveSection {
-    width: min(calc(100% - 48px), 872px);
-    box-sizing: border-box;
-    margin-right: auto;
-    margin-left: auto;
   }
 }
 
@@ -1601,4 +1572,31 @@
   border-color: rgb(248 185 186 / 35%);
   background: #20323b;
   color: #f8b9ba;
+}
+
+/* Tablet and desktop: everything on the shared content column (--content-inset). */
+@media (min-width: 600px) {
+  .householdHeader,
+  .weekSection,
+  .inviteSection,
+  .managementSection {
+    padding-inline: var(--content-inset);
+  }
+
+  .leaveSection {
+    margin-inline: var(--content-inset);
+  }
+
+  /* Every row's content lines up with the viewer's, whose highlight ends on the column. */
+  .memberRow,
+  .memberRow[data-current-user="true"] {
+    margin-inline: 0;
+    padding-inline: 13px;
+  }
+
+  .leaveButton {
+    display: block;
+    max-width: 400px;
+    margin-inline: auto;
+  }
 }

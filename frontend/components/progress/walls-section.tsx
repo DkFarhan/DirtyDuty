@@ -160,10 +160,10 @@ export function ShameCard({
           </p>
         </div>
       </div>
-      <p className={styles.shameStat}>
+      <div className={styles.shameStat}>
         <span>{shame.unfinishedLabel}</span>
         <strong>{shame.unfinished}</strong>
-      </p>
+      </div>
       <p className={styles.shameNudge}>{shame.nudge}</p>
     </div>
   )

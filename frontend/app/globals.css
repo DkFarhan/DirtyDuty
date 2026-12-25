@@ -292,3 +292,25 @@ html,
     --tab-header-top: calc(42px + var(--app-safe-top));
   }
 }
+
+/* The one content column of every signed-in screen, from 600px up (phones keep each screen's own
+   margins). A full-width element (page background, header band, scroller, sticky footer) takes
+   --content-inset as its left and right padding, or its children take it as their margin: the
+   column is 920px, centred, never closer than 24px to the edge or to a notch. */
+@media (min-width: 600px) {
+  :root {
+    --content-width: 920px;
+    --content-gutter: 24px;
+    --content-inset: max(
+      var(--content-gutter) + max(env(safe-area-inset-left), env(safe-area-inset-right)),
+      (100% - var(--content-width)) / 2
+    );
+  }
+
+  /* A signed-in screen's root: its backgrounds run under the notch the app shell pads for. */
+  html .app-screen {
+    width: auto;
+    margin-right: calc(-1 * env(safe-area-inset-right));
+    margin-left: calc(-1 * env(safe-area-inset-left));
+  }
+}

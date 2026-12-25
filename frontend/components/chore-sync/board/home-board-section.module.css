@@ -166,3 +166,13 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+@media (min-width: 600px) {
+  .section {
+    margin-inline: var(--content-inset);
+  }
+
+  .heading {
+    padding-inline: 0;
+  }
+}

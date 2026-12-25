@@ -96,3 +96,10 @@
   flex: none;
   color: var(--qn-body);
 }
+
+@media (min-width: 600px) {
+  .nudge {
+    width: calc(100% - 2 * var(--content-inset));
+    margin-inline: var(--content-inset);
+  }
+}

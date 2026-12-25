@@ -541,8 +541,7 @@
 }
 
 .footerInner {
-  width: min(100%, 1120px);
-  margin: 0 auto;
+  width: 100%;
 }
 
 .footerNote {
@@ -1294,4 +1293,16 @@
   color: var(--secondary-text);
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* Tablet and desktop: the fixed footer lines up with the form above it. */
+@media (min-width: 600px) {
+  .footer {
+    padding-inline: var(--content-inset);
+  }
+
+  .footerButtons {
+    max-width: 400px;
+    margin-inline: auto;
+  }
 }

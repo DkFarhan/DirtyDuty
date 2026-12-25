@@ -345,3 +345,22 @@
 :global([data-pg-reduced="true"]) .backdrop {
   animation: none;
 }
+
+/* The size of every other sheet, and centred on wide screens. */
+@media (min-width: 600px) {
+  .sheet {
+    max-width: 430px;
+  }
+}
+
+@media (min-width: 640px) {
+  .layer {
+    align-items: center;
+  }
+
+  .sheet {
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--hm-border);
+    border-radius: 30px;
+  }
+}

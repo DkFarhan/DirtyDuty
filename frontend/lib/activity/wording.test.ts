@@ -160,6 +160,25 @@ const LINES: Record<ActivityType, [Partial<ActivityEvent>, string][]> = {
       { subject: farhan, changes: [change("endsOn", "2026-12-28", "2026-12-30")] },
       "Farhan changed the away dates | Until Dec 28 → Until Dec 30",
     ],
+    [
+      { subject: farhan, changes: [change("endsOn", "2027-03-20", "2026-12-30")] },
+      "Farhan changed the away dates | Until Mar 20 → Until Dec 30",
+    ],
+    // "Until I'm back" stayed on: endsOn is only the longest it can last.
+    [
+      {
+        subject: farhan,
+        changes: [
+          change("startsOn", "2026-12-24", "2026-12-26"),
+          change("endsOn", "2027-03-20", "2027-03-24"),
+        ],
+      },
+      "Farhan changed the away dates | From Dec 24 → From Dec 26",
+    ],
+    [
+      { subject: farhan, changes: [change("endsOn", "2027-03-20", "2027-03-24")] },
+      "Farhan changed the away dates",
+    ],
   ],
   AWAY_ENDED: [
     [{ subject: farhan }, "Farhan ended away mode early"],
@@ -541,6 +560,17 @@ describe("activity details", () => {
       { label: "Done by", value: "DirtyDuty, automatically" },
       { label: "Why", value: "Salman is away until Dec 28" },
     ])
+  })
+
+  it("doesn't take the limit of “Until I’m back” for the day they return", () => {
+    const { facts } = details("TURN_REASSIGNED", {
+      ...bins,
+      ...auto,
+      reason: "AWAY",
+      ...awayCause("AWAY_CHANGED", "2027-03-24"),
+      changes: [people([salman], [nadia])],
+    })
+    expect(facts.at(-1)).toEqual({ label: "Why", value: "Salman is away" })
   })
 
   it("has no deadline, and a note, for what was saved before Activity", () => {

@@ -137,3 +137,9 @@
   color: var(--sr-body);
   cursor: pointer;
 }
+
+@media (min-width: 600px) {
+  .banner {
+    margin-inline: var(--content-inset);
+  }
+}

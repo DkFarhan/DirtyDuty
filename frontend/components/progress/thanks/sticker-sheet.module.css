@@ -269,3 +269,22 @@
     transform: scale(1.1) rotate(0deg);
   }
 }
+
+/* The size of every other sheet, and centred on wide screens. */
+@media (min-width: 600px) {
+  .sheet {
+    max-width: 430px;
+  }
+}
+
+@media (min-width: 640px) {
+  .layer {
+    align-items: center;
+  }
+
+  .sheet {
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--ts-border);
+    border-radius: 30px;
+  }
+}

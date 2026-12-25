@@ -35,7 +35,7 @@
   --tile: #163c45;
   --unseen-dot: #ffc98a;
   --header-glow: radial-gradient(
-    ellipse 260px 110px at 93% 64%,
+    ellipse var(--glow-size, 260px 110px) at var(--glow-x, 93%) 64%,
     rgb(23 96 106 / 75%) 0%,
     rgb(15 61 71 / 37.5%) 50%,
     rgb(6 25 35 / 0%) 100%
@@ -50,6 +50,7 @@
   --list-card-shadow: none;
   --highlight: rgb(121 231 222 / 14%);
   --danger-text: #ffad9a;
+  composes: app-screen from global;
   position: relative;
   width: 100%;
   height: 100vh;
@@ -101,7 +102,7 @@
   --highlight: rgb(13 112 108 / 10%);
   --danger-text: #9b4050;
   --header-glow: radial-gradient(
-    ellipse 260px 110px at 93% 64%,
+    ellipse var(--glow-size, 260px 110px) at var(--glow-x, 93%) 64%,
     rgb(167 223 214 / 58%) 0%,
     rgb(210 238 231 / 30%) 50%,
     rgb(237 248 244 / 0%) 100%
@@ -126,7 +127,6 @@
 .content {
   position: relative;
   width: 100%;
-  max-width: 780px;
   margin-inline: auto;
 }
 
@@ -821,4 +821,30 @@
 .header:has([data-progress-ring]) .eyebrow,
 .header:has([data-progress-ring]) h1 {
   padding-right: 60px;
+}
+
+/* Tablet and desktop: everything on the shared content column (--content-inset). */
+@media (min-width: 600px) {
+  .screen {
+    /* Fades out inside the header, centred just inside the column's right edge. */
+    --glow-size: 280px 36%;
+    --glow-x: calc(100% - var(--content-inset) - 7px);
+  }
+
+  .header,
+  .body {
+    padding-inline: var(--content-inset);
+  }
+
+  .tabs {
+    margin-inline: var(--content-inset);
+  }
+
+  .sectionHead {
+    padding-inline: 0;
+  }
+
+  .empty p {
+    max-width: 65ch;
+  }
 }

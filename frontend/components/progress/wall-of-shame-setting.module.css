@@ -221,3 +221,9 @@
   color: var(--pg-muted);
   font-size: 12px;
 }
+
+@media (min-width: 600px) {
+  .lede {
+    max-width: 65ch;
+  }
+}
