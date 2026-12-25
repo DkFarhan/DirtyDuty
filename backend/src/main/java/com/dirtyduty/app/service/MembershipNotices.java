@@ -65,13 +65,15 @@ public class MembershipNotices {
   // --------------------------------------------------------------------------------
 
   /** "Ben is no longer in Maple Street." to everyone still in it but the actor. */
-  public void memberLeft(UUID householdId, String memberName, UUID actorId) {
+  public void memberLeft(UUID householdId, UUID memberId, String memberName, UUID actorId) {
     publish(
         MEMBER_LEFT,
         householdId,
         "HOUSEHOLD_UPDATE",
         Map.of("member_name", memberName),
-        activeMembersExcept(householdId, actorId, null));
+        activeMembersExcept(householdId, actorId, null),
+        // Stored so the name goes if they later delete their account.
+        memberId);
   }
 
   /** The new owner hears they own it; everyone else but the actor gets the household update. */
@@ -95,7 +97,11 @@ public class MembershipNotices {
    * the bins needs someone now that Ben has left."
    */
   public void needsSomeone(
-      UUID householdId, List<ChoreSchedule> schedules, String memberName, UUID actorId) {
+      UUID householdId,
+      List<ChoreSchedule> schedules,
+      UUID memberId,
+      String memberName,
+      UUID actorId) {
     if (schedules.isEmpty()) {
       return;
     }
@@ -121,7 +127,7 @@ public class MembershipNotices {
             "notification_message",
             needsSomeoneMessage(choreTitles, memberName)),
         managers,
-        null,
+        memberId,
         choreRefs(schedules.stream().map(ChoreSchedule::getId).toList()));
   }
 
@@ -355,7 +361,7 @@ public class MembershipNotices {
                   "notification_message",
                   coveringMessage(turns, awayName, today)),
               List.of(userId),
-              null,
+              awayUserId,
               turnRefs(turns, turn -> calendarDays.get(turn.occurrenceId()), awayUserId));
         });
   }
@@ -432,15 +438,6 @@ public class MembershipNotices {
             "SELECT timezone FROM households WHERE id=?", String.class, householdId);
     // The scheduling clock, so "today" here is the day the re-plan used (tests pin it).
     return LocalDate.now(occurrences.getObject().clock().withZone(ZoneId.of(zone)));
-  }
-
-  private void publish(
-      String type,
-      UUID householdId,
-      String category,
-      Map<String, String> variables,
-      List<UUID> recipients) {
-    publish(type, householdId, category, variables, recipients, null, null);
   }
 
   private void publish(

@@ -295,8 +295,10 @@ public class AuthService {
     List<UUID> observedHouseholdIds =
         jdbcTemplate.query(
             """
+            -- Former households too: old notices there name them, and are changed below. Held first,
+            -- two former housemates deleting their accounts at once can't wait for each other.
             SELECT household_id FROM household_memberships
-            WHERE user_id=? AND status='ACTIVE'
+            WHERE user_id=?
             UNION
             -- Series they wrote go on after they leave; their household is locked first too, so
             -- un-naming the author keeps the household -> post -> series lock order.
@@ -358,6 +360,7 @@ public class AuthService {
 
     // A deleted account never sees its last exit, and keeps no household name for it.
     membershipExitCleanupService.clearExit(user.getId());
+    membershipExitCleanupService.forgetNameInNotifications(user.getId(), user.getDisplayName());
     invalidatePersonalData(user.getId(), email);
     // Board posts stay for the household, without saying who wrote or fixed them.
     jdbcTemplate.update(

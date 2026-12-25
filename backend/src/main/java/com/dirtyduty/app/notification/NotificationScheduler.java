@@ -553,6 +553,7 @@ public class NotificationScheduler {
   private void publishReminder(Assignment assignment, ReminderCandidate candidate, int revision) {
     ReminderSchedulePlanner.PlannedReminder planned = candidate.planned();
     OffsetDateTime scheduledAt = planned.scheduledAt();
+    UUID subjectUserId = null;
     Map<String, String> variables = new HashMap<>();
     variables.put("chore_name", assignment.title());
     variables.put("due_time", dueTime(assignment.dueAt(), assignment.timezone()));
@@ -573,6 +574,8 @@ public class NotificationScheduler {
       variables.put(
           NotificationTemplateResolver.TEMPLATE_EVENT_TYPE, NEEDS_DOING_OVERDUE_TEMPLATES);
       variables.put("flagged_by", flaggedBy(assignment, candidate.recipientId()));
+      // Who the reminder names, so the name goes if they later leave.
+      subjectUserId = assignment.flaggedByUserId();
     }
     eventService.publish(
         new NotificationEvent(
@@ -583,7 +586,9 @@ public class NotificationScheduler {
             assignment.id(),
             "CHORE_REMINDER",
             Map.copyOf(variables),
-            List.of(candidate.recipientId())));
+            List.of(candidate.recipientId())),
+        subjectUserId,
+        null);
   }
 
   private Map<UUID, Assignment> activeAssignments(UUID householdId) {
