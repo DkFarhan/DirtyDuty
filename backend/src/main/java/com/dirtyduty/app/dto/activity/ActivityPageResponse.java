@@ -28,6 +28,8 @@ public record ActivityPageResponse(List<Row> rows, String nextCursor, ChoreSumma
    * @param choreId the chore it is about, or null when it isn't about a chore
    * @param subject the member it is about
    * @param cause what someone did, or what happened to them, that made DirtyDuty do this
+   * @param untilBack for changed away dates, whether "Until I'm back" is on; null in entries from
+   *     before this was recorded
    */
   public record Event(
       UUID id,
@@ -57,14 +59,16 @@ public record ActivityPageResponse(List<Row> rows, String nextCursor, ChoreSumma
       boolean allFuture,
       boolean awayNotice,
       boolean backfilled,
+      Boolean untilBack,
       List<Change> changes) {}
 
   /**
    * @param type the event that caused it: someone went away, came back, joined or left
    * @param person whom that event is about
    * @param awayUntil their last day away, when it says so
+   * @param untilBack as in {@link Event}
    */
-  public record Cause(String type, Person person, LocalDate awayUntil) {}
+  public record Cause(String type, Person person, LocalDate awayUntil, Boolean untilBack) {}
 
   /**
    * One changed field. {@code people} says that the values are the two people lists. When {@code

@@ -50,11 +50,19 @@ record StoredActivity(
   Cause asCause(Map<UUID, Person> people) {
     JsonNode changes = details.path("changes");
     // "Until I'm back" also stores the longest it can last, which isn't a day they chose.
-    boolean openEnded = changes.path("untilBack").path("to").asBoolean(false);
+    boolean openEnded =
+        Boolean.TRUE.equals(untilBack()) || changes.path("untilBack").path("to").asBoolean(false);
     return new Cause(
         type,
         person(subjectId(), people),
-        openEnded ? null : day(changes.path("endsOn").path("to")));
+        openEnded ? null : day(changes.path("endsOn").path("to")),
+        untilBack());
+  }
+
+  /** Null when the event doesn't say: it isn't about new away dates, or is from before it did. */
+  private Boolean untilBack() {
+    JsonNode stated = details.path("untilBack");
+    return stated.isBoolean() ? stated.asBoolean() : null;
   }
 
   void collectPeople(Set<UUID> ids) {
@@ -101,6 +109,7 @@ record StoredActivity(
         details.path("allFuture").asBoolean(false),
         details.path("awayNotice").asBoolean(false),
         details.path("backfilled").asBoolean(false),
+        untilBack(),
         changes(people));
   }
 

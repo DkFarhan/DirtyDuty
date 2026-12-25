@@ -457,7 +457,7 @@ class ActivityFeedIntegrationTest {
         .extracting(row -> row.events().getFirst().cause())
         .containsExactly(
             null,
-            new Cause("AWAY_SET", new Person(ana, "Anabel"), LocalDate.of(2026, 12, 28)),
+            new Cause("AWAY_SET", new Person(ana, "Anabel"), LocalDate.of(2026, 12, 28), null),
             null);
   }
 
@@ -510,7 +510,38 @@ class ActivityFeedIntegrationTest {
     event(null, "TURN_SKIPPED", action, start.plusSeconds(1), titled("Bins"));
 
     assertThat(page(null).rows().getFirst().events().getFirst().cause())
-        .isEqualTo(new Cause("AWAY_SET", new Person(ana, "Anabel"), null));
+        .isEqualTo(new Cause("AWAY_SET", new Person(ana, "Anabel"), null, null));
+  }
+
+  /** "Until I'm back" stayed on (or off) while the dates changed: the entry says which. */
+  @Test
+  void changedAwayDatesSayWhetherTheyAreOpenEnded() {
+    for (boolean untilBack : List.of(true, false)) {
+      UUID action = UUID.randomUUID();
+      OffsetDateTime at = start.plusMinutes(untilBack ? 0 : 1);
+      event(
+          ana,
+          "AWAY_CHANGED",
+          action,
+          at,
+          """
+          {"v":1,"userId":"%s","untilBack":%s,
+           "changes":{"endsOn":{"from":"2027-03-20","to":"2027-03-24"}}}"""
+              .formatted(ana, untilBack));
+      event(null, "TURN_SKIPPED", action, at.plusSeconds(1), titled("Bins"));
+
+      var events = page(null).rows().stream().flatMap(row -> row.events().stream()).toList();
+      assertThat(events.getFirst().cause())
+          .isEqualTo(
+              new Cause(
+                  "AWAY_CHANGED",
+                  new Person(ana, "Anabel"),
+                  untilBack ? null : LocalDate.of(2027, 3, 24),
+                  untilBack));
+      var changed = events.stream().filter(each -> each.type().equals("AWAY_CHANGED")).findFirst();
+      assertThat(changed.orElseThrow().untilBack()).isEqualTo(untilBack);
+      assertThat(changed.orElseThrow().changes()).hasSize(1);
+    }
   }
 
   // ---- Helpers ----------------------------------------------------------------------------------
