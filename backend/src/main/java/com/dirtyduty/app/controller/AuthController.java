@@ -346,7 +346,7 @@ public class AuthController {
     if (!authFeatures.googleEnabled()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
-    if (!returnTo.equals("privacy-security") && !returnTo.equals("household-settings")) {
+    if (!GoogleIdentityService.isReauthReturnScreen(returnTo)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
     var session = request.getSession(true);

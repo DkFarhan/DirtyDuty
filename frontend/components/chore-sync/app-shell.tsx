@@ -233,7 +233,7 @@ function ScreenRouter() {
 
   if (isAuthenticated && user?.legalAcceptanceRequired) {
     if (!emailVerified) return <EmailVerificationScreen />
-    return <LegalAcceptanceScreen />
+    return <LegalAcceptanceScreen theme={resolvedTheme} />
   }
 
   if (isAuthenticated && user && !emailVerified) return <EmailVerificationScreen />
@@ -352,7 +352,7 @@ function ScreenRouter() {
     case "chore-history":
       return <ChoreHistoryScreen theme={resolvedTheme} />
     case "legal-acceptance":
-      return <LegalAcceptanceScreen />
+      return <LegalAcceptanceScreen theme={resolvedTheme} />
     default:
       return <LoginScreen />
   }

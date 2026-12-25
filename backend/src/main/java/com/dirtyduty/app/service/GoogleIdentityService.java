@@ -23,6 +23,13 @@ public class GoogleIdentityService {
   public static final String REAUTH_RETURN_SCREEN = "dirtyduty.google.reauth.returnScreen";
   public static final String OAUTH_INTENT = "dirtyduty.oauth.intent";
 
+  /** Where confirming with Google may lead back to; the review screen offers account deletion. */
+  public static boolean isReauthReturnScreen(String screen) {
+    return "privacy-security".equals(screen)
+        || "household-settings".equals(screen)
+        || "legal-acceptance".equals(screen);
+  }
+
   public enum ResultType {
     AUTHENTICATED,
     LINK_REQUIRED

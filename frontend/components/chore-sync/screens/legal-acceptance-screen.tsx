@@ -1,14 +1,16 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { AGE_REFUSAL_MESSAGE, ApiError, ageRefusal, isBirthMonthError } from "@/lib/auth/api"
 import { wasAgeRefused } from "@/lib/auth/age-refusal"
 import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { BrandHeader } from "@/components/brand/brand-header"
+import type { Theme } from "@/components/theme/theme-provider"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { ArrowRight } from "lucide-react"
+import { AccountDeletion, useGoogleReauthMessage } from "../account-deletion"
 import {
   BIRTH_MONTH_MESSAGE,
   BirthMonthFields,
@@ -16,20 +18,24 @@ import {
   toBirthMonth,
 } from "../birth-month-fields"
 import { getSupportEmail } from "../support-message"
+import profileStyles from "./profile-screen-view.module.css"
 import styles from "./setup-screens.module.css"
 
 const TERMS_MESSAGE = "Please accept the Terms of Service and acknowledge the Privacy Policy."
 
 /**
  * Shown over every screen until someone has accepted the current terms and answered when they were
- * born. Under 13, an existing account stays here, locked.
+ * born. Under 13, an existing account stays here, locked. Both can delete the account or sign out.
  */
-export function LegalAcceptanceScreen() {
+export function LegalAcceptanceScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
   const { user, logout } = useAuth()
   const { redirect, resetUserData } = useChoreSync()
+  const reauthMessage = useGoogleReauthMessage()
+  const [deleting, setDeleting] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState("")
   const ownedHouseholds = user?.ownedHouseholds ?? []
+  const checkOwnership = useCallback(async () => user?.ownedHouseholds ?? [], [user])
 
   const signOut = async () => {
     if (signingOut) return
@@ -73,8 +79,31 @@ export function LegalAcceptanceScreen() {
             <p className={styles.description}>{heading.text}</p>
           </div>
           <div className={styles.formCard}>
+            {reauthMessage && (
+              <p className={`${styles.description} mb-4`} role="status">
+                {reauthMessage}
+              </p>
+            )}
             {user?.ageRefused && <LockedAccountHelp ownsHousehold={ownedHouseholds.length > 0} />}
-            {!user?.ageRefused && !refusedHere && <ReviewForm busy={signingOut} />}
+            {!user?.ageRefused && !refusedHere && !deleting && <ReviewForm busy={signingOut} />}
+
+            {deleting && (
+              <div
+                className={`${profileStyles.uiTheme} ${theme === "light" ? profileStyles.uiLight : ""} mt-4`}
+              >
+                <h2 className="sr-only" id="personal-data-heading">
+                  Delete my account
+                </h2>
+                <AccountDeletion
+                  checkOwnership={checkOwnership}
+                  knownHouseholds={ownedHouseholds}
+                  onClose={() => setDeleting(false)}
+                  reauthReturnTo="legal-acceptance"
+                  resume
+                  theme={theme}
+                />
+              </div>
+            )}
 
             {error && (
               <p className={styles.error} role="alert">
@@ -82,6 +111,16 @@ export function LegalAcceptanceScreen() {
               </p>
             )}
             <div className={styles.personalizationActions}>
+              {!deleting && (
+                <button
+                  className={styles.quietButton}
+                  disabled={signingOut}
+                  onClick={() => setDeleting(true)}
+                  type="button"
+                >
+                  Delete my account
+                </button>
+              )}
               <button
                 className={styles.quietButton}
                 disabled={signingOut}

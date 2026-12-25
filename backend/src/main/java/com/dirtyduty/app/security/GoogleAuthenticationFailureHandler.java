@@ -37,10 +37,6 @@ public class GoogleAuthenticationFailureHandler implements AuthenticationFailure
     response.sendRedirect(
         configuration.appBaseUrl()
             + "/?auth=google-error"
-            + (isReauthReturnScreen(returnTo) ? "&screen=" + returnTo : ""));
-  }
-
-  private boolean isReauthReturnScreen(String screen) {
-    return "privacy-security".equals(screen) || "household-settings".equals(screen);
+            + (GoogleIdentityService.isReauthReturnScreen(returnTo) ? "&screen=" + returnTo : ""));
   }
 }

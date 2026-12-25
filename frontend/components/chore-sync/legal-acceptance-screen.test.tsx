@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import { forgetAgeRefusal, rememberAgeRefusal } from "@/lib/auth/age-refusal"
@@ -47,6 +47,10 @@ vi.mock("@/lib/chore-sync/store", () => ({
   }),
 }))
 
+vi.mock("@/lib/notifications/push", () => ({
+  removeBrowserPushSubscription: async () => null,
+}))
+
 const REFUSAL =
   "You can't create a DirtyDuty account right now. DirtyDuty is for people aged 13 and over."
 
@@ -55,6 +59,11 @@ function answer({ month = "6", year = "1990", accept = true } = {}) {
   fireEvent.change(screen.getByLabelText("Year"), { target: { value: year } })
   if (accept) fireEvent.click(screen.getByRole("checkbox"))
   fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+}
+
+async function openDelete() {
+  fireEvent.click(screen.getByRole("button", { name: "Delete my account" }))
+  return screen.findByRole("region", { name: "Before you continue" })
 }
 
 describe("LegalAcceptanceScreen", () => {
@@ -140,7 +149,7 @@ describe("LegalAcceptanceScreen", () => {
     expect(screen.getByText("When were you born?")).toBeTruthy()
   })
 
-  it("locks a refused account: what happens, whom to write to, and sign out", () => {
+  it("locks a refused account: what happens, whom to write to, delete and sign out", () => {
     mocks.user = { ...baseUser, ageRefused: true }
     render(<LegalAcceptanceScreen />)
 
@@ -151,6 +160,7 @@ describe("LegalAcceptanceScreen", () => {
     )
     expect(screen.queryByText("When were you born?")).toBeNull()
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy()
   })
 
@@ -162,6 +172,64 @@ describe("LegalAcceptanceScreen", () => {
       "You own a household, so please contact support to arrange that.",
     )
     expect(document.body.textContent).toContain("If this was a mistake, contact support.")
+  })
+
+  it.each([
+    ["the review screen", false],
+    ["a locked account", true],
+  ])("deletes a password account from %s", async (_name, ageRefused) => {
+    mocks.user = { ...baseUser, ageRefused }
+    mocks.deleteAccount.mockResolvedValue(undefined)
+    const secret = `pw-${crypto.randomUUID()}`
+    render(<LegalAcceptanceScreen />)
+    await openDelete()
+
+    fireEvent.click(
+      await screen.findByLabelText("I understand that deleting my account is permanent."),
+    )
+    fireEvent.click(
+      within(document.getElementById("personal-data-heading")!.parentElement!).getByRole("button", {
+        name: "Continue",
+      }),
+    )
+    fireEvent.change(screen.getByLabelText("Account email"), {
+      target: { value: "user@example.com" },
+    })
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: secret } })
+    fireEvent.click(screen.getByRole("button", { name: "Review account deletion" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Permanently delete account" }))
+
+    await waitFor(() =>
+      expect(mocks.deleteAccount).toHaveBeenCalledWith(secret, "user@example.com"),
+    )
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("login"))
+  })
+
+  it("lets a Google account confirm with Google instead of a password", async () => {
+    mocks.user = { ...baseUser, hasPassword: false, authProviders: ["GOOGLE"] }
+    render(<LegalAcceptanceScreen />)
+    await openDelete()
+    fireEvent.click(
+      await screen.findByLabelText("I understand that deleting my account is permanent."),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+    expect(screen.queryByLabelText("Current password")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: /Reauthenticate with Google, then retry/ }),
+    ).toBeTruthy()
+  })
+
+  it("explains transfer or delete to an owner, with support as the way to do it", async () => {
+    mocks.user = { ...baseUser, ownedHouseholds: [{ id: "h", name: "Maple House" }] }
+    render(<LegalAcceptanceScreen />)
+    const region = await openDelete()
+    expect(await within(region).findByText("Maple House")).toBeTruthy()
+    expect(region.textContent).toContain(
+      "To transfer or delete a household without continuing, write to support@dirtyduty.test.",
+    )
+    expect(
+      screen.queryByLabelText("I understand that deleting my account is permanent."),
+    ).toBeNull()
   })
 
   it("allows users to sign out from the required-acceptance screen", async () => {

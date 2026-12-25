@@ -115,7 +115,9 @@ public class GoogleAuthenticationSuccessHandler implements AuthenticationSuccess
       response.sendRedirect(
           configuration.appBaseUrl()
               + "/?auth=google-error"
-              + (isReauthReturnScreen(returnTo) ? "&screen=" + returnTo : ""));
+              + (GoogleIdentityService.isReauthReturnScreen(returnTo)
+                  ? "&screen=" + returnTo
+                  : ""));
     }
   }
 
@@ -126,9 +128,5 @@ public class GoogleAuthenticationSuccessHandler implements AuthenticationSuccess
         org.springframework.security.authentication.UsernamePasswordAuthenticationToken
             .authenticated(details, null, details.getAuthorities());
     sessionCredentials.signIn(dirtyDutyAuthentication, contextRepository, request, response);
-  }
-
-  private boolean isReauthReturnScreen(String screen) {
-    return "privacy-security".equals(screen) || "household-settings".equals(screen);
   }
 }
