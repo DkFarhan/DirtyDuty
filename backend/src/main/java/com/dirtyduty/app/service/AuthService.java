@@ -416,6 +416,8 @@ public class AuthService {
   private void invalidatePersonalData(UUID userId, String email) {
     jdbcTemplate.update("DELETE FROM password_reset_token WHERE user_id = ?", userId);
     jdbcTemplate.update("DELETE FROM external_auth_identity WHERE user_id = ?", userId);
+    // Still there, with the email address, when linking Google is what verified the account.
+    jdbcTemplate.update("DELETE FROM email_verification WHERE user_id = ?", userId);
     // Account deletion already holds the user row. Match scheduler order from here: notification,
     // delivery, then push-subscription rows.
     jdbcTemplate.query(
