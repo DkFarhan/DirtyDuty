@@ -242,7 +242,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
           }
           {!hasPassword && hasGoogle && features.google && (
             <button
-              className={`${profileStyles.uiSecondary} ${profileStyles.uiWide} mt-3`}
+              className={`${profileStyles.uiSecondary} ${profileStyles.uiWide} page-button mt-3`}
               onClick={reauthenticateWithGoogle}
               type="button"
             >
@@ -374,7 +374,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
                 </p>
               )}
               <button
-                className={`${profileStyles.uiPrimary} ${profileStyles.uiWide} mt-4`}
+                className={`${profileStyles.uiPrimary} ${profileStyles.uiWide} page-button mt-4`}
                 disabled={passwordBusy}
                 type="submit"
               >
@@ -386,24 +386,26 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
               <p className={profileStyles.uiText}>
                 This account uses Google to sign in and doesn&apos;t have a local password yet.
               </p>
-              {features.passwordReset && (
-                <button
-                  className={`${profileStyles.uiPrimary} mt-3`}
-                  onClick={() => navigate("forgot-password")}
-                  type="button"
-                >
-                  Set a password by email
-                </button>
-              )}
-              {hasGoogle && features.google && (
-                <button
-                  className={`${profileStyles.uiSecondary} ${profileStyles.uiWide} mt-3`}
-                  onClick={reauthenticateWithGoogle}
-                  type="button"
-                >
-                  Reauthenticate with Google
-                </button>
-              )}
+              <div className="page-buttons">
+                {features.passwordReset && (
+                  <button
+                    className={`${profileStyles.uiPrimary} mt-3`}
+                    onClick={() => navigate("forgot-password")}
+                    type="button"
+                  >
+                    Set a password by email
+                  </button>
+                )}
+                {hasGoogle && features.google && (
+                  <button
+                    className={`${profileStyles.uiSecondary} ${profileStyles.uiWide} mt-3`}
+                    onClick={reauthenticateWithGoogle}
+                    type="button"
+                  >
+                    Reauthenticate with Google
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </form>

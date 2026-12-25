@@ -179,9 +179,11 @@ export function TrophyCaseView(props: TrophyCaseViewProps) {
                 {props.saveError}
               </p>
             )}
-            <ShinyButton disabled={props.saving} fullWidth onClick={props.onWear} tone="mint">
-              {props.saving ? "Saving…" : `Wear ${pick.selected.name}`}
-            </ShinyButton>
+            <div className="bar-buttons">
+              <ShinyButton disabled={props.saving} fullWidth onClick={props.onWear} tone="mint">
+                {props.saving ? "Saving…" : `Wear ${pick.selected.name}`}
+              </ShinyButton>
+            </div>
           </div>
         </div>
       )}

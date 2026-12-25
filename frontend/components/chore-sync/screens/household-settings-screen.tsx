@@ -498,7 +498,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
 
               {canEdit ? (
                 <button
-                  className={designStyles.primaryButton}
+                  className={`${designStyles.primaryButton} page-button`}
                   disabled={busy || !detailsChanged || name.trim().length < 2}
                   onClick={() => void save()}
                   type="button"
@@ -563,7 +563,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
               </p>
               {canEditNotificationStyle && (
                 <button
-                  className={designStyles.secondaryButton}
+                  className={`${designStyles.secondaryButton} page-button`}
                   disabled={busy || !styleChanged}
                   onClick={() => void saveNotificationStyle()}
                   type="button"
@@ -651,7 +651,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
                 )}
                 <button
                   data-household-delete-trigger
-                  className={designStyles.dangerOutline}
+                  className={`${designStyles.dangerOutline} page-button`}
                   onClick={() => setDeleteOpen(true)}
                   type="button"
                 >

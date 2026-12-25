@@ -355,8 +355,7 @@ button.row[data-new] strong {
 }
 
 @media (min-width: 600px) {
-  .save > button {
-    width: min(100%, 400px);
-    align-self: center;
+  .saved {
+    justify-content: flex-start;
   }
 }

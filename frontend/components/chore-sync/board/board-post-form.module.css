@@ -321,6 +321,7 @@ h2.sheetTitle {
 }
 
 .remind {
+  composes: page-button from global;
   display: inline-flex;
   width: 100%;
   min-height: 48px;
@@ -428,6 +429,12 @@ h2.sheetTitle {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+@media (min-width: 600px) {
+  .remindHint {
+    text-align: left;
+  }
 }
 
 /* Progress phase 7: Thanks on a fixed problem, above the details. */

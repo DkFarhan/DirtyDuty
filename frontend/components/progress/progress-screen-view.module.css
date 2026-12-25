@@ -144,6 +144,11 @@
 
 /* ---- Tabs (Insights' segmented control, on Progress's tokens) ---------------------------- */
 
+/* The tabs' section stays above the streak row, whose room for the glow reaches up behind them. */
+.scroll > :has(> .tabs) {
+  z-index: 1;
+}
+
 .tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -192,18 +197,37 @@
   flex-direction: column;
   align-items: center;
   padding: 12px 0 0;
+  isolation: isolate;
   text-align: center;
 }
 
-/* Bleeds off both edges; the current orb snaps to the centre. */
-.orbRow {
-  display: flex;
+/* The row's visible box: edge to edge on phones, the content column from 600px up. It draws the
+   row's focus outline, which the row's own mask would fade. Behind the text, so the glow is too. */
+.orbs {
+  position: relative;
+  z-index: -1;
+  display: flow-root;
   width: 100%;
+}
+
+.orbs:has(> .orbRow:focus-visible) {
+  outline: 2px solid var(--pg-mint);
+  outline-offset: -2px;
+}
+
+/* The current orb snaps to the centre. */
+.orbRow {
+  /* Room for the current orb's glow, which the scroller would clip; the margin takes it back. */
+  --glow-room: 64px;
+  position: relative;
+  display: flex;
   align-items: flex-start;
   gap: 22px;
   overflow-x: auto;
+  margin-block: calc(-1 * var(--glow-room));
   /* Half the current orb (150px) each side, so it can centre. */
-  padding: 18px calc(50% - 75px) 6px;
+  padding: calc(18px + var(--glow-room)) calc(50% - 75px) calc(6px + var(--glow-room));
+  outline: none;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
@@ -1199,6 +1223,7 @@
 }
 
 .inviteButton {
+  composes: page-button from global;
   width: 100%;
   min-height: 48px;
   margin-top: 18px;
@@ -1247,8 +1272,13 @@
     max-width: 65ch;
   }
 
-  .inviteButton {
-    max-width: 400px;
+  .orbs {
+    width: calc(100% - 2 * var(--content-inset));
+  }
+
+  /* Orbs fade out at both ends of the column: about 150px of 920px. */
+  .orbRow {
+    mask-image: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
   }
 }
 

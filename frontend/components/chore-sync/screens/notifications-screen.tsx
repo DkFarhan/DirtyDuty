@@ -296,7 +296,7 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
               </div>
               <button
                 aria-label={`Open request: ${request.title}. ${request.message}`}
-                className={shared.primary}
+                className={`${shared.primary} page-button`}
                 onClick={() => void openRequest(request)}
                 type="button"
               >

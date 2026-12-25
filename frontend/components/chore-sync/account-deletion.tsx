@@ -358,7 +358,7 @@ export function AccountDeletion({
                     <li className={profileStyles.uiPanel} key={household.id}>
                       <p className={profileStyles.uiLabel}>{household.name}</p>
                       {onManageHousehold && (
-                        <div className="mt-2 flex flex-wrap gap-2">
+                        <div className="page-buttons mt-2 flex flex-wrap gap-2">
                           <button
                             className={profileStyles.uiSecondary}
                             onClick={() => manageHousehold(household, "household")}
@@ -453,7 +453,7 @@ export function AccountDeletion({
             )}
             {!user?.hasPassword && hasGoogle && features.google && (
               <button
-                className={`${profileStyles.uiSecondary} ${profileStyles.uiWide} mt-3`}
+                className={`${profileStyles.uiSecondary} ${profileStyles.uiWide} page-button mt-3`}
                 onClick={() => confirmWithGoogle(reauthReturnTo)}
                 type="button"
               >

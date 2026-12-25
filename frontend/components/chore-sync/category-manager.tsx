@@ -222,7 +222,7 @@ export function CategoryManager({ householdId }: { householdId: string }) {
         )}
 
         <button
-          className={designStyles.secondaryButton}
+          className={`${designStyles.secondaryButton} page-button`}
           data-add-category
           disabled={busy || status !== "loaded"}
           onClick={() => setEditor({ mode: "create" })}
