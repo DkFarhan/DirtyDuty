@@ -176,7 +176,7 @@ export default function PrivacyPage() {
               <LegalTable
                 columns={["Provider", "What it does"]}
                 rows={[
-                  ["Oracle Cloud", "Hosts the app and database in Toronto, Canada"],
+                  ["Oracle Cloud", "Hosts the app and database in Montreal, Canada"],
                   [
                     "Resend",
                     "Delivers account emails, such as verification, password-reset and security messages",
@@ -202,7 +202,7 @@ export default function PrivacyPage() {
 
             <LegalSection id="privacy-5" title="5. Where it is stored">
               <p>
-                Our servers are in Toronto, Canada. Our providers may handle information in other
+                Our servers are in Montreal, Canada. Our providers may handle information in other
                 countries, including the United States. Courts and authorities in those countries
                 may be able to access it under their laws. We remain responsible for information our
                 providers handle for us.
@@ -267,7 +267,7 @@ export default function PrivacyPage() {
                   ["Unfinished sign-ups", "Normally 30 days"],
                   ["Sign-in sessions", "30 days after you last used the app"],
                   ["Server logs", "A limited time, until they are overwritten"],
-                  ["Backups", "A limited time, until they are replaced"],
+                  ["Backups", "About 30 days"],
                 ]}
               />
               <p>
