@@ -1046,8 +1046,8 @@
   margin: 24px 16px 0;
 }
 
-/* Tablet and desktop: the household banner fills the screen; what's in it, and everything else,
-   sits on the shared content column (--content-inset). */
+/* Tablet and desktop: everything, the household card included, sits on the shared content column
+   (--content-inset). Inside, the card is spaced as on phones. */
 @media (min-width: 600px) {
   .header {
     padding-inline: var(--content-inset);
@@ -1070,36 +1070,6 @@
   }
 
   .householdHero,
-  .lightTheme .householdHero {
-    margin-inline: 0;
-    border-inline: 0;
-    border-radius: 0;
-  }
-
-  .heroEyebrow,
-  .householdCompletion,
-  .heroFootnote {
-    left: var(--content-inset);
-  }
-
-  .heroMetric,
-  .heroDivider {
-    right: var(--content-inset);
-    left: var(--content-inset);
-  }
-
-  .heroFigure {
-    left: 0;
-  }
-
-  .progressOrbit {
-    right: 0;
-  }
-
-  .householdAmbient {
-    right: calc(var(--content-inset) - 16px);
-  }
-
   .personalWeek,
   .upcomingSection,
   .pushNotice,
