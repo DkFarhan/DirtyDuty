@@ -218,7 +218,8 @@ export default function PrivacyPage() {
                 <li>
                   <strong>Browser storage:</strong> we store preferences such as your theme, small
                   reminders of what you have already seen, an invite link you opened but haven’t
-                  used yet and, briefly, a password-reset code while you use it.
+                  used yet and, briefly, a password-reset code while you use it. If a sign-up is
+                  refused because of age, your browser remembers that until you close the tab.
                 </li>
                 <li>
                   <strong>Usage identifier:</strong> before you sign in, a random identifier in your
@@ -303,7 +304,7 @@ export default function PrivacyPage() {
               <p>
                 <strong>When an owner deletes a household,</strong> its chores, history, activity,
                 Board, lists and progress are permanently deleted for everyone. Members keep the
-                medals and level they earned.
+                medals they earned there, but lose the points, which can lower their level.
               </p>
               <p>
                 Deleted information can remain in backups until those backups expire. Neither kind
@@ -356,8 +357,8 @@ export default function PrivacyPage() {
                 If you think a child under 13 has an account, write to <LegalContact />. We will
                 look into it and delete the account and its information. If someone who already has
                 an account tells us they are under 13, we lock the account straight away and
-                normally delete it within 30 days. This gives a parent or guardian time to write to
-                us if it was a mistake.
+                normally delete it about 30 days later. This gives a parent or guardian time to
+                write to us if it was a mistake.
               </p>
               <p>
                 Please don’t add details about younger children to chores or posts beyond what your

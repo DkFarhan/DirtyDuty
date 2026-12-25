@@ -1,7 +1,14 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { AGE_REFUSAL_MESSAGE, ApiError, ageRefusal, api, isBirthMonthError } from "@/lib/auth/api"
+import {
+  AGE_REFUSAL_MESSAGE,
+  MINIMUM_AGE_MESSAGE,
+  ApiError,
+  ageRefusal,
+  api,
+  isBirthMonthError,
+} from "@/lib/auth/api"
 import { wasAgeRefused } from "@/lib/auth/age-refusal"
 import { type AuthUser, useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
@@ -59,7 +66,7 @@ export function LegalAcceptanceScreen({ theme = "light" }: { theme?: Exclude<The
   // A new account on a browser where sign-up was just refused doesn't get to answer again.
   const refusedHere = !user?.ageRefused && user?.signUpUnfinished === true && wasAgeRefused()
   const heading = user?.ageRefused
-    ? { eyebrow: "Account locked", title: "Your account is locked", text: AGE_REFUSAL_MESSAGE }
+    ? { eyebrow: "Account locked", title: "Your account is locked", text: MINIMUM_AGE_MESSAGE }
     : refusedHere
       ? {
           eyebrow: "Create account",

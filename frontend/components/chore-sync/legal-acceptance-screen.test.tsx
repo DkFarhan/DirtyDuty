@@ -159,7 +159,8 @@ describe("LegalAcceptanceScreen", () => {
     mocks.user = { ...baseUser, ageRefused: true }
     render(<LegalAcceptanceScreen />)
 
-    expect(screen.getByText(REFUSAL)).toBeTruthy()
+    expect(screen.getByText("DirtyDuty is for people aged 13 and over.")).toBeTruthy()
+    expect(document.body.textContent).not.toContain("You can't create a DirtyDuty account")
     expect(screen.getByText("Your account will be deleted after 30 days.")).toBeTruthy()
     expect(document.body.textContent).toContain(
       "If this was a mistake, write to support@dirtyduty.test.",

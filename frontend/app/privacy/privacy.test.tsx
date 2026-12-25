@@ -80,6 +80,22 @@ describe("Privacy Policy page", () => {
     expect(text).toContain("has an account, write to our support address. We will look into it")
   })
 
+  it("says what happens to levels, refused accounts and refused sign-ups", () => {
+    render(<PrivacyPage />)
+
+    const section = (id: string) =>
+      document.getElementById(id)!.closest("section")!.textContent!.replace(/\s+/g, " ")
+    expect(section("privacy-6")).toContain(
+      "a password-reset code while you use it. If a sign-up is refused because of age, your browser remembers that until you close the tab.",
+    )
+    expect(section("privacy-9")).toContain(
+      "Members keep the medals they earned there, but lose the points, which can lower their level.",
+    )
+    expect(section("privacy-12")).toContain(
+      "we lock the account straight away and normally delete it about 30 days later.",
+    )
+  })
+
   it("keeps its tables readable as tables, with a label for every cell on small screens", () => {
     render(<PrivacyPage />)
 

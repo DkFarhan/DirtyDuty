@@ -296,8 +296,8 @@ const CSRF_TOKEN_INVALID = "CSRF_TOKEN_INVALID"
 const SIGNED_OUT_PATHS =
   /^\/api\/(auth\/(login|register|google\/link|password-reset\/(request|check|confirm)|email-verification\/recovery\/complete)|household-links\/preview)$/
 
-export const AGE_REFUSAL_MESSAGE =
-  "You can't create a DirtyDuty account right now. DirtyDuty is for people aged 13 and over."
+export const MINIMUM_AGE_MESSAGE = "DirtyDuty is for people aged 13 and over."
+export const AGE_REFUSAL_MESSAGE = `You can't create a DirtyDuty account right now. ${MINIMUM_AGE_MESSAGE}`
 export const BIRTH_MONTH_MESSAGE = "Choose the month and year you were born."
 
 /** Every sign-in or password check is busy: nothing was checked or changed. */
