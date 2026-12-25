@@ -249,22 +249,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /** With when they were born while {@link AuthUser.ageConfirmationRequired}. */
   const completeLegalAcceptance = async (bornIn?: BirthMonth) => {
+    const generation = currentAuthGeneration()
     try {
       await api.post("/api/auth/legal-acceptance", {
+        // Whose answer this is: the server saves nothing if someone else is signed in by now.
+        userId: user?.userId,
         termsAccepted: true,
         privacyPolicyAcknowledged: true,
         ...(bornIn ? { bornIn } : {}),
       })
     } catch (cause) {
       const refusal = ageRefusal(cause)
+      if (refusal === "not-allowed") rememberAgeRefusal()
+      // A late answer from before a newer sign-in or sign-out says nothing about this session.
+      if (generation !== currentAuthGeneration()) return
       if (refusal === "not-allowed") {
         // The new account is gone, and its session with it.
-        rememberAgeRefusal()
         setUser(null)
         setEmailVerificationStatus(null)
         clearCsrfToken()
       } else if (refusal === "locked") {
         setUser((current) => (current ? { ...current, ageRefused: true } : current))
+      } else if (cause instanceof ApiError && cause.kind === "conflict") {
+        // Another account signed in, in another tab: show that one's review.
+        await refreshUser().catch(() => null)
       }
       throw cause
     }

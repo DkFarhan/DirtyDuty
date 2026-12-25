@@ -5,7 +5,7 @@ import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { forgetAgeRefusal, wasAgeRefused } from "./age-refusal"
 import { AuthProvider, useAuth } from "./auth-context"
-import { ApiError, api, clearCsrfToken, getCsrfToken } from "./api"
+import { ApiError, api, clearCsrfToken, currentAuthGeneration, getCsrfToken } from "./api"
 import { notificationApi } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 
@@ -276,6 +276,7 @@ describe("AuthProvider", () => {
 
     await waitFor(() => expect(screen.getByTestId("operation").textContent).toBe("success"))
     expect(api.post).toHaveBeenCalledWith("/api/auth/legal-acceptance", {
+      userId: user.userId,
       termsAccepted: true,
       privacyPolicyAcknowledged: true,
     })
@@ -308,6 +309,41 @@ describe("AuthProvider", () => {
     await waitFor(() => expect(screen.getByTestId("operation").textContent).toBe("error"))
     expect(screen.getByTestId("authenticated").textContent).toBe("true")
     expect(wasAgeRefused()).toBe(false)
+  })
+
+  it.each(["AGE_REFUSED", "AGE_REQUIREMENT"])(
+    "ignores a late %s from an earlier session",
+    async (error) => {
+      vi.mocked(api.get).mockResolvedValueOnce(user)
+      vi.mocked(api.post).mockImplementationOnce(async () => {
+        vi.mocked(currentAuthGeneration).mockReturnValue(1)
+        throw new ApiError("Refused", 403, "forbidden", { error })
+      })
+      renderAuth()
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"))
+      fireEvent.click(screen.getByRole("button", { name: "Complete legal acceptance" }))
+
+      await waitFor(() => expect(screen.getByTestId("operation").textContent).toBe("success"))
+      expect(screen.getByTestId("authenticated").textContent).toBe("true")
+      vi.mocked(currentAuthGeneration).mockReturnValue(0)
+      forgetAgeRefusal()
+    },
+  )
+
+  it("shows the review of the account that is signed in now when it isn't the one asked", async () => {
+    vi.mocked(api.get)
+      .mockResolvedValueOnce(user)
+      .mockResolvedValueOnce({ google: false, passwordReset: false })
+      .mockResolvedValueOnce({ ...user, userId: "someone-else" })
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError("Other account", 409, "conflict"))
+    renderAuth()
+    await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"))
+    fireEvent.click(screen.getByRole("button", { name: "Complete legal acceptance" }))
+
+    await waitFor(() => expect(screen.getByTestId("operation").textContent).toBe("error"))
+    expect(vi.mocked(api.get).mock.calls.filter(([path]) => path === "/api/auth/me")).toHaveLength(
+      2,
+    )
   })
 
   it("clears authenticated state only after the backend confirms logout", async () => {

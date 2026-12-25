@@ -235,7 +235,7 @@ class AuthSessionIntegrationTest {
                 "google-" + UUID.randomUUID(), googleEmail, "Google User", true)
             .user();
     testUserIds.add(googleUser.getId());
-    legalAcceptanceService.accept(googleEmail, new BirthMonth(1, 1990));
+    legalAcceptanceService.accept(googleEmail, googleUser.getId(), new BirthMonth(1, 1990));
     mockMvc.perform(get("/api/households").with(user(googleEmail))).andExpect(status().isOk());
   }
 
@@ -503,8 +503,9 @@ class AuthSessionIntegrationTest {
                 .contentType(APPLICATION_JSON)
                 .content(
                     """
-                        {"termsAccepted":true}
-                        """))
+                        {"userId":"%s","termsAccepted":true}
+                        """
+                        .formatted(legacyUser.getId())))
         .andExpect(status().isBadRequest());
     mockMvc
         .perform(
@@ -514,8 +515,9 @@ class AuthSessionIntegrationTest {
                 .contentType(APPLICATION_JSON)
                 .content(
                     """
-                        {"termsAccepted":true,"privacyPolicyAcknowledged":false}
-                        """))
+                        {"userId":"%s","termsAccepted":true,"privacyPolicyAcknowledged":false}
+                        """
+                        .formatted(legacyUser.getId())))
         .andExpect(status().isBadRequest());
 
     mockMvc
@@ -526,8 +528,9 @@ class AuthSessionIntegrationTest {
                 .contentType(APPLICATION_JSON)
                 .content(
                     """
-                        {"termsAccepted":true,"privacyPolicyAcknowledged":true}
-                        """))
+                        {"userId":"%s","termsAccepted":true,"privacyPolicyAcknowledged":true}
+                        """
+                        .formatted(legacyUser.getId())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.termsVersion").value(LegalDocumentVersions.TERMS))
         .andExpect(jsonPath("$.privacyPolicyVersion").value(LegalDocumentVersions.PRIVACY_POLICY))

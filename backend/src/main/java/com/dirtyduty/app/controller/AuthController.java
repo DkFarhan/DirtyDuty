@@ -166,10 +166,14 @@ public class AuthController {
       Authentication authentication,
       HttpServletRequest httpRequest) {
     // accept() has committed by now, whichever way it went.
-    return switch (legalAcceptanceService.accept(authentication.getName(), request.bornIn())) {
+    return switch (legalAcceptanceService.accept(
+        authentication.getName(), request.userId(), request.bornIn())) {
       case LegalAcceptanceService.Result.Accepted accepted -> accepted.response();
       case LegalAcceptanceService.Result.Locked locked ->
           throw new AgeRequirementException(AgeRequirementException.ACCOUNT_LOCKED);
+      case LegalAcceptanceService.Result.OtherAccount other ->
+          throw new ResponseStatusException(
+              HttpStatus.CONFLICT, "You are signed in to a different account now.");
       case LegalAcceptanceService.Result.Deleted deleted -> {
         signOut(httpRequest);
         throw new AgeRequirementException(AgeRequirementException.NOT_ALLOWED);

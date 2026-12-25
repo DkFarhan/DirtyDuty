@@ -34,7 +34,14 @@ public final class NotificationNames {
 
   /** Titles that start with something people typed: a list's or a chore's name. */
   private static final Set<String> TYPED_TITLES =
-      Set.of("BOARD_LIST_NEEDED_TODAY", "CHORE_OVERDUE_NEEDS_DOING");
+      Set.of(
+          "BOARD_LIST_NEEDED_TODAY",
+          "CHORE_NEEDS_DOING",
+          "CHORE_DUE_SOON",
+          "CHORE_DUE_NOW",
+          "CHORE_OVERDUE",
+          // The templates of a CHORE_OVERDUE whose deadline is when someone asked for it.
+          "CHORE_OVERDUE_NEEDS_DOING");
 
   /** Messages that are something people typed: a post's title. */
   private static final Set<String> TYPED_MESSAGES = Set.of("BOARD_POST_NEW");

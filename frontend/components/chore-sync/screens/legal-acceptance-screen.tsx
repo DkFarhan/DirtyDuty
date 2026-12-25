@@ -1,9 +1,9 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { AGE_REFUSAL_MESSAGE, ApiError, ageRefusal, isBirthMonthError } from "@/lib/auth/api"
+import { AGE_REFUSAL_MESSAGE, ApiError, ageRefusal, api, isBirthMonthError } from "@/lib/auth/api"
 import { wasAgeRefused } from "@/lib/auth/age-refusal"
-import { useAuth } from "@/lib/auth/auth-context"
+import { type AuthUser, useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { BrandHeader } from "@/components/brand/brand-header"
 import type { Theme } from "@/components/theme/theme-provider"
@@ -35,7 +35,11 @@ export function LegalAcceptanceScreen({ theme = "light" }: { theme?: Exclude<The
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState("")
   const ownedHouseholds = user?.ownedHouseholds ?? []
-  const checkOwnership = useCallback(async () => user?.ownedHouseholds ?? [], [user])
+  // Asked again each time: support may have transferred or deleted one meanwhile.
+  const checkOwnership = useCallback(
+    async () => (await api.get<AuthUser>("/api/auth/me")).ownedHouseholds ?? [],
+    [],
+  )
 
   const signOut = async () => {
     if (signingOut) return
@@ -85,7 +89,9 @@ export function LegalAcceptanceScreen({ theme = "light" }: { theme?: Exclude<The
               </p>
             )}
             {user?.ageRefused && <LockedAccountHelp ownsHousehold={ownedHouseholds.length > 0} />}
-            {!user?.ageRefused && !refusedHere && !deleting && <ReviewForm busy={signingOut} />}
+            {!user?.ageRefused && !refusedHere && !deleting && (
+              <ReviewForm busy={signingOut} key={user?.userId} />
+            )}
 
             {deleting && (
               <div

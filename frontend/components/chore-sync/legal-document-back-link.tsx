@@ -18,6 +18,16 @@ function openedFromTheApp() {
   )
 }
 
+/** Back past the entries that section links added: each of those only fires popstate here. */
+function leaveThisPage() {
+  const goOn = () => window.history.back()
+  window.addEventListener("popstate", goOn)
+  window.addEventListener("pagehide", () => window.removeEventListener("popstate", goOn), {
+    once: true,
+  })
+  window.history.back()
+}
+
 export function LegalDocumentBackLink() {
   const [href, setHref] = useState<string | null>(null)
   const [signupReturn, setSignupReturn] = useState(false)
@@ -65,7 +75,7 @@ export function LegalDocumentBackLink() {
         // Really back, so accepting still leads to the page or invite link they had opened.
         if (!cameFromReview || event.metaKey || event.ctrlKey || event.shiftKey) return
         event.preventDefault()
-        window.history.back()
+        leaveThisPage()
       }}
     >
       <span aria-hidden="true" className="mr-1 text-lg">

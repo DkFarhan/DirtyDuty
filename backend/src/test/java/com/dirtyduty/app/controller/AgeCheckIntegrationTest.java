@@ -170,7 +170,11 @@ class AgeCheckIntegrationTest {
             browser
                 .post(
                     "/api/auth/legal-acceptance",
-                    "{\"termsAccepted\":false,\"privacyPolicyAcknowledged\":true" + ADULT + "}")
+                    "{\"userId\":\""
+                        + user.getId()
+                        + "\",\"termsAccepted\":false,\"privacyPolicyAcknowledged\":true"
+                        + ADULT
+                        + "}")
                 .getStatus())
         .isEqualTo(400);
     User untouched = users.findById(user.getId()).orElseThrow();
@@ -274,6 +278,68 @@ class AgeCheckIntegrationTest {
                 household))
         .isEqualTo(1);
     assertThat(users.findById(user.getId()).orElseThrow().getAgeRefusedAt()).isNotNull();
+  }
+
+  /** Someone else signed in while an earlier account's review screen was still open. */
+  @Test
+  void anAnswerForAnotherAccountChangesNothing() throws Exception {
+    User user = googleUser();
+    Browser browser = signedIn(user);
+    browser.askedUserId = existingUser(secret()).getId();
+
+    for (String answer : List.of(CHILD, ADULT)) {
+      assertThat(browser.accept(answer).getStatus()).isEqualTo(409);
+    }
+    browser.askedUserId = null;
+    assertThat(browser.accept(ADULT).getStatus()).isEqualTo(400);
+
+    User untouched = users.findById(user.getId()).orElseThrow();
+    assertThat(untouched.getAgeConfirmedAt()).isNull();
+    assertThat(untouched.getAgeRefusedAt()).isNull();
+    assertThat(untouched.getLegalAcceptedAt()).isNull();
+  }
+
+  @Test
+  void aLockedAccountCannotChangeItsPassword() throws Exception {
+    String secret = secret();
+    User user = existingUser(secret);
+    Browser browser = signedIn(user);
+    browser.accept(CHILD);
+
+    String body =
+        json.writeValueAsString(Map.of("currentPassword", secret, "newPassword", secret()));
+    assertThat(browser.post("/api/auth/change-password", body).getStatus()).isEqualTo(400);
+
+    assertThat(users.findById(user.getId()).orElseThrow().getPasswordHash())
+        .isEqualTo(user.getPasswordHash());
+  }
+
+  @Test
+  void aHouseholdCannotBeHandedToALockedAccount() throws Exception {
+    User owner = existingUser(secret());
+    UUID household = household(owner);
+    Browser browser = signedIn(owner);
+    assertThat(browser.accept(ADULT).getStatus()).isEqualTo(200);
+    User member = existingUser(secret());
+    jdbc.update(
+        "INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)"
+            + " VALUES (?, ?, 'MEMBER', 'ACTIVE', NOW())",
+        household,
+        member.getId());
+    signedIn(member).accept(CHILD);
+
+    String path =
+        "/api/households/" + household + "/members/" + member.getId() + "/transfer-ownership";
+    MockHttpServletResponse response = browser.post(path, "{}");
+
+    assertThat(response.getStatus()).isEqualTo(400);
+    assertThat(response.getContentAsString()).contains("can't take over the household");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT user_id FROM household_memberships WHERE household_id=? AND role='OWNER'",
+                UUID.class,
+                household))
+        .isEqualTo(owner.getId());
   }
 
   // ---- The answer is never kept -----------------------------------------------------------------
@@ -418,7 +484,7 @@ class AgeCheckIntegrationTest {
 
   private MockHttpServletResponse register(String email, String bornIn) throws Exception {
     MockHttpServletResponse csrf = mockMvc.perform(get("/api/auth/csrf")).andReturn().getResponse();
-    return new Browser(csrf.getCookie("SESSION"))
+    return new Browser(null, csrf.getCookie("SESSION"))
         .post(
             "/api/auth/register",
             """
@@ -453,6 +519,7 @@ class AgeCheckIntegrationTest {
     }
     repository.save(session);
     return new Browser(
+        user.getId(),
         new Cookie(
             "SESSION",
             Base64.getEncoder().encodeToString(session.getId().getBytes(StandardCharsets.UTF_8))));
@@ -461,7 +528,11 @@ class AgeCheckIntegrationTest {
   private final class Browser {
     private final Cookie cookie;
 
-    private Browser(Cookie cookie) {
+    /** The account the open review screen was showing. */
+    private UUID askedUserId;
+
+    private Browser(UUID askedUserId, Cookie cookie) {
+      this.askedUserId = askedUserId;
       this.cookie = cookie;
     }
 
@@ -477,7 +548,11 @@ class AgeCheckIntegrationTest {
     MockHttpServletResponse accept(String bornIn) throws Exception {
       return post(
           "/api/auth/legal-acceptance",
-          "{\"termsAccepted\":true,\"privacyPolicyAcknowledged\":true" + bornIn + "}");
+          "{\"userId\":"
+              + (askedUserId == null ? "null" : "\"" + askedUserId + "\"")
+              + ",\"termsAccepted\":true,\"privacyPolicyAcknowledged\":true"
+              + bornIn
+              + "}");
     }
 
     MockHttpServletResponse delete(String email, String secret) throws Exception {

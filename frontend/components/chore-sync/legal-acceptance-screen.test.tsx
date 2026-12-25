@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import { forgetAgeRefusal, rememberAgeRefusal } from "@/lib/auth/age-refusal"
-import { ApiError } from "@/lib/auth/api"
+import { ApiError, api } from "@/lib/auth/api"
 import { LegalAcceptanceScreen } from "./screens/legal-acceptance-screen"
 
 const baseUser = {
@@ -21,6 +21,7 @@ const baseUser = {
 
 const mocks = vi.hoisted(() => ({
   user: {} as Record<string, unknown>,
+  ownedNow: null as unknown[] | null,
   completeLegalAcceptance: vi.fn(),
   deleteAccount: vi.fn(),
   logout: vi.fn(),
@@ -71,6 +72,11 @@ describe("LegalAcceptanceScreen", () => {
     vi.resetAllMocks()
     vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "support@dirtyduty.test")
     mocks.user = { ...baseUser }
+    mocks.ownedNow = null
+    vi.spyOn(api, "get").mockImplementation(
+      async () =>
+        ({ ...mocks.user, ownedHouseholds: mocks.ownedNow ?? mocks.user.ownedHouseholds }) as never,
+    )
     mocks.completeLegalAcceptance.mockResolvedValue(undefined)
     mocks.logout.mockResolvedValue(undefined)
     forgetAgeRefusal()
@@ -230,6 +236,16 @@ describe("LegalAcceptanceScreen", () => {
     expect(
       screen.queryByLabelText("I understand that deleting my account is permanent."),
     ).toBeNull()
+  })
+
+  it("asks for the households they own now, so a transfer by support counts at once", async () => {
+    mocks.user = { ...baseUser, ownedHouseholds: [{ id: "h", name: "Maple House" }] }
+    mocks.ownedNow = []
+    render(<LegalAcceptanceScreen />)
+    await openDelete()
+    expect(
+      await screen.findByLabelText("I understand that deleting my account is permanent."),
+    ).toBeTruthy()
   })
 
   it("allows users to sign out from the required-acceptance screen", async () => {

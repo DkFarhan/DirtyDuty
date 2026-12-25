@@ -31,6 +31,7 @@ class FormerMemberNamesIntegrationTest {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private AuthService authService;
   @Autowired private HouseholdSettingsService settingsService;
+  @Autowired private ProfileService profiles;
 
   private final List<UUID> userIds = new ArrayList<>();
   private UUID household;
@@ -110,6 +111,60 @@ class FormerMemberNamesIntegrationTest {
     authService.deleteAccount(email, null, email, true);
 
     assertThat(leftNotices()).isNotEmpty().containsOnly("Former member is no longer in Elm.");
+  }
+
+  /** The notice that they left still has the old name when they rename themselves afterwards. */
+  @Test
+  void aNameChangedAfterLeavingIsClearedToo() {
+    UUID done = notice("CHORE_COMPLETED", samLee, null, "Chore completed", "Sam completed Bins");
+    UUID otherSam =
+        notice("CHORE_COMPLETED", samRoy, null, "Chore completed", "Sam completed Dishes");
+    UUID thanks = thanksFrom(samLee, "Sam Lee and Sam Roy. See who on Home.");
+    var renamed = new com.dirtyduty.app.dto.profile.UpdateProfileRequest("Kim Lee");
+    profiles.update(renamed, auth(samLee));
+    assertThat(words(done)).isEqualTo("Chore completed|Kim completed Bins");
+    assertThat(words(otherSam)).isEqualTo("Chore completed|Sam completed Dishes");
+    assertThat(words(thanks)).endsWith("|Kim Lee and Sam Roy. See who on Home.");
+
+    settingsService.leave(household, null, auth(samLee));
+    profiles.update(
+        new com.dirtyduty.app.dto.profile.UpdateProfileRequest("Max Lee"), auth(samLee));
+    assertThat(words(done)).isEqualTo("Chore completed|Former member completed Bins");
+    String email = email(samLee);
+    authService.deleteAccount(email, null, email, true);
+
+    assertThat(leftNotices()).isNotEmpty().containsOnly("Former member is no longer in Elm.");
+  }
+
+  /** "... and 2 more" doesn't name a later sender, who may share a name with one it does. */
+  @Test
+  void leavingDoesNotRenameAnotherSenderWithTheSameFullName() {
+    UUID namesake = user("Sam Lee");
+    member(namesake, "MEMBER");
+    thanksFrom(samLee, "earlier");
+    thanksFrom(samRoy, "earlier");
+    UUID thanks = thanksFrom(namesake, "Sam Lee, Sam Roy and 2 more. See who on Home.");
+
+    settingsService.leave(household, null, auth(namesake));
+    assertThat(words(thanks)).endsWith("|Sam Lee, Sam Roy and 2 more. See who on Home.");
+
+    settingsService.leave(household, null, auth(samLee));
+    assertThat(words(thanks)).endsWith("|Former member, Sam Roy and 2 more. See who on Home.");
+  }
+
+  @Test
+  void aChoreTitleThatReadsLikeANameStays() {
+    UUID reminder =
+        notice(
+            "CHORE_OVERDUE",
+            samLee,
+            null,
+            "Sam completed the quiz still needs doing",
+            "Sam asked for this to be done.");
+    settingsService.leave(household, null, auth(samLee));
+    assertThat(words(reminder))
+        .isEqualTo(
+            "Sam completed the quiz still needs doing|Former member asked for this to be done.");
   }
 
   /**

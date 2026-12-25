@@ -9,6 +9,7 @@ import com.dirtyduty.app.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.security.core.AuthenticationException;
@@ -63,9 +64,11 @@ class LegalAcceptanceServiceTest {
   @Test
   void anAnswerForAnAccountThatIsAlreadyGoneIsTheSameRefusalOrSignsThemOut() {
     int year = java.time.Year.now(java.time.ZoneOffset.UTC).getValue();
-    assertThat(service.accept("gone@example.com", new BirthMonth(1, year - 5)))
+    assertThat(service.accept("gone@example.com", UUID.randomUUID(), new BirthMonth(1, year - 5)))
         .isInstanceOf(LegalAcceptanceService.Result.Deleted.class);
-    assertThatThrownBy(() -> service.accept("gone@example.com", new BirthMonth(1, year - 30)))
+    assertThatThrownBy(
+            () ->
+                service.accept("gone@example.com", UUID.randomUUID(), new BirthMonth(1, year - 30)))
         .isInstanceOf(AuthenticationException.class);
   }
 }

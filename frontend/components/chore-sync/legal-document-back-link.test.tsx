@@ -44,6 +44,13 @@ describe("LegalDocumentBackLink", () => {
     link.addEventListener("click", (event) => event.preventDefault())
     fireEvent.click(link)
     expect(back).toHaveBeenCalledTimes(goesBack ? 1 : 0)
+
+    // An entry a section link added: still on this page, so on to the one before it.
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    expect(back).toHaveBeenCalledTimes(goesBack ? 2 : 0)
+    window.dispatchEvent(new Event("pagehide"))
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    expect(back).toHaveBeenCalledTimes(goesBack ? 2 : 0)
   })
 
   it("calls close from the Back button without adding a fallback", async () => {

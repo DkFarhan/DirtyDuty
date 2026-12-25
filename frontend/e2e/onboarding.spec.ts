@@ -1,5 +1,12 @@
 import { expect, test } from "./support/fixtures"
-import { createHousehold, newPassword, signUp, uniqueEmail, verificationCode } from "./support/api"
+import {
+  Api,
+  createHousehold,
+  newPassword,
+  signUp,
+  uniqueEmail,
+  verificationCode,
+} from "./support/api"
 import { expectAccessible } from "./support/app"
 
 test("sign up, verify the email, name shows, create a household", async ({ page }, testInfo) => {
@@ -77,11 +84,8 @@ test("someone under 13 gets no account, and no second try", async ({ page }, tes
   expect(stored).not.toContain(email)
 
   // Nothing was created: the address can't sign in.
-  await page.getByRole("button", { name: "Back to sign in" }).first().click()
-  await page.getByLabel("Email").fill(email)
-  await page.getByLabel("Password", { exact: true }).fill(password)
-  await page.getByRole("button", { name: "Sign in" }).click()
-  await expect(page.getByRole("alert").filter({ hasText: "Invalid email" })).toBeVisible()
+  const api = await Api.create()
+  await expect(api.post("/api/auth/login", { email, password })).rejects.toThrow("-> 401")
 })
 
 for (const width of [390, 768]) {

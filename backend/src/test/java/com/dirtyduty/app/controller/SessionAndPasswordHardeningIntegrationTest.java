@@ -266,7 +266,8 @@ class SessionAndPasswordHardeningIntegrationTest {
     user.setEmailVerifiedAt(OffsetDateTime.now(ZoneOffset.UTC));
     User saved = users.saveAndFlush(user);
     testUsers.add(saved);
-    legalAcceptance.accept(saved.getEmail(), new com.dirtyduty.app.dto.auth.BirthMonth(1, 1990));
+    legalAcceptance.accept(
+        saved.getEmail(), saved.getId(), new com.dirtyduty.app.dto.auth.BirthMonth(1, 1990));
     return saved;
   }
 

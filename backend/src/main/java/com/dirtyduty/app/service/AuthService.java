@@ -161,6 +161,7 @@ public class AuthService {
             .findByEmailIgnoreCase(email)
             .orElseThrow(() -> new InvalidCredentialsException("Your account could not be found."));
     requireActive(checked);
+    requireNotLocked(checked);
     String checkedHash = checked.getPasswordHash();
     if (!passwordRecheck.matches(email, sourceIp, currentPassword, checkedHash)) {
       throw new InvalidCredentialsException(WRONG_CURRENT_PASSWORD);
@@ -183,6 +184,7 @@ public class AuthService {
                   .orElseThrow(
                       () -> new InvalidCredentialsException("Your account could not be found."));
           requireActive(user);
+          requireNotLocked(user);
           if (!checkedHash.equals(user.getPasswordHash())) {
             throw new InvalidCredentialsException(WRONG_CURRENT_PASSWORD);
           }
@@ -464,6 +466,13 @@ public class AuthService {
     user.setAgeRefusedAt(null);
     userRepository.saveAndFlush(user);
     userRepository.bumpCredentialsVersion(user.getId());
+  }
+
+  /** An account refused by the age check can only be deleted or signed out of. */
+  private void requireNotLocked(User user) {
+    if (user.getAgeRefusedAt() != null) {
+      throw new InvalidCredentialsException("Your account is locked.");
+    }
   }
 
   private void requireActive(User user) {

@@ -11,6 +11,7 @@ import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.stereotype.Service;
 
@@ -45,6 +46,9 @@ public class LegalAcceptanceService {
 
     /** Under 13 on an existing account, now or earlier: it is locked. */
     record Locked() implements Result {}
+
+    /** The session belongs to another account than the one that answered: nothing is saved. */
+    record OtherAccount() implements Result {}
   }
 
   /** The review screen is due: the terms changed, or the age question was never passed. */
@@ -78,10 +82,11 @@ public class LegalAcceptanceService {
 
   /**
    * Accepts the current versions, with the age answer when it is still needed. The user row is held
-   * throughout, so of two answers sent at once the second finds the first one's result.
+   * throughout, so of two answers sent at once the second finds the first one's result. {@code
+   * userId} is the account that was asked.
    */
   @Transactional
-  public Result accept(String email, BirthMonth bornIn) {
+  public Result accept(String email, UUID userId, BirthMonth bornIn) {
     User user =
         userRepository
             .findByEmailIgnoreCaseForUpdate(email)
@@ -91,6 +96,9 @@ public class LegalAcceptanceService {
       // Deleted since the request came in: by the same answer sent twice, or a clean-up.
       if (bornIn != null && !ageCheck.isOldEnough(bornIn)) return new Result.Deleted();
       throw new InsufficientAuthenticationException("This account no longer exists.");
+    }
+    if (!user.getId().equals(userId)) {
+      return new Result.OtherAccount();
     }
     if (user.getAgeRefusedAt() != null) {
       return new Result.Locked();

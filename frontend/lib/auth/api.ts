@@ -565,6 +565,9 @@ function messageFor(
   if (status === 409 && path === "/api/auth/register")
     return "Unable to complete registration with this email. If you've registered before, try signing in or recovering your account."
   if (status === 409 && path === "/api/auth/delete-account") return "You still own households."
+  if (status === 409 && path === "/api/auth/legal-acceptance") {
+    return "You're signed in to a different account now. Please answer again."
+  }
   if (status === 409) return "This request conflicts with the current state."
   if (
     status === 429 &&
