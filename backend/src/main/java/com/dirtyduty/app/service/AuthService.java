@@ -18,10 +18,12 @@ import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.security.SessionCredentials;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.serializer.support.DeserializingConverter;
 import org.springframework.core.serializer.support.SerializingConverter;
@@ -284,7 +286,55 @@ public class AuthService {
     }
     String unusableHash = passwordEncoder.encode(UUID.randomUUID().toString());
     transactions.executeWithoutResult(
-        status -> deleteCheckedAccount(email, checkedHash, emailConfirmation, unusableHash));
+        status ->
+            deleteLockedAccount(
+                userRepository
+                    .findByEmailIgnoreCase(email)
+                    .orElseThrow(
+                        () -> new InvalidCredentialsException("Your account could not be found.")),
+                unusableHash,
+                user -> {
+                  requireActive(user);
+                  // Changed since it was checked: what was checked no longer proves anything.
+                  if (!Objects.equals(checkedHash, user.getPasswordHash())) {
+                    throw new InvalidCredentialsException("Password is incorrect.");
+                  }
+                  if (emailConfirmation == null
+                      || !user.getEmail()
+                          .trim()
+                          .toLowerCase(Locale.ROOT)
+                          .equals(emailConfirmation.trim().toLowerCase(Locale.ROOT))) {
+                    throw new InvalidCredentialsException(
+                        "The email confirmation does not match your account.");
+                  }
+                }));
+  }
+
+  /**
+   * Deletes an account refused by the age check on or before {@code refusedBy}, as if its owner had
+   * deleted it. False, with nothing changed, if that no longer applies under the lock: the refusal
+   * was undone, the account is already gone, or it owns a household, which is never deleted.
+   */
+  public boolean deleteRefusedAccount(UUID userId, OffsetDateTime refusedBy) {
+    User found = userRepository.findById(userId).orElse(null);
+    if (found == null || !isRefused(found, refusedBy)) {
+      return false;
+    }
+    String unusableHash = passwordEncoder.encode(UUID.randomUUID().toString());
+    try {
+      transactions.executeWithoutResult(
+          status ->
+              deleteLockedAccount(
+                  // Read again here: a run at the same time may have deleted it meanwhile.
+                  userRepository.findById(userId).orElseThrow(NoLongerRefusedException::new),
+                  unusableHash,
+                  user -> {
+                    if (!isRefused(user, refusedBy)) throw new NoLongerRefusedException();
+                  }));
+      return true;
+    } catch (NoLongerRefusedException | AccountDeletionConflictException exception) {
+      return false;
+    }
   }
 
   /** The households they would have to hand on before their account can be deleted. */
@@ -301,13 +351,16 @@ public class AuthService {
         userId);
   }
 
-  private void deleteCheckedAccount(
-      String email, String checkedHash, String emailConfirmation, String unusableHash) {
-    User user =
-        userRepository
-            .findByEmailIgnoreCase(email)
-            .orElseThrow(() -> new InvalidCredentialsException("Your account could not be found."));
+  private static boolean isRefused(User user, OffsetDateTime refusedBy) {
+    return user.getAccountStatus() == AccountStatus.ACTIVE
+        && user.getAgeRefusedAt() != null
+        && !user.getAgeRefusedAt().isAfter(refusedBy);
+  }
 
+  private static final class NoLongerRefusedException extends RuntimeException {}
+
+  /** {@code allowed} throws if the deletion mustn't go ahead; it sees the locked, current row. */
+  private void deleteLockedAccount(User user, String unusableHash, Consumer<User> allowed) {
     List<UUID> observedHouseholdIds =
         jdbcTemplate.query(
             """
@@ -335,19 +388,7 @@ public class AuthService {
         (rs, row) -> rs.getObject("id", UUID.class),
         user.getId());
     entityManager.refresh(user);
-    requireActive(user);
-    // Changed since it was checked: what was checked no longer proves anything.
-    if (!Objects.equals(checkedHash, user.getPasswordHash())) {
-      throw new InvalidCredentialsException("Password is incorrect.");
-    }
-
-    if (emailConfirmation == null
-        || !user.getEmail()
-            .trim()
-            .toLowerCase(Locale.ROOT)
-            .equals(emailConfirmation.trim().toLowerCase(Locale.ROOT))) {
-      throw new InvalidCredentialsException("The email confirmation does not match your account.");
-    }
+    allowed.accept(user);
 
     var activeMemberships =
         membershipRepository.findByUser_IdAndStatusForUpdate(user.getId(), MembershipStatus.ACTIVE);
@@ -377,7 +418,7 @@ public class AuthService {
     // A deleted account never sees its last exit, and keeps no household name for it.
     membershipExitCleanupService.clearExit(user.getId());
     membershipExitCleanupService.forgetNameInNotifications(user.getId(), user.getDisplayName());
-    invalidatePersonalData(user.getId(), email);
+    invalidatePersonalData(user.getId(), user.getEmail());
     // Board posts stay for the household, without saying who wrote or fixed them.
     jdbcTemplate.update(
         "UPDATE board_posts SET author_user_id=NULL WHERE author_user_id=?", user.getId());

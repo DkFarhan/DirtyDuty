@@ -3,6 +3,7 @@ package com.dirtyduty.app.ops;
 import com.dirtyduty.app.ops.OpsSignals.Event;
 import com.dirtyduty.app.ops.OpsSignals.Job;
 import com.dirtyduty.app.ops.OpsSignals.JobStatus;
+import com.dirtyduty.app.service.RefusedAccountService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.FileStore;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -18,16 +20,21 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,7 +42,7 @@ import org.springframework.stereotype.Component;
  * job that fails or stops finishing, or pushes that mostly fail. Reads a few numbers every five
  * minutes on a thread of its own ({@link OpsAlertScheduler}), and sends at most one email per kind
  * of alert every six hours (a restart may repeat one). The emails hold numbers and job names only,
- * never anything about a person.
+ * never anything about a person beyond, for the age check, an account's id.
  */
 @Component
 @EnableConfigurationProperties(OpsAlertSettings.class)
@@ -45,6 +52,9 @@ public class OpsAlerts {
 
   /** After a mail failure, so a mail server that is down doesn't hold up every run. */
   static final Duration RETRY_AFTER = Duration.ofMinutes(30);
+
+  /** How long a refusal is news: long enough to outlast a mail server or app that is down. */
+  static final Duration REFUSAL_NEWS = Duration.ofDays(1);
 
   private static final DateTimeFormatter MINUTE =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT);
@@ -62,6 +72,9 @@ public class OpsAlerts {
 
   /** Only touched in {@link #run()}. */
   private final Map<String, Instant> lastSent = new HashMap<>();
+
+  /** Refusals already emailed about, by alert type, account and time: a second one is news. */
+  private final Set<String> refusalsSent = new HashSet<>();
 
   private Instant mailPausedUntil = Instant.MIN;
 
@@ -122,6 +135,7 @@ public class OpsAlerts {
     collect("security", () -> securityAlerts(alerts));
     collect("jobs", () -> jobAlerts(alerts));
     collect("push", () -> pushAlert(alerts));
+    collect("age", () -> refusedAccountAlerts(alerts));
     for (Alert alert : alerts) {
       Instant now = clock.instant();
       if (now.isBefore(mailPausedUntil)) return;
@@ -263,6 +277,76 @@ public class OpsAlerts {
             "more than half, from " + settings.pushMinimum() + " sends",
             "The backend log for Web Push, and the WEB_PUSH_ settings.",
             () -> {}));
+  }
+
+  /**
+   * Accounts the age check locked, read from the table so a restart loses none (it may repeat one):
+   * each once when refused, and once more, 7 days before the 30 days end, if it owns a household,
+   * since those are never deleted automatically.
+   */
+  private void refusedAccountAlerts(List<Alert> alerts) {
+    OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    refusedAccountAlert(
+        alerts,
+        "age-refused",
+        "An existing account was refused by the age check and is locked.",
+        "each refusal",
+        "It is deleted after 30 days unless it owns a household. Undo a mistake before then.",
+        jdbc.query(
+            """
+            SELECT id, age_refused_at FROM users
+            WHERE account_status='ACTIVE' AND age_refused_at > ? ORDER BY age_refused_at, id
+            """,
+            REFUSAL,
+            now.minus(REFUSAL_NEWS)));
+    refusedAccountAlert(
+        alerts,
+        "age-refused-owner",
+        "A refused account still owns a household and won't be deleted automatically.",
+        "7 days before the 30 days end",
+        "Whether the household was transferred or should be deleted, then the account.",
+        jdbc.query(
+            """
+            SELECT u.id, u.age_refused_at FROM users u
+            WHERE u.account_status='ACTIVE' AND u.age_refused_at <= ? AND u.age_refused_at > ?
+              AND EXISTS (SELECT 1 FROM household_memberships m
+                          WHERE m.user_id=u.id AND m.status='ACTIVE' AND m.role='OWNER')
+            ORDER BY u.age_refused_at, u.id
+            """,
+            REFUSAL,
+            now.minus(RefusedAccountService.KEPT.minusDays(7)),
+            now.minus(RefusedAccountService.KEPT)));
+  }
+
+  record Refusal(UUID account, Instant at) {}
+
+  private static final RowMapper<Refusal> REFUSAL =
+      (rs, row) ->
+          new Refusal(
+              rs.getObject("id", UUID.class),
+              rs.getObject("age_refused_at", OffsetDateTime.class).toInstant());
+
+  private void refusedAccountAlert(
+      List<Alert> alerts,
+      String type,
+      String what,
+      String threshold,
+      String check,
+      List<Refusal> refusals) {
+    List<Refusal> news =
+        refusals.stream().filter(refusal -> !refusalsSent.contains(type + ":" + refusal)).toList();
+    if (news.isEmpty()) return;
+    alerts.add(
+        new Alert(
+            type,
+            what,
+            "account "
+                + news.stream()
+                    .map(refusal -> refusal.account().toString())
+                    .collect(Collectors.joining(", ")),
+            threshold,
+            check,
+            () -> news.forEach(refusal -> refusalsSent.add(type + ":" + refusal))));
   }
 
   /** True once at least one address got it. Never throws. */
