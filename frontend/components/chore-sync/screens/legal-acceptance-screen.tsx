@@ -76,7 +76,9 @@ export function LegalAcceptanceScreen({ theme = "light" }: { theme?: Exclude<The
       : {
           eyebrow: "Legal updates",
           title: "Review our policies",
-          text: "DirtyDuty's Terms of Service and Privacy Policy have been updated or need your acknowledgement. Please review both to continue using your account.",
+          text: user?.ageConfirmationRequired
+            ? "DirtyDuty's Terms of Service and Privacy Policy have been updated or need your acknowledgement. Please review both to continue using your account."
+            : "We’ve updated our Privacy Policy. DirtyDuty now uses Cloudflare to protect the app, so your traffic will pass through it. Please review it to continue.",
         }
 
   return (

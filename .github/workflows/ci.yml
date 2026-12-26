@@ -182,6 +182,11 @@ jobs:
             -v "$GITHUB_WORKSPACE/caddy/Caddyfile.production:/etc/caddy/Caddyfile:ro" \
             "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
+      - name: Check which visitor address reaches the backend, with and without a proxy in front
+        run: |
+          CADDY_TEST_IMAGE=$(grep -m1 -oE 'caddy:[^ ]+' docker-compose.production.yml) \
+            python3 -m unittest discover -s scripts -p 'test_caddy_client_address.py' -v
+
   database-migration:
     name: Database Migration Check
     runs-on: ubuntu-latest

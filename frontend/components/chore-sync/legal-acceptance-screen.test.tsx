@@ -106,6 +106,9 @@ describe("LegalAcceptanceScreen", () => {
   it("needs both answers, then saves them together and leaves people where they were", async () => {
     render(<LegalAcceptanceScreen />)
     expect(document.body.textContent).not.toMatch(/\b13\b/)
+    expect(document.body.textContent).toContain(
+      "DirtyDuty's Terms of Service and Privacy Policy have been updated or need your acknowledgement. Please review both to continue using your account.",
+    )
 
     fireEvent.click(screen.getByRole("button", { name: "Continue" }))
     expect(screen.getByText("Choose the month and year you were born.")).toBeTruthy()
@@ -125,6 +128,11 @@ describe("LegalAcceptanceScreen", () => {
     mocks.user = { ...baseUser, ageConfirmationRequired: false }
     render(<LegalAcceptanceScreen />)
     expect(screen.queryByText("When were you born?")).toBeNull()
+    expect(
+      screen.getByText(
+        "We’ve updated our Privacy Policy. DirtyDuty now uses Cloudflare to protect the app, so your traffic will pass through it. Please review it to continue.",
+      ),
+    ).toBeTruthy()
     fireEvent.click(screen.getByRole("checkbox"))
     fireEvent.click(screen.getByRole("button", { name: "Continue" }))
     await waitFor(() => expect(mocks.completeLegalAcceptance).toHaveBeenCalledWith(undefined))

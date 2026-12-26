@@ -26,7 +26,9 @@ vi.mock("@/lib/notifications/push", () => ({
   PushVapidKeyMismatchError: class extends Error {},
 }))
 
-const today = new Date().toISOString().slice(0, 10)
+// Every test runs at this time, well before the jobs are due (23:30), whatever the real time is.
+const now = new Date("2026-12-16T15:00:00Z").getTime()
+const today = new Date(now).toISOString().slice(0, 10)
 const user = {
   userId: "owner",
   displayName: "Olive",
@@ -163,7 +165,7 @@ async function startAtHome() {
   await screen.findByRole("heading", { name: "Yours today" }, { timeout: 3_000 })
 }
 
-const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString()
+const twoDaysAgo = new Date(now - 2 * 86_400_000).toISOString()
 
 function job(overrides: Partial<AssignmentDTO> = {}): AssignmentDTO {
   return chore({
@@ -186,6 +188,7 @@ function job(overrides: Partial<AssignmentDTO> = {}): AssignmentDTO {
 
 describe("household jobs (When needed) on Home and My Chores", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now })
     fetchMock.mockReset()
     stubAuthFeatures(fetchMock)
     clearCsrfToken()
@@ -227,8 +230,6 @@ describe("household jobs (When needed) on Home and My Chores", () => {
   })
 
   it("shows Reminder sent at once, and Already asked then the server's flag after a 409", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] })
-    vi.setSystemTime(new Date(`${today}T15:00:00Z`))
     const response = deferred()
     const calls: string[] = []
     let conflicted = false
@@ -523,9 +524,11 @@ describe("household jobs (When needed) on Home and My Chores", () => {
 
   it("turns Reminder sent into Remind again when the 2-hour window ends, with the sheet open", async () => {
     // A controlled clock: the window ends ten minutes from now, whatever the machine's speed.
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true })
-    const now = new Date(`${today}T15:00:00Z`).getTime()
-    vi.setSystemTime(now)
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      shouldAdvanceTime: true,
+      now,
+    })
     const remindedAt = new Date(now - 2 * 60 * 60 * 1000 + 10 * 60 * 1000).toISOString()
     serve({
       dashboard: {
@@ -583,7 +586,11 @@ describe("household jobs (When needed) on Home and My Chores", () => {
       after: () => ({ dashboard: dashboardWith(state()), upcoming: [] }),
     })
     await startAtHome()
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true })
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      shouldAdvanceTime: true,
+      now,
+    })
 
     const yours = screen.getByRole("region", { name: "Yours today" })
     fireEvent.click(within(yours).getAllByRole("button", { name: /^I did it/ })[0])

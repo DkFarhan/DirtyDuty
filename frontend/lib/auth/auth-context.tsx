@@ -12,6 +12,7 @@ import {
   clearCsrfToken,
   currentAuthGeneration,
   getCsrfToken,
+  setReviewDueHandler,
   setSessionEndedHandler,
 } from "./api"
 
@@ -161,6 +162,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })
     return () => setSessionEndedHandler(null)
   }, [])
+
+  // The policies changed while the app was open: show the review screen, without a reload.
+  const reviewDue = user?.legalAcceptanceRequired === true
+  useEffect(() => {
+    if (reviewDue) return
+    let asking = false
+    setReviewDueHandler(() => {
+      // A screen's calls are all refused at once; one answer is enough.
+      if (asking) return
+      asking = true
+      void refreshUser()
+        .catch(() => undefined)
+        .finally(() => (asking = false))
+    })
+    return () => setReviewDueHandler(null)
+  }, [reviewDue])
 
   // Usage analytics: once signed in (password, sign-up or back from Google), this browser's earlier
   // anonymous steps are linked to the person, once. Fire-and-forget.

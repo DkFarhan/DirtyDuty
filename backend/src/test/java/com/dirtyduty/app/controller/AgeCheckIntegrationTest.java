@@ -205,6 +205,27 @@ class AgeCheckIntegrationTest {
   }
 
   @Test
+  void aNewPrivacyPolicyIsAskedOnceWithoutTheBirthMonth() throws Exception {
+    User user = existingUser(secret());
+    jdbc.update(
+        "UPDATE users SET terms_accepted_version='2026-12-26',"
+            + " privacy_policy_accepted_version='2026-12-26', age_confirmed_at=NOW() WHERE id=?",
+        user.getId());
+    Browser browser = signedIn(user);
+    JsonNode due = json.readTree(browser.get("/api/auth/me").getContentAsString());
+    assertThat(due.path("legalAcceptanceRequired").asBoolean()).isTrue();
+    assertThat(due.path("ageConfirmationRequired").asBoolean()).isFalse();
+    assertThat(browser.get("/api/households").getStatus()).isEqualTo(403);
+
+    assertThat(browser.accept("").getStatus()).isEqualTo(200);
+
+    assertThat(browser.get("/api/households").getStatus()).isEqualTo(200);
+    // Nor when they sign in again.
+    JsonNode later = json.readTree(signedIn(user).get("/api/auth/me").getContentAsString());
+    assertThat(later.path("legalAcceptanceRequired").asBoolean()).isFalse();
+  }
+
+  @Test
   void anExistingUserUnderThirteenIsLockedAndASecondAnswerIsNotTaken() throws Exception {
     User user = existingUser(secret());
     Browser browser = signedIn(user);

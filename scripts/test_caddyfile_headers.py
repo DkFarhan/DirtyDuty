@@ -1,5 +1,6 @@
 """The production Caddyfile sends the security headers and keeps its proxy blocks as they are."""
 
+import ipaddress
 import re
 import unittest
 from pathlib import Path
@@ -49,12 +50,30 @@ class CaddyfileHeadersTest(unittest.TestCase):
     def test_proxy_blocks_set_the_client_address_headers(self):
         self.assertIn(
             "    reverse_proxy backend:8080 {\n"
-            "      header_up X-Forwarded-For {remote_host}\n"
+            "      header_up X-Forwarded-For {client_ip}\n"
+            "      header_up X-Forwarded-Proto {scheme}\n"
+            "      header_up X-Forwarded-Host {host}\n"
             "      header_up -Forwarded\n"
             "    }\n",
-            self.text,
+            re.sub(r"\n\s*#[^\n]*", "", self.text),
         )
         self.assertIn("    reverse_proxy frontend:3000\n", self.text)
+
+    def test_only_public_ranges_may_name_the_visitors_address(self):
+        servers = self.text.split("\n  servers {\n", 1)[1].split("\n  }\n", 1)[0]
+        self.assertRegex(servers, r"\n\s*trusted_proxies_strict\n")
+        self.assertRegex(servers, r"\n\s*client_ip_headers CF-Connecting-IP$")
+        listed = re.search(r"trusted_proxies static ((?:[^\n]*\\\n)*[^\n]*)", servers)[1]
+        ranges = [ipaddress.ip_network(r) for r in listed.replace("\\\n", " ").split()]
+        self.assertEqual({r.version for r in ranges}, {4, 6})
+        for network in ranges:
+            with self.subTest(network=str(network)):
+                self.assertTrue(network.is_global)
+                self.assertGreaterEqual(network.prefixlen, 12 if network.version == 4 else 28)
+
+    def test_service_worker_is_always_revalidated(self):
+        self.assertIn("@serviceWorker path /service-worker.js\n", self.text)
+        self.assertIn('header @serviceWorker >Cache-Control "no-cache"\n', self.text)
 
 
 if __name__ == "__main__":
