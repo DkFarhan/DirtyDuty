@@ -1,5 +1,19 @@
 {
   email {$CADDY_EMAIL}
+
+  servers {
+    # Cloudflare's published ranges, the only proxies allowed to name the visitor's address.
+    # From https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6 on 2026-12-25.
+    # Update them here when Cloudflare changes them.
+    trusted_proxies static \
+      173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 \
+      108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 \
+      162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 \
+      2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 \
+      2a06:98c0::/29 2c0f:f248::/32
+    trusted_proxies_strict
+    client_ip_headers CF-Connecting-IP
+  }
 }
 
 # Security headers for every response (see docs/security/security-review.md, section E).
@@ -38,9 +52,17 @@ dirtyduty.app {
   @authApi path /api/auth/*
   header @authApi >Cache-Control "no-store"
 
+  # Browsers and Cloudflare check for a new version every time, so app updates aren't delayed.
+  @serviceWorker path /service-worker.js
+  header @serviceWorker >Cache-Control "no-cache"
+
   handle @api {
     reverse_proxy backend:8080 {
-      header_up X-Forwarded-For {remote_host}
+      # The visitor's address: CF-Connecting-IP from Cloudflare, else whoever connected.
+      header_up X-Forwarded-For {client_ip}
+      # Set here too, or Caddy would pass on whatever a visitor sent through Cloudflare.
+      header_up X-Forwarded-Proto {scheme}
+      header_up X-Forwarded-Host {host}
       header_up -Forwarded
     }
   }

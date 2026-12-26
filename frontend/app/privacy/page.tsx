@@ -36,7 +36,7 @@ export default function PrivacyPage() {
   return (
     // The date must match LegalDocumentVersions in the backend (see legal-pages.test.tsx).
     <LegalDocumentLayout
-      effectiveDate="December 26, 2026"
+      effectiveDate="December 27, 2026"
       eyebrow="PRIVACY"
       title="DirtyDuty Privacy Policy"
     >
@@ -178,6 +178,10 @@ export default function PrivacyPage() {
                 rows={[
                   ["Oracle Cloud", "Hosts the app and database in Montreal, Canada"],
                   [
+                    "Cloudflare",
+                    "Carries traffic between you and our servers and blocks attacks, so it handles your IP address and what the app sends and receives. It also forwards email sent to our support address",
+                  ],
+                  [
                     "Resend",
                     "Delivers account emails, such as verification, password-reset and security messages",
                   ],
@@ -202,10 +206,11 @@ export default function PrivacyPage() {
 
             <LegalSection id="privacy-5" title="5. Where it is stored">
               <p>
-                Our servers are in Montreal, Canada. Our providers may handle information in other
-                countries, including the United States. Courts and authorities in those countries
-                may be able to access it under their laws. We remain responsible for information our
-                providers handle for us.
+                Our servers are in Montreal, Canada. Cloudflare passes traffic through its own data
+                centers, which may be in other countries. Our providers may handle information in
+                other countries, including the United States. Courts and authorities in those
+                countries may be able to access it under their laws. We remain responsible for
+                information our providers handle for us.
               </p>
             </LegalSection>
 
@@ -213,7 +218,8 @@ export default function PrivacyPage() {
               <ul>
                 <li>
                   <strong>Cookies:</strong> we use only the cookies needed to keep you signed in and
-                  protect your session.
+                  protect your session. Cloudflare may also set a security cookie if it needs to
+                  check that a visitor isn’t a bot.
                 </li>
                 <li>
                   <strong>Browser storage:</strong> we store preferences such as your theme, small
