@@ -31,6 +31,7 @@ vi.mock("@/lib/household/join-link-context", () => ({
 }))
 
 import { forgetAgeRefusal, rememberAgeRefusal } from "@/lib/auth/age-refusal"
+import { rememberLastSignIn } from "@/lib/auth/last-sign-in"
 import { clearAllAuthDrafts, readHandedOffEmail } from "@/lib/auth/auth-draft"
 import { RegisterScreen } from "./register-screen"
 import styles from "./auth-screens.module.css"
@@ -84,6 +85,15 @@ describe("RegisterScreen", () => {
     expect(button.querySelector(".google-sign-in-icon")?.textContent).toBe("G")
     expect(button.querySelector(".google-sign-in-label")?.textContent).toBe("Continue with Google")
     expect(button.className).toContain(styles.googleButton)
+  })
+
+  it.each(["email", "google"] as const)("never shows a last-used badge (%s)", (method) => {
+    mocks.googleEnabled = true
+    rememberLastSignIn(method)
+    render(<RegisterScreen />)
+
+    expect(screen.queryByText(/Last used/)).toBeNull()
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeTruthy()
   })
 
   it("offers sign-in and recovery while preserving the entered email", async () => {

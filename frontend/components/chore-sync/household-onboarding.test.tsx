@@ -211,8 +211,10 @@ describe("household onboarding", () => {
       ).toBe(true)
       expect(inviteDialog.textContent).toContain("Anyone with this link can join Apartment 305.")
       expect(screen.queryByRole("button", { name: "Generate code" })).toBeNull()
-      expect(localStorage.length).toBe(1)
-      expect(localStorage.key(0)).toBe(themeStorageKey)
+      // Nothing about the household or its invite: only the theme and how they last signed in.
+      expect(Object.keys(localStorage).sort()).toEqual(
+        [themeStorageKey, "dirtyduty.last-sign-in"].sort(),
+      )
       expect(sessionStorage.length).toBe(0)
     },
   )

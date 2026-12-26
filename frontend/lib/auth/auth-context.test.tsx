@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { forgetAgeRefusal, wasAgeRefused } from "./age-refusal"
@@ -13,6 +21,7 @@ import {
   getCsrfToken,
   setReviewDueHandler,
 } from "./api"
+import { readLastSignIn, rememberLastSignIn } from "./last-sign-in"
 import { notificationApi } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 
@@ -489,5 +498,152 @@ describe("AuthProvider", () => {
       "Your account has been permanently deleted.",
     )
     expect(clearCsrfToken).toHaveBeenCalledOnce()
+  })
+})
+
+describe("how this browser last signed in", () => {
+  // Generated per run: no credential-like literals in the source.
+  const secret = `pw-${crypto.randomUUID()}`
+  const googleOnly = { ...user, hasPassword: false, authProviders: ["GOOGLE"] }
+  const both = { ...user, authProviders: ["PASSWORD", "GOOGLE"] }
+  let auth: { current: ReturnType<typeof useAuth> }
+  let session: typeof user | null
+
+  /** Opens the app with {@link restored} as the session the server knows, if any. */
+  async function open(restored: typeof user | null, path = "/") {
+    session = restored
+    window.history.replaceState({ ddScreen: "login" }, "", path)
+    auth = renderHook(useAuth, { wrapper: AuthProvider }).result
+    await waitFor(() => expect(auth.current.isLoading).toBe(false))
+  }
+
+  const run = (action: () => Promise<unknown>) => act(async () => void (await action()))
+  const address = () => window.location.pathname + window.location.search + window.location.hash
+
+  const registration = {
+    displayName: user.displayName,
+    email: user.email,
+    password: secret,
+    termsAccepted: true,
+    privacyPolicyAcknowledged: true,
+    bornIn: { month: 1, year: 1990 },
+  } as const
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    window.localStorage.clear()
+    vi.mocked(currentAuthGeneration).mockReturnValue(0)
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path !== "/api/auth/me") return { google: true, passwordReset: false }
+      if (!session) throw new ApiError("anonymous", 401, "unauthenticated")
+      return session
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    forgetAgeRefusal()
+    window.history.replaceState(null, "", "/")
+  })
+
+  it.each([
+    ["login", "email", () => auth.current.login(user.email, secret)],
+    ["register", "email", () => auth.current.register(registration)],
+    [
+      "recovery",
+      "email",
+      () =>
+        auth.current.completeEmailVerificationRecovery({
+          email: user.email,
+          code: "",
+          newPassword: secret,
+        }),
+    ],
+    ["Google link", "google", () => auth.current.completeGoogleLink(secret)],
+  ] as const)("remembers a successful %s as %s", async (_name, method, signIn) => {
+    await open(null)
+    expect(readLastSignIn()).toBeNull()
+    vi.mocked(api.post).mockImplementationOnce(async () => (session = both))
+    await run(signIn)
+    expect(readLastSignIn()).toBe(method)
+  })
+
+  it("stores nothing for a failed login, or one that leaves no session", async () => {
+    await open(null)
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError("Wrong", 401, "unauthenticated"))
+    await run(() => expect(auth.current.login(user.email, secret)).rejects.toThrow())
+    await run(() => expect(auth.current.login(user.email, secret)).rejects.toThrow())
+    expect(readLastSignIn()).toBeNull()
+  })
+
+  it("remembers coming back from Google once, and removes only its own parameter", async () => {
+    rememberLastSignIn("email")
+    await open(both, "/?requestId=r1&auth=google-success&x=2#part")
+    expect(readLastSignIn()).toBe("google")
+    expect(address()).toBe("/?requestId=r1&x=2#part")
+    expect(window.history.state).toEqual({ ddScreen: "login" })
+  })
+
+  it("still remembers coming back from Google when the first session check needed a retry", async () => {
+    rememberLastSignIn("email")
+    vi.mocked(api.get).mockRejectedValueOnce(new ApiError("offline", null, "network"))
+    await open(both, "/?auth=google-success&x=2")
+    expect(readLastSignIn()).toBe("email")
+    await run(() => auth.current.refreshUser())
+    expect(readLastSignIn()).toBe("google")
+    expect(address()).toBe("/?x=2")
+  })
+
+  it.each([
+    ["no session", null, null],
+    ["an account without Google", { ...user, hasPassword: false, authProviders: [] }, null],
+  ])("doesn't take google-success at its word with %s", async (_name, restored, expected) => {
+    await open(restored, "/?auth=google-success&x=2")
+    expect(readLastSignIn()).toBe(expected)
+    expect(address()).toBe("/?x=2")
+  })
+
+  it.each(["google-error", "google-link-required", "google-reauthenticated"])(
+    "leaves %s to the screens that read it",
+    async (result) => {
+      rememberLastSignIn("email")
+      await open(both, `/?auth=${result}`)
+      expect(readLastSignIn()).toBe("email")
+      expect(address()).toBe(`/?auth=${result}`)
+    },
+  )
+
+  it.each([
+    ["a password only", user, null, "email"],
+    ["Google only", googleOnly, null, "google"],
+    ["both", both, null, null],
+    ["a remembered value", googleOnly, "email", "email"],
+  ] as const)("already signed in with %s", async (_name, restored, before, after) => {
+    if (before) rememberLastSignIn(before)
+    await open({ ...restored, authProviders: [...restored.authProviders] })
+    expect(readLastSignIn()).toBe(after)
+  })
+
+  it("is kept after signing out and a password change, and forgotten with the account", async () => {
+    await open(user)
+    await run(() => auth.current.logout())
+    expect(readLastSignIn()).toBe("email")
+    await run(() => auth.current.changePassword(secret, secret))
+    expect(readLastSignIn()).toBe("email")
+    await run(() => auth.current.deleteAccount(secret, user.email))
+    expect(readLastSignIn()).toBeNull()
+  })
+
+  it.each([
+    ["sign-up", () => auth.current.register(registration)],
+    ["review", () => auth.current.completeLegalAcceptance({ month: 1, year: 2020 })],
+  ])("is forgotten when the %s refuses a new account for age", async (_name, answer) => {
+    await open(user)
+    expect(readLastSignIn()).toBe("email")
+    vi.mocked(api.post).mockRejectedValueOnce(
+      new ApiError("Refused", 403, "forbidden", { error: "AGE_REQUIREMENT" }),
+    )
+    await run(() => expect(answer()).rejects.toThrow())
+    expect(readLastSignIn()).toBeNull()
   })
 })

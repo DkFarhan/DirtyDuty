@@ -222,10 +222,11 @@ export default function PrivacyPage() {
                   check that a visitor isn’t a bot.
                 </li>
                 <li>
-                  <strong>Browser storage:</strong> we store preferences such as your theme, small
-                  reminders of what you have already seen, an invite link you opened but haven’t
-                  used yet and, briefly, a password-reset code while you use it. If a sign-up is
-                  refused because of age, your browser remembers that until you close the tab.
+                  <strong>Browser storage:</strong> we store preferences such as your theme, how you
+                  last signed in on this device, small reminders of what you have already seen, an
+                  invite link you opened but haven’t used yet and, briefly, a password-reset code
+                  while you use it. If a sign-up is refused because of age, your browser remembers
+                  that until you close the tab.
                 </li>
                 <li>
                   <strong>Usage identifier:</strong> before you sign in, a random identifier in your

@@ -11,12 +11,15 @@ import {
   readHandedOffEmail,
   saveAuthDraft,
 } from "@/lib/auth/auth-draft"
+import { readLastSignIn } from "@/lib/auth/last-sign-in"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { PasswordInput } from "@/components/ui/password-input"
 import { GoogleSignInButton } from "../google-sign-in-button"
 import { AuthScreenLayout } from "./auth-screen-layout"
 import styles from "./auth-screens.module.css"
+
+const LAST_USED = "Last used"
 
 export function LoginScreen() {
   const { navigate, redirect } = useChoreSync()
@@ -29,6 +32,10 @@ export function LoginScreen() {
   const [oauthMessage, setOauthMessage] = useState("")
   const [linkBusy, setLinkBusy] = useState(false)
   const { containerRef, focusError } = useFocusOnError()
+  // Read once, on opening. Safe in the first render: this screen only shows after the session
+  // check, never in the server's HTML. With one way to sign in, the badge would say nothing.
+  const [lastSignIn] = useState(readLastSignIn)
+  const lastUsed = features.google ? lastSignIn : null
 
   // The email survives moving between screens (in memory only); the password never leaves the form.
   useEffect(() => saveAuthDraft("login", { email }), [email])
@@ -145,11 +152,17 @@ export function LoginScreen() {
         ref={containerRef}
       >
         <div className={styles.formStack}>
-          <div className={styles.field}>
+          <div className={`${styles.field} ${styles.badgedField}`}>
             <label className={styles.label} htmlFor="login-email">
               Email
             </label>
+            {lastUsed === "email" && (
+              <span className={`${styles.lastUsed} ${styles.lastUsedEmail}`} id="login-last-used">
+                {LAST_USED}
+              </span>
+            )}
             <input
+              aria-describedby={lastUsed === "email" ? "login-last-used" : undefined}
               autoComplete="email"
               className={styles.input}
               id="login-email"
@@ -226,7 +239,14 @@ export function LoginScreen() {
         <>
           <div className={styles.divider}>or continue with</div>
           <div className="contents" onClickCapture={trackAuthStart}>
-            <GoogleSignInButton className={styles.googleButton} />
+            <GoogleSignInButton
+              badge={
+                lastUsed === "google"
+                  ? { text: LAST_USED, className: `${styles.lastUsed} ${styles.lastUsedGoogle}` }
+                  : undefined
+              }
+              className={styles.googleButton}
+            />
           </div>
         </>
       )}
