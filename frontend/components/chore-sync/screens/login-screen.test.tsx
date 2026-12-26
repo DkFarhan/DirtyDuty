@@ -25,6 +25,7 @@ vi.mock("@/lib/chore-sync/store", () => ({
 }))
 
 import { clearAllAuthDrafts } from "@/lib/auth/auth-draft"
+import { rememberLastSignIn } from "@/lib/auth/last-sign-in"
 import { LoginScreen } from "./login-screen"
 import styles from "./auth-screens.module.css"
 
@@ -33,6 +34,7 @@ describe("LoginScreen", () => {
     vi.clearAllMocks()
     mocks.auth.features.google = false
     window.sessionStorage.clear()
+    window.localStorage.clear()
     clearAllAuthDrafts()
   })
 
@@ -56,6 +58,42 @@ describe("LoginScreen", () => {
     expect(icon?.getAttribute("aria-hidden")).toBe("true")
     expect(button.querySelector(".google-sign-in-label")?.textContent).toBe("Continue with Google")
     expect(button.className).toContain(styles.googleButton)
+  })
+
+  it("marks email as last used, described by its badge", () => {
+    mocks.auth.features.google = true
+    rememberLastSignIn("email")
+    render(<LoginScreen />)
+
+    const badge = screen.getByText("Last used")
+    expect(screen.getByLabelText("Email").getAttribute("aria-describedby")).toBe(badge.id)
+    expect(badge.closest("[role=status], [aria-live]")).toBeNull()
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeTruthy()
+  })
+
+  it("marks Google as last used, in the button's name but not its label", () => {
+    mocks.auth.features.google = true
+    rememberLastSignIn("google")
+    render(<LoginScreen />)
+
+    const button = screen.getByRole("button", { name: /^Continue with Google ?, ?Last used$/ })
+    // From its content: an aria-label would not match what the button shows (axe).
+    expect(button.hasAttribute("aria-label")).toBe(false)
+    expect(button.querySelector(".google-sign-in-label")?.textContent).toBe("Continue with Google")
+    expect(screen.getByLabelText("Email").hasAttribute("aria-describedby")).toBe(false)
+  })
+
+  it("shows no badge when nothing is remembered, or without Google sign-in", () => {
+    mocks.auth.features.google = true
+    const view = render(<LoginScreen />)
+    expect(screen.queryByText(/Last used/)).toBeNull()
+    view.unmount()
+
+    mocks.auth.features.google = false
+    rememberLastSignIn("email")
+    render(<LoginScreen />)
+    expect(screen.queryByText(/Last used/)).toBeNull()
+    expect(screen.getByLabelText("Email").hasAttribute("aria-describedby")).toBe(false)
   })
 
   it("uses the centered stacked brand above the left-aligned introduction", () => {

@@ -15,6 +15,7 @@ import {
   setReviewDueHandler,
   setSessionEndedHandler,
 } from "./api"
+import { forgetLastSignIn, readLastSignIn, rememberLastSignIn } from "./last-sign-in"
 
 export type AuthUser = {
   userId: string
@@ -109,6 +110,24 @@ function sessionErrorFor(error: unknown) {
     : AUTH_SESSION_ERROR
 }
 
+/**
+ * How they signed in, as far as the first session check can tell: just back from Google, or
+ * already signed in with only one way to do it. `null` is no session.
+ */
+function rememberRestoredSignIn(user: AuthUser | null) {
+  const hasGoogle = user?.authProviders.includes("GOOGLE") === true
+  const url = new URL(window.location.href)
+  if (url.searchParams.get("auth") === "google-success") {
+    if (hasGoogle) rememberLastSignIn("google")
+    // Read once: a later reload is not another Google sign-in.
+    url.searchParams.delete("auth")
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`)
+  }
+  if (user && user.hasPassword !== hasGoogle && readLastSignIn() === null) {
+    rememberLastSignIn(hasGoogle ? "google" : "email")
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -191,6 +210,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ([userResult, featuresResult]) => {
         if (userResult.status === "rejected") {
           setAuthError(sessionErrorFor(userResult.reason))
+        } else {
+          rememberRestoredSignIn(userResult.value)
         }
         if (featuresResult.status === "fulfilled") {
           setFeatures(featuresResult.value)
@@ -210,13 +231,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.post<AuthUser>("/api/auth/register", input)
     } catch (cause) {
-      if (ageRefusal(cause)) rememberAgeRefusal()
+      if (ageRefusal(cause)) {
+        rememberAgeRefusal()
+        forgetLastSignIn()
+      }
       throw cause
     }
     clearCsrfToken()
     await getCsrfToken()
     const authenticatedUser = await refreshUser()
     if (!authenticatedUser) throw new Error("Unable to verify your session. Please try again.")
+    rememberLastSignIn("email")
     setAuthNotice(null)
     return authenticatedUser
   }
@@ -260,6 +285,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     )
     clearCsrfToken()
     await getCsrfToken()
+    rememberLastSignIn("email")
     setUser(recoveredUser)
     setEmailVerificationStatus(null)
     setAuthNotice(null)
@@ -284,6 +310,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (generation !== currentAuthGeneration()) return
       if (refusal === "not-allowed") {
         // The new account is gone, and its session with it.
+        forgetLastSignIn()
         setUser(null)
         setEmailVerificationStatus(null)
         clearCsrfToken()
@@ -304,6 +331,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await getCsrfToken()
     const authenticatedUser = await refreshUser()
     if (!authenticatedUser) throw new Error("Unable to verify your session. Please try again.")
+    rememberLastSignIn("email")
     setAuthNotice(null)
     return authenticatedUser
   }
@@ -345,6 +373,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = async (password: string, email: string) => {
     await api.post<void>("/api/auth/delete-account", { password, email })
+    forgetLastSignIn()
     setUser(null)
     setEmailVerificationStatus(null)
     clearCsrfToken()
@@ -365,6 +394,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await getCsrfToken()
     const authenticatedUser = await refreshUser()
     if (!authenticatedUser) throw new Error("Unable to verify your session. Please try again.")
+    rememberLastSignIn("google")
   }
 
   const dismissAuthNotice = () => setAuthNotice(null)
