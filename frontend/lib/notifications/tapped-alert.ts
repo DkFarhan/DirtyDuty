@@ -8,13 +8,27 @@ let inMemory: string | null = null
 /** Handed over already: a stored id that couldn't be removed isn't handed over again. */
 let taken = false
 
+function forgetStored() {
+  try {
+    sessionStorage.removeItem(KEY)
+  } catch {
+    try {
+      sessionStorage.setItem(KEY, "")
+    } catch {
+      // Storage is off.
+    }
+  }
+}
+
 export function rememberTappedAlert(notificationId: string) {
   inMemory = notificationId
   taken = false
+  // First, so an older one isn't left behind for the next page load if storing this one fails.
+  forgetStored()
   try {
     sessionStorage.setItem(KEY, notificationId)
   } catch {
-    // Storage is off or full: the id in memory is used, and it wins over an older stored one.
+    // Storage is off or full: the id in memory is used.
   }
 }
 
@@ -26,11 +40,11 @@ export function takeTappedAlert(): string | null {
   taken = true
   let stored: string | null = null
   try {
-    stored = sessionStorage.getItem(KEY)
-    sessionStorage.removeItem(KEY)
+    stored = sessionStorage.getItem(KEY) || null
   } catch {
-    // Storage is off, or failed partway.
+    // Storage is off.
   }
+  forgetStored()
   // The one in memory is the latest tap; a stored one can be from an earlier one.
   return remembered ?? stored
 }

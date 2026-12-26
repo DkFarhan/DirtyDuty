@@ -380,7 +380,6 @@
 .choreCard {
   position: relative;
   display: flex;
-  min-height: 124px;
   align-items: flex-start;
   gap: 13px;
   padding: 18px 60px 17px 17px;

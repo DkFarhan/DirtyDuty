@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 
-import { afterEach, expect, it, vi } from "vitest"
-import { rememberTappedAlert, takeTappedAlert } from "./tapped-alert"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+let rememberTappedAlert: typeof import("./tapped-alert").rememberTappedAlert
+let takeTappedAlert: typeof import("./tapped-alert").takeTappedAlert
+
+/** What's in memory is gone; the tab's storage is still there. */
+async function loadPageAgain() {
+  vi.resetModules()
+  ;({ rememberTappedAlert, takeTappedAlert } = await import("./tapped-alert"))
+}
+
+beforeEach(loadPageAgain)
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -29,4 +39,30 @@ it("hands it over once when the stored one can't be removed", () => {
   expect(takeTappedAlert()).toBeNull()
   rememberTappedAlert("next")
   expect(takeTappedAlert()).toBe("next")
+})
+
+it("never brings back an older alert after a page load when the latest couldn't be stored", async () => {
+  rememberTappedAlert("older")
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("full")
+  })
+  rememberTappedAlert("latest")
+  setItem.mockRestore()
+
+  await loadPageAgain()
+  expect(takeTappedAlert()).toBeNull()
+})
+
+it("stores the latest over an older one that can't be removed", async () => {
+  rememberTappedAlert("older")
+  vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+    throw new Error("blocked")
+  })
+  rememberTappedAlert("latest")
+
+  await loadPageAgain()
+  expect(takeTappedAlert()).toBe("latest")
+  // Handed over, so the next page load doesn't get it again either.
+  await loadPageAgain()
+  expect(takeTappedAlert()).toBeNull()
 })
