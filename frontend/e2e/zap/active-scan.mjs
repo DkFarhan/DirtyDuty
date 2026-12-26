@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { dayIn, runTimeZone } from "../support/time-zone.ts"
 
 const API = "http://localhost:8090"
 const WEB = "http://localhost:3002"
@@ -85,17 +86,19 @@ await call("POST", "/api/auth/register", {
 })
 await call("POST", "/api/auth/email-verification/verify", { code: await code(email) })
 const me = await call("GET", "/api/auth/me")
-const house = await call("POST", "/api/households", { name: "Zap Home", timezone: "UTC" })
+const house = await call("POST", "/api/households", {
+  name: "Zap Home",
+  timezone: runTimeZone(),
+})
 const h = `/api/households/${house.id}`
-const today = new Date().toISOString().slice(0, 10)
 const chore = await call("POST", `${h}/chores`, {
   title: "Dishes",
   difficulty: 2,
   defaultPriority: "NORMAL",
   schedule: {
     recurrenceRule: "FREQ=DAILY",
-    timezone: "UTC",
-    startsOn: today,
+    timezone: runTimeZone(),
+    startsOn: dayIn(runTimeZone()),
     dueTime: "23:30",
     assignmentStrategy: "FIXED",
     fixedAssigneeUserId: me.userId,

@@ -5,6 +5,7 @@ import {
   type Browser,
   type BrowserContext,
 } from "@playwright/test"
+import { dayIn, runTimeZone } from "./time-zone"
 
 /** Test data goes through the public API, as a person using the app would create it. */
 export const API_URL = process.env.E2E_API_URL ?? "http://localhost:8090"
@@ -107,7 +108,7 @@ export type Household = { id: string; name: string }
 export async function createHousehold(owner: ApiUser, name = "Maple Street"): Promise<Household> {
   const household = await owner.api.post<Household>("/api/households", {
     name,
-    timezone: "America/Toronto",
+    timezone: runTimeZone(),
   })
   return household
 }
@@ -122,7 +123,7 @@ export async function join(owner: ApiUser, household: Household, member: ApiUser
 }
 
 export function today() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date())
+  return dayIn(runTimeZone())
 }
 
 export async function createChore(
@@ -139,7 +140,7 @@ export async function createChore(
     defaultPriority: "NORMAL",
     schedule: {
       recurrenceRule: "FREQ=DAILY",
-      timezone: "America/Toronto",
+      timezone: runTimeZone(),
       startsOn: today(),
       dueTime,
       assignmentStrategy: "FIXED",
@@ -157,6 +158,7 @@ export async function signedInContext(
   const context: BrowserContext = await browser.newContext({
     baseURL: BASE_URL,
     viewport: { width: 390, height: 844 },
+    timezoneId: runTimeZone(),
     storageState: await user.api.context.storageState(),
   })
   // Init scripts also run in about:blank, where storage is off limits: skip those documents.

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test"
+import { runTimeZone } from "./e2e/support/time-zone"
 
 /**
  * Browser tests (e2e/). They expect a running stack: `pnpm e2e:local` starts a throwaway one, and
@@ -21,6 +22,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3002",
     viewport: { width: 390, height: 844 },
+    timezoneId: runTimeZone(),
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
