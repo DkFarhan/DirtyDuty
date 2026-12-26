@@ -584,6 +584,16 @@ describe("how this browser last signed in", () => {
     expect(window.history.state).toEqual({ ddScreen: "login" })
   })
 
+  it("still remembers coming back from Google when the first session check needed a retry", async () => {
+    rememberLastSignIn("email")
+    vi.mocked(api.get).mockRejectedValueOnce(new ApiError("offline", null, "network"))
+    await open(both, "/?auth=google-success&x=2")
+    expect(readLastSignIn()).toBe("email")
+    await run(() => auth.current.refreshUser())
+    expect(readLastSignIn()).toBe("google")
+    expect(address()).toBe("/?x=2")
+  })
+
   it.each([
     ["no session", null, null],
     ["an account without Google", { ...user, hasPassword: false, authProviders: [] }, null],

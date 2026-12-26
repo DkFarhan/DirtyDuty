@@ -111,8 +111,9 @@ function sessionErrorFor(error: unknown) {
 }
 
 /**
- * How they signed in, as far as the first session check can tell: just back from Google, or
- * already signed in with only one way to do it. `null` is no session.
+ * How they signed in, as far as an answered session check can tell: just back from Google, or
+ * signed in with only one way to do it. `null` is no session. Runs on every check, so a retry
+ * counts too: the Google return is read once, and the rest never replaces a remembered value.
  */
 function rememberRestoredSignIn(user: AuthUser | null) {
   const hasGoogle = user?.authProviders.includes("GOOGLE") === true
@@ -147,6 +148,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const currentUser = await api.get<AuthUser>("/api/auth/me")
       // Signed out, or in again, while this was on its way: it describes the session before that.
       if (generation !== currentAuthGeneration()) return null
+      rememberRestoredSignIn(currentUser)
       setUser(currentUser)
       if (currentUser.emailVerified) setEmailVerificationStatus(null)
       setAuthError(null)
@@ -155,6 +157,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error instanceof ApiError && error.status === 401) {
         // A late answer from before a newer sign-in or sign-out says nothing about this session.
         if (generation !== currentAuthGeneration()) return null
+        rememberRestoredSignIn(null)
         setUser(null)
         setEmailVerificationStatus(null)
         setAuthError(null)
@@ -210,8 +213,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ([userResult, featuresResult]) => {
         if (userResult.status === "rejected") {
           setAuthError(sessionErrorFor(userResult.reason))
-        } else {
-          rememberRestoredSignIn(userResult.value)
         }
         if (featuresResult.status === "fulfilled") {
           setFeatures(featuresResult.value)
