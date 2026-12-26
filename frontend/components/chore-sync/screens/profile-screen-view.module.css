@@ -709,6 +709,7 @@
 }
 
 .editProfileSave {
+  composes: page-button from global;
   width: 100%;
   min-height: 50px;
   margin-top: -4px;
@@ -2179,7 +2180,7 @@ svg.privacyActionIcon {
   margin: 0;
 }
 
-.helpForm > div {
+.helpForm > div:not(.helpActions) {
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -2335,13 +2336,24 @@ svg.privacyActionIcon {
 }
 
 .helpActions {
+  composes: page-buttons from global;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.helpForm > .helpActions {
-  gap: 14px;
+@media (max-width: 599.98px) {
+  .helpForm > .helpActions {
+    gap: 14px;
+  }
+
+  .route[data-destination="help-support"] .helpActions > a,
+  .route[data-destination="help-support"] .helpActions > button,
+  .route[data-destination="help-support"] .helpStillActions > a {
+    box-sizing: border-box;
+    width: 100%;
+    flex: none;
+  }
 }
 
 .helpFormNote {
@@ -2353,14 +2365,6 @@ svg.privacyActionIcon {
 
 .light .helpFormNote {
   color: var(--ui-muted);
-}
-
-.route[data-destination="help-support"] .helpActions > a,
-.route[data-destination="help-support"] .helpActions > button,
-.route[data-destination="help-support"] .helpStillActions > a {
-  box-sizing: border-box;
-  width: 100%;
-  flex: none;
 }
 
 .route[data-destination="help-support"] .helpForm [role="status"] {
@@ -2444,6 +2448,7 @@ svg.privacyActionIcon {
 }
 
 .helpStillActions {
+  composes: page-buttons from global;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2588,17 +2593,17 @@ svg.privacyActionIcon {
     margin-inline: 0;
   }
 
-  .editProfileSave,
-  .route .uiWide,
-  .route[data-destination="help-support"] .helpActions > :is(a, button),
-  .route[data-destination="help-support"] .helpStillActions > a {
-    display: flex;
-    width: min(100%, 400px);
-    align-items: center;
-    justify-content: center;
-    align-self: center;
-    justify-self: center;
-    margin-inline: auto;
+  /* Under the left-aligned save button. */
+  .editProfileStatus,
+  .editProfileError,
+  .editProfileNote {
+    text-align: left;
+  }
+
+  /* Cancel comes first in the markup; beside each other, the main button does. */
+  .route .uiRow {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
   }
 
   .profileHeader {
@@ -2968,6 +2973,7 @@ svg.privacyActionIcon {
 }
 
 .uiRow {
+  composes: page-buttons from global;
   display: flex;
   gap: 8px;
   margin-top: 16px;

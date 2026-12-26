@@ -393,12 +393,6 @@
     padding-inline: 0;
   }
 
-  .main > .primary,
-  .main > .secondary {
-    width: 100%;
-    align-self: center;
-  }
-
   .rowText > * {
     max-width: 65ch;
   }

@@ -452,47 +452,49 @@ function StreakHero({ streak }: { streak: ProgressMe["streak"] }) {
 
   return (
     <section aria-label="Your streak" className={styles.hero}>
-      {/* Scrolls sideways, so keyboard users can focus it and scroll with the arrow keys. */}
-      <div
-        aria-label="Streak levels"
-        className={styles.orbRow}
-        ref={scroller}
-        role="group"
-        tabIndex={0}
-      >
-        {row.cells.map((cell, index) => {
-          const isCurrent = index === row.currentIndex
-          return (
-            <div
-              aria-label={`${cell.label}, ${cell.weeks} ${cell.weeks === 1 ? "week" : "weeks"}, ${
-                row.empty && isCurrent ? "not lit yet" : cell.state
-              }`}
-              className={cn(
-                styles.orbCell,
-                isCurrent && styles.orbCellCurrent,
-                row.empty && isCurrent && styles.orbCellEmpty,
-              )}
-              key={cell.orb}
-              ref={isCurrent ? currentRef : undefined}
-              role="img"
-            >
-              <Orb
-                label=""
-                name={cell.orb}
-                size={isCurrent ? 150 : 86}
-                state={row.empty ? "locked" : cell.state}
-              />
-              {!isCurrent && (
-                <span className={styles.orbCaption}>
-                  <span>{cell.label}</span>
-                  <span>
-                    {cell.weeks} {cell.weeks === 1 ? "week" : "weeks"}
+      <div className={styles.orbs}>
+        {/* Scrolls sideways, so keyboard users can focus it and scroll with the arrow keys. */}
+        <div
+          aria-label="Streak levels"
+          className={styles.orbRow}
+          ref={scroller}
+          role="group"
+          tabIndex={0}
+        >
+          {row.cells.map((cell, index) => {
+            const isCurrent = index === row.currentIndex
+            return (
+              <div
+                aria-label={`${cell.label}, ${cell.weeks} ${cell.weeks === 1 ? "week" : "weeks"}, ${
+                  row.empty && isCurrent ? "not lit yet" : cell.state
+                }`}
+                className={cn(
+                  styles.orbCell,
+                  isCurrent && styles.orbCellCurrent,
+                  row.empty && isCurrent && styles.orbCellEmpty,
+                )}
+                key={cell.orb}
+                ref={isCurrent ? currentRef : undefined}
+                role="img"
+              >
+                <Orb
+                  label=""
+                  name={cell.orb}
+                  size={isCurrent ? 150 : 86}
+                  state={row.empty ? "locked" : cell.state}
+                />
+                {!isCurrent && (
+                  <span className={styles.orbCaption}>
+                    <span>{cell.label}</span>
+                    <span>
+                      {cell.weeks} {cell.weeks === 1 ? "week" : "weeks"}
+                    </span>
                   </span>
-                </span>
-              )}
-            </div>
-          )
-        })}
+                )}
+              </div>
+            )
+          })}
+        </div>
       </div>
       {copy.eyebrow && <p className={styles.heroEyebrow}>{copy.eyebrow}</p>}
       <h2 className={styles.heroTitle}>{copy.title}</h2>

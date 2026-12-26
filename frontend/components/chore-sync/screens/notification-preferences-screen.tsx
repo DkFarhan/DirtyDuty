@@ -363,7 +363,7 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
           <div className={styles.save}>
             {saveError && <InlineMessage>{saveError}</InlineMessage>}
             <button
-              className={shared.primary}
+              className={`${shared.primary} page-button`}
               disabled={!canSave}
               onClick={() => void save()}
               type="button"

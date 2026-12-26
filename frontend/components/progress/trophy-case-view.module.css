@@ -924,8 +924,17 @@
     padding-inline: var(--content-inset);
   }
 
+  /* The error sits left of the button, where the bar's fade is solid. */
   .wearInner {
-    max-width: 400px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+
+  .saveError {
+    margin: 0 auto 0 0;
+    text-align: left;
   }
 
   .lockedGrid,

@@ -9,6 +9,8 @@ import { expectLoaded, openScreen, passProgressWelcome } from "./support/app"
  * scrolls sideways. Insights is missing here: only the operator's account can open it.
  */
 const WIDTHS = [768, 1024, 1440, 1920]
+// Activity's chips, the Board's switcher and the rank path run this far past the column (px).
+const ROW_BLEED = 18
 
 // A missing button fails here, not when the whole test runs out of time.
 test.use({ actionTimeout: 15_000 })
@@ -138,6 +140,11 @@ async function expectOnColumn(page: Page, label: string) {
       .soft(async () => {
         const found = await page.evaluate(measure)
         expect(found.sideways, "sideways scrolling").toBe(0)
+        // Rows that scroll sideways stay on the column too, bar a small deliberate bleed.
+        for (const row of found.scrollers) {
+          expect(row.left, `${row.name} starts at`).toBeGreaterThanOrEqual(inset - ROW_BLEED)
+          expect(row.right, `${row.name} ends at`).toBeLessThanOrEqual(width - inset + ROW_BLEED)
+        }
         expect(Math.abs(found.header - inset), `header at ${found.header}`).toBeLessThanOrEqual(2)
         if (found.action !== null) {
           expect(
@@ -156,12 +163,21 @@ async function expectOnColumn(page: Page, label: string) {
   await page.setViewportSize({ width: 390, height: 844 })
 }
 
-/** The outer edges of everything drawn on the screen: text, cards and buttons. */
+/** The outer edges of everything drawn on the screen (text, cards, buttons) and of each row that
+ * scrolls sideways. */
 function measure() {
   const root = document.querySelector("[data-app-root]")!
   const width = window.innerWidth
   let left = Infinity
   let right = -Infinity
+  const scrollsSideways = (element: Element) =>
+    element.scrollWidth > element.clientWidth + 1 &&
+    /auto|scroll/.test(getComputedStyle(element).overflowX)
+  const scrollers = [...root.querySelectorAll("*")].filter(scrollsSideways).map((element) => {
+    const box = element.getBoundingClientRect()
+    const name = element.getAttribute("aria-label") ?? element.className
+    return { name, left: box.left, right: box.right }
+  })
   for (const element of root.querySelectorAll<HTMLElement>("*")) {
     // The bottom bar floats; decoration may bleed; rows that scroll sideways run past the column.
     if (element.closest('nav, svg, [aria-hidden="true"]')) continue
@@ -170,8 +186,7 @@ function measure() {
     if (box.width < 4 || box.height < 4 || style.visibility === "hidden") continue
     let scroller = element.parentElement
     while (scroller && scroller !== root) {
-      const scrolls = scroller.scrollWidth > scroller.clientWidth + 1
-      if (scrolls && /auto|scroll/.test(getComputedStyle(scroller).overflowX)) break
+      if (scrollsSideways(scroller)) break
       scroller = scroller.parentElement
     }
     if (scroller && scroller !== root) continue
@@ -205,6 +220,7 @@ function measure() {
     action: actions.length ? Math.max(...actions) : null,
     left,
     right,
+    scrollers,
     header: Math.min(...heading),
     sideways: Math.max(0, document.documentElement.scrollWidth - width),
   }

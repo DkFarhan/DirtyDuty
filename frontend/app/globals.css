@@ -313,4 +313,37 @@ html,
     margin-right: calc(-1 * env(safe-area-inset-right));
     margin-left: calc(-1 * env(safe-area-inset-left));
   }
+
+  /* The one size for a screen's main buttons, from 600px up (phones keep each screen's own):
+     as wide as the label, at least 200px, never wider than the container.
+     - page-button: one button in a page or card, left-aligned with what's above it.
+     - page-buttons: a row of related buttons in a page or card, the main one first.
+     - bar-buttons: the buttons of a fixed bottom bar, at the column's right edge, the main one last.
+     Dialogs, sheets, signed-out screens, empty states and error cards don't use these. */
+  html .page-button,
+  html .page-buttons > *,
+  html .bar-buttons > * {
+    box-sizing: border-box;
+    width: fit-content;
+    min-width: 200px;
+    max-width: 100%;
+    flex: none;
+    padding-inline: 20px;
+  }
+
+  html .page-button {
+    align-self: flex-start;
+    justify-self: start;
+  }
+
+  html .page-buttons,
+  html .bar-buttons {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 12px;
+  }
+
+  html .bar-buttons {
+    justify-content: flex-end;
+  }
 }

@@ -897,6 +897,7 @@
 }
 
 .leaveButton {
+  composes: page-button from global;
   width: 100%;
   min-height: 44px;
   border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
@@ -1592,11 +1593,5 @@
   .memberRow[data-current-user="true"] {
     margin-inline: 0;
     padding-inline: 13px;
-  }
-
-  .leaveButton {
-    display: block;
-    max-width: 400px;
-    margin-inline: auto;
   }
 }

@@ -1852,12 +1852,6 @@
   .settingsScreen .liveContent p {
     max-width: 65ch;
   }
-
-  .settingsScreen .liveContent section > :is(.primaryButton, .secondaryButton) {
-    width: min(100%, 400px);
-    align-self: center;
-    justify-self: center;
-  }
 }
 
 .liveCard {
