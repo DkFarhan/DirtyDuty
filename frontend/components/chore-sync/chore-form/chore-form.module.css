@@ -1302,7 +1302,20 @@
     padding-inline: var(--content-inset);
   }
 
-  .footerNote {
+  /* Messages sit left of the buttons, or above them when there isn't room. */
+  .footerInner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 12px;
+  }
+
+  .footerNote,
+  .footerInner > .footerError,
+  .footerConflict {
+    flex: 1 1 240px;
+    margin: 0;
     text-align: left;
   }
 }
