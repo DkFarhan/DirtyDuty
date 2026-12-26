@@ -22,7 +22,7 @@ describe("Privacy Policy page", () => {
     expect(logo?.querySelector(".auth-logo-theme-dark")).toBeTruthy()
     expect(screen.getAllByRole("img", { name: "DirtyDuty" })).toHaveLength(1)
     expect(screen.getByRole("heading", { name: "DirtyDuty Privacy Policy", level: 1 })).toBeTruthy()
-    expect(screen.getByText("Effective date: December 26, 2026")).toBeTruthy()
+    expect(screen.getByText("Effective date: December 27, 2026")).toBeTruthy()
     expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(15)
     expect(screen.getByRole("heading", { name: "14. Contact" })).toBeTruthy()
     const contacts = screen.getAllByRole("link", { name: "support@dirtyduty.test" })
@@ -78,6 +78,24 @@ describe("Privacy Policy page", () => {
     expect(text).toContain("Privacy contact: our support address")
     expect(text).toContain("Write to our support address. We will reply within 30 days")
     expect(text).toContain("has an account, write to our support address. We will look into it")
+  })
+
+  it("says what Cloudflare handles, where and which cookie it may set", () => {
+    render(<PrivacyPage />)
+
+    const row = screen.getByRole("rowheader", { name: "Cloudflare" }).closest("tr")!
+    expect(row.previousElementSibling?.textContent).toContain("Oracle Cloud")
+    expect(row.textContent).toContain(
+      "Carries traffic between you and our servers and blocks attacks, so it handles your IP address and what the app sends and receives. It also forwards email sent to our support address",
+    )
+    const section = (id: string) =>
+      document.getElementById(id)!.closest("section")!.textContent!.replace(/\s+/g, " ")
+    expect(section("privacy-5")).toContain(
+      "Our servers are in Montreal, Canada. Cloudflare passes traffic through its own data centers, which may be in other countries.",
+    )
+    expect(section("privacy-6")).toContain(
+      "protect your session. Cloudflare may also set a security cookie if it needs to check that a visitor isn’t a bot.",
+    )
   })
 
   it("says what happens to levels, refused accounts and refused sign-ups", () => {

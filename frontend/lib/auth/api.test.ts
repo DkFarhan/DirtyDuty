@@ -7,6 +7,7 @@ import {
   getCsrfToken,
   isBirthMonthError,
   registerFieldErrors,
+  setReviewDueHandler,
   setSessionEndedHandler,
 } from "./api"
 
@@ -43,6 +44,27 @@ describe("auth API client", () => {
       expect(sessionEnded).toHaveBeenCalledTimes(1)
     } finally {
       setSessionEndedHandler(null)
+    }
+  })
+
+  it("reports a call refused until the policies are reviewed, but no other 403", async () => {
+    const reviewDue = vi.fn()
+    setReviewDueHandler(reviewDue)
+    const refused = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      })
+    try {
+      fetchMock.mockResolvedValueOnce(refused({ error: "Forbidden" }))
+      await expect(api.get("/api/households")).rejects.toMatchObject({ status: 403 })
+      expect(reviewDue).not.toHaveBeenCalled()
+
+      fetchMock.mockResolvedValueOnce(refused({ code: "LEGAL_ACCEPTANCE_REQUIRED" }))
+      await expect(api.get("/api/households")).rejects.toMatchObject({ status: 403 })
+      expect(reviewDue).toHaveBeenCalledTimes(1)
+    } finally {
+      setReviewDueHandler(null)
     }
   })
 

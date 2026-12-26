@@ -91,9 +91,12 @@ test("someone under 13 gets no account, and no second try", async ({ page }, tes
 for (const width of [390, 768]) {
   test(`the legal pages read well at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 })
-    for (const path of ["/privacy", "/terms"]) {
+    for (const [path, date] of [
+      ["/privacy", "December 27, 2026"],
+      ["/terms", "December 26, 2026"],
+    ]) {
       await page.goto(path)
-      await expect(page.getByText("Effective date: December 26, 2026")).toBeVisible()
+      await expect(page.getByText(`Effective date: ${date}`)).toBeVisible()
       await expectAccessible(page, `${path.slice(1)}-${width}`, testInfo)
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

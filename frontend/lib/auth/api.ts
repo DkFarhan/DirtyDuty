@@ -88,6 +88,13 @@ export function setSessionEndedHandler(handler: (() => void) | null) {
   sessionEndedHandler = handler
 }
 
+let reviewDueHandler: (() => void) | null = null
+
+/** Called whenever an API call is refused because the current policies aren't accepted yet. */
+export function setReviewDueHandler(handler: (() => void) | null) {
+  reviewDueHandler = handler
+}
+
 function errorKind(status: number): ApiErrorKind {
   if (status === 401) return "unauthenticated"
   if (status === 403) return "forbidden"
@@ -717,6 +724,9 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
       // The session's CSRF token went with it.
       csrfState = null
       sessionEndedHandler?.()
+    }
+    if (response.status === 403 && hasCode(payload, "LEGAL_ACCEPTANCE_REQUIRED")) {
+      reviewDueHandler?.()
     }
     throw new ApiError(
       messageFor(response.status, path, payload, method),

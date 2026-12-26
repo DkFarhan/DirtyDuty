@@ -204,9 +204,13 @@ account failures, password sign-in is paused for 24 hours; successful sign-in,
 password change, or reset clears the account counter. Password recovery remains
 available during a login cooldown. IP-level cooldowns start at 60 failures in
 15 minutes to reduce impact on shared networks. Production Caddy overwrites
-`X-Forwarded-For` with the connecting client address, and the backend is only
+`X-Forwarded-For` with the visitor's address: the connecting address, or
+`CF-Connecting-IP` when the connection comes from one of Cloudflare's ranges
+listed in `caddy/Caddyfile.production`. If Cloudflare changes its ranges
+(<https://www.cloudflare.com/ips/>), update that list, or visitors arriving
+through a new range share one address and its limits. The backend is only
 exposed on the private Compose network; do not publish the backend port or put
-an untrusted proxy in front of Caddy.
+any other proxy in front of Caddy.
 
 ### Manual verification after enabling
 
@@ -785,9 +789,12 @@ a database backup before applying any migration.
   scaling could duplicate scheduled work unless a distributed scheduler lock
   is introduced separately.
 - Spring Boot trusts forwarded TLS headers using
-  `server.forward-headers.strategy=framework`. Production Caddy uses the
-  standard `reverse_proxy` behavior for forwarded headers without overriding
-  client address headers; `/actuator/*` is not exposed publicly.
+  `server.forward-headers.strategy=framework`. Production Caddy sets
+  `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` itself and
+  removes `Forwarded`, so the backend never sees a visitor's own values. The
+  visitor's address comes from `CF-Connecting-IP` only for Cloudflare's ranges
+  in `caddy/Caddyfile.production`, which must be updated there if Cloudflare
+  changes them; `/actuator/*` is not exposed publicly.
 - The frontend same-origin API default reaches `/api/*` through Caddy. The
   frontend and backend have container health checks; PostgreSQL readiness gates
   backend startup and application health gates Caddy startup.

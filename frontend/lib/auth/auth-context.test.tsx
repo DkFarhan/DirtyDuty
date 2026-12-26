@@ -5,7 +5,14 @@ import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { forgetAgeRefusal, wasAgeRefused } from "./age-refusal"
 import { AuthProvider, useAuth } from "./auth-context"
-import { ApiError, api, clearCsrfToken, currentAuthGeneration, getCsrfToken } from "./api"
+import {
+  ApiError,
+  api,
+  clearCsrfToken,
+  currentAuthGeneration,
+  getCsrfToken,
+  setReviewDueHandler,
+} from "./api"
 import { notificationApi } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 
@@ -16,6 +23,7 @@ vi.mock("./api", async (importOriginal) => ({
   clearCsrfToken: vi.fn(),
   getCsrfToken: vi.fn(),
   setSessionEndedHandler: vi.fn(),
+  setReviewDueHandler: vi.fn(),
   currentAuthGeneration: vi.fn(() => 0),
 }))
 
@@ -44,6 +52,7 @@ function Probe() {
       <span data-testid="loading">{String(auth.isLoading)}</span>
       <span data-testid="authenticated">{String(auth.isAuthenticated)}</span>
       <span data-testid="user">{auth.user?.email ?? "none"}</span>
+      <span data-testid="review-due">{String(auth.user?.legalAcceptanceRequired === true)}</span>
       <span data-testid="error">{auth.authError ?? "none"}</span>
       <span data-testid="notice">{auth.authNotice ?? "none"}</span>
       <span data-testid="operation">{operation}</span>
@@ -171,6 +180,31 @@ describe("AuthProvider", () => {
     resolveMe(user)
     await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"))
     expect(screen.getByTestId("authenticated").textContent).toBe("true")
+  })
+
+  it("shows the review in an open app once its calls are refused for new policies", async () => {
+    let policiesChanged = false
+    vi.mocked(api.get).mockImplementation(async (path) =>
+      path === "/api/auth/me" ? { ...user, legalAcceptanceRequired: policiesChanged } : {},
+    )
+    renderAuth()
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"))
+    expect(screen.getByTestId("review-due").textContent).toBe("false")
+
+    policiesChanged = true
+    const refused = vi.mocked(setReviewDueHandler).mock.lastCall![0]!
+    const asked = () =>
+      vi.mocked(api.get).mock.calls.filter(([path]) => path === "/api/auth/me").length
+    const before = asked()
+    // A screen's calls are refused together: the account is asked for once.
+    refused()
+    refused()
+
+    await waitFor(() => expect(screen.getByTestId("review-due").textContent).toBe("true"))
+    expect(asked()).toBe(before + 1)
+    expect(screen.getByTestId("authenticated").textContent).toBe("true")
+    // Nothing more to ask while the review is on screen.
+    expect(vi.mocked(setReviewDueHandler).mock.lastCall![0]).toBeNull()
   })
 
   it("treats a 401 from /me as unauthenticated", async () => {
