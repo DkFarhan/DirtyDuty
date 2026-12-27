@@ -587,7 +587,7 @@ function End() {
               <LogoWord />
             </div>
           </div>
-          <p className="c">© 2026 DirtyDuty. Names, chores and scores are examples.</p>
+          <p className="c">© 2026 DirtyDuty. All rights reserved.</p>
         </div>
       </footer>
     </section>
