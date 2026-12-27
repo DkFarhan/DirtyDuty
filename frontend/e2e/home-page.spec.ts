@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { createHousehold, newPassword, signUp, uniqueEmail, type ApiUser } from "./support/api"
+import { API_URL, createHousehold, signUp, type ApiUser } from "./support/api"
 import { dismissMoments, expectAccessible } from "./support/app"
 import { expect, test } from "./support/fixtures"
 
@@ -37,11 +37,10 @@ test("a new visitor sees the landing page, and its links lead to sign-up and sig
   await expect(signInScreen(page)).toBeVisible()
   expect(pathOf(page)).toBe("/login")
 
-  // Trying to sign in starts a session, but nobody is signed in.
-  await fillSignIn(page, { email: uniqueEmail("nobody"), password: newPassword() })
-  await expect
-    .poll(async () => (await page.context().cookies()).map((cookie) => cookie.name))
-    .toContain("SESSION")
+  // Trying to sign in starts a session (its first step does), but nobody is signed in. Asked for
+  // here directly: a refused sign-in would count as a console error (e2e/console-summary.mjs).
+  await page.request.get(`${API_URL}/api/auth/csrf`)
+  expect((await page.context().cookies()).map((cookie) => cookie.name)).toContain("SESSION")
   await page.goto("/")
   await expect(landing(page)).toBeVisible()
   await page.getByRole("link", { name: "Get started free" }).first().click()
@@ -143,13 +142,13 @@ test("signing out ends at /login, and Back never breaks", async ({ page }) => {
     await expectHome(page, "Hana")
   }
 
-  // The session ends somewhere else: the next move is to sign-in, not the landing page.
+  // The session ended while the app was closed: opening a screen leads to sign-in, not the landing
+  // page. (Closed first, or a request still under way would be refused: a console error.)
+  await page.goto("about:blank")
   await page.context().clearCookies()
-  // The app may notice by itself first, and then there is nothing left to tap.
-  const household = page.getByRole("button", { name: "Household", exact: true }).first()
-  await household.click({ timeout: 5_000 }).catch(() => undefined)
+  await page.goto("/?screen=household")
   await expect(signInScreen(page)).toBeVisible({ timeout: 30_000 })
-  expect(pathOf(page)).toBe("/login")
+  await expect.poll(() => pathOf(page)).toBe("/login")
 
   await page.goto("/")
   await expect(landing(page)).toBeVisible()
