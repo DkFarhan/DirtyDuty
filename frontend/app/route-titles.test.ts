@@ -2,10 +2,10 @@
 
 import { describe, expect, it } from "vitest"
 import { metadata as rootMetadata } from "./metadata"
-import { metadata as joinMetadata } from "./join/[token]/page"
-import { metadata as privacyMetadata } from "./privacy/page"
-import { metadata as resetMetadata } from "./reset-password/page"
-import { metadata as termsMetadata } from "./terms/page"
+import { metadata as joinMetadata } from "./(app)/join/[token]/page"
+import { metadata as privacyMetadata } from "./(app)/privacy/page"
+import { metadata as resetMetadata } from "./(app)/reset-password/page"
+import { metadata as termsMetadata } from "./(app)/terms/page"
 
 describe("route tab titles", () => {
   it("leave the brand suffix to the root template, so it appears once", () => {

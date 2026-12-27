@@ -1,8 +1,8 @@
 import { headers } from "next/headers"
 import type { Viewport } from "next"
 import { Inter, Libre_Baskerville } from "next/font/google"
-import "./globals.css"
-import { metadata } from "./metadata"
+import "../globals.css"
+import { metadata } from "../metadata"
 
 const inter = Inter({
   subsets: ["latin"],

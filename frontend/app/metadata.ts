@@ -9,7 +9,6 @@ export const metadata: Metadata = {
   },
   description:
     "DirtyDuty is a mobile-first household chore management app. Track chores, share your household, and keep everyone in sync.",
-  generator: "v0.app",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
