@@ -996,7 +996,7 @@ describe("authentication screens", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Send a new link" }))
     expect(await screen.findByRole("heading", { name: "Reset your password" })).toBeTruthy()
-    expect(window.location.pathname).toBe("/")
+    expect(window.location.pathname).toBe("/login")
     window.history.replaceState({}, "", "/")
   })
 
@@ -1058,7 +1058,7 @@ describe("authentication screens", () => {
     window.history.replaceState({}, "", "/")
   })
 
-  it("returns the address bar to / on Back to sign in", async () => {
+  it("moves the address bar to /login on Back to sign in", async () => {
     resetServer()
     window.history.replaceState({}, "", `/reset-password#token=${generatedResetToken()}`)
     stubAuthFeatures(fetchMock)
@@ -1068,8 +1068,9 @@ describe("authentication screens", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }))
 
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy()
-    expect(window.location.pathname).toBe("/")
+    expect(window.location.pathname).toBe("/login")
     window.sessionStorage.clear()
+    window.history.replaceState({}, "", "/")
   })
 
   it("shows the distinct same-password reset validation response", async () => {

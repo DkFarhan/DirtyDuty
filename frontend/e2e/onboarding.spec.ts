@@ -13,7 +13,7 @@ test("sign up, verify the email, name shows, create a household", async ({ page 
   const email = uniqueEmail("Nadia")
   const password = newPassword()
 
-  await page.goto("/")
+  await page.goto("/login")
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible()
   await expectAccessible(page, "sign-in", testInfo)
   await page.getByRole("button", { name: "Sign up" }).click()
@@ -55,7 +55,7 @@ test("someone under 13 gets no account, and no second try", async ({ page }, tes
   const password = newPassword()
   const lastYear = String(new Date().getFullYear() - 1)
 
-  await page.goto("/")
+  await page.goto("/login")
   await page.getByRole("button", { name: "Sign up" }).click()
   await expect(page.getByText("When were you born?")).toBeVisible()
   await expect(page.locator("body")).not.toContainText(/\b13\b/)
@@ -110,7 +110,7 @@ test("sign out and sign back in", async ({ page }) => {
   const user = await signUp("Omar Haddad")
   await createHousehold(user)
 
-  await page.goto("/")
+  await page.goto("/login")
   await page.getByLabel("Email").fill(user.email)
   await page.getByLabel("Password", { exact: true }).fill(user.password)
   await page.getByRole("button", { name: "Sign in" }).click()

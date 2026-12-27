@@ -85,7 +85,7 @@ export function HomeInSyncHero() {
               <a href="#faqs">FAQs</a>
             </nav>
             <nav className={styles.accountNav} aria-label="Account navigation">
-              <Link href="/">Sign in</Link>
+              <Link href="/login">Sign in</Link>
               <Link className={styles.topCta} href="/join">
                 Get started <span aria-hidden="true">→</span>
               </Link>

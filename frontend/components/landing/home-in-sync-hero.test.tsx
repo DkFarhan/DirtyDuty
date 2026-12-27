@@ -74,7 +74,7 @@ describe("HomeInSyncHero", () => {
     expect(screen.getByRole("link", { name: "Get started for free" }).getAttribute("href")).toBe(
       "/join",
     )
-    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/")
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login")
     expect(container.querySelectorAll("h1")).toHaveLength(1)
     expect([...container.querySelectorAll("a")].every((link) => link.textContent?.trim())).toBe(
       true,

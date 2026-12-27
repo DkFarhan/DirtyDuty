@@ -1,0 +1,180 @@
+import type { Page } from "@playwright/test"
+import { createHousehold, newPassword, signUp, uniqueEmail, type ApiUser } from "./support/api"
+import { dismissMoments, expectAccessible } from "./support/app"
+import { expect, test } from "./support/fixtures"
+
+/** Words only the landing page has. */
+const LANDING_WORDS = "Whose turn"
+
+const landing = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: /Whose turn\s*is it\?/ })
+const signInScreen = (page: Page) => page.getByRole("heading", { name: "Welcome back" })
+const pathOf = (page: Page) => new URL(page.url()).pathname
+
+async function fillSignIn(page: Page, user: Pick<ApiUser, "email" | "password">) {
+  await page.getByLabel("Email").fill(user.email)
+  await page.getByLabel("Password", { exact: true }).fill(user.password)
+  await page.getByRole("button", { name: "Sign in", exact: true }).click()
+}
+
+async function expectHome(page: Page, name: string) {
+  await expect(page.getByRole("heading", { name: new RegExp(name) }).first()).toBeVisible({
+    timeout: 30_000,
+  })
+  expect(pathOf(page)).toBe("/")
+}
+
+test("a new visitor sees the landing page, and its links lead to sign-up and sign-in", async ({
+  page,
+}, testInfo) => {
+  const response = await page.goto("/?utm_source=poster")
+  expect(response!.headers()["cache-control"]).toBe("private, no-store")
+  expect(await response!.text()).toContain(LANDING_WORDS)
+  await expect(landing(page)).toBeVisible()
+  await expectAccessible(page, "landing", testInfo)
+
+  await page.getByRole("banner").getByRole("link", { name: "Sign in" }).click()
+  await expect(signInScreen(page)).toBeVisible()
+  expect(pathOf(page)).toBe("/login")
+
+  // Trying to sign in starts a session, but nobody is signed in.
+  await fillSignIn(page, { email: uniqueEmail("nobody"), password: newPassword() })
+  await expect
+    .poll(async () => (await page.context().cookies()).map((cookie) => cookie.name))
+    .toContain("SESSION")
+  await page.goto("/")
+  await expect(landing(page)).toBeVisible()
+  await page.getByRole("link", { name: "Get started free" }).first().click()
+  await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible()
+  expect(pathOf(page)).toBe("/join")
+})
+
+test("the landing page is accessible at its end too", async ({ page }, testInfo) => {
+  await page.goto("/")
+  await expect(landing(page)).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeInViewport()
+  await expectAccessible(page, "landing-end", testInfo)
+})
+
+test("a signed-in person always gets the app, never any of the landing page", async ({
+  signIn,
+}) => {
+  const user = await signUp("Priya Nair")
+  await createHousehold(user)
+  const page = await signIn(user)
+
+  const first = await page.goto("/")
+  expect(await first!.text()).not.toContain(LANDING_WORDS)
+  await expectHome(page, "Priya")
+  const again = await page.reload()
+  expect(await again!.text()).not.toContain(LANDING_WORDS)
+  await expectHome(page, "Priya")
+
+  const second = await page.context().newPage()
+  const response = await second.goto("/")
+  expect(await response!.text()).not.toContain(LANDING_WORDS)
+  await expectHome(second, "Priya")
+
+  // Sign-in has nothing to ask them.
+  await second.goto("/login")
+  await expectHome(second, "Priya")
+})
+
+test("a tapped alert opens its screen, through sign-in when signed out", async ({
+  page,
+  signIn,
+}) => {
+  const user = await signUp("Tomas Reyes")
+  await createHousehold(user)
+
+  const signedIn = await signIn(user)
+  await signedIn.goto("/?screen=my-chores")
+  await expect(signedIn.getByRole("heading", { name: "My Chores" }).first()).toBeVisible({
+    timeout: 30_000,
+  })
+
+  await page.goto("/?screen=my-chores")
+  await expect(signInScreen(page)).toBeVisible()
+  await expect.poll(() => pathOf(page)).toBe("/login")
+  await page.reload()
+  await expect(signInScreen(page)).toBeVisible()
+  await fillSignIn(page, user)
+  await expectHome(page, "Tomas")
+})
+
+test("a failed Google sign-in says so, at /login", async ({ page }) => {
+  await page.goto("/?auth=google-error")
+  await expect(page.getByText("Google sign-in was not completed. Please try again.")).toBeVisible()
+  await expect.poll(() => page.url()).toMatch(/\/login$/)
+})
+
+test("signing out ends at /login, and Back never breaks", async ({ page }) => {
+  const user = await signUp("Hana Sato")
+  await createHousehold(user)
+  await page.goto("/login")
+  await fillSignIn(page, user)
+  await expectHome(page, "Hana")
+  await dismissMoments(page)
+
+  await page.goto("/?screen=profile")
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(signInScreen(page)).toBeVisible()
+  expect(pathOf(page)).toBe("/login")
+  await page.reload()
+  await expect(signInScreen(page)).toBeVisible()
+  expect(pathOf(page)).toBe("/login")
+
+  // Signed in again and moved around: Back works across a reload, though it began at /login.
+  await fillSignIn(page, user)
+  await expectHome(page, "Hana")
+  await dismissMoments(page)
+  await page.getByRole("button", { name: "Board", exact: true }).first().click()
+  const board = page.getByRole("heading", { name: /Board/ }).first()
+  await expect(board).toBeVisible()
+  await page.reload()
+  await expect(board).toBeVisible()
+  for (const again of [false, true]) {
+    if (again) {
+      await page.goForward()
+      await expect(board).toBeVisible()
+    }
+    await page.goBack()
+    await expectHome(page, "Hana")
+  }
+
+  // The session ends somewhere else: the next move is to sign-in, not the landing page.
+  await page.context().clearCookies()
+  await page.getByRole("button", { name: "Household", exact: true }).first().click()
+  await expect(signInScreen(page)).toBeVisible({ timeout: 30_000 })
+  expect(pathOf(page)).toBe("/login")
+
+  await page.goto("/")
+  await expect(landing(page)).toBeVisible()
+})
+
+test("an invite link works for a new person and a signed-in one", async ({ page, signIn }) => {
+  const owner = await signUp("Ines Costa")
+  const household = await createHousehold(owner, "Cedar House")
+  const link = await owner.api.get<{ token?: string; url?: string }>(
+    `/api/households/${household.id}/invite-link`,
+  )
+  const path = `/join/${link.token ?? link.url!.split("/").pop()!}`
+
+  await page.goto(path)
+  await expect(page.getByText("Cedar House").first()).toBeVisible()
+  expect(pathOf(page)).toBe(path)
+  const guest = await signUp("Leo Brandt")
+  await page.getByRole("button", { name: "I already have an account" }).click()
+  await expect(signInScreen(page)).toBeVisible()
+  expect(pathOf(page)).toBe("/login")
+  await fillSignIn(page, guest)
+  await expect(page.getByText(/Welcome to Cedar House/)).toBeVisible({ timeout: 30_000 })
+  expect(pathOf(page)).toBe("/")
+
+  const member = await signIn(await signUp("Mira Olsen"))
+  await member.goto(path)
+  await member.getByRole("button", { name: /^Join/ }).click()
+  await expect(member.getByText(/Welcome to Cedar House/)).toBeVisible({ timeout: 30_000 })
+  expect(pathOf(member)).toBe("/")
+})

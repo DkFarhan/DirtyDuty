@@ -1,4 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
+import { LANDING_ROUTE } from "@/components/landing/v8/content"
+import { APP_PAGE_HEADER, APP_PAGES } from "@/lib/app-address"
+import { homePageFor } from "@/lib/home-page"
 
 /**
  * Content-Security-Policy, in Report-Only mode for now: browsers report what the policy would block
@@ -7,7 +10,7 @@ import { NextResponse, type NextRequest } from "next/server"
  * docs/security/security-review.md, "Enforcing the CSP").
  *
  * Each request gets a fresh nonce. Next.js reads it from the request's CSP header and puts it on
- * its own scripts; app/layout.tsx puts it on the inline theme script.
+ * its own scripts; app/(app)/layout.tsx puts it on the inline theme script.
  */
 const API_ORIGIN = (() => {
   try {
@@ -39,7 +42,11 @@ export function contentSecurityPolicy(nonce: string, dev = process.env.NODE_ENV 
   ].join("; ")
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl
+  // The landing page's only address is "/".
+  if (pathname === LANDING_ROUTE) return NextResponse.redirect(new URL("/", request.url))
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64")
   const policy = contentSecurityPolicy(nonce)
 
@@ -48,7 +55,23 @@ export function proxy(request: NextRequest) {
   // Request side only: how Next.js finds the nonce. The browser sees just the Report-Only header.
   requestHeaders.set("Content-Security-Policy", policy)
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } })
+  // Which of the addresses that share app/(app)/page.tsx this is.
+  if (APP_PAGES.has(pathname)) requestHeaders.set(APP_PAGE_HEADER, pathname)
+
+  const home =
+    pathname === "/" ? await homePageFor(searchParams, request.headers.get("cookie")) : null
+  const init = { request: { headers: requestHeaders } }
+  const response =
+    home?.page === "landing"
+      ? NextResponse.rewrite(new URL(LANDING_ROUTE, request.url), init)
+      : APP_PAGES.has(pathname)
+        ? NextResponse.rewrite(new URL("/", request.url), init)
+        : NextResponse.next(init)
+  if (home) {
+    // One address, two pages: no shared cache may keep either.
+    response.headers.set("Cache-Control", "private, no-store")
+    for (const cookie of home.setCookies) response.headers.append("Set-Cookie", cookie)
+  }
   response.headers.set("Content-Security-Policy-Report-Only", policy)
   response.headers.set("Reporting-Endpoints", 'csp="/api/csp-report"')
   return response
@@ -56,11 +79,15 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // Always, prefetches included: which page these are is decided here.
+    { source: "/" },
+    { source: "/login" },
+    { source: "/join" },
     {
       // Pages only: not static files, images, the service worker or the API (Caddy sends /api/*
       // to the backend before it reaches Next.js anyway).
       source:
-        "/((?!api/|_next/static|_next/image|favicon.ico|service-worker.js|manifest|robots.txt|.well-known/|brand/|landing/|progress/|profile-redesign/|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|webmanifest)$).*)",
+        "/((?!api/|_next/static|_next/image|favicon.ico|service-worker.js|manifest|robots.txt|sitemap.xml|.well-known/|brand/|landing/|progress/|profile-redesign/|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|webmanifest)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

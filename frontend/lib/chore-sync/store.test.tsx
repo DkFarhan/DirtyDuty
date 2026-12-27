@@ -93,7 +93,7 @@ describe("browser history", () => {
     expect(post.result.current.screen).toBe("board")
   })
 
-  it("leaves /reset-password for / (and its tab title) when moving to another screen", () => {
+  it("leaves /reset-password for /login (and its tab title) when moving to another screen", () => {
     window.history.replaceState(null, "", "/reset-password")
     document.title = "Reset password | DirtyDuty"
     const { result } = renderHook(() => useChoreSync(), {
@@ -101,6 +101,11 @@ describe("browser history", () => {
     })
 
     act(() => result.current.navigate("login"))
+    expect(window.location.pathname).toBe("/login")
+    expect(document.title).toBe("Sign in | DirtyDuty")
+
+    // Signed in: the app is at "/", with its own title.
+    act(() => result.current.redirect("welcome"))
     expect(window.location.pathname).toBe("/")
     expect(document.title).toBe("DirtyDuty — Keep your home running smoothly")
   })
