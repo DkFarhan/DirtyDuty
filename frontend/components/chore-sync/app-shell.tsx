@@ -216,8 +216,10 @@ function ScreenRouter() {
     if (!signingIn) return
     let left = false
     afterSheetHistory(() => {
-      // It may have waited, and the entry is another screen's by now.
-      const address = left ? undefined : addressFor("login")
+      // It may have waited, and the entry is another screen's by now: one shown since, or one Back
+      // reached, whose screen shows after this.
+      const entry = (window.history.state as { ddScreen?: string } | null)?.ddScreen
+      const address = left || (entry && entry !== "login") ? undefined : addressFor("login")
       if (!address) return
       window.history.replaceState(window.history.state, "", address)
       syncTitle()

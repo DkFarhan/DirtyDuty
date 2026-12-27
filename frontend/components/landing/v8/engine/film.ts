@@ -36,6 +36,14 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
     { signal },
   )
   label()
+  // Reduced motion turned on meanwhile stops a film that started by itself.
+  calm.addEventListener(
+    "change",
+    () => {
+      if (calm.matches && !handled) video.pause()
+    },
+    { signal },
+  )
 
   const start = () => {
     if (handled || calm.matches) return
@@ -99,12 +107,17 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
 
   return function load() {
     const name = area(fit(16 / 9)) >= area(fit(portrait())) ? "wide" : G.W <= 760 ? "small" : "tall"
-    if (name === version || (version && !video.paused)) return
+    if (name === version) return
     const first = !version
+    const playing = !first && !video.paused
+    const at = video.currentTime
     version = name
     video.poster = `${MEDIA}/poster-${name}.jpg`
     video.src = `${MEDIA}/film-${name}.mp4`
     // The page opened right at the film (a reload): its scene was drawn before it had a source.
     if (first && on) start()
+    // The window's shape changed: the same film goes on in its other version.
+    if (!first) video.currentTime = at
+    if (playing && on) video.play().catch(() => {})
   }
 }
