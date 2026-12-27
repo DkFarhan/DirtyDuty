@@ -138,17 +138,24 @@ function writeHistory(
   left: { owner: string | null } & EntryBox,
 ) {
   if (typeof window === "undefined") return null
-  const url = addressFor(next)
+  let moved = false
   const write = writeScreenEntry(
     mode,
     () => ({ ddScreen: next, ddView: box.view, ddViewUid: box.uid }),
-    url,
+    // Read when the write happens: one that waited before it may have changed the address.
+    () => {
+      const address = addressFor(next)
+      moved = address !== undefined
+      return address
+    },
     (state) =>
       left.owner !== null && entryOwner(state) === left.owner
         ? { ...(state as Record<string, unknown>), ddView: left.view, ddViewUid: left.uid }
         : null,
   )
-  if (url) afterSheetHistory(syncTitle)
+  afterSheetHistory(() => {
+    if (moved) syncTitle()
+  })
   return write
 }
 

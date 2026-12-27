@@ -360,7 +360,7 @@ export type ScreenWrite = { pending: () => boolean; owner: string | null }
 export function writeScreenEntry(
   mode: "push" | "replace",
   build: () => Record<string, unknown>,
-  url?: string,
+  url?: () => string | undefined,
   leave?: (state: unknown) => Record<string, unknown> | null,
 ): ScreenWrite {
   if (typeof window === "undefined") return { pending: () => false, owner: null }
@@ -390,8 +390,9 @@ export function writeScreenEntry(
         [LINE]: line,
       }
       entries.set(pos, { key })
-      if (mode === "push") window.history.pushState(state, "", url)
-      else window.history.replaceState(state, "", url)
+      const address = url?.()
+      if (mode === "push") window.history.pushState(state, "", address)
+      else window.history.replaceState(state, "", address)
       actual = anchor = screenPos = pos
     },
   })

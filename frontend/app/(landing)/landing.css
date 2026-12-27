@@ -745,6 +745,11 @@
   outline-offset: 4px;
   border-radius: 8px;
 }
+/* Where a link jumped to, not something to use. */
+.lp [tabindex="-1"]:focus-visible {
+  outline: none;
+  border-radius: 0;
+}
 @media (prefers-reduced-motion: reduce) {
   .lp *,
   .lp *::before,

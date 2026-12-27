@@ -145,7 +145,9 @@ test("signing out ends at /login, and Back never breaks", async ({ page }) => {
 
   // The session ends somewhere else: the next move is to sign-in, not the landing page.
   await page.context().clearCookies()
-  await page.getByRole("button", { name: "Household", exact: true }).first().click()
+  // The app may notice by itself first, and then there is nothing left to tap.
+  const household = page.getByRole("button", { name: "Household", exact: true }).first()
+  await household.click({ timeout: 5_000 }).catch(() => undefined)
   await expect(signInScreen(page)).toBeVisible({ timeout: 30_000 })
   expect(pathOf(page)).toBe("/login")
 

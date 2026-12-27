@@ -37,6 +37,12 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
   )
   label()
 
+  const start = () => {
+    if (handled || calm.matches) return
+    video.currentTime = 0
+    video.play().catch(() => {})
+  }
+
   const portrait = () => (G.W <= 760 ? 0.64 : 0.8)
   const fit = (ratio: number): [w: number, h: number] => {
     const h = Math.min(G.H - 104, (G.W - 28) / ratio)
@@ -73,10 +79,7 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
     const want = e > 0.35 && x < 0.7
     if (want && !on) {
       on = true
-      if (!handled && !calm.matches) {
-        video.currentTime = 0
-        video.play().catch(() => {})
-      }
+      if (version) start()
     }
     if (!want && on) {
       on = false
@@ -97,8 +100,11 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
   return function load() {
     const name = area(fit(16 / 9)) >= area(fit(portrait())) ? "wide" : G.W <= 760 ? "small" : "tall"
     if (name === version || (version && !video.paused)) return
+    const first = !version
     version = name
     video.poster = `${MEDIA}/poster-${name}.jpg`
     video.src = `${MEDIA}/film-${name}.mp4`
+    // The page opened right at the film (a reload): its scene was drawn before it had a source.
+    if (first && on) start()
   }
 }

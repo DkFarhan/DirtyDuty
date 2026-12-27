@@ -137,6 +137,12 @@ export function startLanding(root: HTMLElement) {
   document.fonts.addEventListener("loadingdone", refit, { signal })
   frame = requestAnimationFrame(loop)
 
+  // Keyboard and screen-reader users go on from where the link took them.
+  const focus = (el: HTMLElement) => {
+    if (el.tabIndex < 0) el.tabIndex = -1
+    el.focus({ preventScroll: true })
+  }
+
   // Footer and menu links jump to the right moment of a section.
   root.addEventListener(
     "click",
@@ -150,12 +156,17 @@ export function startLanding(root: HTMLElement) {
         const y = goTo(id, +(link.dataset.q || 0.03))
         window.scrollTo(0, y)
         Y = y
+        focus(scene.el)
       } else if (id === "qs") {
         event.preventDefault()
+        let target: HTMLElement = questions
         if (link.dataset.open) {
-          ;(questions.children[+link.dataset.open] as HTMLDetailsElement).open = true
+          const question = questions.children[+link.dataset.open] as HTMLDetailsElement
+          question.open = true
+          target = question.querySelector("summary")!
         }
         window.scrollTo(0, questions.getBoundingClientRect().top + scrollY - innerHeight * 0.3)
+        focus(target)
       }
     },
     { signal },

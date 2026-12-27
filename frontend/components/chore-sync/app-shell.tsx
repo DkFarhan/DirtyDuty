@@ -214,12 +214,17 @@ function ScreenRouter() {
   const signingIn = !isLoading && !isAuthenticated && !authError && screen === "login"
   useEffect(() => {
     if (!signingIn) return
+    let left = false
     afterSheetHistory(() => {
-      const address = addressFor("login")
+      // It may have waited, and the entry is another screen's by now.
+      const address = left ? undefined : addressFor("login")
       if (!address) return
       window.history.replaceState(window.history.state, "", address)
       syncTitle()
     })
+    return () => {
+      left = true
+    }
   }, [signingIn])
 
   // Someone who signed up or signed in to join a household link joins as soon as they're through

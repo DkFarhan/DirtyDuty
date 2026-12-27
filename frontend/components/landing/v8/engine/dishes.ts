@@ -123,7 +123,10 @@ export function dishesScene({ G, byId, root, scenes, film, box, show, handover, 
 
     const X0 = m ? W / 2 : l + w1 + (W > 1000 ? 10 : 14)
     const top = m ? 76 + t1.offsetHeight + 20 : 0
-    const big = m ? Math.min(W * 0.94, H - top - 26) : Math.min(H * 1.14, (W - X0) * 1.38)
+    // Never below 0 (a phone on its side): the canvas throws on a negative radius.
+    const big = m
+      ? Math.max(0, Math.min(W * 0.94, H - top - 26))
+      : Math.min(H * 1.14, (W - X0) * 1.38)
     const k = smooth(p, 0.68, 0.84)
     const rise = lerp(V + 60, G.py, smooth(p, 0.66, 0.82))
     const py = rise + smooth(x, 0.1, 0.7) * H * 0.9

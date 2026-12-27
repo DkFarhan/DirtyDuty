@@ -19,7 +19,8 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
     const f = clamp(p / 0.97) * 5 - 1
     const cx = W / 2
     const textBottom = m ? 108 + W * 0.645 : 0
-    const room = H - textBottom - 14
+    // None left on a phone on its side: no picture there, rather than one upside down.
+    const room = Math.max(0, H - textBottom - 14)
     const cy = m ? textBottom + room / 2 : H * 0.745
     const R = Math.hypot(W, H)
     const gone = x >= 0.24
