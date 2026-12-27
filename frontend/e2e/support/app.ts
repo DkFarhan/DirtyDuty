@@ -43,8 +43,28 @@ const allowlist: AllowEntry[] = JSON.parse(
 ).entries
 
 /**
+ * The class attribute of an axe node's own element: its opening tag only, never its children
+ * (attribute values are matched whole, as they may hold a ">" or the word class).
+ */
+function ownClass(html: string) {
+  return /^<[^\s>]+(?:\s+[^\s=>]+(?:="[^"]*")?)*?\s+class="([^"]*)"/.exec(html)?.[1] ?? ""
+}
+
+/**
+ * An entry names a node by its CSS target, or by the element's class: axe only puts the class in
+ * the target when it needs it, and picks a unique aria-label instead when there is one.
+ */
+function allowed(rule: string, node: { target: unknown[]; html: string }) {
+  return allowlist.some(
+    (a) =>
+      a.rule === rule &&
+      (node.target.join(" ").includes(a.target) || ownClass(node.html).includes(a.target)),
+  )
+}
+
+/**
  * axe scan of what is on screen now. Serious and critical violations fail the test unless the
- * allowlist names them (rule + a CSS target fragment, with the reason a fix needs a visual change).
+ * allowlist names them (rule + a CSS target or class fragment, with the reason a fix needs a visual change).
  */
 export async function expectAccessible(page: Page, label: string, testInfo: TestInfo) {
   await expectLoaded(page)
@@ -55,9 +75,7 @@ export async function expectAccessible(page: Page, label: string, testInfo: Test
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .map((v) => ({
       ...v,
-      nodes: v.nodes.filter(
-        (n) => !allowlist.some((a) => a.rule === v.id && n.target.join(" ").includes(a.target)),
-      ),
+      nodes: v.nodes.filter((n) => !allowed(v.id, n)),
     }))
     .filter((v) => v.nodes.length > 0)
   if (blocking.length) {
