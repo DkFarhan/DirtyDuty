@@ -1,0 +1,94 @@
+import { CHAT } from "../content"
+import { back, clamp, lerp, mix, smooth } from "./maths"
+import { children, type Stage } from "./stage"
+
+/** 1. The group chat piles up, gets sucked away, and one reminder is left. */
+export function chatScene({ G, byId, film, show, handover }: Stage) {
+  const bubbles = children(byId("chat"))
+  const sizes: { key: string; w: number; h: number }[] = bubbles.map(() => ({
+    key: "",
+    w: 0,
+    h: 0,
+  }))
+  const one = byId("one")
+  const two = byId("two")
+  const push = byId("push")
+  const blob = byId("blob")
+  const dawn = byId("dawn")
+  const cue = byId("cue")
+
+  const scene = film("chatf", (pp, _into, x, T) => {
+    const { W, H, m } = G
+    const p = Math.min(1, pp / 0.8)
+    const dw = smooth(pp, 0.8, 1)
+    const k = m ? 0.6 : clamp(W / 1440, 0.7, 1.2)
+    const g = smooth(p, 0.6, 0.72)
+    const n = smooth(p, 0.65, 0.72)
+    const shake = smooth(p, 0.34, 0.56) * (1 - g)
+    scene.stage.style.background = mix([196, 249, 75], [6, 25, 35], n)
+    show(one, 1 - smooth(p, 0.44, 0.56), `rotate(${Math.sin(T * 22) * shake * 0.5}deg)`)
+
+    bubbles.forEach((el, i) => {
+      const line = CHAT[i]
+      const at = 0.03 + i * 0.0245
+      const q = clamp((p - at) / 0.035)
+      const [sx, sy] = m ? line.phone : line.wide
+      const x0 = sx * W
+      const y0 = sy * H
+      const d = smooth(p, 0.58 + (i % 5) * 0.008, 0.69 + (i % 5) * 0.008)
+      const size = sizes[i]
+      const key = `${k}/${W}/${document.fonts.status}`
+      if (size.key !== key) {
+        el.style.fontSize = line.size * k + "px"
+        size.w = el.offsetWidth
+        size.h = el.offsetHeight
+        size.key = key
+      }
+      const an = d * d * 2.4
+      const cx = W / 2
+      const cy = H * 0.68
+      const dx = (x0 - cx) * (1 - d)
+      const dy = (y0 - cy) * (1 - d)
+      const fit = Math.min(1, (W - 20) / size.w)
+      let X = cx + dx * Math.cos(an) - dy * Math.sin(an)
+      const Y = cy + dx * Math.sin(an) + dy * Math.cos(an)
+      if (!d) {
+        X = Math.min(W - 10 - (size.w * fit) / 2, Math.max(10 + (size.w * fit) / 2, X))
+      }
+      show(
+        el,
+        q <= 0 ? 0 : 1 - smooth(d, 0.82, 1),
+        `translate3d(${X - size.w / 2}px,${Y - size.h / 2 + (1 - q) * 40}px,0) rotate(${line.tilt + Math.sin(T * 19 + i * 2) * shake * 1.6 + d * 50}deg) scale(${back(q) * fit * (1 - d * 0.9)})`,
+      )
+    })
+
+    const o = back(clamp((p - 0.685) / 0.07))
+    const text = two.lastElementChild as HTMLElement
+    const place = (handover.push = [
+      W / 2 - push.offsetWidth / 2,
+      Math.max(
+        H * (m ? 0.66 : 0.71) - push.offsetHeight / 2,
+        text.offsetTop + text.offsetHeight + 24,
+      ),
+      push.offsetWidth,
+      push.offsetHeight,
+    ])
+    show(
+      push,
+      clamp(o * 1.4) * (1 - smooth(x, 0.05, 0.2)),
+      `translate3d(${place[0]}px,${place[1]}px,0) scale(${lerp(0.3, 1, o)})`,
+    )
+    push.style.backgroundColor = `rgba(${Math.round(lerp(255, 9, dw))},${Math.round(lerp(255, 52, dw))},${Math.round(lerp(255, 62, dw))},${lerp(0.18, 0.92, dw)})`
+
+    const z = smooth(p, 0.75, 0.85)
+    show(two, z, `translateY(${(1 - z) * 40}px)`)
+    two.style.color = mix([247, 247, 240], [13, 42, 47], smooth(dw, 0.65, 0.68))
+    show(
+      blob,
+      smooth(p, 0.69, 0.82) * 0.95 * (1 - smooth(dw, 0, 0.4)),
+      `translateY(-50%) scale(${0.7 + 0.3 * smooth(p, 0.69, 1)}) rotate(${Math.sin(T * 0.4) * 5}deg)`,
+    )
+    dawn.style.transform = `translateY(${-dw * (2.7 * H + G.V - H)}px)`
+    cue.style.opacity = String(1 - smooth(p, 0.01, 0.04))
+  })
+}

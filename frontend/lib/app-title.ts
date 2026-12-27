@@ -1,5 +1,6 @@
 /** The tab title outside the routes that set their own (/join/<token>, /reset-password, …). */
 export const DEFAULT_TITLE = "DirtyDuty — Keep your home running smoothly"
+export const SIGN_IN_TITLE = "Sign in | DirtyDuty"
 
 /**
  * Leaves a route like /reset-password or /join/<token> for "/" without a page load, keeping the

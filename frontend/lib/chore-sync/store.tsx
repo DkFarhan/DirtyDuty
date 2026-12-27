@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { DEFAULT_TITLE } from "@/lib/app-title"
+import { addressFor, syncTitle } from "@/lib/app-address"
 import {
   afterSheetHistory,
   entryOwner,
@@ -116,17 +116,6 @@ function historyViewUid(state: unknown): string | null {
 }
 
 /**
- * Where the address bar goes for {@link next}: /reset-password belongs to the reset screen only,
- * so any other screen moves back to "/" (with the default tab title).
- */
-function urlFor(next: Screen) {
-  if (window.location.pathname.startsWith("/reset-password") && next !== "reset-password") {
-    return "/"
-  }
-  return undefined
-}
-
-/**
  * What a screen's history entry records: the {@link View} it is shown with, tagged with the
  * signed-in user. Mutable while its write is queued behind the app's own history traversals, so a
  * change made on the screen meanwhile ({@link patchView}) lands on that entry, not an older view.
@@ -149,17 +138,24 @@ function writeHistory(
   left: { owner: string | null } & EntryBox,
 ) {
   if (typeof window === "undefined") return null
-  const url = urlFor(next)
+  let moved = false
   const write = writeScreenEntry(
     mode,
     () => ({ ddScreen: next, ddView: box.view, ddViewUid: box.uid }),
-    url,
+    // Read when the write happens: one that waited before it may have changed the address.
+    () => {
+      const address = addressFor(next)
+      moved = address !== undefined
+      return address
+    },
     (state) =>
       left.owner !== null && entryOwner(state) === left.owner
         ? { ...(state as Record<string, unknown>), ddView: left.view, ddViewUid: left.uid }
         : null,
   )
-  if (url === "/") document.title = DEFAULT_TITLE
+  afterSheetHistory(() => {
+    if (moved) syncTitle()
+  })
   return write
 }
 
@@ -475,6 +471,7 @@ export function ChoreSyncProvider({
       }
       const target = historyScreen(event.state)
       if (!target) return
+      syncTitle()
       // The entry as sheet history left it: an older entry is stamped with its visit on arrival.
       ownerRef.current = entryOwner(window.history.state)
       // The visit's latest recorded view wins over its entry's, which may be older (see visitViews):

@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
-import PrivacyPage from "./privacy/page"
-import TermsPage from "./terms/page"
+import PrivacyPage from "./(app)/privacy/page"
+import TermsPage from "./(app)/terms/page"
 
 const versions = readFileSync(
   path.join(

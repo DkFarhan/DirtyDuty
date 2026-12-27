@@ -5,6 +5,8 @@ import { ThemeProvider, useTheme } from "@/components/theme/theme-provider"
 import type { Screen } from "@/lib/chore-sync/types"
 import { AUTH_OFFLINE_ERROR, AuthProvider, useAuth } from "@/lib/auth/auth-context"
 import { getAuthRedirect } from "@/lib/auth/routing"
+import { addressFor, syncTitle } from "@/lib/app-address"
+import { afterSheetHistory } from "@/lib/sheet-history"
 import { ChoreSyncProvider, useChoreSync } from "@/lib/chore-sync/store"
 import { HouseholdProvider, useHouseholds } from "@/lib/household/household-context"
 import {
@@ -206,6 +208,24 @@ function ScreenRouter() {
     emailVerified,
     user?.displayNamePersonalizationPending,
   ])
+
+  // Sign-in that opened at "/" (a phone alert, the return from Google) moves to its own address, so
+  // a refresh stays on it. Runs after the sign-in screen's own effects: it reads the query first.
+  const signingIn = !isLoading && !isAuthenticated && !authError && screen === "login"
+  useEffect(() => {
+    if (!signingIn) return
+    let left = false
+    afterSheetHistory(() => {
+      // It may have waited, and the entry is another screen's by now.
+      const address = left ? undefined : addressFor("login")
+      if (!address) return
+      window.history.replaceState(window.history.state, "", address)
+      syncTitle()
+    })
+    return () => {
+      left = true
+    }
+  }, [signingIn])
 
   // Someone who signed up or signed in to join a household link joins as soon as they're through
   // sign-in, email verification, the legal step and choosing a display name.

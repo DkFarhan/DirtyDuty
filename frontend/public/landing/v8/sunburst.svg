@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="330" height="330" viewBox="0 0 330 330" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path id="Sunburst" d="M165 0L171.711 122.628L215.988 8.07567L184.476 126.776L261.985 31.5122L195.335 134.665L298.488 68.0154L203.224 145.524L321.924 114.012L207.372 158.289L330 165L207.372 171.711L321.924 215.988L203.224 184.476L298.488 261.985L195.335 195.335L261.985 298.488L184.476 203.224L215.988 321.924L171.711 207.372L165 330L158.289 207.372L114.012 321.924L145.524 203.224L68.0154 298.488L134.665 195.335L31.5122 261.985L126.776 184.476L8.07567 215.988L122.628 171.711L0 165L122.628 158.289L8.07567 114.012L126.776 145.524L31.5122 68.0154L134.665 134.665L68.0154 31.5122L145.524 126.776L114.012 8.07567L158.289 122.628L165 0Z" fill="url(#paint0_radial_0_13)"/>
+<defs>
+<radialGradient id="paint0_radial_0_13" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(165 165) scale(165)">
+<stop stop-color="#F3DDA4" stop-opacity="0.2"/>
+<stop offset="0.55" stop-color="#E9C77B" stop-opacity="0.05"/>
+<stop offset="1" stop-color="#E9C77B" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

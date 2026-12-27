@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
+import { openSheetEntry, sheetHistorySettled } from "@/lib/sheet-history"
 import { ChoreSyncProvider, useChoreSync } from "./store"
 
 afterEach(cleanup)
@@ -93,7 +94,7 @@ describe("browser history", () => {
     expect(post.result.current.screen).toBe("board")
   })
 
-  it("leaves /reset-password for / (and its tab title) when moving to another screen", () => {
+  it("leaves /reset-password for /login (and its tab title) when moving to another screen", () => {
     window.history.replaceState(null, "", "/reset-password")
     document.title = "Reset password | DirtyDuty"
     const { result } = renderHook(() => useChoreSync(), {
@@ -101,6 +102,26 @@ describe("browser history", () => {
     })
 
     act(() => result.current.navigate("login"))
+    expect(window.location.pathname).toBe("/login")
+    expect(document.title).toBe("Sign in | DirtyDuty")
+
+    // Signed in: the app is at "/", with its own title.
+    act(() => result.current.redirect("welcome"))
+    expect(window.location.pathname).toBe("/")
+    expect(document.title).toBe("DirtyDuty — Keep your home running smoothly")
+  })
+
+  it("ends at the last screen's address when the changes had to wait for a closing sheet", async () => {
+    window.history.replaceState(null, "", "/")
+    const { result } = renderHook(() => useChoreSync(), { wrapper: wrapperFor("dashboard") })
+    openSheetEntry(() => undefined)()
+    expect(sheetHistorySettled()).toBe(false)
+    act(() => result.current.redirect("login"))
+    act(() => result.current.redirect("dashboard"))
+    expect(sheetHistorySettled()).toBe(false)
+
+    await waitFor(() => expect(sheetHistorySettled()).toBe(true))
+    expect(window.history.state).toMatchObject({ ddScreen: "dashboard" })
     expect(window.location.pathname).toBe("/")
     expect(document.title).toBe("DirtyDuty — Keep your home running smoothly")
   })

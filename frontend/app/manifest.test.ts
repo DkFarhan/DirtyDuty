@@ -14,6 +14,8 @@ describe("DirtyDuty web manifest", () => {
 
     expect(result.name).toBe("DirtyDuty")
     expect(result.short_name).toBe("DirtyDuty")
+    // The same app as before (id), always opening the app rather than the landing page.
+    expect(result).toMatchObject({ id: "/", start_url: "/?source=app" })
     expect(result.icons).toEqual([
       expect.objectContaining({
         src: "/icon-192.png",

@@ -6,7 +6,9 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "DirtyDuty",
     description:
       "DirtyDuty is a mobile-first household chore management app. Track chores, share your household, and keep everyone in sync.",
-    start_url: "/",
+    id: "/",
+    // Says the app is meant: "/" alone shows the landing page to anyone signed out.
+    start_url: "/?source=app",
     display: "standalone",
     background_color: "#ffffff",
     theme_color: "#0d9488",

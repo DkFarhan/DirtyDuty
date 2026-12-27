@@ -12,7 +12,7 @@ const DARK_TOP = "#061923"
 
 describe("iPhone full-screen viewport", () => {
   it("draws under the status bar and home indicator", async () => {
-    const { viewport } = await import("./layout")
+    const { viewport } = await import("./(app)/layout")
 
     expect(viewport.viewportFit).toBe("cover")
     expect(viewport.width).toBe("device-width")
@@ -28,14 +28,14 @@ describe("iPhone full-screen viewport", () => {
   })
 
   it("keeps theme-color aligned with the top of the screens in every place it is set", async () => {
-    const { viewport } = await import("./layout")
+    const { viewport } = await import("./(app)/layout")
 
     expect(viewport.themeColor).toEqual([
       { media: "(prefers-color-scheme: light)", color: LIGHT_TOP },
       { media: "(prefers-color-scheme: dark)", color: DARK_TOP },
     ])
     // The pre-paint script in the layout and the runtime ThemeProvider rewrite the meta tags.
-    const layoutSource = readFileSync(new URL("./layout.tsx", import.meta.url), "utf8")
+    const layoutSource = readFileSync(new URL("./(app)/layout.tsx", import.meta.url), "utf8")
     expect(layoutSource).toContain(`var c=d?"${DARK_TOP}":"${LIGHT_TOP}"`)
     const providerSource = readFileSync(
       new URL("../components/theme/theme-provider.tsx", import.meta.url),
@@ -59,7 +59,7 @@ describe("iPhone full-screen viewport", () => {
     expect(backgroundOf("html.dark body")).toBe(DARK_TOP)
     expect(css).not.toMatch(/body\s*\{[^}]*bg-background/)
 
-    const { viewport } = await import("./layout")
+    const { viewport } = await import("./(app)/layout")
     expect(viewport.themeColor).toEqual([
       { media: "(prefers-color-scheme: light)", color: backgroundOf("body") },
       { media: "(prefers-color-scheme: dark)", color: backgroundOf("html.dark body") },

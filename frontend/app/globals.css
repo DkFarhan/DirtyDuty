@@ -243,7 +243,7 @@
     text-wrap: pretty;
   }
   /* Canvas colour behind the iOS status bar, landscape side insets and rubber-band overscroll.
-     Matches the theme-color values in app/layout.tsx and the top of the app screens. */
+     Matches the theme-color values in app/(app)/layout.tsx and the top of the app screens. */
   html {
     /* Top safe-area inset used by the app screens. The app shell sets it to 0px below the
        household refresh banner, which already clears the status bar itself. */
