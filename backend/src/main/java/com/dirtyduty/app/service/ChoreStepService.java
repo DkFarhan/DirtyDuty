@@ -5,8 +5,11 @@ import com.dirtyduty.app.dto.chore.ChoreRequest;
 import com.dirtyduty.app.dto.chore.ChoreResponse;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -113,14 +116,54 @@ public class ChoreStepService {
         choreId);
   }
 
+  /** The steps of these occurrences' chores, in order, with each occurrence's ticks. */
+  Map<UUID, List<AssignmentResponse.StepItem>> itemsFor(List<UUID> occurrenceIds) {
+    Map<UUID, List<AssignmentResponse.StepItem>> items = new HashMap<>();
+    jdbc.query(
+        """
+            SELECT a.id occurrence_id, s.id, s.text, t.ticked_at, t.ticked_by_user_id,
+                   u.display_name, m.user_id IS NOT NULL AS still_member
+            FROM chore_assignments a
+            JOIN chore_steps s ON s.chore_id=a.chore_id
+            LEFT JOIN chore_step_ticks t ON t.step_id=s.id AND t.occurrence_id=a.id
+            LEFT JOIN users u ON u.id=t.ticked_by_user_id
+            LEFT JOIN household_memberships m
+              ON m.user_id=t.ticked_by_user_id AND m.household_id=a.household_id
+                 AND m.status='ACTIVE'
+            WHERE a.id IN (SELECT unnest(CAST(? AS uuid[])))
+            ORDER BY s.position
+            """,
+        rs -> {
+          OffsetDateTime tickedAt = rs.getObject("ticked_at", OffsetDateTime.class);
+          AssignmentResponse.Person by = null;
+          if (tickedAt != null) {
+            boolean member = rs.getBoolean("still_member");
+            by =
+                new AssignmentResponse.Person(
+                    member ? rs.getObject("ticked_by_user_id", UUID.class) : null,
+                    member ? rs.getString("display_name") : FORMER_MEMBER);
+          }
+          items
+              .computeIfAbsent(rs.getObject("occurrence_id", UUID.class), id -> new ArrayList<>())
+              .add(
+                  new AssignmentResponse.StepItem(
+                      rs.getObject("id", UUID.class),
+                      rs.getString("text"),
+                      tickedAt != null,
+                      by,
+                      tickedAt));
+        },
+        PlannedTurns.array(occurrenceIds));
+    return items;
+  }
+
   /**
    * The checklist on one occurrence as the viewer sees it, or null when there is none. A pending
-   * occurrence lists the chore's steps with their ticks; any other keeps its snapshot counts.
+   * occurrence lists the chore's steps with their ticks ({@link #itemsFor}); any other keeps its
+   * snapshot counts.
    */
-  public AssignmentResponse.Steps stateFor(
-      UUID occurrenceId,
-      UUID choreId,
-      UUID householdId,
+  static AssignmentResponse.Steps stateFor(
+      List<AssignmentResponse.StepItem> items,
       boolean pending,
       boolean canTick,
       Integer snapshotTotal,
@@ -131,41 +174,6 @@ public class ChoreStepService {
           : new AssignmentResponse.Steps(
               snapshotTotal, snapshotTicked == null ? 0 : snapshotTicked, false, null);
     }
-    List<AssignmentResponse.StepItem> items =
-        jdbc.query(
-            """
-                SELECT s.id, s.text, t.ticked_at, t.ticked_by_user_id, u.display_name,
-                       m.user_id IS NOT NULL AS still_member
-                FROM chore_steps s
-                LEFT JOIN chore_step_ticks t ON t.step_id=s.id AND t.occurrence_id=?
-                LEFT JOIN users u ON u.id=t.ticked_by_user_id
-                LEFT JOIN household_memberships m
-                  ON m.user_id=t.ticked_by_user_id AND m.household_id=? AND m.status='ACTIVE'
-                WHERE s.chore_id=?
-                ORDER BY s.position
-                """,
-            (rs, row) -> {
-              OffsetDateTime tickedAt = rs.getObject("ticked_at", OffsetDateTime.class);
-              AssignmentResponse.Person by = null;
-              if (tickedAt != null) {
-                UUID userId = rs.getObject("ticked_by_user_id", UUID.class);
-                by =
-                    new AssignmentResponse.Person(
-                        rs.getBoolean("still_member") ? userId : null,
-                        rs.getBoolean("still_member")
-                            ? rs.getString("display_name")
-                            : FORMER_MEMBER);
-              }
-              return new AssignmentResponse.StepItem(
-                  rs.getObject("id", UUID.class),
-                  rs.getString("text"),
-                  tickedAt != null,
-                  by,
-                  tickedAt);
-            },
-            occurrenceId,
-            householdId,
-            choreId);
     if (items.isEmpty()) {
       return null;
     }

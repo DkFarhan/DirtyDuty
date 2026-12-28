@@ -92,6 +92,17 @@ public class AwayPeriods {
             day));
   }
 
+  /** As {@link #awayOn(UUID, LocalDate)}, from periods already read. */
+  static Set<UUID> awayOn(List<Period> periods, LocalDate day) {
+    Set<UUID> away = new HashSet<>();
+    for (Period period : periods) {
+      if (period.covers(day)) {
+        away.add(period.userId());
+      }
+    }
+    return away;
+  }
+
   /** The period covering {@code day} for this member, if any. */
   public Period covering(UUID householdId, UUID userId, LocalDate day) {
     return household(householdId).stream()
