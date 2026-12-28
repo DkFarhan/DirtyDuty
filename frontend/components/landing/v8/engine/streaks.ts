@@ -1,5 +1,5 @@
 import { ORBS, orbSentence } from "../content"
-import { clamp, hex, lerp, mix, smooth } from "./maths"
+import { blend, clamp, hex, lerp, mix, smooth } from "./maths"
 import type { Stage } from "./stage"
 
 const CONFETTI = Array.from({ length: 110 }, (_, i) => ({
@@ -79,7 +79,9 @@ export function streaksScene({ G, byId, film, show, goTo, handover, signal }: St
     medalFace.style.transform = `perspective(700px) rotateY(${q * 540}deg)`
 
     const { style } = scene.stage
-    style.background = e < 0.7 ? "transparent" : mix([6, 25, 35], [245, 174, 48], g)
+    const color = blend([6, 25, 35], [245, 174, 48], g)
+    style.background = e < 0.7 ? "transparent" : `rgb(${color})`
+    scene.covers = e < 0.7 ? [] : [{ color, top: 1, bottom: 1 }]
     style.color = mix([247, 247, 240], [58, 36, 4], smooth(g, 0.35, 0.6))
     light.style.background = `radial-gradient(circle at 50% 46%,${colors[1]} 0,transparent ${22 + (44 * (w - 1)) / 51}%)`
     light.style.opacity = String(lerp(0.28, 0.8, (w - 1) / 51) * inn)

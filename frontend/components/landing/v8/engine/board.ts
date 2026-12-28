@@ -1,6 +1,12 @@
 import { NOTES } from "../content"
-import { back, clamp, lerp, smooth } from "./maths"
+import { back, clamp, hex, lerp, smooth } from "./maths"
 import { children, type Stage } from "./stage"
+
+/** The wall's gradient where a phone's screen begins and ends. */
+const WALL = [
+  { color: hex("#fafcfb"), top: 1, bottom: 0 },
+  { color: hex("#f3f7f6"), top: 0, bottom: 1 },
+]
 
 /** 4. The sticky notes fly into the app's Board. */
 export function boardScene({ G, byId, film, phone, show, spot }: Stage) {
@@ -33,7 +39,7 @@ export function boardScene({ G, byId, film, phone, show, spot }: Stage) {
     return y
   }
 
-  film("board", (p, e, x) => {
+  const scene = film("board", (p, e, x) => {
     const { H, m, s, px, py } = G
     phone(picture)
     const y1 = offset(slots[0]) - (m ? 172 : 330)
@@ -122,4 +128,5 @@ export function boardScene({ G, byId, film, phone, show, spot }: Stage) {
       ;(row.firstElementChild as HTMLElement).style.transform = `scale(${o})`
     })
   })
+  scene.covers = WALL
 }

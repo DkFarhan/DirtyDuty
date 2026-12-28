@@ -56,6 +56,57 @@ test("the landing page is accessible at its end too", async ({ page }, testInfo)
   await expectAccessible(page, "landing-end", testInfo)
 })
 
+test("a shared link shows the landing page's picture and its short description", async ({
+  page,
+}) => {
+  await page.goto("/")
+  for (const [image, description] of [
+    ['meta[property="og:image"]', 'meta[property="og:description"]'],
+    ['meta[name="twitter:image"]', 'meta[name="twitter:description"]'],
+  ]) {
+    await expect(page.locator(image)).toHaveAttribute("content", /\/landing\/v8\/share-2\.png$/)
+    await expect(page.locator(description)).toHaveAttribute(
+      "content",
+      "Free chore app for roommates and couples. No app store needed.",
+    )
+  }
+  expect((await page.request.get("/landing/v8/share-2.png")).ok()).toBe(true)
+})
+
+/** The short texts under the titles on phones, and where in their scene they show. */
+const PHONE_TEXTS = [
+  ["board", 0.1, "Post a heads-up, plan the visit, share the shopping list."],
+  ["board", 0.95, "See who has read it."],
+  ["remind", 0.3, "Everyone picks their own voice and quiet hours."],
+  ["wash", 0.96, "Collect thanks, and get the credit even when it wasn’t your job."],
+] as const
+
+for (const { height, shown } of [
+  { height: 695, shown: true },
+  { height: 553, shown: false },
+]) {
+  test(`phones ${height}px high ${shown ? "show" : "leave out"} the texts under the titles`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto("/")
+    for (const [id, share, text] of PHONE_TEXTS) {
+      const scene = page.locator(`#${id}`)
+      await scene.evaluate((el: HTMLElement, q) => {
+        const [into, through] = ["--i", "--c"].map(
+          (name) => +getComputedStyle(el).getPropertyValue(name),
+        )
+        window.scrollTo(0, el.offsetTop + ((into + through * q) * innerHeight) / 100)
+      }, share)
+      const line = scene.getByText(text, { exact: true })
+      // Its title shows either way: the reader is at the right place.
+      await expect(scene.locator(".tx", { has: page.getByText(text) }).locator("h2")).toBeVisible()
+      await expect(line).toBeVisible({ visible: shown })
+    }
+  })
+}
+
 test("a signed-in person always gets the app, never any of the landing page", async ({
   signIn,
 }) => {

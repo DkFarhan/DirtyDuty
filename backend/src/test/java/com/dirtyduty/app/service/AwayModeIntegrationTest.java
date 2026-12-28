@@ -18,6 +18,7 @@ import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.notification.NotificationScheduler;
 import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.progress.ProgressWeeks;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -598,6 +599,7 @@ class AwayModeIntegrationTest {
 
   @Test
   void weekStatsDontCountAwayDaysForTheAwayMemberAndPausedOnesForNobody() {
+    pinMidWeek();
     UUID mine = calendar("Bath", AssignmentStrategy.FIXED, ana, List.of(ana), 1);
     UUID floors = calendar("Floors", AssignmentStrategy.FIXED, ben, List.of(ben), 1);
     UUID kept = occurrenceOn(floors, today);
@@ -736,6 +738,17 @@ class AwayModeIntegrationTest {
     assertThatThrownBy(() -> awayModeService.set(householdId, ana, request, auth(ana)))
         .isInstanceOf(InvalidHouseholdException.class)
         .hasMessage(message);
+  }
+
+  /**
+   * Wednesday noon of this week. A week closes on Monday at noon, so until then the open week is
+   * still last week's, whatever day the calendar shows.
+   */
+  private void pinMidWeek() {
+    today = ProgressWeeks.mondayOf(today).plusDays(2);
+    now = today.atTime(LocalTime.NOON).atOffset(ZoneOffset.UTC);
+    occurrenceService.useClock(Clock.fixed(now.toInstant(), ZoneOffset.UTC));
+    awayModeService.useClock(Clock.fixed(now.toInstant(), ZoneOffset.UTC));
   }
 
   private void away(UUID member, UUID actor, LocalDate from, LocalDate until) {

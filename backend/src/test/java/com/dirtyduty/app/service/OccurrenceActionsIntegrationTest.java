@@ -12,6 +12,8 @@ import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.notification.NotificationScheduler;
 import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.progress.ProgressWeeks;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -76,6 +78,7 @@ class OccurrenceActionsIntegrationTest {
 
   @AfterEach
   void cleanFixtures() {
+    occurrenceService.useClock(null);
     for (UUID householdId : householdIds) {
       jdbc.update(
           """
@@ -372,6 +375,7 @@ class OccurrenceActionsIntegrationTest {
 
   @Test
   void skippedOccurrencesAreLeftOutOfTheWeekTotals() {
+    pinMidWeek();
     UUID choreId = fixedChore("Wipe table", yearlyOn(today), today, home.ana());
     UUID occurrence = occurrenceOn(choreId, today);
     var before = occurrenceService.dashboard(home.householdId(), auth(home.ana())).weekSummary();
@@ -691,6 +695,16 @@ class OccurrenceActionsIntegrationTest {
 
   private AssignmentResponse view(UUID occurrence, UUID viewer) {
     return occurrenceService.occurrence(home.householdId(), occurrence, auth(viewer));
+  }
+
+  /**
+   * Wednesday noon of this week. A week closes on Monday at noon, so until then the open week is
+   * still last week's, whatever day the calendar shows.
+   */
+  private void pinMidWeek() {
+    today = ProgressWeeks.mondayOf(today).plusDays(2);
+    occurrenceService.useClock(
+        Clock.fixed(today.atTime(LocalTime.NOON).toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
   }
 
   private UUID fixedChore(String title, String rule, LocalDate startsOn, UUID assignee) {

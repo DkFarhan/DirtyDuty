@@ -1,5 +1,5 @@
 import { MEDIA } from "../content"
-import { clamp, lerp, mix, smooth } from "./maths"
+import { blend, clamp, lerp, smooth } from "./maths"
 import type { Rect, Stage } from "./stage"
 
 /** The sponge's way over the plate (1000 x 1000), row by row. */
@@ -98,10 +98,11 @@ export function dishesScene({ G, byId, root, scenes, film, box, show, handover, 
     const q = clamp((p - 0.02) / 0.56)
     const day = smooth(p, 0.4, 0.58)
     const night = smooth(p, 0.68, 0.78)
-    stage.style.background =
+    const color =
       night > 0
-        ? mix([118, 233, 222], [6, 25, 35], night)
-        : mix([255, 201, 60], [118, 233, 222], day)
+        ? blend([118, 233, 222], [6, 25, 35], night)
+        : blend([255, 201, 60], [118, 233, 222], day)
+    stage.style.background = `rgb(${color})`
     if (e < 1) {
       const last = handover.lastCard()
       if (last?.width) card = [last.left, last.top, last.width, last.height]
@@ -115,10 +116,19 @@ export function dishesScene({ G, byId, root, scenes, film, box, show, handover, 
         lerp(r[3], V, o),
         lerp(24, 0, o),
       )
-      stage.style.opacity = String(smooth(e, 0.02, 0.16))
+      const opacity = smooth(e, 0.02, 0.16)
+      stage.style.opacity = String(opacity)
+      scene.covers = [
+        {
+          color,
+          top: lerp(r[1], 0, o) < 4 ? opacity : 0,
+          bottom: lerp(r[1] + r[3], V, o) > innerHeight - 4 ? opacity : 0,
+        },
+      ]
     } else {
       stage.style.clipPath = "none"
       stage.style.opacity = "1"
+      scene.covers = [{ color, top: 1, bottom: 1 }]
     }
 
     const X0 = m ? W / 2 : l + w1 + (W > 1000 ? 10 : 14)

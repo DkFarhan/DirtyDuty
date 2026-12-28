@@ -1,6 +1,28 @@
 import { CHAT } from "../content"
-import { back, clamp, lerp, mix, smooth } from "./maths"
+import { back, blend, clamp, hex, lerp, mix, smooth } from "./maths"
 import { children, type Stage } from "./stage"
+
+const LIME = hex("#c4f94b")
+const NIGHT = hex("#061923")
+/** The gradient of #dawn; before its first colour here it fades in from see-through. */
+const DAWN = (
+  [
+    [0.13, "#07303f"],
+    [0.26, "#0b5a78"],
+    [0.38, "#19a0ab"],
+    [0.5, "#6fe0d2"],
+    [0.6, "#d6fbf1"],
+    [0.66, "#f6fffd"],
+  ] as const
+).map(([at, color]) => ({ at, color: hex(color) }))
+
+const dawnAt = (share: number) => {
+  const i = DAWN.findIndex((stop) => stop.at >= share)
+  // Before the first colour or after the last.
+  if (i < 1) return DAWN.at(i)!.color
+  const [from, to] = [DAWN[i - 1], DAWN[i]]
+  return blend(from.color, to.color, (share - from.at) / (to.at - from.at))
+}
 
 /** 1. The group chat piles up, gets sucked away, and one reminder is left. */
 export function chatScene({ G, byId, film, show, handover }: Stage) {
@@ -25,7 +47,7 @@ export function chatScene({ G, byId, film, show, handover }: Stage) {
     const g = smooth(p, 0.6, 0.72)
     const n = smooth(p, 0.65, 0.72)
     const shake = smooth(p, 0.34, 0.56) * (1 - g)
-    scene.stage.style.background = mix([196, 249, 75], [6, 25, 35], n)
+    scene.stage.style.background = mix(LIME, NIGHT, n)
     show(one, 1 - smooth(p, 0.44, 0.56), `rotate(${Math.sin(T * 22) * shake * 0.5}deg)`)
 
     bubbles.forEach((el, i) => {
@@ -88,7 +110,15 @@ export function chatScene({ G, byId, film, show, handover }: Stage) {
       smooth(p, 0.69, 0.82) * 0.95 * (1 - smooth(dw, 0, 0.4)),
       `translateY(-50%) scale(${0.7 + 0.3 * smooth(p, 0.69, 1)}) rotate(${Math.sin(T * 0.4) * 5}deg)`,
     )
-    dawn.style.transform = `translateY(${-dw * (2.7 * H + G.V - H)}px)`
+    const risen = dw * (2.7 * H + G.V - H)
+    dawn.style.transform = `translateY(${-risen}px)`
+    const [above, below] = [0, innerHeight].map((y) => (y + risen - G.V) / (2.7 * H))
+    const fadeIn = (share: number) => clamp(share / DAWN[0].at)
+    scene.covers = [
+      { color: blend(LIME, NIGHT, n), top: 1, bottom: 1 },
+      { color: dawnAt(above), top: fadeIn(above), bottom: 0 },
+      { color: dawnAt(below), top: 0, bottom: fadeIn(below) },
+    ]
     cue.style.opacity = String(1 - smooth(p, 0.01, 0.04))
   })
 }

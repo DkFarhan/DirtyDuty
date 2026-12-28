@@ -1,6 +1,8 @@
 import { MEDIA } from "../content"
-import { lerp, smooth } from "./maths"
+import { hex, lerp, smooth } from "./maths"
 import type { Stage } from "./stage"
+
+const BACKDROP = hex("#04111a")
 
 /** 2. The product film grows out of the notification. Returns what loads the right version of it. */
 export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage) {
@@ -59,7 +61,7 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
   const area = ([w, h]: [number, number]) => w * h
 
   const scene = film("vid", (_p, e, x) => {
-    const { W, H } = G
+    const { W, H, V } = G
     const wide = fit(16 / 9)
     const tall = fit(portrait())
     const [vw, vh] = area(wide) >= area(tall) ? wide : tall
@@ -72,12 +74,14 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
       style.height = vh + "px"
     }
     button.style.right = vx + 18 + "px"
-    button.style.bottom = H - vy - vh + 18 + "px"
+    button.style.bottom = V - vy - vh + 18 + "px"
 
     const q = smooth(e, 0.12, 1)
     const r = handover.push ?? [W * 0.3, H * 0.7, W * 0.4, 80]
     box(frame, lerp(r[0], vx, q), lerp(r[1], vy, q), lerp(r[2], vw, q), lerp(r[3], vh, q), 26)
-    backdrop.style.opacity = String(smooth(e, 0.45, 1) * (1 - smooth(x, 0.02, 0.4)))
+    const shade = smooth(e, 0.45, 1) * (1 - smooth(x, 0.02, 0.4))
+    backdrop.style.opacity = String(shade)
+    scene.covers = [{ color: BACKDROP, top: shade, bottom: shade }]
     frame.style.opacity = String(smooth(e, 0.05, 0.2))
     frame.style.transform = x
       ? `translate3d(0,${-smooth(x, 0.1, 1) * H * 1.15}px,0) scale(${1 - smooth(x, 0, 0.6) * 0.42}) rotate(${-smooth(x, 0, 1) * 7}deg)`

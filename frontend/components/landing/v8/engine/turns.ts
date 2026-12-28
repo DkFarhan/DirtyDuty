@@ -1,6 +1,10 @@
-import { NOTES } from "../content"
-import { clamp, lerp, smooth } from "./maths"
+import { NOTES, TURNS } from "../content"
+import { clamp, hex, lerp, smooth } from "./maths"
 import { children, type Stage } from "./stage"
+
+const PAPER = hex("#f6fffd")
+const LIME = hex("#c4f94b")
+const COLORS = TURNS.map((turn) => hex(turn.background))
 
 /** 3. Everyone gets a turn; at the end the lime screen shrinks into a sticky note. */
 export function turnsScene({ G, byId, film, spot }: Stage) {
@@ -14,7 +18,7 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
   const lime = byId("lime")
   const limeText = lime.firstElementChild as HTMLElement
 
-  film("take", (p, e, x, T) => {
+  const scene = film("take", (p, e, x, T) => {
     const { W, H, V, m } = G
     const f = clamp(p / 0.97) * 5 - 1
     const cx = W / 2
@@ -28,11 +32,16 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
     for (const el of [backdrop, intro, panels, objects]) {
       el.style.visibility = gone ? "hidden" : "visible"
     }
+    scene.covers = gone ? [] : [{ color: PAPER, top: 1, bottom: 1 }]
     turns.forEach((el, i) => {
       const t = smooth(f, i - 0.6, i - 0.12)
       const covered = turns[i + 1] && smooth(f, i + 0.4, i + 0.88) >= 1
       el.style.visibility = gone || t <= 0 || covered ? "hidden" : "visible"
       el.style.clipPath = t < 1 ? `circle(${t * R}px at ${cx}px ${cy}px)` : "none"
+      // The circle has reached an edge once it fills half its width.
+      const reaches = (distance: number) => +(t > 0 && t * R >= Math.hypot(W / 4, distance))
+      if (!gone)
+        scene.covers.push({ color: COLORS[i], top: reaches(cy), bottom: reaches(innerHeight - cy) })
     })
 
     const r = Math.round(f)
@@ -48,10 +57,29 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
     const [tx, ty, scale] = spot(2)
     const z = 196 * scale
     lime.style.display = x > 0 ? "block" : "none"
-    lime.style.opacity = String(smooth(x, 0, 0.22))
-    lime.style.width = lerp(W, z, q) + "px"
-    lime.style.height = lerp(V, z, q) + "px"
-    lime.style.transform = `translate3d(${lerp(0, tx, q)}px,${lerp(0, ty, q) - Math.sin(q * Math.PI) * H * 0.08}px,0) rotate(${(m ? -7 : NOTES[2].tilt) * q + Math.sin(q * Math.PI) * -9}deg)`
+    const cover = smooth(x, 0, 0.22)
+    lime.style.opacity = String(cover)
+    const width = lerp(W, z, q)
+    const height = lerp(V, z, q)
+    const left = lerp(0, tx, q)
+    const top = lerp(0, ty, q) - Math.sin(q * Math.PI) * H * 0.08
+    const turn = (m ? -7 : NOTES[2].tilt) * q + Math.sin(q * Math.PI) * -9
+    /** Whether the turned sheet still covers the middle of the screen at height {@link y}. */
+    const covers = (y: number) => {
+      const angle = (turn * Math.PI) / 180
+      const [dx, dy] = [cx - left, y - top]
+      const across = dx * Math.cos(angle) + dy * Math.sin(angle)
+      const down = dy * Math.cos(angle) - dx * Math.sin(angle)
+      return across >= 0 && across <= width && down >= 0 && down <= height
+    }
+    scene.covers.push({
+      color: LIME,
+      top: covers(2) ? cover : 0,
+      bottom: covers(innerHeight - 2) ? cover : 0,
+    })
+    lime.style.width = width + "px"
+    lime.style.height = height + "px"
+    lime.style.transform = `translate3d(${left}px,${top}px,0) rotate(${turn}deg)`
     lime.style.boxShadow = q > 0 ? "0 14px 20px -7px rgba(40,55,57,.42)" : "none"
     limeText.style.opacity = String(smooth(x, 0.62, 0.9))
     limeText.style.transform = `scale(${scale})`

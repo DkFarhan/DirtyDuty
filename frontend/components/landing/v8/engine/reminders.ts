@@ -1,7 +1,8 @@
 import { MEDIA, REMINDER_STYLES, type Reminder } from "../content"
-import { smooth } from "./maths"
+import { hex, smooth } from "./maths"
 import { children, type Stage } from "./stage"
 
+const PAPER = hex("#f6fffd")
 const HOURS = ["6:00", "7:00", "8:30", "10:00"]
 
 function element(tag: string, text: string) {
@@ -19,6 +20,9 @@ export function remindersScene({ G, byId, film, phone, show, handover, signal }:
   const stack = byId("stack")
   const clock = byId("clk")
   const tones = byId("tones")
+  // As high as what Safari's bottom bar covers now: the buttons stand that much higher.
+  const bar = byId("bv")
+  let covered = 0
   const buttons = children(tones)
   const walls = children(byId("walls"))
   const backdrop = byId("rbg")
@@ -123,13 +127,18 @@ export function remindersScene({ G, byId, film, phone, show, handover, signal }:
 
   const scene = film("remind", (p, e, x) => {
     phone(picture)
-    backdrop.style.opacity = String(smooth(e, 0, 0.55))
+    const paper = smooth(e, 0, 0.55)
+    backdrop.style.opacity = String(paper)
+    scene.covers = [{ color: PAPER, top: paper, bottom: paper }]
+    if (bar.offsetHeight !== covered) relayOut()
     picture.style.opacity = String(smooth(e, 0.22, 0.42))
     dark.style.opacity = String(1 - smooth(e, 0.5, 0.8))
     const t = smooth(e, 0.5, 0.95)
     show(text, t * (1 - smooth(x, 0.25, 0.6)), `translateY(${(1 - t) * 26}px)`)
-    // While the buttons are fully shown, the phone ends behind them: nothing below them can peek out.
-    const cut = G.m && t >= 1 && x <= 0.25 ? 862 - (tones.offsetTop + 28 - G.py) / G.s : 0
+    // While the buttons are fully shown, the phone ends behind them: nothing below them can peek
+    // out. Measured on screen, as they glide when Safari's bar changes.
+    const top = () => tones.getBoundingClientRect().top - scene.stage.getBoundingClientRect().top
+    const cut = G.m && t >= 1 && x <= 0.25 ? 862 - (top() + 28 - G.py) / G.s : 0
     picture.style.clipPath = cut > 0 ? `inset(-200px -200px ${cut}px -200px)` : "none"
     if (byHand) return
     const wanted = e < 0.8 ? -1 : p < 0.27 ? 0 : p < 0.52 ? 1 : p < 0.77 ? 2 : 3
@@ -148,11 +157,13 @@ export function remindersScene({ G, byId, film, phone, show, handover, signal }:
     pick(funny.name)
   }
 
-  return function relayOut() {
-    // On phones the newest card sits just above the buttons.
+  function relayOut() {
+    covered = bar.offsetHeight
+    // On phones the newest card sits just above where the buttons come to rest.
     stack.style.bottom = G.m
-      ? Math.max(84, 844 - (tones.offsetTop - 10 - G.py) / G.s + 12) + "px"
+      ? Math.max(84, 844 - (tones.offsetTop - covered - 10 - G.py) / G.s + 12) + "px"
       : "84px"
     layOut()
   }
+  return relayOut
 }
