@@ -927,7 +927,8 @@
     #f6fffd 66%
   );
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   /* It ends where the browser's bars may start: its last colour goes on behind them. */
   .lp #dawn {
     box-shadow: 0 var(--d) #f6fffd;
@@ -956,7 +957,8 @@
 .lp .mb {
   display: none;
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .mb {
     display: inline;
   }
@@ -1022,7 +1024,8 @@
   object-fit: contain;
   filter: drop-shadow(0 30px 24px rgba(0, 0, 0, 0.28));
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .pn h3 {
     font-size: 33vw;
     white-space: normal;
@@ -1643,7 +1646,8 @@
 .lp #end {
   z-index: 30;
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .tx {
     text-align: center;
   }
@@ -1784,7 +1788,7 @@
   bottom: var(--d);
 }
 @media (max-width: 760px) and (max-height: 800px) and (orientation: portrait),
-  (max-width: 760px) and (max-height: 800px) and (min-height: 501px) {
+  (max-width: 760px) and (max-height: 800px) and (min-height: 500.02px) {
   .lp #one .ask {
     font-size: 31vw;
   }
@@ -1821,7 +1825,8 @@
 .lp #rank .belt {
   align-items: flex-start;
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #rank .tg {
     height: 66px;
   }
@@ -1845,7 +1850,8 @@
   background: linear-gradient(#061923 82%, rgba(6, 25, 35, 0));
   opacity: var(--sbo, 0);
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .nav {
     padding-left: 14px;
   }
@@ -1877,13 +1883,14 @@
 .lp #ohd h2 span {
   white-space: nowrap;
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #ohd h2 {
     line-height: 1.03;
   }
 }
-@media (min-width: 761px) and (min-height: 501px) and (max-height: 780px),
-  (min-width: 1001px) and (max-height: 780px) {
+@media (min-width: 761px) and (min-height: 500.02px) and (max-height: 780px),
+  (min-width: 1000.02px) and (max-height: 780px) {
   .lp #one {
     padding-top: 62px;
   }
@@ -1900,7 +1907,8 @@
     bottom: calc(12px + var(--d));
   }
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #board .tx h2 {
     font-size: 13.1vw;
   }
@@ -1909,7 +1917,7 @@
   }
 }
 /* v7: a bigger notification */
-@media (min-width: 761px) and (min-height: 501px), (min-width: 1001px) {
+@media (min-width: 761px) and (min-height: 500.02px), (min-width: 1000.02px) {
   .lp #push {
     width: min(88vw, 650px);
     grid-template-columns: 62px minmax(0, 1fr) auto;
@@ -1932,7 +1940,8 @@
     font-size: 21px;
   }
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #push b {
     font-size: 17px;
   }
@@ -1946,7 +1955,8 @@
 }
 
 /* v8: phones only */
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #board {
     --c: 180 !important;
   }
@@ -2175,7 +2185,8 @@
 .lp #vid:not(.near) #gr {
   background: none;
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .tones .wide {
     display: none;
   }
@@ -2207,7 +2218,8 @@
 .lp .short {
   display: none;
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .long {
     display: none;
   }
@@ -2233,7 +2245,7 @@
   display: none;
 }
 @media (max-width: 760px) and (orientation: portrait),
-  (max-width: 760px) and (min-height: 501px),
+  (max-width: 760px) and (min-height: 500.02px),
   (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
   .lp .edge {
     display: block;

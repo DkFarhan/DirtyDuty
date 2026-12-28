@@ -177,6 +177,11 @@ export function startLanding(root: HTMLElement) {
     { signal },
   )
   window.addEventListener("load", refit, { signal })
+  // An opened answer makes the page longer ("toggle" doesn't bubble).
+  questions.addEventListener("toggle", () => (lastY = page.scrollHeight - innerHeight), {
+    capture: true,
+    signal,
+  })
   // Texts are measured: once more with every font that arrives.
   document.fonts.addEventListener("loadingdone", refit, { signal })
   frame = requestAnimationFrame(loop)
