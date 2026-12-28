@@ -178,7 +178,7 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/login")
                     .permitAll()
-                    .requestMatchers(HttpMethod.GET, "/api/auth/me")
+                    .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/auth/session")
                     .authenticated()
                     .requestMatchers(HttpMethod.POST, "/api/auth/logout")
                     .authenticated()

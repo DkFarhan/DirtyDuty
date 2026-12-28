@@ -71,6 +71,7 @@ public class EmailVerificationFilter extends OncePerRequestFilter {
   private boolean isVerificationEndpoint(HttpServletRequest request) {
     String uri = RequestPaths.of(request);
     if (uri.equals("/api/auth/me")
+        || uri.equals("/api/auth/session")
         || uri.equals("/api/auth/logout")
         || uri.equals("/api/auth/csrf")
         || uri.equals("/api/auth/providers")

@@ -52,17 +52,20 @@ describe('what "/" shows', () => {
   )
 
   it.each([
-    [200, "app"],
+    [204, "app"],
     [401, "landing"],
+    // A backend without this endpoint yet: signed in, and signed in with an unverified email.
+    [404, "app"],
+    [403, "app"],
     [500, "app"],
   ])("follows the backend's answer to a session: %i is the %s", async (status, expected) => {
-    backend.mockResolvedValue(new Response("{}", { status }))
+    backend.mockResolvedValue(new Response(null, { status }))
     const { page, response } = await open("/?utm_source=poster", `theme=dark; ${session}; other=1`)
 
     expect(page).toBe(expected)
     expect(response.headers.get("Cache-Control")).toBe("private, no-store")
     expect(backend).toHaveBeenCalledExactlyOnceWith(
-      `${BACKEND}/api/auth/me`,
+      `${BACKEND}/api/auth/session`,
       expect.objectContaining({ headers: { Cookie: session } }),
     )
   })
@@ -81,7 +84,9 @@ describe('what "/" shows', () => {
 
   it("passes a renewed cookie on to the browser", async () => {
     const renewed = `${session}; Path=/; HttpOnly`
-    backend.mockResolvedValue(new Response("{}", { headers: { "Set-Cookie": renewed } }))
+    backend.mockResolvedValue(
+      new Response(null, { status: 204, headers: { "Set-Cookie": renewed } }),
+    )
     expect((await open("/", session)).response.headers.getSetCookie()).toEqual([renewed])
   })
 

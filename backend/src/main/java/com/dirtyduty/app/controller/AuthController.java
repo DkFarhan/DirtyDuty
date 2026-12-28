@@ -426,6 +426,15 @@ public class AuthController {
     return loginResponse(user);
   }
 
+  /**
+   * Whether anyone is signed in, for a server deciding what "/" shows: 204, or the same 401 as
+   * {@link #me} from the filters. Unlike {@link #me} it isn't an app load, so it records nothing.
+   */
+  @GetMapping("/session")
+  public ResponseEntity<Void> session() {
+    return ResponseEntity.noContent().build();
+  }
+
   static final String ACTIVE_DAY_ATTRIBUTE = "dd.productEvents.activeDay";
 
   /**
