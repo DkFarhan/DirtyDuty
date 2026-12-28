@@ -130,7 +130,7 @@ public class ChoreStepService {
             LEFT JOIN household_memberships m
               ON m.user_id=t.ticked_by_user_id AND m.household_id=a.household_id
                  AND m.status='ACTIVE'
-            WHERE a.id IN (SELECT unnest(CAST(? AS uuid[]))) AND a.status IN ('PENDING','SUBMITTED')
+            WHERE a.id IN (SELECT unnest(CAST(? AS uuid[])))
             ORDER BY s.position
             """,
         rs -> {

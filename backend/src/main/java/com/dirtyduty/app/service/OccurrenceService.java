@@ -5001,13 +5001,7 @@ public class OccurrenceService {
     if (ids.isEmpty()) {
       return Map.of();
     }
-    Batch batch =
-        new Batch(
-            assigneesOf(ids),
-            choreRequests.openFor(ids),
-            choreSteps.itemsFor(ids),
-            creditedPeople(ids),
-            new java.util.HashMap<>());
+    Batch[] batch = new Batch[1];
     Map<UUID, AssignmentResponse> responses = new java.util.HashMap<>();
     jdbc.query(
         """
@@ -5076,7 +5070,18 @@ public class OccurrenceService {
                 WHERE a.id IN (SELECT unnest(CAST(? AS uuid[])))
                 """,
         rs -> {
-          AssignmentResponse response = mapAssignment(rs, viewerId, batch);
+          if (batch[0] == null) {
+            // After the occurrences themselves: one completed in between must not come back as
+            // done with the credits it had before.
+            batch[0] =
+                new Batch(
+                    assigneesOf(ids),
+                    choreRequests.openFor(ids),
+                    choreSteps.itemsFor(ids),
+                    creditedPeople(ids),
+                    new java.util.HashMap<>());
+          }
+          AssignmentResponse response = mapAssignment(rs, viewerId, batch[0]);
           responses.put(response.id(), response);
         },
         OffsetDateTime.now(clock),

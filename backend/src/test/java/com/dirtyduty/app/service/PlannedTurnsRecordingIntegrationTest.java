@@ -258,11 +258,14 @@ class PlannedTurnsRecordingIntegrationTest {
                         " ",
                         jdbc.queryForList(
                             """
-                                SELECT at || ' x' || COUNT(*) FROM (
-                                    SELECT COALESCE(to_char(due_at AT TIME ZONE 'UTC', 'HH24:MI'),
-                                                    'never') AS at
+                                SELECT at || '=' || string_agg(day, ',' ORDER BY planned_for) FROM (
+                                    SELECT COALESCE(to_char(
+                                               (due_at AT TIME ZONE 'UTC') - planned_for::timestamp,
+                                               'FMDD"d"HH24:MI'), 'never') AS at,
+                                           EXTRACT(DAY FROM planned_for)::int::text AS day,
+                                           planned_for
                                     FROM chore_assignments WHERE chore_id=? AND status='PENDING') d
-                                GROUP BY at ORDER BY at
+                                GROUP BY at ORDER BY MIN(planned_for), at
                                 """,
                             String.class,
                             chore)))
