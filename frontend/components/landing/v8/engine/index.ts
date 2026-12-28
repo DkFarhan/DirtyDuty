@@ -25,7 +25,7 @@ export function startLanding(root: HTMLElement) {
   const controller = new AbortController()
   const { signal } = controller
   const stage = createStage(root, signal)
-  const { G, byId, calm, scenes, measure, goTo } = stage
+  const { G, byId, calm, scenes, measure, follow, goTo } = stage
 
   chatScene(stage)
   const loadFilm = filmScene(stage)
@@ -59,7 +59,7 @@ export function startLanding(root: HTMLElement) {
   const waiting = new Set([...scenes.map((scene) => scene.el), end])
   const loadPictures = () => {
     for (const section of waiting) {
-      if (Y <= section.offsetTop - G.H * PICTURES_AHEAD) continue
+      if (Y <= section.offsetTop - G.U * PICTURES_AHEAD) continue
       waiting.delete(section)
       section.classList.add("near")
       if (section.id === "wash") loadMess()
@@ -76,19 +76,23 @@ export function startLanding(root: HTMLElement) {
       frame = requestAnimationFrame(loop)
       return
     }
+    if (follow()) relayOut()
     const y = window.scrollY
     const step = Math.abs(y - Y)
-    Y = calm.matches || step < 0.4 || step > G.H * 3 ? y : lerp(Y, y, 0.14)
+    Y = calm.matches || step < 0.4 || step > G.U * 3 ? y : lerp(Y, y, 0.14)
     const T = calm.matches ? 0 : (now - started) / 1000
 
+    // How long a stage is still seen after its scene, in hundredths of a screen of scrolling. On its
+    // side a phone's stage is much higher than one of those, and the end uncovers the last one.
+    const leaving = G.f ? (G.V / G.U) * 100 : 100
     scenes.forEach((scene, j) => {
-      const at = (value: number) => ((value - scene.top) / G.H) * 100
+      const at = (value: number) => ((value - scene.top) / G.U) * 100
       const s = at(Y)
       const r = Math.min(s, at(y))
       const length = scene.i + scene.c + scene.o
       const on =
         (j === 0 || r > 0) &&
-        Math.max(0, at(y)) < length + 100 &&
+        Math.max(0, at(y)) < length + leaving &&
         !(scene.el.id === "take" && s >= length)
       if (on !== scene.on) {
         scene.on = on
@@ -108,7 +112,7 @@ export function startLanding(root: HTMLElement) {
 
     if (y > 0) {
       if (waiting.size) loadPictures()
-      if (!filmLoaded && Y > scenes[1].top - G.H * FILM_AHEAD) {
+      if (!filmLoaded && Y > scenes[1].top - G.U * FILM_AHEAD) {
         filmLoaded = true
         loadFilm()
       }
@@ -129,7 +133,7 @@ export function startLanding(root: HTMLElement) {
         `translate(${-left * 110} ${left * 70}) rotate(${-left * 38} 130 140)`,
       )
     }
-    header.classList.toggle("sc", y > G.H * 0.55)
+    header.classList.toggle("sc", y > G.U * 0.55)
     frame = requestAnimationFrame(loop)
   }
 
@@ -141,11 +145,11 @@ export function startLanding(root: HTMLElement) {
     }
     const scene = scenes.findLast(({ top }) => top <= Y) ?? scenes[0]
     const { i, c } = scene
-    const s = ((Y - scene.top) / G.H) * 100
+    const s = ((Y - scene.top) / G.U) * 100
     return () => {
       // The way through a scene can be longer in one layout than in the other (the Board).
       const through = clamp((s - i) / c) * (scene.c - c)
-      return scene.top + ((s + through) * G.H) / 100
+      return scene.top + ((s + through) * G.U) / 100
     }
   }
   const refit = () => {

@@ -140,6 +140,21 @@ test("a phone held sideways: on the Board nothing covers the text or the phone p
   }
 })
 
+test("a phone held sideways: the whole Pause button is inside the film", async ({ page }) => {
+  await page.setViewportSize({ width: 734, height: 315 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/")
+  await scrollInto(page, "vid", 0.5)
+  // With reduced motion the film waits, so the button says "Play".
+  await expect(page.locator("#vb")).toBeInViewport({ ratio: 1 })
+  const film = (await page.locator("#mv").boundingBox())!
+  const button = (await page.locator("#vb").boundingBox())!
+  expect(button.x).toBeGreaterThanOrEqual(film.x)
+  expect(button.y).toBeGreaterThanOrEqual(film.y)
+  expect(button.x + button.width).toBeLessThanOrEqual(film.x + film.width)
+  expect(button.y + button.height).toBeLessThanOrEqual(film.y + film.height)
+})
+
 test("turning the phone keeps the reader at the same place", async ({ page }) => {
   const upright = { width: 393, height: 740 }
   await page.setViewportSize(upright)

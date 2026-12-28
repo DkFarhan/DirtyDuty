@@ -142,11 +142,11 @@ export function dishesScene({
       scene.covers = [{ color, top: 1, bottom: 1 }]
     }
 
-    const X0 = byLayout(W - l - H * 0.92, W / 2, l + w1 + (W > 1000 ? 10 : 14))
+    const X0 = byLayout(W - l - G.dish, W / 2, l + w1 + (W > 1000 ? 10 : 14))
     const top = m ? 76 + t1.offsetHeight + 20 : 0
     // Never below 0 (a phone on its side): the canvas throws on a negative radius.
     const big = byLayout(
-      H * 0.92,
+      G.dish,
       Math.max(0, Math.min(W * 0.94, H - top - 26)),
       Math.min(H * 1.14, (W - X0) * 1.38),
     )

@@ -100,12 +100,14 @@ export function chatScene({ G, byId, film, byLayout, show, handover }: Stage) {
 
     const o = back(clamp((p - 0.685) / 0.07))
     const text = two.lastElementChild as HTMLElement
+    const under = Math.max(
+      H * (m ? 0.66 : 0.71) - push.offsetHeight / 2,
+      text.offsetTop + text.offsetHeight + (G.f ? 16 : 24),
+    )
     const place = (handover.push = [
       W / 2 - push.offsetWidth / 2,
-      Math.max(
-        H * (m ? 0.66 : 0.71) - push.offsetHeight / 2,
-        text.offsetTop + text.offsetHeight + (G.f ? 16 : 24),
-      ),
+      // On a small phone on its side it moves closer to the text rather than below the screen.
+      G.f ? Math.min(under, H - push.offsetHeight - 6) : under,
       push.offsetWidth,
       push.offsetHeight,
     ])
@@ -124,9 +126,9 @@ export function chatScene({ G, byId, film, byLayout, show, handover }: Stage) {
       smooth(p, 0.69, 0.82) * 0.95 * (1 - smooth(dw, 0, 0.4)),
       `translateY(-50%) scale(${0.7 + 0.3 * smooth(p, 0.69, 1)}) rotate(${Math.sin(T * 0.4) * 5}deg)`,
     )
-    const risen = dw * (2.7 * H + G.V - H)
+    const risen = dw * (2.7 * G.U + G.V - G.U)
     dawn.style.transform = `translateY(${-risen}px)`
-    const [above, below] = [0, innerHeight].map((y) => (y + risen - G.V) / (2.7 * H))
+    const [above, below] = [0, innerHeight].map((y) => (y + risen - G.V) / (2.7 * G.U))
     const fadeIn = (share: number) => clamp(share / DAWN[0].at)
     scene.covers = [
       { color: blend(LIME, NIGHT, n), top: 1, bottom: 1 },

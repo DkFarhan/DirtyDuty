@@ -2255,11 +2255,18 @@
   }
 }
 
-/* Phones on their side */
+/* Phones on their side. --h: the visible height (engine/stage.ts), as the browser's bars come and go. */
 .lp #dv {
   padding-left: max(env(safe-area-inset-left), env(safe-area-inset-right));
 }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .lp {
+    --low: calc(100 * var(--lv) - var(--h, 100 * var(--sv)));
+  }
+  /* As on upright phones: its last colour goes on where the browser's bars were. */
+  .lp #dawn {
+    box-shadow: 0 var(--d) #f6fffd;
+  }
   .lp .mb,
   .lp .short {
     display: inline;
@@ -2305,7 +2312,7 @@
   .lp #ohd h2,
   .lp #wt h2,
   .lp #intro h2 {
-    font-size: clamp(36px, calc(var(--tw) * 0.147), 60px) !important;
+    font-size: min(calc(var(--tw) * 0.147), calc(var(--h) * 0.15), 60px) !important;
     line-height: 0.98;
     white-space: nowrap;
     text-wrap: nowrap;
@@ -2326,7 +2333,7 @@
   .lp #one {
     display: block;
     justify-items: start;
-    padding: 66px 0 0 var(--l);
+    padding: calc(var(--h) * 0.21) 0 0 var(--l);
     text-align: left;
   }
   .lp #one .ask,
@@ -2335,11 +2342,11 @@
     width: max-content;
   }
   .lp #one .ask {
-    font-size: min(calc(24 * var(--sv)), 10vw);
+    font-size: min(calc(var(--h) * 0.23), 10vw);
   }
   .lp #one p {
     font-size: min(16px, 2.2vw);
-    margin: 13px 0 14px;
+    margin: calc(var(--h) * 0.038) 0 calc(var(--h) * 0.044);
   }
   .lp #one .btn {
     min-height: 46px;
@@ -2358,7 +2365,7 @@
     padding-top: 64px;
   }
   .lp #two h2 {
-    font-size: min(12vw, 26.5svh);
+    font-size: min(12vw, calc(var(--h) * 0.265));
   }
   .lp #two .mb {
     display: none;
@@ -2389,7 +2396,7 @@
     top: 94px;
     text-align: left;
     transform: none;
-    font-size: min(34svh, 14.5vw);
+    font-size: min(calc(var(--h) * 0.34), 14.5vw);
   }
   .lp .pn p {
     left: var(--l);
@@ -2402,7 +2409,7 @@
     top: 67px !important;
   }
   .lp #board .tx h2 {
-    font-size: min(calc(var(--tw) * 0.13), 13.8svh) !important;
+    font-size: min(calc(var(--tw) * 0.13), calc(var(--h) * 0.138)) !important;
   }
   .lp #board .tx p {
     max-width: none;
@@ -2457,7 +2464,7 @@
     width: var(--w1);
   }
   .lp #t1 .h {
-    font-size: min(36svh, calc(var(--w1) * 0.272));
+    font-size: min(calc(var(--h) * 0.36), calc(var(--w1) * 0.272));
     white-space: nowrap;
   }
   .lp #t1 .h br {
@@ -2480,15 +2487,15 @@
     left: var(--l);
     right: auto;
     width: calc(var(--tw) - 20px);
-    bottom: calc(8px + var(--d));
+    bottom: calc(8px + var(--low));
     padding: 0;
     text-align: left;
   }
   .lp #orbs .hd h2 {
-    font-size: min(calc(var(--tw) * 0.13), 13.8svh) !important;
+    font-size: min(calc(var(--tw) * 0.13), calc(var(--h) * 0.138)) !important;
   }
   .lp #oname {
-    font-size: min(34px, 9.8svh);
+    font-size: min(38px, calc(var(--h) * 0.098));
   }
   .lp #oweeks {
     margin: 3px 0 0;
@@ -2512,7 +2519,7 @@
     width: calc(100vw * 0.56 - var(--l) - 24px);
   }
   .lp #rank .belt {
-    bottom: calc(10px + var(--d));
+    bottom: calc(10px + var(--low));
     gap: 18px;
     align-items: center;
   }
@@ -2598,5 +2605,10 @@
   }
   .lp footer {
     padding: 40px 0 20px;
+  }
+  .lp.low #b2 p,
+  .lp.low #rank .tx p,
+  .lp.low #oweeks {
+    display: none;
   }
 }

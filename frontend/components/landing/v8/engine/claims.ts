@@ -49,7 +49,7 @@ export function claimsScene({ G, byId, film, byLayout, show }: Stage) {
       show(
         claim,
         (i ? clamp(en * 2) : clamp(hit0 * 4)) * (1 - ex),
-        `translate3d(${mid - w / 2 + (m || flat ? 0 : side * W * 0.06) + shake}px,${byLayout(H * 0.29, Math.max(H * 0.445, 192 + h / 2), H * 0.5) - h / 2 - ex * H * 0.25 + (1 - en) * 50 - drop * H * 0.3}px,0) rotate(${side * -2.5 - drop * 14}deg) scale(${i ? 0.7 + 0.3 * en : lerp(2.6, 1, h2)})`,
+        `translate3d(${mid - w / 2 + (m || flat ? 0 : side * W * 0.06) + shake}px,${byLayout(H * 0.28, Math.max(H * 0.445, 192 + h / 2), H * 0.5) - h / 2 - ex * H * 0.25 + (1 - en) * 50 - drop * H * 0.3}px,0) rotate(${side * -2.5 - drop * 14}deg) scale(${i ? 0.7 + 0.3 * en : lerp(2.6, 1, h2)})`,
       )
       ;(claim.lastElementChild as HTMLElement).style.backgroundSize =
         `${smooth(u, 0.42, 0.56) * 100}% .1em`
@@ -57,7 +57,7 @@ export function claimsScene({ G, byId, film, byLayout, show }: Stage) {
       show(
         fact,
         clamp(hit * 3) * (1 - ex),
-        `translate3d(${mid - bw / 2 - aside + shake * 0.6}px,${H * byLayout(0.7, 0.745, 0.76) - bh / 2 - ex * H * 0.18}px,0) rotate(${lerp(side * 16, side * 2.5, e)}deg) scale(${lerp(2.3, 1, e)})`,
+        `translate3d(${mid - bw / 2 - aside + shake * 0.6}px,${H * byLayout(0.73, 0.745, 0.76) - bh / 2 - ex * H * 0.18}px,0) rotate(${lerp(side * 16, side * 2.5, e)}deg) scale(${lerp(2.3, 1, e)})`,
       )
     })
   })
