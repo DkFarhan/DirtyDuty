@@ -116,9 +116,9 @@ describe("pending household link", () => {
 
     second(() => finishPendingLink(theirs))
     expect(fresh(readPendingLink)).toBeNull()
-    expect(localStorage.length).toBe(0)
-    // Another invite opened in a tab that finished one works as usual.
-    first(() => savePendingLink(theirs, false))
+    expect(localStorage.getItem(KEY)).toBeNull()
+    // An invite opened in a tab that finished one works as usual, even one finished before.
+    first(() => savePendingLink(theirs, false, Date.now() + 1))
     expect(first(readPendingLink)?.token).toBe(theirs)
   })
 
@@ -128,17 +128,38 @@ describe("pending household link", () => {
     first(() => savePendingLink(mine, true))
     second(() => savePendingLink(theirs, true))
     second(() => finishPendingLink(theirs))
-    expect(localStorage.length).toBe(0)
+    expect(localStorage.getItem(KEY)).toBeNull()
     expect(first(readPendingLink)).toMatchObject({ token: mine, autoJoin: true })
   })
 
-  it("falls back to the shared invite in a tab without one, and can finish it", () => {
-    const [first, second] = [tab(), tab()]
-    const token = randomLinkToken()
+  it("falls back to the shared invite in a tab without one, and finishes it for both", () => {
+    const [first, second, third] = [tab(), tab(), tab()]
+    const [token, another] = [randomLinkToken(), randomLinkToken()]
     first(() => savePendingLink(token, true))
     expect(second(readPendingLink)).toMatchObject({ token, autoJoin: true })
     second(() => finishPendingLink(token))
-    expect(localStorage.length).toBe(0)
+    expect(localStorage.getItem(KEY)).toBeNull()
+    // Nobody who signs in later in the first tab joins with it, nor with a third tab's invite.
+    third(() => savePendingLink(another, true))
+    expect(first(readPendingLink)).toBeNull()
+    expect(first(readPendingLink)).toBeNull()
+    expect(third(readPendingLink)?.token).toBe(another)
+  })
+
+  it("remembers finished invites for a week, and survives a broken list", () => {
+    const [older, newer] = [randomLinkToken(), randomLinkToken()]
+    const now = Date.now()
+    finishPendingLink(older, now - 8 * DAY)
+    finishPendingLink(newer, now)
+    const list = () => localStorage.getItem("dirtyduty.finished-household-links")!
+    expect(JSON.parse(list())).toEqual([{ token: newer, at: now }])
+    for (const broken of ["{broken", "7", "[null, 1]"]) {
+      localStorage.setItem("dirtyduty.finished-household-links", broken)
+      savePendingLink(older, true, now)
+      expect(readPendingLink(now)?.token).toBe(older)
+      finishPendingLink(older, now)
+      expect(JSON.parse(list())).toEqual([{ token: older, at: now }])
+    }
   })
 
   it("never keeps an older invite when this tab's copy can't be saved", () => {

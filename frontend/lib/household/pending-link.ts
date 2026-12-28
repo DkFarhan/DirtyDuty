@@ -17,12 +17,20 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
  * back to an invite another tab is still using.
  */
 const FINISHED = "finished"
+/**
+ * Shared: the invites finished in this browser in the last week, and when. A tab that still has
+ * its own copy of one (sign-up finished in another tab) must not join with it again later, perhaps
+ * for somebody else who signs in there.
+ */
+const FINISHED_LINKS_KEY = "dirtyduty.finished-household-links"
 
 export type PendingHouseholdLink = {
   token: string
   autoJoin: boolean
   savedAt: number
 }
+
+type FinishedLink = { token: string; at: number }
 
 type Store = "sessionStorage" | "localStorage"
 
@@ -33,28 +41,28 @@ function isLinkToken(value: string) {
 // Storage can be unavailable (private mode), and even naming it can throw: the link then still
 // works on this page.
 
-function readStore(store: Store) {
+function readStore(store: Store, key = STORAGE_KEY) {
   try {
-    return window[store].getItem(STORAGE_KEY)
+    return window[store].getItem(key)
   } catch {
     return null
   }
 }
 
-function removeFrom(store: Store) {
+function removeFrom(store: Store, key = STORAGE_KEY) {
   try {
-    window[store].removeItem(STORAGE_KEY)
+    window[store].removeItem(key)
   } catch {
     // Nothing to clear.
   }
 }
 
-function writeStore(store: Store, value: string) {
+function writeStore(store: Store, value: string, key = STORAGE_KEY) {
   try {
-    window[store].setItem(STORAGE_KEY, value)
+    window[store].setItem(key, value)
   } catch {
     // An older link left here would win over this one.
-    removeFrom(store)
+    removeFrom(store, key)
   }
 }
 
@@ -84,9 +92,29 @@ function readLink(store: Store, now: number) {
   return link
 }
 
+function finishedLinks(now: number): FinishedLink[] {
+  try {
+    const stored: unknown = JSON.parse(readStore("localStorage", FINISHED_LINKS_KEY) ?? "[]")
+    return (Array.isArray(stored) ? (stored as (Partial<FinishedLink> | null)[]) : []).filter(
+      (link): link is FinishedLink =>
+        typeof link?.token === "string" &&
+        typeof link.at === "number" &&
+        now - link.at <= MAX_AGE_MS,
+    )
+  } catch {
+    return []
+  }
+}
+
 export function readPendingLink(now = Date.now()): PendingHouseholdLink | null {
   if (typeof window === "undefined" || readStore("sessionStorage") === FINISHED) return null
-  return readLink("sessionStorage", now) ?? readLink("localStorage", now)
+  const own = readLink("sessionStorage", now)
+  if (!own) return readLink("localStorage", now)
+  if (finishedLinks(now).some(({ token, at }) => token === own.token && at >= own.savedAt)) {
+    writeStore("sessionStorage", FINISHED)
+    return null
+  }
+  return own
 }
 
 export function savePendingLink(token: string, autoJoin: boolean, now = Date.now()) {
@@ -97,11 +125,17 @@ export function savePendingLink(token: string, autoJoin: boolean, now = Date.now
   writeStore("localStorage", value)
 }
 
-/** This tab is done with `token`. The shared copy goes too, unless it's another tab's invite. */
-export function finishPendingLink(token: string | undefined) {
+/**
+ * Done with `token`, here and in any other tab that has it. The shared copy goes too, unless it's
+ * another invite.
+ */
+export function finishPendingLink(token: string | undefined, now = Date.now()) {
   if (typeof window === "undefined") return
   writeStore("sessionStorage", FINISHED)
-  if (readLink("localStorage", Date.now())?.token === token) removeFrom("localStorage")
+  if (!token) return
+  if (readLink("localStorage", now)?.token === token) removeFrom("localStorage")
+  const others = finishedLinks(now).filter((link) => link.token !== token)
+  writeStore("localStorage", JSON.stringify([...others, { token, at: now }]), FINISHED_LINKS_KEY)
 }
 
 export type JoinInput = { kind: "link"; token: string } | { kind: "invalid" }
