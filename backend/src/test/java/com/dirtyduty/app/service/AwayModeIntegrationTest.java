@@ -607,6 +607,34 @@ class AwayModeIntegrationTest {
     assertThat(days(plan(chore), today.plusDays(6))).isNotEqualTo(days(away, today.plusDays(6)));
   }
 
+  @Test
+  void anEarlierCoverKeepsItsPersonWhenSomeoneElseGoesAwayLater() {
+    UUID chore = calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana, ben, cy), 1);
+    // One turn swapped by hand: uneven counts, so who covers is a real choice.
+    occurrenceService.reassign(
+        householdId,
+        occurrenceOn(chore, today.plusDays(1)),
+        assignees(occurrenceOn(chore, today)),
+        auth(owner));
+    away(ben, ben, today.plusDays(2), today.plusDays(5));
+    Map<LocalDate, List<UUID>> before = plan(chore);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_assignments WHERE chore_id=?"
+                    + " AND away_from_user_id IS NOT NULL",
+                Long.class,
+                chore))
+        .isPositive();
+
+    away(cy, cy, today.plusDays(9), today.plusDays(12));
+    assertKeptBefore(chore, before, today.plusDays(9));
+    change(cy, today.plusDays(7), today.plusDays(12));
+    assertKeptBefore(chore, before, today.plusDays(7));
+    Map<LocalDate, List<UUID>> planned = plan(chore);
+    awayModeService.deleteUpcoming(householdId, cy, auth(cy));
+    assertKeptBefore(chore, planned, today.plusDays(7));
+  }
+
   private void change(UUID member, LocalDate from, LocalDate until) {
     awayModeService.update(
         householdId, member, new AwayPeriodRequest(from, until, false, null), auth(member));

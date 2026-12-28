@@ -267,4 +267,25 @@ describe("My Chores DONE counter", () => {
     await screen.findByText("Kitchen clean-up")
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
   })
+
+  it("brings DONE back when the connection returns, also when only the count failed", async () => {
+    const server: Server = {
+      upcoming: [pending],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async () => json(done),
+    }
+    serve(server)
+    await openMyChores()
+    await waitFor(() => expect(doneCounter()).toContain("5DONE"))
+
+    server.status = async () => json({ message: "Offline" }, 503)
+    fireEvent.focus(window)
+    await waitFor(() => expect(doneCounter()).toContain("—DONE"))
+
+    server.status = async () => statusOf(6)
+    fireEvent(window, new Event("online"))
+    await waitFor(() => expect(doneCounter()).toContain("6DONE"))
+  })
 })
