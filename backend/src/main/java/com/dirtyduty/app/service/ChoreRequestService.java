@@ -225,11 +225,37 @@ public class ChoreRequestService {
         true, !asNeeded, !eligible.isEmpty(), members, swaps, expiry, headsUpAt(expiry, now));
   }
 
+  /** The open request each of a batch of occurrences is in, and the names read for them so far. */
+  record OpenRequests(
+      Map<UUID, Request> byOccurrence, Map<UUID, AssignmentResponse.Person> people) {}
+
+  /** Reads the open requests of these occurrences once, for {@link #stateFor}. */
+  OpenRequests openFor(List<UUID> occurrenceIds) {
+    String ids = PlannedTurns.array(occurrenceIds);
+    Map<UUID, Request> open = new HashMap<>();
+    jdbc.query(
+            REQUEST_SELECT
+                + " WHERE r.status='OPEN' AND (r.occurrence_id IN (SELECT unnest(CAST(? AS uuid[])))"
+                + " OR r.swap_occurrence_id IN (SELECT unnest(CAST(? AS uuid[])))) ORDER BY r.created_at, r.id",
+            this::mapRequest,
+            ids,
+            ids)
+        .forEach(
+            request -> {
+              open.putIfAbsent(request.occurrenceId(), request);
+              if (request.swapOccurrenceId() != null) {
+                open.putIfAbsent(request.swapOccurrenceId(), request);
+              }
+            });
+    return new OpenRequests(open, new HashMap<>());
+  }
+
   /**
    * What an occurrence card says about requests for this viewer: whether they may ask or swap, the
    * open request it is in, and the note left by an accepted one.
    */
-  public AssignmentResponse.Requests stateFor(
+  AssignmentResponse.Requests stateFor(
+      OpenRequests requests,
       UUID occurrenceId,
       UUID viewerId,
       String status,
@@ -240,21 +266,10 @@ public class ChoreRequestService {
     AssignmentResponse.Note note =
         noteType == null || noteUserId == null
             ? null
-            : new AssignmentResponse.Note(noteType, person(noteUserId));
+            : new AssignmentResponse.Note(
+                noteType, requests.people().computeIfAbsent(noteUserId, this::person));
     boolean pending = "PENDING".equals(status);
-    Request open =
-        pending
-            ? jdbc
-                .query(
-                    REQUEST_SELECT
-                        + " WHERE r.status='OPEN' AND (r.occurrence_id=? OR r.swap_occurrence_id=?)",
-                    this::mapRequest,
-                    occurrenceId,
-                    occurrenceId)
-                .stream()
-                .findFirst()
-                .orElse(null)
-            : null;
+    Request open = pending ? requests.byOccurrence().get(occurrenceId) : null;
     AssignmentResponse.OpenRequest openView = null;
     if (open != null) {
       // The requester's own chore shows "Waiting for…"; the other chore in a swap shows nothing.
@@ -265,8 +280,10 @@ public class ChoreRequestService {
               open.id(),
               open.type(),
               mine,
-              open.targetId() == null ? null : person(open.targetId()),
-              person(open.requesterId()));
+              open.targetId() == null
+                  ? null
+                  : requests.people().computeIfAbsent(open.targetId(), this::person),
+              requests.people().computeIfAbsent(open.requesterId(), this::person));
     }
     boolean canAsk = pending && viewerAssigned && open == null;
     return new AssignmentResponse.Requests(
