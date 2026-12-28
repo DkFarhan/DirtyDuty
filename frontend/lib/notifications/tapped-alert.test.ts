@@ -84,4 +84,9 @@ it("never brings back an older alert after a page load when it can't be removed 
 
   await loadPageAgain()
   expect(takeTappedAlert()).toBeNull()
+
+  // The same alert tapped again (or waiting in another tab) is a new entry.
+  rememberTappedAlert("older")
+  await loadPageAgain()
+  expect(takeTappedAlert()).toBe("older")
 })

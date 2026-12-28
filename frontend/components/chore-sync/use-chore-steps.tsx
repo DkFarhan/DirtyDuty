@@ -57,7 +57,7 @@ export function useChoreSteps({
   const pending = useRef(new Map<string, boolean>())
   /** The latest click by pointer (null for the keyboard), and the one that last finished a chore. */
   const lastTap = useRef<Tap | null>(null)
-  const doneTap = useRef<Tap | null>(null)
+  const doneTap = useRef<(Tap & { id: string }) | null>(null)
   useEffect(() => {
     const remember = ({ detail, clientX: x, clientY: y }: MouseEvent) => {
       lastTap.current = detail > 0 ? { x, y, at: performance.now() } : null
@@ -79,7 +79,7 @@ export function useChoreSteps({
         setWho({ id: assignmentId, surface })
         return
       }
-      doneTap.current = lastTap.current
+      doneTap.current = lastTap.current && { ...lastTap.current, id: assignmentId }
       complete(assignmentId, surface)
     },
     [complete, find, viewer.userId],
@@ -92,7 +92,9 @@ export function useChoreSteps({
       if (
         tap &&
         done &&
-        tap !== done &&
+        // The same chore again is a retry after it couldn't be saved.
+        done.id !== assignmentId &&
+        tap.at > done.at &&
         tap.at - done.at < DOUBLE_TAP_MS &&
         Math.hypot(tap.x - done.x, tap.y - done.y) < SAME_SPOT_PX
       ) {

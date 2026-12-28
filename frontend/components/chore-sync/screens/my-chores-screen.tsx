@@ -75,6 +75,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   }, [shownHouseholdId])
   const upcomingRef = useRef<AssignmentDTO[]>([])
   const completedRef = useRef<AssignmentDTO[]>([])
+  /** The server's order of the to-do list, so that a chore that couldn't be saved goes back to it. */
+  const listOrder = useRef<string[]>([])
   const pendingCompletionIds = useRef(new Set<string>())
   const pendingCompletions = useRef(
     new Map<
@@ -174,6 +176,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
           optimisticAssignmentCompletion(previous),
         ]
       }
+      listOrder.current = nextUpcoming.map(({ id }) => id)
       upcomingRef.current = reconciledUpcoming
       completedRef.current = reconciledCompleted
       loadedHouseholdId.current = household.id
@@ -266,7 +269,6 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       release(assignmentId)
       return
     }
-    const place = upcomingRef.current.indexOf(previous)
     const tap = ++lastTap.current
     // Progress: "+N" rises from the button at once (nothing happens with Progress off).
     progressMoments.completionStarted(previous)
@@ -334,11 +336,10 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       if (pending && !pending.serverConfirmed && loadedHouseholdId.current === household.id) {
         // Back where it was, not at the end, where an overdue chore would seem to be gone.
         const others = upcomingRef.current.filter((assignment) => assignment.id !== assignmentId)
-        const rolledBackUpcoming = [
-          ...others.slice(0, place),
-          pending.previous,
-          ...others.slice(place),
-        ]
+        const place = listOrder.current.indexOf(assignmentId)
+        const next = others.findIndex(({ id }) => listOrder.current.indexOf(id) > place)
+        const at = place < 0 || next < 0 ? others.length : next
+        const rolledBackUpcoming = [...others.slice(0, at), pending.previous, ...others.slice(at)]
         const rolledBackCompleted = completedRef.current.filter(
           (assignment) => assignment.id !== assignmentId,
         )
