@@ -1,7 +1,10 @@
 import { hex, lerp } from "./maths"
 import type { Stage } from "./stage"
 
-/** A colour lying over the whole screen or part of it, and how opaque it is at either edge. */
+/**
+ * A colour lying over the whole screen or part of it, and how opaque it is at either edge. The
+ * bottom edge is where the screen ends right now (`innerHeight`): lower while Safari's bar is small.
+ */
 export type Cover = { color: number[]; top: number; bottom: number }
 
 const LIME = hex("#c4f94b")

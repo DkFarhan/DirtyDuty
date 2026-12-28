@@ -112,7 +112,7 @@ export function chatScene({ G, byId, film, show, handover }: Stage) {
     )
     const risen = dw * (2.7 * H + G.V - H)
     dawn.style.transform = `translateY(${-risen}px)`
-    const [above, below] = [0, H].map((y) => (y + risen - G.V) / (2.7 * H))
+    const [above, below] = [0, innerHeight].map((y) => (y + risen - G.V) / (2.7 * H))
     const fadeIn = (share: number) => clamp(share / DAWN[0].at)
     scene.covers = [
       { color: blend(LIME, NIGHT, n), top: 1, bottom: 1 },

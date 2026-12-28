@@ -20,7 +20,7 @@ export function claimsScene({ G, byId, film, show }: Stage) {
       spread < 1 ? `circle(${spread * R}px at ${W / 2}px ${H * (m ? 0.46 : 0.5)}px)` : "none"
     const reaches = (distance: number) => +(spread * R >= Math.hypot(W / 4, distance))
     const cy = H * (m ? 0.46 : 0.5)
-    scene.covers = [{ color: CORAL, top: reaches(cy), bottom: reaches(H - cy) }]
+    scene.covers = [{ color: CORAL, top: reaches(cy), bottom: reaches(innerHeight - cy) }]
     backdrop.style.visibility = spread > 0 ? "visible" : "hidden"
     const title = smooth(into, 0.7, 1)
     show(heading, title, `translateY(${(1 - title) * -24}px)`)

@@ -40,7 +40,8 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
       el.style.clipPath = t < 1 ? `circle(${t * R}px at ${cx}px ${cy}px)` : "none"
       // The circle has reached an edge once it fills half its width.
       const reaches = (distance: number) => +(t > 0 && t * R >= Math.hypot(W / 4, distance))
-      if (!gone) scene.covers.push({ color: COLORS[i], top: reaches(cy), bottom: reaches(H - cy) })
+      if (!gone)
+        scene.covers.push({ color: COLORS[i], top: reaches(cy), bottom: reaches(innerHeight - cy) })
     })
 
     const r = Math.round(f)
@@ -58,10 +59,27 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
     lime.style.display = x > 0 ? "block" : "none"
     const cover = smooth(x, 0, 0.22)
     lime.style.opacity = String(cover)
-    if (!q) scene.covers.push({ color: LIME, top: cover, bottom: cover })
-    lime.style.width = lerp(W, z, q) + "px"
-    lime.style.height = lerp(V, z, q) + "px"
-    lime.style.transform = `translate3d(${lerp(0, tx, q)}px,${lerp(0, ty, q) - Math.sin(q * Math.PI) * H * 0.08}px,0) rotate(${(m ? -7 : NOTES[2].tilt) * q + Math.sin(q * Math.PI) * -9}deg)`
+    const width = lerp(W, z, q)
+    const height = lerp(V, z, q)
+    const left = lerp(0, tx, q)
+    const top = lerp(0, ty, q) - Math.sin(q * Math.PI) * H * 0.08
+    const turn = (m ? -7 : NOTES[2].tilt) * q + Math.sin(q * Math.PI) * -9
+    /** Whether the turned sheet still covers the middle of the screen at height {@link y}. */
+    const covers = (y: number) => {
+      const angle = (turn * Math.PI) / 180
+      const [dx, dy] = [cx - left, y - top]
+      const across = dx * Math.cos(angle) + dy * Math.sin(angle)
+      const down = dy * Math.cos(angle) - dx * Math.sin(angle)
+      return across >= 0 && across <= width && down >= 0 && down <= height
+    }
+    scene.covers.push({
+      color: LIME,
+      top: covers(2) ? cover : 0,
+      bottom: covers(innerHeight - 2) ? cover : 0,
+    })
+    lime.style.width = width + "px"
+    lime.style.height = height + "px"
+    lime.style.transform = `translate3d(${left}px,${top}px,0) rotate(${turn}deg)`
     lime.style.boxShadow = q > 0 ? "0 14px 20px -7px rgba(40,55,57,.42)" : "none"
     limeText.style.opacity = String(smooth(x, 0.62, 0.9))
     limeText.style.transform = `scale(${scale})`

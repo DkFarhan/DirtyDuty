@@ -37,7 +37,7 @@ export function rankingScene({ G, byId, film, show }: Stage) {
       {
         color: GOLD,
         top: lerp(0, base - highest, q) < 4 ? shine : 0,
-        bottom: lerp(V, base, q) > H - 4 ? shine : 0,
+        bottom: lerp(V, base, q) > innerHeight - 4 ? shine : 0,
       },
     ]
     bars.forEach((bar, i) => {

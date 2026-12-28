@@ -122,7 +122,7 @@ export function dishesScene({ G, byId, root, scenes, film, box, show, handover, 
         {
           color,
           top: lerp(r[1], 0, o) < 4 ? opacity : 0,
-          bottom: lerp(r[1] + r[3], V, o) > H - 4 ? opacity : 0,
+          bottom: lerp(r[1] + r[3], V, o) > innerHeight - 4 ? opacity : 0,
         },
       ]
     } else {
