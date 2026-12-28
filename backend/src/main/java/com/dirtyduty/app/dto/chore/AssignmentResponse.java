@@ -44,9 +44,9 @@ import java.util.UUID;
  * marked it first ("Done by you and Ben"); empty otherwise. {@code awayAssigneeIds} are the
  * assignees of a pending occurrence away on its due date, whom "Who did it?" doesn't offer.
  *
- * <p>{@code deadlineFromFlag} (F53) is set on an open When needed job whose deadline is the moment
- * someone pressed "Needs doing" ({@link com.dirtyduty.app.service.FlagDeadline}). It is still
- * {@code overdue} for every rule; clients only label it "Needs doing" instead of "Overdue".
+ * <p>{@code deadlineFromFlag} (F53) is set on an open When needed job someone asked for before it
+ * was late, with "Needs doing" ({@link com.dirtyduty.app.service.FlagDeadline}): clients label it
+ * "Needs doing" from the tap on, also once it is {@code overdue}.
  */
 public record AssignmentResponse(
     UUID id,

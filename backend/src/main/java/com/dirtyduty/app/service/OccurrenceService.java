@@ -109,6 +109,9 @@ public class OccurrenceService {
     private final Map<UUID, List<UUID>> members = new java.util.HashMap<>();
     private UUID holding;
     private PlannedTurns.History held;
+
+    /** Who is creating the chore in this run: they aren't told about their own new chore. */
+    private UUID createdBy;
   }
 
   /** The completion instant comes from this clock; tests pin it. */
@@ -180,7 +183,23 @@ public class OccurrenceService {
       boolean updatePendingAssignees,
       boolean userInitiatedEdit,
       LocalDate repickFrom) {
+    synchronizeSchedule(schedule, updatePendingAssignees, userInitiatedEdit, repickFrom, null);
+  }
+
+  /**
+   * As above; {@code createdBy}, when set, is who is creating the chore right now: everyone else
+   * hears it was assigned to them as usual, they don't.
+   */
+  @Transactional
+  public void synchronizeSchedule(
+      ChoreSchedule schedule,
+      boolean updatePendingAssignees,
+      boolean userInitiatedEdit,
+      LocalDate repickFrom,
+      UUID createdBy) {
     boolean ownsRun = beginRun();
+    UUID outerCreatedBy = planningRun.get().createdBy;
+    planningRun.get().createdBy = createdBy;
     try {
       synchronizeInRun(schedule, updatePendingAssignees, userInitiatedEdit, repickFrom);
       if (ownsRun) {
@@ -188,6 +207,7 @@ public class OccurrenceService {
         choreRequests.closeChanged(schedule.getHousehold().getId(), null);
       }
     } finally {
+      planningRun.get().createdBy = outerCreatedBy;
       endRun(ownsRun);
     }
   }
@@ -205,6 +225,12 @@ public class OccurrenceService {
     if (ownsRun) {
       planningRun.remove();
     }
+  }
+
+  /** Whether {@code userId} is creating the chore this run is about. */
+  private boolean isCreating(UUID userId) {
+    PlanningRun run = planningRun.get();
+    return run != null && userId.equals(run.createdBy);
   }
 
   /** Until {@link #releaseHistory}, picks for this schedule share one read of its history. */
@@ -1288,7 +1314,8 @@ public class OccurrenceService {
   }
 
   private void announceOneTimeAssignment(
-      Household household, Chore chore, UUID occurrenceId, List<UUID> recipients) {
+      Household household, Chore chore, UUID occurrenceId, List<UUID> newAssignees) {
+    List<UUID> recipients = newAssignees.stream().filter(userId -> !isCreating(userId)).toList();
     if (recipients.isEmpty()) {
       return;
     }
@@ -1584,7 +1611,8 @@ public class OccurrenceService {
                       """,
               schedule.getId(),
               userId);
-      if (inserted == 1) {
+      // Whoever creates it knows already: noted as told, so no later visit tells them either.
+      if (inserted == 1 && !isCreating(userId)) {
         Map<String, String> variables = new LinkedHashMap<>();
         variables.put("chore_name", schedule.getChore().getTitle());
         AssignmentNotice notice = assignmentNotice(schedule);
@@ -1693,6 +1721,9 @@ public class OccurrenceService {
   static final String ALREADY_DONE_MESSAGE_PREFIX = "Already done by ";
   static final java.time.Duration FLAG_REPEAT_WINDOW = java.time.Duration.ofHours(2);
 
+  /** How long someone has to do a When needed chore after "Needs doing". */
+  static final java.time.Duration NEEDS_DOING_TIME = java.time.Duration.ofHours(24);
+
   /** Deadline of an open-copy occurrence planned for {@code day}. */
   static OffsetDateTime openCopyDeadline(LocalDate day, java.time.LocalTime dueTime, ZoneId zone) {
     return dueAt(day, dueTime == null ? END_OF_DAY : dueTime, zone);
@@ -1702,10 +1733,13 @@ public class OccurrenceService {
       UUID id,
       String status,
       LocalDate plannedFor,
+      LocalDate scheduledFor,
       OffsetDateTime dueAt,
       boolean dateOverridden,
       boolean assigneesOverridden,
       OffsetDateTime flaggedAt,
+      /** The deadline "Needs doing" left it with ({@link FlagDeadline}), or null. */
+      OffsetDateTime flagDueAt,
       LocalDate basedOn,
       /** A rolling "When needed" copy: the completion it counts from and the settings it used. */
       OffsetDateTime basedOnAt,
@@ -1793,8 +1827,9 @@ public class OccurrenceService {
     List<OpenCopy> rows =
         jdbc.query(
             """
-                SELECT id, status, planned_for, due_at, date_overridden, assignees_overridden,
-                       flagged_at, metadata->>'basedOn' based_on,
+                SELECT id, status, planned_for, scheduled_for, due_at, date_overridden,
+                       assignees_overridden, flagged_at, metadata->>'flagDueAt' flag_due_at,
+                       metadata->>'basedOn' based_on,
                        metadata->>'basedOnAt' based_on_at,
                        metadata->>'plannedBackstop' planned_backstop,
                        metadata->>'plannedDueTime' planned_due_time
@@ -1808,10 +1843,12 @@ public class OccurrenceService {
                     rs.getObject("id", UUID.class),
                     rs.getString("status"),
                     rs.getObject("planned_for", LocalDate.class),
+                    rs.getObject("scheduled_for", LocalDate.class),
                     rs.getObject("due_at", OffsetDateTime.class),
                     rs.getBoolean("date_overridden"),
                     rs.getBoolean("assignees_overridden"),
                     rs.getObject("flagged_at", OffsetDateTime.class),
+                    FlagDeadline.parse(rs.getString("flag_due_at")),
                     rs.getString("based_on") == null
                         ? null
                         : LocalDate.parse(rs.getString("based_on")),
@@ -1985,9 +2022,11 @@ public class OccurrenceService {
 
   /**
    * Keeps the open copy's deadline in step with the settings (interval, backstop, due time),
-   * counted from the same last completion. A move and a "Needs doing" flag are kept: on a When
-   * needed chore the flag keeps whichever deadline is earlier. On a scheduled chore the stored flag
-   * is a reminder ("Remind Sam") and only its cooldown, so it never moves the deadline.
+   * counted from the same last completion. A move and a "Needs doing" flag are kept: a When needed
+   * chore someone asked for keeps its deadline, late or not, unless the edit gives it an earlier
+   * one that is still ahead. So no edit gives more than the tap's 24 hours, or makes it late at
+   * once. On a scheduled chore the stored flag is a reminder ("Remind Sam") and only its cooldown,
+   * so it never moves the deadline.
    */
   private void replanOpenCopy(ChoreSchedule schedule, OpenCopy open, LocalDate today) {
     boolean flagIsDeadline =
@@ -2001,9 +2040,15 @@ public class OccurrenceService {
             : planFrom(schedule, open.basedOn(), today);
     OffsetDateTime dueAt = plan.dueAt();
     LocalDate day = plan.day();
-    if (flagIsDeadline && (dueAt == null || open.flaggedAt().isBefore(dueAt))) {
-      dueAt = open.flaggedAt();
-      day = open.flaggedAt().atZoneSameInstant(ZoneId.of(schedule.getTimezone())).toLocalDate();
+    if (flagIsDeadline) {
+      if (open.dueAt() != null
+          && (dueAt == null
+              || !dueAt.isBefore(open.dueAt())
+              || !dueAt.isAfter(OffsetDateTime.now(clock)))) {
+        dueAt = open.dueAt();
+      }
+      // Still on the day it was asked for.
+      day = open.scheduledFor();
     }
     boolean dueChanged =
         open.dueAt() == null ? dueAt != null : dueAt == null || !open.dueAt().isEqual(dueAt);
@@ -2031,6 +2076,20 @@ public class OccurrenceService {
           openCopyMetadata(plan, schedule),
           open.id());
     }
+    if (dueChanged
+        && FlagDeadline.fromFlag(
+            schedule.getKind().name(),
+            open.status(),
+            open.flaggedAt(),
+            open.flagDueAt(),
+            open.dueAt())) {
+      // Asked for, and now due sooner: it still reads "Needs doing".
+      jdbc.update(
+          "UPDATE chore_assignments SET metadata=metadata"
+              + " || jsonb_build_object('flagDueAt', ?::timestamptz) WHERE id=?",
+          dueAt,
+          open.id());
+    }
     if (dueChanged) {
       // The scheduler plans reminders for the new deadline; delivered ones are never re-sent.
       cancelPendingOccurrenceReminders(open.id());
@@ -2041,8 +2100,7 @@ public class OccurrenceService {
    * A rolling "When needed" copy after an edit. A backstop change re-plans from the completion
    * instant; a due-time change puts the deadline at the new time on the (re-)planned day, the
    * user's explicit choice for this one; anything else keeps the deadline. Turning the backstop off
-   * removes it. A flagged copy's own deadline is counted again from the completion (the caller
-   * keeps the earlier of that and the flag).
+   * removes it. The caller keeps a flagged copy's own deadline when that is earlier.
    */
   private Plan rollingReplan(ChoreSchedule schedule, OpenCopy open) {
     ZoneId zone = ZoneId.of(schedule.getTimezone());
@@ -2054,7 +2112,7 @@ public class OccurrenceService {
     boolean timeChanged = !java.util.Objects.equals(schedule.getDueTime(), open.plannedDueTime());
     LocalDate doneOn = open.basedOnAt().atZoneSameInstant(zone).toLocalDate();
     Plan plan;
-    if (backstopChanged || open.dueAt() == null || open.flaggedAt() != null) {
+    if (backstopChanged || open.dueAt() == null) {
       plan = planFrom(schedule, open.basedOn(), open.basedOnAt(), null);
     } else {
       plan = new Plan(open.plannedFor(), open.dueAt(), doneOn, open.basedOnAt());
@@ -2591,8 +2649,10 @@ public class OccurrenceService {
   /**
    * "Needs doing" on a When-needed chore's open occurrence: any active member may press it. The
    * person whose turn it is gets an immediate notification (in-app and push, by their preferences),
-   * and the deadline is pulled to now when that is earlier, so the usual overdue reminders follow.
-   * Pressing again within two hours changes nothing.
+   * and the deadline is pulled to {@link #NEEDS_DOING_TIME} from now unless it is already earlier,
+   * so everything that follows the deadline (points, streaks, the week it counts for, overdue
+   * reminders) follows by itself. One already late stays as it is. Pressing again within two hours
+   * changes nothing, and later never gives more time than the first tap did.
    *
    * <p>"Needs doing" on a housemate's scheduled chore is the same flag as a reminder: allowed once
    * it is someone else's and overdue, with the same two-hour limit per chore. Every assignee but
@@ -2624,15 +2684,30 @@ public class OccurrenceService {
               + TIME_FORMAT.format(occurrence.flaggedAt().atZoneSameInstant(context.zone()))
               + ".");
     }
-    boolean pullForward =
-        asNeeded && (occurrence.dueAt() == null || now.isBefore(occurrence.dueAt()));
-    OffsetDateTime flagDueAt = flagDueAt(asNeeded, pullForward, occurrence, now);
+    OffsetDateTime dueAt = occurrence.dueAt();
+    LocalDate day = occurrence.scheduledFor();
+    // Asked for before: that tap's deadline and day stay. (Its marker is written again, for flags
+    // from before there was one.)
+    boolean needsDoing =
+        FlagDeadline.fromFlag(
+            occurrence.kind(),
+            occurrence.status(),
+            occurrence.flaggedAt(),
+            occurrence.flagDueAt(),
+            dueAt);
+    if (asNeeded && !needsDoing && (dueAt == null || now.isBefore(dueAt))) {
+      OffsetDateTime limit = now.plus(NEEDS_DOING_TIME);
+      dueAt = dueAt == null || limit.isBefore(dueAt) ? limit : dueAt;
+      day = context.today();
+      needsDoing = true;
+    }
+    boolean dueChanged = !java.util.Objects.equals(dueAt, occurrence.dueAt());
+    OffsetDateTime flagDueAt = needsDoing ? dueAt : null;
     jdbc.update(
         """
             UPDATE chore_assignments
             SET flagged_at=?, flagged_by_user_id=?,
-                due_at=CASE WHEN ? THEN ? ELSE due_at END,
-                scheduled_for=CASE WHEN ? THEN ? ELSE scheduled_for END,
+                due_at=?, scheduled_for=?,
                 metadata=CASE WHEN ?::timestamptz IS NULL THEN metadata
                               ELSE metadata || jsonb_build_object('flagDueAt', ?::timestamptz)
                          END,
@@ -2641,30 +2716,26 @@ public class OccurrenceService {
             """,
         now,
         context.actorId(),
-        pullForward,
-        now,
-        pullForward,
-        context.today(),
+        dueAt,
+        day,
         flagDueAt,
         flagDueAt,
         occurrence.id());
     recordAction(occurrence.id(), "FLAG", context.actorId());
     if (asNeeded) {
       // On a scheduled chore the same button only reminds its people, which isn't activity.
-      LocalDate newDay = pullForward ? context.today() : occurrence.scheduledFor();
-      OffsetDateTime newDueAt = pullForward ? now : occurrence.dueAt();
       recordTurn(
           context,
           ActivityType.CHORE_NEEDS_DOING,
           ActivityDetails.titled(occurrence.title())
-              .turn(occurrence.id(), newDay, newDueAt)
+              .turn(occurrence.id(), day, dueAt)
               .assignees(context.assignees())
-              .change(Field.DAY, occurrence.scheduledFor(), newDay)
-              .change(Field.DUE_AT, occurrence.dueAt(), newDueAt));
+              .change(Field.DAY, occurrence.scheduledFor(), day)
+              .change(Field.DUE_AT, occurrence.dueAt(), dueAt));
     }
-    if (pullForward) {
-      // Pending reminders for the old deadline go; the scheduler plans the overdue ones for the
-      // new deadline. Reminders already delivered are never sent again.
+    if (dueChanged) {
+      // Pending reminders for the old deadline go; the scheduler plans the ones for the new
+      // deadline. Reminders already delivered are never sent again.
       cancelPendingOccurrenceReminders(occurrence.id());
     }
     publishPerRecipient(
@@ -2687,29 +2758,6 @@ public class OccurrenceService {
             List.of(List.of(assignmentResponse(occurrence.id(), context.actorId()))))
         .getFirst()
         .getFirst();
-  }
-
-  /**
-   * F53: the deadline a "Needs doing" flag set, kept (metadata flagDueAt) so a later flag, which
-   * moves flagged_at but not the deadline, still reads "Needs doing". Label only. This flag's time
-   * when it pulls the deadline forward; the current deadline when the previous flag set it (also
-   * covering flags from before the marker existed); otherwise null, so a deadline from the
-   * schedule, or any scheduled chore's reminder, is never marked.
-   */
-  private static OffsetDateTime flagDueAt(
-      boolean asNeeded, boolean pullForward, LockedOccurrence occurrence, OffsetDateTime now) {
-    if (!asNeeded) {
-      return null;
-    }
-    if (pullForward) {
-      return now;
-    }
-    OffsetDateTime dueAt = occurrence.dueAt();
-    OffsetDateTime previousFlag = occurrence.flaggedAt();
-    if (dueAt != null && previousFlag != null && dueAt.isEqual(previousFlag)) {
-      return dueAt;
-    }
-    return null;
   }
 
   @Transactional
@@ -4039,6 +4087,12 @@ public class OccurrenceService {
         "UPDATE chore_assignments SET status='PENDING', updated_at=NOW() "
             + "WHERE id=? AND status='SKIPPED'",
         occurrence.id());
+    // It isn't skipped after all: the "was skipped" line goes, with any push not yet sent
+    // (deliveries and push targets cascade), as undoing a completion does with its own.
+    jdbc.update(
+        "DELETE FROM notifications WHERE reference_type='CHORE_ASSIGNMENT' AND reference_id=?"
+            + " AND type='CHORE_OCCURRENCE_SKIPPED'",
+        occurrence.id());
     recordAction(occurrence.id(), "UNSKIP", context.actorId());
     recordTurn(
         context,
@@ -4278,7 +4332,8 @@ public class OccurrenceService {
         jdbc.queryForObject(
             """
                 SELECT id, chore_id, status, scheduled_for, planned_for, due_at, title_snapshot,
-                       metadata->>'movedFrom' moved_from, kind_snapshot, flagged_at
+                       metadata->>'movedFrom' moved_from, kind_snapshot, flagged_at,
+                       metadata->>'flagDueAt' flag_due_at
                 FROM chore_assignments WHERE id=? AND household_id=? FOR UPDATE
                 """,
             (rs, row) ->
@@ -4294,7 +4349,8 @@ public class OccurrenceService {
                         ? null
                         : LocalDate.parse(rs.getString("moved_from")),
                     rs.getString("kind_snapshot"),
-                    rs.getObject("flagged_at", OffsetDateTime.class)),
+                    rs.getObject("flagged_at", OffsetDateTime.class),
+                    FlagDeadline.parse(rs.getString("flag_due_at"))),
             assignmentId,
             householdId);
     UUID actorId = actor.getUser().getId();
@@ -4492,7 +4548,8 @@ public class OccurrenceService {
       String title,
       LocalDate movedFrom,
       String kind,
-      OffsetDateTime flaggedAt) {}
+      OffsetDateTime flaggedAt,
+      OffsetDateTime flagDueAt) {}
 
   private record ActionContext(
       UUID actorId,
@@ -4711,21 +4768,22 @@ public class OccurrenceService {
   /**
    * Re-plans the household after an away period was set, changed or ended: every active schedule
    * goes through the usual reconcile path. Calendar rotations are re-picked in date order (so turns
-   * stay balanced); everything else changes only where away mode matters. Lock order: household,
-   * then each schedule, then its occurrences.
+   * stay balanced) from {@code firstAffectedDay} on, the first day the away dates touch: turns
+   * planned before it keep their people. Null re-picks from today. Everything else changes only
+   * where away mode matters. Lock order: household, then each schedule, then its occurrences.
    */
   @Transactional
-  public void replanForAway(UUID householdId) {
+  public void replanForAway(UUID householdId, LocalDate firstAffectedDay) {
     boolean ownsRun = beginRun();
     try {
-      replanForAwayInRun(householdId);
+      replanForAwayInRun(householdId, firstAffectedDay);
       choreRequests.closeChanged(householdId, null);
     } finally {
       endRun(ownsRun);
     }
   }
 
-  private void replanForAwayInRun(UUID householdId) {
+  private void replanForAwayInRun(UUID householdId, LocalDate firstAffectedDay) {
     lockHousehold(householdId);
     List<UUID> scheduleIds =
         jdbc.queryForList(
@@ -4748,7 +4806,7 @@ public class OccurrenceService {
           schedule.getKind() == ScheduleKind.CALENDAR
               && schedule.getAssignmentStrategy() == AssignmentStrategy.ROUND_ROBIN
               && !"FREQ=ONCE".equals(schedule.getRecurrenceRule());
-      synchronizeSchedule(schedule, rotation, false);
+      synchronizeSchedule(schedule, rotation, false, rotation ? firstAffectedDay : null);
     }
   }
 

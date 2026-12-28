@@ -183,8 +183,8 @@ public class CalendarService {
   // ---- Stored occurrences ----------------------------------------------------------------------
 
   /**
-   * Open copies with no set date: "When needed" with no backstop (flagging pulls its deadline to
-   * now, but it still has no set date) and any other open copy without a deadline. Needs the
+   * Open copies with no set date: "When needed" with no backstop ("Needs doing" gives it a
+   * deadline, but it still has no set date) and any other open copy without a deadline. Needs the
    * schedule joined as {@code s}.
    */
   private static final String UNDATED =

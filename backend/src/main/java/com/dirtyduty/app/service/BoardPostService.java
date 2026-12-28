@@ -1297,13 +1297,20 @@ public class BoardPostService {
   /**
    * The evening-before (7 PM) and morning-of (8 AM) reminders in the household's time zone, for an
    * active event that notifies anyone. Slots already passed are skipped; pending reminders were
-   * cancelled by the caller, and a new deduplication revision keeps re-planned rows unique.
+   * cancelled by the caller, and a new deduplication revision keeps re-planned rows unique. Unlike
+   * the other board notices, whoever posted the event is reminded too.
    */
   private void planEventReminders(PostRow post, Actor actor) {
     if (!"EVENT".equals(post.type()) || post.pastAt() != null) {
       return;
     }
-    List<UUID> recipients = notifyRecipients(post, actor.members().keySet(), Set.of());
+    List<UUID> recipients =
+        new ArrayList<>(notifyRecipients(post, actor.members().keySet(), Set.of()));
+    if (!"NONE".equals(post.notifyMode())
+        && post.authorUserId() != null
+        && actor.members().containsKey(post.authorUserId())) {
+      recipients.add(post.authorUserId());
+    }
     if (recipients.isEmpty()) {
       return;
     }

@@ -434,17 +434,87 @@ class OpenCopyChoreKindsIntegrationTest {
     assertThat(reminderTypes(open, home.owner())).isEmpty();
 
     occurrenceService.flag(home.householdId(), open, auth(home.ben()));
-    assertThat(dueAt(open)).isCloseTo(OffsetDateTime.now(ZoneOffset.UTC), within());
+    assertThat(dueAt(open)).isCloseTo(OffsetDateTime.now(ZoneOffset.UTC).plusHours(24), within());
     assertThat(notices(open, home.owner(), "CHORE_NEEDS_DOING")).hasSize(1);
     notificationScheduler.run();
     assertThat(reminderTypes(open, home.owner()))
-        .containsExactlyInAnyOrder("CHORE_OVERDUE", "CHORE_OVERDUE");
+        .containsExactlyInAnyOrder(
+            "CHORE_DUE_SOON", "CHORE_DUE_SOON", "CHORE_DUE_NOW", "CHORE_OVERDUE", "CHORE_OVERDUE");
+  }
+
+  // ---- Creating --------------------------------------------------------------------------------
+
+  @Test
+  void whoeverCreatesAChoreIsntToldItWasAssignedToThemButEveryoneElseIs() {
+    List<UUID> both = List.of(home.owner(), home.ana());
+    List<ChoreScheduleRequest> kinds =
+        List.of(
+            calendarSchedule("FREQ=ONCE", AssignmentStrategy.FIXED, both, 2),
+            calendarSchedule("FREQ=DAILY", AssignmentStrategy.FIXED, both, 2),
+            calendarSchedule("FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, both, 1),
+            whenNeededSchedule(2, EIGHT_PM, both));
+    for (ChoreScheduleRequest schedule : kinds) {
+      choreService.createChore(home.householdId(), request("New", schedule), auth(home.owner()));
+    }
+    // A later visit doesn't tell them either.
+    occurrenceService.generateHousehold(home.householdId());
+    assertThat(assignedNotices(home.owner())).isZero();
+    assertThat(assignedNotices(home.ana())).isEqualTo(kinds.size());
+
+    // Someone else puts them on a chore they created without themselves: they are new to it.
+    jdbc.update(
+        "UPDATE household_memberships SET role='ADMIN' WHERE user_id=? AND household_id=?",
+        home.ana(),
+        home.householdId());
+    UUID chore =
+        choreService
+            .createChore(
+                home.householdId(),
+                request(
+                    "Theirs",
+                    calendarSchedule(
+                        "FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, List.of(home.ben()), 1)),
+                auth(home.owner()))
+            .id();
+    choreService.updateChore(
+        home.householdId(),
+        chore,
+        request(
+            "Theirs",
+            calendarSchedule(
+                "FREQ=DAILY",
+                AssignmentStrategy.ROUND_ROBIN,
+                List.of(home.ben(), home.owner()),
+                1)),
+        auth(home.ana()));
+    assertThat(assignedNotices(home.owner())).isEqualTo(1);
+  }
+
+  private ChoreScheduleRequest calendarSchedule(
+      String rule, AssignmentStrategy strategy, List<UUID> people, int needed) {
+    return new ChoreScheduleRequest(
+        rule,
+        null,
+        today.plusDays(1),
+        null,
+        EIGHT_PM,
+        strategy,
+        strategy == AssignmentStrategy.FIXED ? people.getFirst() : null,
+        people,
+        needed);
+  }
+
+  private int assignedNotices(UUID recipient) {
+    return jdbc.queryForObject(
+        "SELECT COUNT(*) FROM notifications WHERE recipient_user_id=? AND type='CHORE_ASSIGNED'",
+        Integer.class,
+        recipient);
   }
 
   // ---- Needs doing -----------------------------------------------------------------------------
 
   @Test
-  void needsDoingAlertsOnlyWhoseTurnItIsAndPullsTheDeadlineToNow() {
+  void needsDoingAlertsOnlyWhoseTurnItIsAndGivesThemADay() {
     jdbc.update(
         "INSERT INTO notification_preferences (user_id, push_enabled) VALUES (?, TRUE)",
         home.owner());
@@ -457,7 +527,7 @@ class OpenCopyChoreKindsIntegrationTest {
     // The flag brings the day forward; that is not a move.
     assertThat(flagged.originalDate()).isNull();
     assertThat(flagged.moved()).isFalse();
-    assertThat(dueAt(open)).isCloseTo(OffsetDateTime.now(ZoneOffset.UTC), within());
+    assertThat(dueAt(open)).isCloseTo(OffsetDateTime.now(ZoneOffset.UTC).plusHours(24), within());
     assertThat(column(open, "scheduled_for", LocalDate.class)).isEqualTo(today);
     assertThat(notices(open, home.owner(), "CHORE_NEEDS_DOING"))
         .containsExactly("Garbage needs doing. It's your turn.");
@@ -473,10 +543,11 @@ class OpenCopyChoreKindsIntegrationTest {
     assertThat(notices(open, home.owner(), "CHORE_NEEDS_DOING")).hasSize(1);
     assertThat(view(open, home.ana()).flag().byUserId()).isEqualTo(home.ben());
 
-    // The overdue reminders follow if it is ignored.
+    // The usual reminders follow for the new deadline.
     notificationScheduler.run();
     assertThat(reminderTypes(open, home.owner()))
-        .containsExactlyInAnyOrder("CHORE_OVERDUE", "CHORE_OVERDUE");
+        .containsExactlyInAnyOrder(
+            "CHORE_DUE_SOON", "CHORE_DUE_SOON", "CHORE_DUE_NOW", "CHORE_OVERDUE", "CHORE_OVERDUE");
 
     // Completing clears the flag: the next copy starts unflagged.
     complete(open, home.owner());
@@ -536,10 +607,12 @@ class OpenCopyChoreKindsIntegrationTest {
                     SELECT COUNT(*) FROM notifications n
                     WHERE n.reference_id=? AND n.recipient_user_id=? AND n.type='CHORE_DUE_SOON'
                       AND n.status IN ('PENDING','SENT')
+                      AND n.scheduled_at=(SELECT scheduled_at FROM notifications WHERE id=?)
                     """,
                 Integer.class,
                 open,
-                home.ana()))
+                home.ana(),
+                delivered))
         .isEqualTo(1);
   }
 
@@ -608,8 +681,17 @@ class OpenCopyChoreKindsIntegrationTest {
     assertThat(occurrenceService.myChores(home.householdId(), "UPCOMING", auth(home.ben())))
         .isEmpty();
 
-    // Flagged: in the attention area for whoever's turn it is.
+    // Asked for: still a job for whoever's turn it is, and in the attention area once the day
+    // they got has passed.
     occurrenceService.flag(home.householdId(), open, auth(home.ben()));
+    DashboardResponse asked = occurrenceService.dashboard(home.householdId(), auth(home.owner()));
+    assertThat(asked.overdue()).isEmpty();
+    assertThat(asked.householdJobs())
+        .singleElement()
+        .satisfies(job -> assertThat(job.deadlineFromFlag()).isTrue());
+    occurrenceService.useClock(
+        java.time.Clock.offset(
+            java.time.Clock.systemUTC(), java.time.Duration.ofHours(24).plusMinutes(1)));
     assertThat(occurrenceService.dashboard(home.householdId(), auth(home.owner())).overdue())
         .extracting(AssignmentResponse::id)
         .containsExactly(open);

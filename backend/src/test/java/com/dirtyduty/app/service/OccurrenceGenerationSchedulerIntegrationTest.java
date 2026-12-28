@@ -217,7 +217,7 @@ class OccurrenceGenerationSchedulerIntegrationTest {
         choreService.createChore(
             home.householdId(),
             oneTimeRequest("Far future chore", dueDate, home.ownerId()),
-            authentication(home.ownerId()));
+            authentication(home.adminId()));
     UUID scheduleId = scheduleIdForChore(created.id());
 
     List<Map<String, Object>> atCreation = occurrenceRows(scheduleId);
@@ -243,7 +243,7 @@ class OccurrenceGenerationSchedulerIntegrationTest {
             .createChore(
                 home.householdId(),
                 oneTimeRequest("Movable chore", near, home.ownerId()),
-                authentication(home.ownerId()))
+                authentication(home.adminId()))
             .id();
     UUID scheduleId = scheduleIdForChore(choreId);
     UUID occurrenceId = occurrenceOn(scheduleId, near);
@@ -381,7 +381,9 @@ class OccurrenceGenerationSchedulerIntegrationTest {
         householdId,
         ownerId);
     addMember(householdId, ownerId, "OWNER");
-    return new Fixture(householdId, ownerId);
+    UUID adminId = createUser(label + "-admin");
+    addMember(householdId, adminId, "ADMIN");
+    return new Fixture(householdId, ownerId, adminId);
   }
 
   private UUID createUser(String label) {
@@ -535,5 +537,6 @@ class OccurrenceGenerationSchedulerIntegrationTest {
     return new UsernamePasswordAuthenticationToken(email, null);
   }
 
-  private record Fixture(UUID householdId, UUID ownerId) {}
+  /** The admin creates the chores, so the owner is told about theirs. */
+  private record Fixture(UUID householdId, UUID ownerId, UUID adminId) {}
 }

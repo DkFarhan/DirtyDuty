@@ -355,6 +355,7 @@ class OccurrenceActionsIntegrationTest {
         occurrenceService.skip(home.householdId(), occurrence, auth(home.owner()));
     assertThat(skipped.status()).isEqualTo("SKIPPED");
     assertThat(skipped.actions().canUnskip()).isTrue();
+    assertThat(notices(occurrence, home.ana(), "CHORE_OCCURRENCE_SKIPPED")).hasSize(1);
     assertThat(view(occurrence, home.ana()).actions().canUnskip()).isFalse();
     assertMessage(
         () -> occurrenceService.unskip(home.householdId(), occurrence, auth(home.ana())),
@@ -363,8 +364,12 @@ class OccurrenceActionsIntegrationTest {
     AssignmentResponse restored =
         occurrenceService.unskip(home.householdId(), occurrence, auth(home.owner()));
     assertThat(restored.status()).isEqualTo("PENDING");
+    // Not skipped after all: the line goes, with its deliveries (a push not yet sent).
+    assertThat(notices(occurrence, home.ana(), "CHORE_OCCURRENCE_SKIPPED")).isEmpty();
 
+    // Skipped once more, it is said once more.
     occurrenceService.skip(home.householdId(), occurrence, auth(home.owner()));
+    assertThat(notices(occurrence, home.ana(), "CHORE_OCCURRENCE_SKIPPED")).hasSize(1);
     jdbc.update(
         "UPDATE chore_assignments SET scheduled_for=? WHERE id=?", today.minusDays(1), occurrence);
     assertThat(view(occurrence, home.owner()).actions().canUnskip()).isFalse();

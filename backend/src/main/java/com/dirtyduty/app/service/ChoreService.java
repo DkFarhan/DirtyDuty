@@ -278,7 +278,8 @@ public class ChoreService {
         reminderMode == null ? householdDefaultReminderMode(householdId) : reminderMode);
     applyChoreFields(chore, householdId, request);
     choreRepository.save(chore);
-    applySchedule(chore, household, householdId, request.schedule());
+    applySchedule(
+        chore, household, householdId, request.schedule(), actorMembership.getUser().getId());
     choreSteps.replace(chore.getId(), request.steps());
     ChoreResponse created = toResponse(chore);
     recordChore(
@@ -351,7 +352,7 @@ public class ChoreService {
     String categoryBefore = categoryName(chore);
     applyChoreFields(chore, householdId, request);
     if (request.schedule() != null) {
-      applySchedule(chore, chore.getHousehold(), householdId, request.schedule());
+      applySchedule(chore, chore.getHousehold(), householdId, request.schedule(), null);
     }
     choreSteps.replace(chore.getId(), request.steps());
     if (reminderMode != null && !reminderMode.equals(chore.getReminderMode())) {
@@ -578,8 +579,13 @@ public class ChoreService {
     }
   }
 
+  /** {@code createdBy} is set while the chore is being created: they aren't told about it. */
   private void applySchedule(
-      Chore chore, Household household, UUID householdId, ChoreScheduleRequest request) {
+      Chore chore,
+      Household household,
+      UUID householdId,
+      ChoreScheduleRequest request,
+      UUID createdBy) {
     if (request == null) {
       return;
     }
@@ -806,7 +812,8 @@ public class ChoreService {
       occurrenceService.anchorCountRemainder(schedule);
     }
     choreScheduleRepository.saveAndFlush(schedule);
-    occurrenceService.synchronizeSchedule(schedule, assignmentConfigChanged, true, repickFrom);
+    occurrenceService.synchronizeSchedule(
+        schedule, assignmentConfigChanged, true, repickFrom, createdBy);
   }
 
   /**
