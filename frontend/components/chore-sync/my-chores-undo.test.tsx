@@ -211,6 +211,50 @@ describe("My Chores Undo (F1)", () => {
     expect(await screen.findByRole("button", { name: /^I did it/ })).toBeTruthy()
   })
 
+  it("puts a chore that couldn't be saved back where it was, not at the end", async () => {
+    const server: Server = {
+      upcoming: [pending, { ...pending, id: "bins", title: "Bins" }],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async () => json({ message: "Offline" }, 503),
+    }
+    serve(server)
+    await openMyChores()
+
+    server.listsFail = true
+    fireEvent.click(screen.getByRole("button", { name: /^I did it: Kitchen/ }))
+
+    await screen.findAllByRole("alert")
+    const buttons = screen.getAllByRole("button", { name: /^I did it/ })
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+      expect.stringContaining("Kitchen"),
+      expect.stringContaining("Bins"),
+    ])
+  })
+
+  it("a double tap finishes one chore, not the next one that slides into its place", async () => {
+    const completed: string[] = []
+    serve({
+      upcoming: [pending, { ...pending, id: "bins", title: "Bins" }],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async (id) => {
+        completed.push(id)
+        return json({ ...undoable, id })
+      },
+    })
+    await openMyChores()
+
+    const spot = { detail: 1, clientX: 180, clientY: 420 }
+    fireEvent.click(screen.getAllByRole("button", { name: /^I did it/ })[0], spot)
+    fireEvent.click(screen.getAllByRole("button", { name: /^I did it/ })[0], spot)
+
+    await screen.findByRole("status")
+    expect(completed).toEqual(["kitchen"])
+  })
+
   it("offers no Undo when the server says this person can't undo it", async () => {
     const server: Server = {
       upcoming: [pending],

@@ -16,6 +16,7 @@ beforeEach(loadPageAgain)
 afterEach(() => {
   vi.restoreAllMocks()
   sessionStorage.clear()
+  localStorage.clear()
 })
 
 it("hands over the alert tapped last when it couldn't be stored over an older one", () => {
@@ -63,6 +64,24 @@ it("stores the latest over an older one that can't be removed", async () => {
   await loadPageAgain()
   expect(takeTappedAlert()).toBe("latest")
   // Handed over, so the next page load doesn't get it again either.
+  await loadPageAgain()
+  expect(takeTappedAlert()).toBeNull()
+})
+
+it("never brings back an older alert after a page load when it can't be removed or replaced", async () => {
+  rememberTappedAlert("older")
+  const { setItem, removeItem } = Storage.prototype
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (this === sessionStorage) throw new Error("full")
+    setItem.call(this, key, value)
+  })
+  vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (this: Storage, key) {
+    if (this === sessionStorage) throw new Error("blocked")
+    removeItem.call(this, key)
+  })
+  rememberTappedAlert("latest")
+  vi.restoreAllMocks()
+
   await loadPageAgain()
   expect(takeTappedAlert()).toBeNull()
 })

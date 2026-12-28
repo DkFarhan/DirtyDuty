@@ -3,6 +3,8 @@
  * tab: signing in with Google leaves the page and loads it again, which would lose it otherwise.
  */
 const KEY = "dd-tapped-alert"
+/** In localStorage: a stored id that could neither be removed nor written over, so it is ignored. */
+const FORGOTTEN_KEY = "dd-tapped-alert-forgotten"
 /** For when storage fails: then it only survives until the page is loaded again. */
 let inMemory: string | null = null
 /** Handed over already: a stored id that couldn't be removed isn't handed over again. */
@@ -15,7 +17,12 @@ function forgetStored() {
     try {
       sessionStorage.setItem(KEY, "")
     } catch {
-      // Storage is off.
+      try {
+        const stuck = sessionStorage.getItem(KEY)
+        if (stuck) localStorage.setItem(FORGOTTEN_KEY, stuck)
+      } catch {
+        // Storage is off.
+      }
     }
   }
 }
@@ -27,6 +34,9 @@ export function rememberTappedAlert(notificationId: string) {
   forgetStored()
   try {
     sessionStorage.setItem(KEY, notificationId)
+    if (localStorage.getItem(FORGOTTEN_KEY) === notificationId) {
+      localStorage.removeItem(FORGOTTEN_KEY)
+    }
   } catch {
     // Storage is off or full: the id in memory is used.
   }
@@ -41,6 +51,7 @@ export function takeTappedAlert(): string | null {
   let stored: string | null = null
   try {
     stored = sessionStorage.getItem(KEY) || null
+    if (stored && stored === localStorage.getItem(FORGOTTEN_KEY)) stored = null
   } catch {
     // Storage is off.
   }

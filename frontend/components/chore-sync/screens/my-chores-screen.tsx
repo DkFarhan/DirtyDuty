@@ -266,6 +266,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       release(assignmentId)
       return
     }
+    const place = upcomingRef.current.indexOf(previous)
     const tap = ++lastTap.current
     // Progress: "+N" rises from the button at once (nothing happens with Progress off).
     progressMoments.completionStarted(previous)
@@ -331,9 +332,12 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       progressMoments.completionFailed(previous)
       const pending = pendingCompletions.current.get(operationKey)
       if (pending && !pending.serverConfirmed && loadedHouseholdId.current === household.id) {
+        // Back where it was, not at the end, where an overdue chore would seem to be gone.
+        const others = upcomingRef.current.filter((assignment) => assignment.id !== assignmentId)
         const rolledBackUpcoming = [
-          ...upcomingRef.current.filter((assignment) => assignment.id !== assignmentId),
+          ...others.slice(0, place),
           pending.previous,
+          ...others.slice(place),
         ]
         const rolledBackCompleted = completedRef.current.filter(
           (assignment) => assignment.id !== assignmentId,

@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppShell } from "./app-shell"
 import { clearCsrfToken } from "../../lib/auth/api"
-import { readPendingLink } from "../../lib/household/pending-link"
+import { readPendingLink, savePendingLink } from "../../lib/household/pending-link"
 import { stubAuthFeatures } from "../../test/stub-auth-features"
 
 vi.mock("@/lib/board/api", async (importOriginal) => {
@@ -324,6 +324,16 @@ describe("household link join", () => {
     ).toBeTruthy()
     expect(screen.queryByText(/invite code/i)).toBeNull()
     expect(screen.getByRole("button", { name: "Go to DirtyDuty" })).toBeTruthy()
+  })
+
+  it("says a cut-off link doesn't work, and doesn't open an older invite instead", async () => {
+    savePendingLink(randomLinkToken(), true)
+    render(<AppShell initialScreen="join-link" joinToken={token.slice(0, 20)} />)
+
+    expect(await screen.findByText("This invite isn’t valid anymore.", {}, launch)).toBeTruthy()
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("household-links"))).toBe(
+      false,
+    )
   })
 
   it("opens the link flow when a link is pasted on Join household", async () => {

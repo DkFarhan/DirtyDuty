@@ -76,8 +76,8 @@ export function AdminScreen({
     if (!menu || !button) return
     const { top, bottom } = button.getBoundingClientRect()
     const below = window.innerHeight - bottom
-    // 8px: the gap under the button, and a little air at the screen's edge.
-    setOpenMenuPlacement(menu.offsetHeight + 8 > below && top > below ? "above" : "below")
+    // 18px: the gap under the button, and some air at the screen's edge.
+    setOpenMenuPlacement(menu.offsetHeight + 18 > below && top > below ? "above" : "below")
   }, [openMenuId])
 
   const loadChores = useCallback(async () => {

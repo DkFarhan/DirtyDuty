@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
 import type { CardSurface } from "@/lib/household/card-feedback"
@@ -10,6 +10,16 @@ import { MarkDoneAnywayDialog, StepsSheet } from "./steps-sheet"
 import { WhoDidItSheet } from "./who-did-it-sheet"
 
 type Target = { id: string; surface: CardSurface }
+
+/**
+ * A done card leaves the list at once and the next one slides into its place, so the second tap of
+ * a double tap lands on another chore's "I did it". One this soon after, on the same spot, is
+ * that second tap; quick taps on different cards all count.
+ */
+const DOUBLE_TAP_MS = 400
+const SAME_SPOT_PX = 24
+
+type Tap = { x: number; y: number; at: number }
 
 /**
  * Checklists (E12) for a screen of chore cards: the tick sheet, optimistic ticks with an inline
@@ -45,6 +55,16 @@ export function useChoreSteps({
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set())
   /** Ticks in flight on the open sheet's occurrence: step id to the state asked for. */
   const pending = useRef(new Map<string, boolean>())
+  /** The latest click by pointer (null for the keyboard), and the one that last finished a chore. */
+  const lastTap = useRef<Tap | null>(null)
+  const doneTap = useRef<Tap | null>(null)
+  useEffect(() => {
+    const remember = ({ detail, clientX: x, clientY: y }: MouseEvent) => {
+      lastTap.current = detail > 0 ? { x, y, at: performance.now() } : null
+    }
+    document.addEventListener("click", remember, true)
+    return () => document.removeEventListener("click", remember, true)
+  }, [])
 
   const openSteps = useCallback((assignmentId: string, surface: CardSurface = "card") => {
     setError(null)
@@ -59,6 +79,7 @@ export function useChoreSteps({
         setWho({ id: assignmentId, surface })
         return
       }
+      doneTap.current = lastTap.current
       complete(assignmentId, surface)
     },
     [complete, find, viewer.userId],
@@ -67,6 +88,16 @@ export function useChoreSteps({
   /** Every completion goes through here: it asks first only when steps are left unticked. */
   const requestComplete = useCallback(
     (assignmentId: string, surface: CardSurface = "card") => {
+      const [tap, done] = [lastTap.current, doneTap.current]
+      if (
+        tap &&
+        done &&
+        tap !== done &&
+        tap.at - done.at < DOUBLE_TAP_MS &&
+        Math.hypot(tap.x - done.x, tap.y - done.y) < SAME_SPOT_PX
+      ) {
+        return
+      }
       const assignment = find(assignmentId)
       const unticked = assignment ? untickedSteps(assignment) : 0
       if (unticked > 0) {

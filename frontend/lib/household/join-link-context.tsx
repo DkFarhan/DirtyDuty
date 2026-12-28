@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { leaveRouteForHome } from "@/lib/app-title"
 import {
   finishPendingLink,
+  isLinkToken,
   readPendingLink,
   savePendingLink,
   type PendingHouseholdLink,
@@ -12,6 +13,8 @@ import {
 type JoinLinkContextValue = {
   /** The household link being joined, from /join/<token> or one kept through sign-in. */
   pending: PendingHouseholdLink | null
+  /** The link just opened can't be an invite (cut off or mistyped). */
+  malformed: boolean
   /** False until the stored link has been read on this device. */
   loaded: boolean
   /** Join as soon as the person is fully signed in (they chose to sign up or sign in to join). */
@@ -42,10 +45,18 @@ export function JoinLinkProvider({
 }) {
   const [pending, setPending] = useState<PendingHouseholdLink | null>(null)
   const [welcomeHouseholdName, setWelcomeHouseholdName] = useState<string | null>(null)
+  const [malformed, setMalformed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [householdName, setHouseholdName] = useState<string | null>(null)
 
   useEffect(() => {
+    if (initialToken && !isLinkToken(initialToken)) {
+      // Say so on the join screen; never open an older invite in its place.
+      setMalformed(true)
+      setPending(null)
+      setLoaded(true)
+      return
+    }
     if (initialToken) {
       // A freshly opened link replaces any older one; it waits for a tap unless the same link
       // was already set to join after sign-in.
@@ -72,6 +83,7 @@ export function JoinLinkProvider({
   const finish = useCallback(() => {
     finishPendingLink(token)
     setPending(null)
+    setMalformed(false)
     setHouseholdName(null)
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/join/")) {
       // Leave /join/<token> so a reload doesn't open the link again, and drop its tab title.
@@ -79,7 +91,10 @@ export function JoinLinkProvider({
     }
   }, [token])
 
-  const reload = useCallback(() => setPending(readPendingLink()), [])
+  const reload = useCallback(() => {
+    setMalformed(false)
+    setPending(readPendingLink())
+  }, [])
 
   const rememberHouseholdName = useCallback((name: string) => setHouseholdName(name), [])
   const showWelcome = useCallback((name: string) => setWelcomeHouseholdName(name), [])
@@ -88,6 +103,7 @@ export function JoinLinkProvider({
   const value = useMemo(
     () => ({
       pending,
+      malformed,
       loaded,
       joinAfterSignIn,
       waitForConfirmation,
@@ -101,6 +117,7 @@ export function JoinLinkProvider({
     }),
     [
       pending,
+      malformed,
       loaded,
       joinAfterSignIn,
       waitForConfirmation,

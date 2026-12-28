@@ -58,7 +58,8 @@ export function streaksScene({ G, byId, film, byLayout, show, goTo, handover, si
     const below = caption.offsetTop
     const cy = byLayout(H * 0.5, (above + below) / 2, H * 0.46)
     const room = byLayout(
-      H * 0.8,
+      // As wide as fits beside the text; only a nearly square window has less room than height.
+      Math.min(H * 0.8, (W * 0.56) / 1.08),
       Math.min(W * 0.8, (below - above - 40) / 1.08),
       Math.min(W, H * 0.42),
     )

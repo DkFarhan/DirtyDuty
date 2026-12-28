@@ -42,15 +42,26 @@ export function createPit({ G, byId, calm, signal }: Stage) {
     return { el, i, size, r: 0, x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0 }
   })
   let started = false
-  /** The pit's width when it was last drawn. */
+  /** The pit's width, and the objects' scale, when it was last drawn. */
   let width = 0
+  let scale = 0
   let grabbed: Body | null = null
+
+  /** G.f depends on the window's height too. */
+  const fitting = () => {
+    const W = pit.clientWidth
+    return W < 760 || G.f ? 0.5 : clamp(W / 1440, 0.65, 1.1)
+  }
+  const resize = () => {
+    scale = fitting()
+    for (const b of bodies) b.r = 80 * b.size * scale
+  }
 
   const drop = () => {
     const W = pit.clientWidth
-    const u = W < 760 || G.f ? 0.5 : clamp(W / 1440, 0.65, 1.1)
+    resize()
+    const u = scale
     for (const b of bodies) {
-      b.r = 80 * b.size * u
       b.x = W * (0.08 + (0.84 * ((b.i * 4) % bodies.length)) / (bodies.length - 1))
       b.y = -b.r - b.i * 130 * u
       b.vx = ((b.i % 3) - 1) * 1.5
@@ -176,9 +187,10 @@ export function createPit({ G, byId, calm, signal }: Stage) {
       settle()
     }
     // The phone was turned: into the new pit, also while it is off screen, or things lie on the footer.
-    const turned = started && pit.clientWidth !== width
+    const turned = started && (pit.clientWidth !== width || fitting() !== scale)
     if (turned) {
       width = pit.clientWidth
+      resize()
       if (calm.matches && !grabbed) settle()
     }
     if (started && (turned || (r.bottom > 0 && r.top < innerHeight))) {

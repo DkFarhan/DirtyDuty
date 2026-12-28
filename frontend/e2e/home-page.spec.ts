@@ -155,6 +155,43 @@ test("a phone held sideways: the whole Pause button is inside the film", async (
   expect(button.y + button.height).toBeLessThanOrEqual(film.y + film.height)
 })
 
+test("a small, nearly square window cuts off neither the newest reminder nor the streak orb", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 600, height: 500 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/")
+  await scrollInto(page, "remind", 0.9)
+  await expect(page.locator("#stack .nt")).toHaveCount(4)
+  const phone = (await page.locator("#rph").boundingBox())!
+  await expect
+    .poll(async () => {
+      const card = (await page.locator("#stack .nt").last().boundingBox())!
+      return card.y + card.height
+    })
+    .toBeLessThan(phone.y + phone.height)
+
+  await scrollInto(page, "orbs", 0.82)
+  await expect(page.locator("#oname")).toHaveText("Eternal")
+  await expect(page.locator("#orb")).toBeInViewport({ ratio: 1 })
+})
+
+test("the fallen things fit again when only the window's height changes", async ({ page }) => {
+  await page.setViewportSize({ width: 980, height: 700 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/")
+  await page.locator("#pit").scrollIntoViewIfNeeded()
+  const width = () =>
+    page
+      .locator("#pit .fall")
+      .first()
+      .evaluate((el: HTMLElement) => el.offsetWidth)
+  await expect.poll(width).toBeGreaterThan(0)
+  const before = await width()
+  await page.setViewportSize({ width: 980, height: 480 })
+  await expect.poll(width).toBeLessThan(before * 0.9)
+})
+
 test("turning the phone keeps the reader at the same place", async ({ page }) => {
   const upright = { width: 393, height: 740 }
   await page.setViewportSize(upright)

@@ -160,9 +160,10 @@ export function remindersScene({ G, byId, film, phone, byLayout, show, handover,
   function relayOut() {
     covered = bar.offsetHeight
     // On phones the newest card sits just above where the buttons come to rest.
-    // On a phone on its side it sits just above the screen's lower edge.
+    // On a phone on its side it sits just above the screen's lower edge, or the phone picture's
+    // when all of that is in view (a small, nearly square window).
     const bottom = byLayout(
-      865 - (G.H - G.py) / G.s,
+      Math.max(84, 865 - (G.H - G.py) / G.s),
       Math.max(84, 844 - (tones.offsetTop - covered - 10 - G.py) / G.s + 12),
       84,
     )

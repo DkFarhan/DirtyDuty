@@ -34,7 +34,7 @@ type FinishedLink = { token: string; at: number }
 
 type Store = "sessionStorage" | "localStorage"
 
-function isLinkToken(value: string) {
+export function isLinkToken(value: string) {
   return TOKEN_PATTERN.test(value)
 }
 
