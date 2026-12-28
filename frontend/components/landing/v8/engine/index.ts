@@ -45,10 +45,15 @@ export function startLanding(root: HTMLElement) {
   const markD = byId("mD")
   const markArrow = byId("mA")
   const questions = byId("qs")
+  const page = document.documentElement
   const started = performance.now()
   let Y = window.scrollY
   let filmLoaded = false
   let frame = 0
+  /** What the page is laid out for: its width, where the end starts, and the last scroll position. */
+  let width = 0
+  let endTop = 0
+  let lastY = 0
 
   // Nothing below the first screen loads before the reader scrolls.
   const waiting = new Set([...scenes.map((scene) => scene.el), end])
@@ -65,6 +70,12 @@ export function startLanding(root: HTMLElement) {
   }
 
   const loop = (now: number) => {
+    // The phone is being turned: the browser may already have moved the page, so wait for "resize".
+    // Not `innerWidth`: on iPhones that also changes with pinch-zoom, which sends no "resize".
+    if ((G.m || G.f) && page.clientWidth !== width) {
+      frame = requestAnimationFrame(loop)
+      return
+    }
     const y = window.scrollY
     const step = Math.abs(y - Y)
     Y = calm.matches || step < 0.4 || step > G.H * 3 ? y : lerp(Y, y, 0.14)
@@ -122,9 +133,35 @@ export function startLanding(root: HTMLElement) {
     frame = requestAnimationFrame(loop)
   }
 
+  /** Where the reader is, kept across a new layout: returns the scroll position of the same moment. */
+  const keepPlace = () => {
+    if (Y >= endTop) {
+      const share = (Y - endTop) / Math.max(1, lastY - endTop)
+      return () => endTop + share * (lastY - endTop)
+    }
+    const scene = scenes.findLast(({ top }) => top <= Y) ?? scenes[0]
+    const { i, c } = scene
+    const s = ((Y - scene.top) / G.H) * 100
+    return () => {
+      // The way through a scene can be longer in one layout than in the other (the Board).
+      const through = clamp((s - i) / c) * (scene.c - c)
+      return scene.top + ((s + through) * G.H) / 100
+    }
+  }
   const refit = () => {
+    const { m, f } = G
+    const samePlace = width ? keepPlace() : null
+    width = page.clientWidth
     measure()
     relayOut()
+    endTop = end.offsetTop
+    lastY = page.scrollHeight - innerHeight
+    if (!samePlace || (G.m === m && G.f === f)) return
+    // The phone was turned: the scenes are as long as the screen is high, so stay at the same one.
+    // Done here, as a font that arrives during the turn can lay the page out before "resize" does.
+    const y = samePlace()
+    window.scrollTo(0, y)
+    Y = y
   }
   refit()
   window.addEventListener(

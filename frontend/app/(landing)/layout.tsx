@@ -60,6 +60,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // A phone on its side: colours reach behind its camera (landing.css keeps the content clear of it).
+  viewportFit: "cover",
   colorScheme: "light",
 }
 

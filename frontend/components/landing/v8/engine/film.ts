@@ -55,7 +55,7 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
 
   const portrait = () => (G.W <= 760 ? 0.64 : 0.8)
   const fit = (ratio: number): [w: number, h: number] => {
-    const h = Math.min(G.H - 104, (G.W - 28) / ratio)
+    const h = Math.min(G.H - (G.f ? 28 : 104), (G.W - 28) / ratio)
     return [h * ratio, h]
   }
   const area = ([w, h]: [number, number]) => w * h
@@ -65,8 +65,8 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
     const wide = fit(16 / 9)
     const tall = fit(portrait())
     const [vw, vh] = area(wide) >= area(tall) ? wide : tall
-    const vx = (W - vw) / 2
-    const vy = 84 + (H - 104 - vh) / 2
+    const vx = G.f ? Math.max((W - vw) / 2, W - vw - 20) : (W - vw) / 2
+    const vy = G.f ? (H - vh) / 2 : 84 + (H - 104 - vh) / 2
     for (const { style } of [grain, video]) {
       style.left = vx + "px"
       style.top = vy + "px"

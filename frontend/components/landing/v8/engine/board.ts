@@ -9,7 +9,7 @@ const WALL = [
 ]
 
 /** 4. The sticky notes fly into the app's Board. */
-export function boardScene({ G, byId, film, phone, show, spot }: Stage) {
+export function boardScene({ G, byId, film, phone, byLayout, show, spot }: Stage) {
   const picture = byId("bph")
   const find = (selector: string) => picture.querySelector<HTMLElement>(selector)!
   const notes = children(byId("notes"))
@@ -28,7 +28,7 @@ export function boardScene({ G, byId, film, phone, show, spot }: Stage) {
   const first = byId("b1")
   const second = byId("b2")
   const readers = byId("who3")
-  const tilt = (i: number) => (G.m ? [-3, 5, -7][i] : NOTES[i].tilt)
+  const tilt = (i: number) => (G.m || G.f ? [-3, 5, -7][i] : NOTES[i].tilt)
   const offset = (el: HTMLElement) => {
     let y = 0
     let at: HTMLElement | null = el
@@ -40,12 +40,17 @@ export function boardScene({ G, byId, film, phone, show, spot }: Stage) {
   }
 
   const scene = film("board", (p, e, x) => {
-    const { H, m, s, px, py } = G
+    const { H, s, px, py, f } = G
+    const m = G.m || f
     phone(picture)
-    const y1 = offset(slots[0]) - (m ? 172 : 330)
-    const y2 = offset(slots[1]) - (m ? 250 : 400)
-    const y3 = offset(slots[0]) - (m ? clamp((H - 140 - py) / s - 175, 90, 190) : 290)
-    const at = m ? [0.3, 0.4, 0.5, 0.62, 0.72, 0.82] : [0.2, 0.34, 0.44, 0.56, 0.68, 0.8]
+    const y1 = offset(slots[0]) - byLayout(140, 172, 330)
+    const y2 = offset(slots[1]) - byLayout(180, 250, 400)
+    const y3 = offset(slots[0]) - byLayout(112, clamp((H - 140 - py) / s - 175, 90, 190), 290)
+    const at = byLayout(
+      [0.37, 0.47, 0.57, 0.67, 0.73, 0.82],
+      [0.3, 0.4, 0.5, 0.62, 0.72, 0.82],
+      [0.2, 0.34, 0.44, 0.56, 0.68, 0.8],
+    )
     const scrolled = Math.max(
       0,
       lerp(
@@ -98,7 +103,7 @@ export function boardScene({ G, byId, film, phone, show, spot }: Stage) {
       show(
         note,
         clamp(inn * 2) * (1 - smooth(q, 0.82, 1)),
-        `translate3d(${lerp(tx, cx - 98, q) - (98 - 98 * k) * (1 - q)}px,${lerp(ty, cy - 98, q) - (98 - 98 * k) * (1 - q) - lift * H * 0.09 + (1 - inn) * -60}px,0) rotate(${tilt(i) * (1 - q) + lift * (i % 2 ? -13 : 13)}deg) scale(${lerp(k, i === 0 ? 0.18 : end * 1.7, q)},${lerp(k, end, q)})`,
+        `translate3d(${lerp(tx, cx - 98, q) - (98 - 98 * k) * (1 - q)}px,${lerp(ty, cy - 98, q) - (98 - 98 * k) * (1 - q) - lift * H * (f ? 0.02 : 0.09) + (1 - inn) * -60}px,0) rotate(${tilt(i) * (1 - q) + lift * (i % 2 ? -13 : 13)}deg) scale(${lerp(k, i === 0 ? 0.18 : end * 1.7, q)},${lerp(k, end, q)})`,
       )
       const g = clamp((p - a + 0.02) / 0.09)
       const magnet = note.firstElementChild as HTMLElement
@@ -119,7 +124,7 @@ export function boardScene({ G, byId, film, phone, show, spot }: Stage) {
     const out = 1 - smooth(x, 0.1, 0.45)
     show(first, smooth(e, 0.3, 0.7) * (1 - v), `translateY(${-v * 26}px)`)
     show(second, w * out, `translateY(${(1 - w) * 26}px)`)
-    readers.style.transform = `translateY(${m ? H - readers.offsetHeight - 18 : G.wy}px)`
+    readers.style.transform = `translateY(${byLayout(H - readers.offsetHeight - 14, H - readers.offsetHeight - 18, G.wy)}px)`
     show(readers, out)
     children(readers).forEach((row, i) => {
       const o = back(clamp((p - (m ? [0.8, 0.865, 0.925] : [0.74, 0.81, 0.89])[i]) / 0.05))

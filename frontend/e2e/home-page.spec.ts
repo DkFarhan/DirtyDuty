@@ -81,6 +81,15 @@ const PHONE_TEXTS = [
   ["wash", 0.96, "Collect thanks, and get the credit even when it wasn’t your job."],
 ] as const
 
+/** Scrolls to a share of the way through a scene. */
+const scrollInto = (page: Page, id: string, share: number) =>
+  page.locator(`#${id}`).evaluate((el: HTMLElement, q) => {
+    const [into, through] = ["--i", "--c"].map(
+      (name) => +getComputedStyle(el).getPropertyValue(name),
+    )
+    window.scrollTo(0, el.offsetTop + ((into + through * q) * innerHeight) / 100)
+  }, share)
+
 for (const { height, shown } of [
   { height: 695, shown: true },
   { height: 553, shown: false },
@@ -93,12 +102,7 @@ for (const { height, shown } of [
     await page.goto("/")
     for (const [id, share, text] of PHONE_TEXTS) {
       const scene = page.locator(`#${id}`)
-      await scene.evaluate((el: HTMLElement, q) => {
-        const [into, through] = ["--i", "--c"].map(
-          (name) => +getComputedStyle(el).getPropertyValue(name),
-        )
-        window.scrollTo(0, el.offsetTop + ((into + through * q) * innerHeight) / 100)
-      }, share)
+      await scrollInto(page, id, share)
       const line = scene.getByText(text, { exact: true })
       // Its title shows either way: the reader is at the right place.
       await expect(scene.locator(".tx", { has: page.getByText(text) }).locator("h2")).toBeVisible()
@@ -106,6 +110,63 @@ for (const { height, shown } of [
     }
   })
 }
+
+test("a phone held sideways: on the Board nothing covers the text or the phone picture", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 734, height: 315 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/")
+  const right = async (selector: string) => {
+    const boxes = await page
+      .locator(selector)
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right))
+    return Math.max(...boxes)
+  }
+
+  await scrollInto(page, "board", 0.08)
+  await expect(page.getByRole("heading", { name: /The fridge door/ })).toBeVisible()
+  await expect(page.locator("#notes > *")).toHaveCount(3)
+  for (const note of await page.locator("#notes > *").all()) await expect(note).toBeVisible()
+  const phone = await page.locator("#bph").boundingBox()
+  expect(await right("#notes > *")).toBeLessThanOrEqual(phone!.x)
+
+  await scrollInto(page, "board", 0.97)
+  await expect(page.getByRole("heading", { name: /Nobody can say/ })).toBeVisible()
+  await expect(page.locator("#who3 > *").last()).toBeVisible()
+  const text = await page.locator("#b2 p").boundingBox()
+  for (const card of await page.locator("#who3 > *").all()) {
+    expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(text!.y + text!.height)
+  }
+})
+
+test("turning the phone keeps the reader at the same place", async ({ page }) => {
+  const upright = { width: 393, height: 740 }
+  await page.setViewportSize(upright)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/")
+  /** How far through a scene the reader is, 0 to 1. */
+  const share = (id: string) =>
+    page.locator(`#${id}`).evaluate((el: HTMLElement) => {
+      const [into, through] = ["--i", "--c"].map(
+        (name) => +getComputedStyle(el).getPropertyValue(name),
+      )
+      return (((scrollY - el.offsetTop) / innerHeight) * 100 - into) / through
+    })
+  // The Board too: its way through is longer upright than sideways.
+  for (const [id, at] of [
+    ["remind", 0.6],
+    ["board", 0.9],
+  ] as const) {
+    await scrollInto(page, id, at)
+    // The page has drawn this place before it is turned.
+    await expect(page.locator(`#${id} > .stage`)).not.toHaveClass(/off/)
+    for (const size of [{ width: 852, height: 345 }, upright]) {
+      await page.setViewportSize(size)
+      await expect.poll(() => share(id)).toBeCloseTo(at, 1)
+    }
+  }
+})
 
 test("a signed-in person always gets the app, never any of the landing page", async ({
   signIn,

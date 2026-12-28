@@ -26,7 +26,7 @@ export function createBars({ G, byId, scenes }: Stage) {
 
   /** Once per frame, after the scenes: lays their colours over each other, bottom layer first. */
   return function frame() {
-    if (!G.m) return
+    if (!G.m && !G.f) return
     const covers = byLayer.flatMap((scene) => (scene.on ? scene.covers : []))
     // The end isn't a scene: it scrolls over the last one, with round corners.
     for (const [el, color] of [

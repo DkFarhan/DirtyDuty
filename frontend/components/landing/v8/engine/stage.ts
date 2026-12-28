@@ -10,6 +10,10 @@ export type Geometry = {
   H: number
   /** Phone layout. */
   m: boolean
+  /** A phone on its side: text on the left, picture on the right. */
+  f: boolean
+  /** Where the medal's phone stands on a phone on its side. */
+  qy: number
   /** The phone picture's scale and place. */
   s: number
   px: number
@@ -52,6 +56,9 @@ export type Rect = [left: number, top: number, width: number, height: number]
 
 export type Stage = ReturnType<typeof createStage>
 
+/** A phone on its side; landing.css has the same query. */
+const FLAT = "(orientation: landscape) and (max-height: 500px) and (max-width: 1000px)"
+
 /** What the scenes share: the page's elements, its geometry, and the ends of their hand-overs. */
 export function createStage(root: HTMLElement, signal: AbortSignal) {
   const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
@@ -66,6 +73,8 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     V: 0,
     H: 0,
     m: false,
+    f: false,
+    qy: 0,
     s: 1,
     px: 0,
     py: 0,
@@ -75,6 +84,11 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     ny: 0,
     wy: 0,
   }
+  /** The value for the layout in use: a phone on its side, an upright phone, or a wider screen. */
+  const byLayout = <T>(flat: T, phone: T, wide: T): T => {
+    if (G.f) return flat
+    return G.m ? phone : wide
+  }
   const css = (el: Element, name: string) => +getComputedStyle(el).getPropertyValue(name)
 
   const measure = () => {
@@ -82,8 +96,10 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     const W = (G.W = stage.clientWidth)
     const V = (G.V = stage.clientHeight)
     const H = (G.H = V - parseFloat(getComputedStyle(byId("dv")).height || "0"))
-    const m = (G.m = W <= 760)
-    const l = (G.l = m ? 18 : Math.max(26, (W - 1260) / 2))
+    const f = (G.f = matchMedia(FLAT).matches)
+    const m = (G.m = W <= 760 && !f)
+    const side = parseFloat(getComputedStyle(byId("dv")).paddingLeft) || 0
+    const l = (G.l = byLayout(Math.max(24, side + 14), 18, Math.max(26, (W - 1260) / 2)))
     G.s = m ? Math.min(0.92, (W * 0.84) / 408) : Math.min(1, (H - 112) / 862, (W * 0.42) / 408)
     G.px = m ? (W - 408 * G.s) / 2 : W - l - 408 * G.s - (W > 1180 ? 56 : 0)
     // No room for a text under the title: the styles hide it, and the phone stays higher up.
@@ -91,6 +107,16 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     G.py = m ? Math.max(H * 0.268, 88 + W * 0.275) + (tiny ? 0 : 46) : (H - 862 * G.s) / 2 + 36
     G.tw = m ? W - 36 : G.px - l - 44
     G.w1 = m ? W - 36 : W * 0.36
+    G.qy = G.py
+    if (f) {
+      const room = W - 2 * l
+      G.s = Math.min(0.74, (room * 0.385) / 408)
+      G.px = W - l - 408 * G.s - 8
+      G.py = 20
+      G.qy = H * 0.46 - 329 * G.s
+      G.tw = G.px - l - 24
+      G.w1 = room - H * 0.92 - 30
+    }
     root.classList.toggle("tiny", tiny)
     root.style.setProperty("--l", l + "px")
     root.style.setProperty("--tw", G.tw + "px")
@@ -114,6 +140,7 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     scenes,
     G,
     byId,
+    byLayout,
     measure,
     /** Bounds the scenes hand to the next one; null until they have been drawn. */
     handover: {
@@ -159,6 +186,15 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     /** Where a sticky note rests on the Board, and its scale. */
     spot(i: number): [x: number, y: number, scale: number] {
       const { W, H, s, py, l, tw } = G
+      if (G.f) {
+        // Beside the phone, under the text, so that nothing hides where they land.
+        const text = byId("b1")
+        const top = text.offsetTop + text.offsetHeight + 22
+        const k = clamp(Math.min((H - top - 16) / 196, (tw - 4) / 3 / 208), 0.4, 0.8)
+        const z = 196 * k
+        const gap = Math.min(46, (tw - 4 - 3 * z) / 2)
+        return [l + 2 + i * (z + gap), top + (H - top - 12 - z) / 2 + [0, 3, -1][i], k]
+      }
       if (G.m) {
         const a = py + (9 + 312) * s
         const k = clamp((H - a - 34) / 215, 0.6, 0.94)
