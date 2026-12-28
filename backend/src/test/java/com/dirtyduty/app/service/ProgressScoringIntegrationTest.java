@@ -6,9 +6,11 @@ import com.dirtyduty.app.dto.household.DeleteHouseholdRequest;
 import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.ProgressReconciler;
 import com.dirtyduty.app.progress.ProgressScoringService;
+import com.dirtyduty.app.progress.ProgressWeeks;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -99,6 +101,7 @@ class ProgressScoringIntegrationTest {
 
   @Test
   void completingScoresOnTimeAndLateAndScoringTwiceInsertsOnce() {
+    pinMidWeek();
     UUID onTime = occurrence("Dishes", 3, now.plusHours(2), ana);
     UUID late = occurrence("Bins", 4, now.minusHours(1), ana);
 
@@ -168,6 +171,16 @@ class ProgressScoringIntegrationTest {
                 Integer.class,
                 householdId))
         .isZero();
+  }
+
+  /**
+   * Wednesday noon of this week. A week closes on Monday at noon, so until then the open week is
+   * still last week's, whatever day the calendar shows.
+   */
+  private void pinMidWeek() {
+    LocalDate wednesday = ProgressWeeks.mondayOf(now.toLocalDate()).plusDays(2);
+    now = wednesday.atTime(LocalTime.NOON).atOffset(ZoneOffset.UTC);
+    occurrenceService.useClock(Clock.fixed(now.toInstant(), ZoneOffset.UTC));
   }
 
   /** The completion counts for the week of its scheduled day (completed the same day). */
