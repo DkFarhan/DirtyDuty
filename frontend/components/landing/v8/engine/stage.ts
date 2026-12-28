@@ -1,4 +1,5 @@
 import { NOTES } from "../content"
+import type { Cover } from "./bars"
 import { clamp } from "./maths"
 
 /** One geometry for every screen size. The text column always ends before the phone starts. */
@@ -38,7 +39,11 @@ export type Scene = {
   c: number
   o: number
   top: number
+  /** Which scene lies over which. */
+  z: number
   on?: boolean
+  /** What colours the screen's edges, bottom layer first; set by {@link draw}. */
+  covers: Cover[]
   /** Draw once more even while off screen (after a resize). */
   stale: boolean
 }
@@ -81,10 +86,12 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     const l = (G.l = m ? 18 : Math.max(26, (W - 1260) / 2))
     G.s = m ? Math.min(0.92, (W * 0.84) / 408) : Math.min(1, (H - 112) / 862, (W * 0.42) / 408)
     G.px = m ? (W - 408 * G.s) / 2 : W - l - 408 * G.s - (W > 1180 ? 56 : 0)
-    G.py = m ? Math.max(H * 0.268, 88 + W * 0.275) : (H - 862 * G.s) / 2 + 36
+    // No room for a text under the title: the styles hide it, and the phone stays higher up.
+    const tiny = m && H < 610
+    G.py = m ? Math.max(H * 0.268, 88 + W * 0.275) + (tiny ? 0 : 46) : (H - 862 * G.s) / 2 + 36
     G.tw = m ? W - 36 : G.px - l - 44
     G.w1 = m ? W - 36 : W * 0.36
-    root.classList.toggle("tiny", m && H < 610)
+    root.classList.toggle("tiny", tiny)
     root.style.setProperty("--l", l + "px")
     root.style.setProperty("--tw", G.tw + "px")
     root.style.setProperty("--w1", G.w1 + "px")
@@ -123,6 +130,8 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
         i: css(el, "--i"),
         c: css(el, "--c"),
         o: css(el, "--o"),
+        z: css(el, "--z"),
+        covers: [],
         top: el.offsetTop,
         stale: true,
       }

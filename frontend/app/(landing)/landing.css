@@ -715,6 +715,15 @@
 .lp {
   --d: calc(100 * var(--lv) - 100 * var(--sv));
 }
+/* What the browser's bars cover right now, of the most they can (--d). */
+.lp {
+  --bar: var(--d);
+}
+@supports (height: 1dvh) {
+  .lp {
+    --bar: calc(100lvh - 100dvh);
+  }
+}
 .lp .stage {
   position: sticky;
   top: 0;
@@ -1639,9 +1648,10 @@
     margin: 12px auto 0;
     font-size: 16.5px;
   }
-  .lp #board .tx p,
-  .lp #remind .tx p,
-  .lp #t3 p,
+  .lp .facts,
+  .lp.tiny #board .tx p,
+  .lp.tiny #rt p,
+  .lp.tiny #t3 p,
   .lp #who3 {
     display: none;
   }
@@ -2161,18 +2171,20 @@
   .lp .tones .wide {
     display: none;
   }
-  /* One row, reaching past the stage's end: nothing can show below it. */
+  /* One row, reaching past the stage's end: nothing can show below it, also while it glides up
+     and down with the browser's bar (in step with the cards above it). */
   .lp .tones {
     flex-wrap: nowrap;
-    bottom: -40px;
+    bottom: calc(-40px - var(--d));
     padding-bottom: calc(58px + var(--d));
+    transform: translateY(calc(-1 * var(--bar)));
+    transition: transform 0.6s cubic-bezier(0.2, 1.15, 0.3, 1);
   }
   .lp .tones button {
     padding: 0 clamp(8px, 4.3vw, 17px);
   }
   .lp.tiny .tones {
     padding-top: 26px;
-    padding-bottom: calc(52px + var(--d));
   }
 }
 @media (max-width: 340px) {
@@ -2180,5 +2192,55 @@
     gap: 6px;
     padding-left: 8px;
     padding-right: 8px;
+  }
+}
+
+/* One short text under the title, for phones. */
+.lp .short {
+  display: none;
+}
+@media (max-width: 760px) {
+  .lp .long {
+    display: none;
+  }
+  .lp .short {
+    display: inline;
+  }
+  .lp #b1 p,
+  .lp #b2 p,
+  .lp #rt p,
+  .lp #t3 p {
+    margin-top: 10px;
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  .lp #rt p {
+    max-width: 30ch;
+  }
+}
+
+/* Never visible: Safari takes its bars' colours from them (engine/bars.ts). It wants them on top,
+   full width and more than 10px high. */
+.lp .edge {
+  display: none;
+}
+@media (max-width: 760px) {
+  .lp .edge {
+    display: block;
+    position: fixed;
+    z-index: 300;
+    left: 0;
+    right: 0;
+    height: 16px;
+    background-color: var(--lime);
+    -webkit-mask: linear-gradient(transparent, transparent);
+    mask: linear-gradient(transparent, transparent);
+    pointer-events: none;
+  }
+  .lp #etop {
+    top: 0;
+  }
+  .lp #ebot {
+    bottom: 0;
   }
 }

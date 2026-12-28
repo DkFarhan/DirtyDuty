@@ -1,6 +1,8 @@
 import { CLAIMS } from "../content"
-import { back, clamp, lerp, smooth } from "./maths"
+import { back, clamp, hex, lerp, smooth } from "./maths"
 import { children, type Stage } from "./stage"
+
+const CORAL = hex("#ff7a5c")
 
 /** 9. Who did it: a claim slams in, and what is written down answers it. */
 export function claimsScene({ G, byId, film, show }: Stage) {
@@ -8,7 +10,7 @@ export function claimsScene({ G, byId, film, show }: Stage) {
   const backdrop = byId("cbg")
   const heading = byId("wt")
 
-  film("come", (p, into) => {
+  const scene = film("come", (p, into) => {
     const { W, H, m } = G
     const f = clamp(p / 0.97) * 3
     const hit0 = clamp(into / 0.34)
@@ -16,6 +18,9 @@ export function claimsScene({ G, byId, film, show }: Stage) {
     const spread = smooth(into, 0.32, 0.85)
     backdrop.style.clipPath =
       spread < 1 ? `circle(${spread * R}px at ${W / 2}px ${H * (m ? 0.46 : 0.5)}px)` : "none"
+    const reaches = (distance: number) => +(spread * R >= Math.hypot(W / 4, distance))
+    const cy = H * (m ? 0.46 : 0.5)
+    scene.covers = [{ color: CORAL, top: reaches(cy), bottom: reaches(H - cy) }]
     backdrop.style.visibility = spread > 0 ? "visible" : "hidden"
     const title = smooth(into, 0.7, 1)
     show(heading, title, `translateY(${(1 - title) * -24}px)`)

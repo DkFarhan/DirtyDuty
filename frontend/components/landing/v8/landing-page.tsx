@@ -59,6 +59,15 @@ export function LandingPage() {
         id="dv"
         style={{ position: "absolute", visibility: "hidden", width: 0, height: "var(--d)" }}
       />
+      {/* And how much of the screen they cover right now. */}
+      <div
+        aria-hidden="true"
+        id="bv"
+        style={{ position: "absolute", visibility: "hidden", width: 0, height: "var(--bar)" }}
+      />
+      {/* The colours of Safari's bars on phones (engine/bars.ts). */}
+      <div aria-hidden="true" className="edge" id="etop" />
+      <div aria-hidden="true" className="edge" id="ebot" />
       <LandingMotion />
     </>
   )
@@ -305,7 +314,10 @@ function RemindersFilm() {
             mouth on them.
           </h2>
           <p>
-            Pick the voice your house listens to. Every line here is a real message from the app.
+            <span className="long">
+              Pick the voice your house listens to. Every line here is a real message from the app.
+            </span>
+            <span className="short">Everyone picks their own voice and quiet hours.</span>
           </p>
           <div aria-label="Reminder style" className="tones" id="tones" role="group">
             {REMINDER_STYLES.map((style) => (
@@ -373,7 +385,14 @@ function DishesFilm() {
           <PhoneBreak />
           core memories.
         </h2>
-        <p>Finish chores, collect thanks, and get the credit even when it wasn’t your job.</p>
+        <p>
+          <span className="long">
+            Finish chores, collect thanks, and get the credit even when it wasn’t your job.
+          </span>
+          <span className="short">
+            Collect thanks, and get the credit even when it wasn’t your job.
+          </span>
+        </p>
       </div>
       <div aria-hidden="true" className="abs ph" id="ph">
         <MedalScreen />

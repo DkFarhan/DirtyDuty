@@ -1,3 +1,4 @@
+import { createBars } from "./bars"
 import { boardScene } from "./board"
 import { chatScene } from "./chat"
 import { claimsScene } from "./claims"
@@ -36,6 +37,7 @@ export function startLanding(root: HTMLElement) {
   rankingScene(stage)
   claimsScene(stage)
   const pitFrame = createPit(stage)
+  const barsFrame = createBars(stage)
 
   const header = byId("hdr")
   const end = byId("end")
@@ -101,6 +103,7 @@ export function startLanding(root: HTMLElement) {
       }
     }
     pitFrame()
+    barsFrame()
 
     const box = mark.getBoundingClientRect()
     const t = calm.matches ? 1 : smooth((innerHeight - box.top) / box.height, 0.1, 0.8)
