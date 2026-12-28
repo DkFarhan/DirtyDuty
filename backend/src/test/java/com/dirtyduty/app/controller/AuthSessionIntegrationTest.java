@@ -466,6 +466,76 @@ class AuthSessionIntegrationTest {
   }
 
   @Test
+  void theSessionCheckAgreesWithMeInEveryStateAndRecordsNothing() throws Exception {
+    // Nobody signed in: with no session none is started, and one from the sign-in page isn't
+    // enough.
+    MockHttpServletResponse signedOut =
+        mockMvc.perform(get("/api/auth/session")).andReturn().getResponse();
+    assertThat(signedOut.getStatus()).isEqualTo(401);
+    assertThat(signedOut.getHeader("Set-Cookie")).isNull();
+    assertThat(signedOut.getHeader("Cache-Control")).contains("no-store");
+    assertSignedIn(csrf().getResponse().getCookie("SESSION"), false);
+
+    String email = uniqueEmail("session-check");
+    String secret = "Pw-" + UUID.randomUUID();
+    UUID userId = authService.register(new RegisterRequest("Test User", email, secret)).userId();
+    testUserIds.add(userId);
+    Cookie session = performLogin(email, secret, csrf()).getResponse().getCookie("SESSION");
+
+    // Email not verified yet; further down new terms not accepted yet, then nothing left to do.
+    MockHttpServletResponse signedIn =
+        mockMvc.perform(get("/api/auth/session").cookie(session)).andReturn().getResponse();
+    assertThat(signedIn.getStatus()).isEqualTo(204);
+    assertThat(signedIn.getContentAsByteArray()).isEmpty();
+    assertThat(signedIn.getHeader("Cache-Control")).contains("no-store");
+    assertThat(appLoads(userId)).isZero();
+    assertSignedIn(session, true);
+    assertThat(appLoads(userId)).isPositive();
+    jdbcTemplate.update(
+        "UPDATE users SET email_verified_at=NOW(), terms_accepted_version=NULL WHERE id=?", userId);
+    assertSignedIn(session, true);
+    jdbcTemplate.update(
+        "UPDATE users SET terms_accepted_version=? WHERE id=?",
+        LegalDocumentVersions.TERMS,
+        userId);
+    assertSignedIn(session, true);
+
+    // The session ran out.
+    Cookie expired = performLogin(email, secret, csrf()).getResponse().getCookie("SESSION");
+    jdbcTemplate.update(
+        "UPDATE spring_session SET last_access_time=0, expiry_time=0 WHERE session_id=?",
+        new String(
+            java.util.Base64.getDecoder().decode(expired.getValue()), StandardCharsets.UTF_8));
+    assertSignedIn(expired, false);
+
+    // The password was changed on another device. The first to see it ends the session, so each of
+    // the two gets a session of its own to refuse.
+    Cookie other = performLogin(email, secret, csrf()).getResponse().getCookie("SESSION");
+    jdbcTemplate.update(
+        "UPDATE users SET credentials_version=credentials_version+1 WHERE id=?", userId);
+    mockMvc.perform(get("/api/auth/me").cookie(other)).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/auth/session").cookie(session)).andExpect(status().isUnauthorized());
+  }
+
+  /** Asks the session check and /me, in that order: both say the same. */
+  private void assertSignedIn(Cookie session, boolean signedIn) throws Exception {
+    mockMvc
+        .perform(get("/api/auth/session").cookie(session))
+        .andExpect(status().is(signedIn ? 204 : 401));
+    mockMvc
+        .perform(get("/api/auth/me").cookie(session))
+        .andExpect(status().is(signedIn ? 200 : 401));
+  }
+
+  private long appLoads(UUID userId) {
+    return jdbcTemplate.queryForObject(
+        "SELECT COUNT(*) FROM product_events WHERE user_id=? AND name IN ('app_active',"
+            + " 'returned_week')",
+        Long.class,
+        userId);
+  }
+
+  @Test
   void legacyUserMustAcceptCurrentDocumentsBeforeUsingBusinessApis() throws Exception {
     String email = uniqueEmail("legacy-legal");
     register(email, AccountStatus.ACTIVE);

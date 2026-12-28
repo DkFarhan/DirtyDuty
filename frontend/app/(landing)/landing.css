@@ -927,6 +927,12 @@
     #f6fffd 66%
   );
 }
+@media (max-width: 760px) {
+  /* It ends where the browser's bars may start: its last colour goes on behind them. */
+  .lp #dawn {
+    box-shadow: 0 var(--d) #f6fffd;
+  }
+}
 .lp #blob {
   left: 50%;
   top: 71%;

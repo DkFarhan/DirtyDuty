@@ -9,6 +9,8 @@ import com.dirtyduty.app.service.EmailVerificationService;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -69,13 +71,14 @@ class EmailVerificationFilterTest {
     verify(chain).doFilter(exempt, exemptResponse);
   }
 
-  @Test
-  void keepsSessionAndVerificationRoutesAvailableBeforeVerification() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/auth/me", "/api/auth/session"})
+  void keepsSessionAndVerificationRoutesAvailableBeforeVerification(String path) throws Exception {
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
                 "pending@example.com", null, java.util.List.of()));
-    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/me");
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
     MockHttpServletResponse response = new MockHttpServletResponse();
     FilterChain chain = org.mockito.Mockito.mock(FilterChain.class);
 

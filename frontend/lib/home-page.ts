@@ -37,9 +37,10 @@ export async function homePageFor(
     .join("; ")
   if (!session) return { page: "landing", setCookies: [] }
 
-  // The cookie alone doesn't mean signed in: opening the sign-in page starts a session too.
+  // The cookie alone doesn't mean signed in: opening the sign-in page starts a session too. Not
+  // /api/auth/me: that counts as using the app, and this may be a prefetch nobody opens.
   try {
-    const response = await fetch(`${internalApiUrl()}/api/auth/me`, {
+    const response = await fetch(`${internalApiUrl()}/api/auth/session`, {
       headers: { Cookie: session },
       cache: "no-store",
       redirect: "manual",
