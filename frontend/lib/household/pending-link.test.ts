@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it } from "vitest"
-import { clearPendingLink, parseJoinInput, readPendingLink, savePendingLink } from "./pending-link"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { finishPendingLink, parseJoinInput, readPendingLink, savePendingLink } from "./pending-link"
+
+const KEY = "dirtyduty.pending-household-link"
+const DAY = 24 * 60 * 60 * 1000
 
 /** Shaped like a server token (43 base64url characters); generated, never a literal. */
 function randomLinkToken() {
@@ -12,7 +15,30 @@ function randomLinkToken() {
     .replace(/=+$/, "")
 }
 
-beforeEach(() => localStorage.clear())
+/** Runs something as another tab: same localStorage, a sessionStorage of its own. */
+function tab() {
+  let own: Record<string, string> = {}
+  return <T>(run: () => T): T => {
+    const mine = { ...sessionStorage }
+    const fill = (items: Record<string, string>) => {
+      sessionStorage.clear()
+      for (const [key, value] of Object.entries(items)) sessionStorage.setItem(key, value)
+    }
+    fill(own)
+    try {
+      return run()
+    } finally {
+      own = { ...sessionStorage }
+      fill(mine)
+    }
+  }
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+})
+afterEach(() => vi.restoreAllMocks())
 
 describe("join input", () => {
   it("accepts only our own invite link or its bare token", () => {
@@ -48,21 +74,94 @@ describe("pending household link", () => {
     const token = randomLinkToken()
     const now = Date.now()
     savePendingLink(token, true, now)
-    expect(readPendingLink(now + 6 * 24 * 60 * 60 * 1000)).toEqual({
-      token,
-      autoJoin: true,
-      savedAt: now,
-    })
-    expect(readPendingLink(now + 8 * 24 * 60 * 60 * 1000)).toBeNull()
+    expect(readPendingLink(now + 6 * DAY)).toEqual({ token, autoJoin: true, savedAt: now })
+    expect(readPendingLink(now + 8 * DAY)).toBeNull()
+    expect(localStorage.length + sessionStorage.length).toBe(0)
+  })
+
+  it("ignores anything that isn't a link token, in either copy", () => {
+    savePendingLink("not a token", true)
+    expect(readPendingLink()).toBeNull()
+    const token = randomLinkToken()
+    savePendingLink(token, false)
+    sessionStorage.setItem(KEY, "{broken")
+    expect(readPendingLink()?.token).toBe(token)
+    localStorage.setItem(KEY, JSON.stringify({ token: "short", savedAt: Date.now() }))
+    expect(readPendingLink()).toBeNull()
+    expect(localStorage.length + sessionStorage.length).toBe(0)
+  })
+
+  it("keeps each tab's own invite through a refresh, and a newer one replaces it there", () => {
+    const [first, second] = [tab(), tab()]
+    const [mine, theirs, newer] = [randomLinkToken(), randomLinkToken(), randomLinkToken()]
+    first(() => savePendingLink(mine, true))
+    second(() => savePendingLink(theirs, true))
+    expect(first(readPendingLink)).toMatchObject({ token: mine, autoJoin: true })
+    expect(second(readPendingLink)).toMatchObject({ token: theirs, autoJoin: true })
+    first(() => savePendingLink(newer, false))
+    expect(first(readPendingLink)).toMatchObject({ token: newer, autoJoin: false })
+    expect(second(readPendingLink)?.token).toBe(theirs)
+  })
+
+  it("finishing leaves another tab's invite alone, and doesn't pick it up", () => {
+    const [first, second, fresh] = [tab(), tab(), tab()]
+    const [mine, theirs] = [randomLinkToken(), randomLinkToken()]
+    first(() => savePendingLink(mine, true))
+    second(() => savePendingLink(theirs, true))
+
+    first(() => finishPendingLink(mine))
+    expect(first(readPendingLink)).toBeNull()
+    expect(second(readPendingLink)?.token).toBe(theirs)
+    expect(fresh(readPendingLink)?.token).toBe(theirs)
+
+    second(() => finishPendingLink(theirs))
+    expect(fresh(readPendingLink)).toBeNull()
+    expect(localStorage.length).toBe(0)
+    // Another invite opened in a tab that finished one works as usual.
+    first(() => savePendingLink(theirs, false))
+    expect(first(readPendingLink)?.token).toBe(theirs)
+  })
+
+  it("keeps a tab's invite when the other tab finishes first", () => {
+    const [first, second] = [tab(), tab()]
+    const [mine, theirs] = [randomLinkToken(), randomLinkToken()]
+    first(() => savePendingLink(mine, true))
+    second(() => savePendingLink(theirs, true))
+    second(() => finishPendingLink(theirs))
+    expect(localStorage.length).toBe(0)
+    expect(first(readPendingLink)).toMatchObject({ token: mine, autoJoin: true })
+  })
+
+  it("falls back to the shared invite in a tab without one, and can finish it", () => {
+    const [first, second] = [tab(), tab()]
+    const token = randomLinkToken()
+    first(() => savePendingLink(token, true))
+    expect(second(readPendingLink)).toMatchObject({ token, autoJoin: true })
+    second(() => finishPendingLink(token))
     expect(localStorage.length).toBe(0)
   })
 
-  it("ignores anything that isn't a link token", () => {
-    savePendingLink("not a token", true)
+  it("never keeps an older invite when this tab's copy can't be saved", () => {
+    const [older, newer] = [randomLinkToken(), randomLinkToken()]
+    savePendingLink(older, true)
+    const setItem = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, ...item) {
+      if (this === sessionStorage) throw new DOMException("full", "QuotaExceededError")
+      setItem.apply(this, item)
+    })
+    savePendingLink(newer, false)
+    expect(readPendingLink()?.token).toBe(newer)
+  })
+
+  it("does nothing, quietly, without storage", () => {
+    for (const method of ["getItem", "setItem", "removeItem"] as const) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError")
+      })
+    }
+    const token = randomLinkToken()
+    savePendingLink(token, true)
     expect(readPendingLink()).toBeNull()
-    localStorage.setItem("dirtyduty.pending-household-link", "{broken")
-    expect(readPendingLink()).toBeNull()
-    clearPendingLink()
-    expect(localStorage.length).toBe(0)
+    finishPendingLink(token)
   })
 })

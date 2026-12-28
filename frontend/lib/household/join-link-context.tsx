@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { leaveRouteForHome } from "@/lib/app-title"
 import {
-  clearPendingLink,
+  finishPendingLink,
   readPendingLink,
   savePendingLink,
   type PendingHouseholdLink,
@@ -68,15 +68,16 @@ export function JoinLinkProvider({
   const joinAfterSignIn = useCallback(() => update(true), [update])
   const waitForConfirmation = useCallback(() => update(false), [update])
 
+  const token = pending?.token
   const finish = useCallback(() => {
-    clearPendingLink()
+    finishPendingLink(token)
     setPending(null)
     setHouseholdName(null)
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/join/")) {
       // Leave /join/<token> so a reload doesn't open the link again, and drop its tab title.
       leaveRouteForHome()
     }
-  }, [])
+  }, [token])
 
   const reload = useCallback(() => setPending(readPendingLink()), [])
 

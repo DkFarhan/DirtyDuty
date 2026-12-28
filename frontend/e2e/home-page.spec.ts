@@ -230,3 +230,43 @@ test("an invite link works for a new person and a signed-in one", async ({ page,
   await expect(member.getByText(/Welcome to Cedar House/)).toBeVisible({ timeout: 30_000 })
   expect(pathOf(member)).toBe("/")
 })
+
+test("two tabs with different invites: a refresh keeps each tab's own", async ({ page }) => {
+  const invite = async (owner: string, name: string) => {
+    const user = await signUp(owner)
+    const household = await createHousehold(user, name)
+    const link = await user.api.get<{ token?: string; url?: string }>(
+      `/api/households/${household.id}/invite-link`,
+    )
+    return `/join/${link.token ?? link.url!.split("/").pop()!}`
+  }
+  const guest = await signUp("Noor Haddad")
+  const paths = [await invite("Ida Berg", "Birch House"), await invite("Owen Pike", "Willow House")]
+
+  const second = await page.context().newPage()
+  for (const [tab, path, name] of [
+    [page, paths[0], "Birch House"],
+    [second, paths[1], "Willow House"],
+  ] as const) {
+    await tab.goto(path)
+    await expect(tab.getByText(name).first()).toBeVisible()
+    await tab.getByRole("button", { name: "I already have an account" }).click()
+    await expect(signInScreen(tab)).toBeVisible()
+  }
+
+  await page.reload()
+  await expect(signInScreen(page)).toBeVisible()
+  expect(page.url()).toMatch(/\/login$/)
+  await fillSignIn(page, guest)
+  await expect(page.getByText(/Welcome to Birch House/)).toBeVisible({ timeout: 30_000 })
+
+  // Done here: another refresh doesn't pick up the other tab's invite.
+  await page.reload()
+  await expectHome(page, "Noor")
+  const households = await guest.api.get<{ name: string }[]>("/api/households")
+  expect(households.map(({ name }) => name)).toEqual(["Birch House"])
+
+  // The other tab still has its own.
+  await second.reload()
+  await expect(second.getByText(/Welcome to Willow House/)).toBeVisible({ timeout: 30_000 })
+})

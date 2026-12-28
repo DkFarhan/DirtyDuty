@@ -1,7 +1,8 @@
 /**
- * A household link someone opened but hasn't joined with yet. It lives in localStorage so it
- * survives sign-up, sign-in, the Google redirect and email verification (which may finish in
- * another tab), and it expires after a week.
+ * A household link someone opened but hasn't joined with yet, for up to a week. Two copies:
+ *
+ * - sessionStorage, this tab's own: a refresh keeps the invite chosen here, whatever other tabs do.
+ * - localStorage, shared: sign-up may finish in another tab, which has no copy of its own.
  *
  * `autoJoin` is set once the person chose "Create account to join" or "I already have an
  * account": as soon as they're fully signed in, the app joins for them. A link opened while
@@ -11,6 +12,11 @@
 const STORAGE_KEY = "dirtyduty.pending-household-link"
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
+/**
+ * This tab is done with its invite. Kept in place of its own copy, so that a refresh doesn't fall
+ * back to an invite another tab is still using.
+ */
+const FINISHED = "finished"
 
 export type PendingHouseholdLink = {
   token: string
@@ -18,15 +24,42 @@ export type PendingHouseholdLink = {
   savedAt: number
 }
 
+type Store = "sessionStorage" | "localStorage"
+
 function isLinkToken(value: string) {
   return TOKEN_PATTERN.test(value)
 }
 
-export function readPendingLink(now = Date.now()): PendingHouseholdLink | null {
-  if (typeof window === "undefined") return null
+// Storage can be unavailable (private mode), and even naming it can throw: the link then still
+// works on this page.
+
+function readStore(store: Store) {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
+    return window[store].getItem(STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+function removeFrom(store: Store) {
+  try {
+    window[store].removeItem(STORAGE_KEY)
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+function writeStore(store: Store, value: string) {
+  try {
+    window[store].setItem(STORAGE_KEY, value)
+  } catch {
+    // An older link left here would win over this one.
+    removeFrom(store)
+  }
+}
+
+function parseLink(raw: string, now: number): PendingHouseholdLink | null {
+  try {
     const parsed = JSON.parse(raw) as Partial<PendingHouseholdLink>
     if (
       typeof parsed.token !== "string" ||
@@ -35,7 +68,6 @@ export function readPendingLink(now = Date.now()): PendingHouseholdLink | null {
       now - parsed.savedAt > MAX_AGE_MS ||
       parsed.savedAt > now + 60_000
     ) {
-      window.localStorage.removeItem(STORAGE_KEY)
       return null
     }
     return { token: parsed.token, autoJoin: parsed.autoJoin === true, savedAt: parsed.savedAt }
@@ -44,23 +76,32 @@ export function readPendingLink(now = Date.now()): PendingHouseholdLink | null {
   }
 }
 
-export function savePendingLink(token: string, autoJoin: boolean, now = Date.now()) {
-  if (typeof window === "undefined" || !isLinkToken(token)) return
-  try {
-    const value: PendingHouseholdLink = { token, autoJoin, savedAt: now }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
-  } catch {
-    // Storage can be unavailable (private mode); the link still works on this page.
-  }
+function readLink(store: Store, now: number) {
+  const raw = readStore(store)
+  if (raw === null) return null
+  const link = parseLink(raw, now)
+  if (!link) removeFrom(store)
+  return link
 }
 
-export function clearPendingLink() {
+export function readPendingLink(now = Date.now()): PendingHouseholdLink | null {
+  if (typeof window === "undefined" || readStore("sessionStorage") === FINISHED) return null
+  return readLink("sessionStorage", now) ?? readLink("localStorage", now)
+}
+
+export function savePendingLink(token: string, autoJoin: boolean, now = Date.now()) {
+  if (typeof window === "undefined" || !isLinkToken(token)) return
+  const link: PendingHouseholdLink = { token, autoJoin, savedAt: now }
+  const value = JSON.stringify(link)
+  writeStore("sessionStorage", value)
+  writeStore("localStorage", value)
+}
+
+/** This tab is done with `token`. The shared copy goes too, unless it's another tab's invite. */
+export function finishPendingLink(token: string | undefined) {
   if (typeof window === "undefined") return
-  try {
-    window.localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // Nothing to clear.
-  }
+  writeStore("sessionStorage", FINISHED)
+  if (readLink("localStorage", Date.now())?.token === token) removeFrom("localStorage")
 }
 
 export type JoinInput = { kind: "link"; token: string } | { kind: "invalid" }
