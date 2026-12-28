@@ -82,9 +82,9 @@ export function startLanding(root: HTMLElement) {
     Y = calm.matches || step < 0.4 || step > G.U * 3 ? y : lerp(Y, y, 0.14)
     const T = calm.matches ? 0 : (now - started) / 1000
 
-    // How long a stage is still seen after its scene, in hundredths of a screen of scrolling. On its
-    // side a phone's stage is much higher than one of those, and the end uncovers the last one.
-    const leaving = G.f ? (G.V / G.U) * 100 : 100
+    // How long a stage is still seen after its scene, in hundredths of a screen of scrolling. On a
+    // phone the stage also fills the room of the browser's bars, and the end uncovers the last one.
+    const leaving = (G.V / G.U) * 100
     scenes.forEach((scene, j) => {
       const at = (value: number) => ((value - scene.top) / G.U) * 100
       const s = at(Y)

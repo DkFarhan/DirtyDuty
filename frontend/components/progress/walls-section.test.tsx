@@ -29,6 +29,13 @@ describe("monthly walls on Progress", () => {
     expect(onOpen).toHaveBeenCalled()
   })
 
+  it("gives Former member two lines instead of cutting it off", () => {
+    const walls = wallsPreview("awarded")
+    walls.fame!.mvp!.member.displayName = "Former member"
+    render(<WallsSection colorFor={colorFor} timeZone="UTC" walls={walls} />)
+    expect(screen.getByText("Former member").className).toContain("whole")
+  })
+
   it("says plainly when too few people qualified, with no winners", () => {
     render(
       <WallsSection

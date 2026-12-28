@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext } from "react"
-import { useProgressEnabled } from "@/lib/progress/progress-context"
+import { useProgress, type ProgressStatus } from "@/lib/progress/progress-context"
 import styles from "./bottom-nav.module.css"
 
 export type NavKey = "dashboard" | "my-chores" | "board" | "household" | "profile" | "progress"
@@ -27,12 +27,16 @@ const baseTabs: Array<{ id: NavKey; label: string }> = [
   { id: "household", label: "Household" },
 ]
 
-/** With Progress on, it takes the 5th tab and Profile moves behind the avatar ring. */
-function tabsFor(progressEnabled: boolean): Array<{ id: NavKey; label: string }> {
-  return [
-    ...baseTabs,
-    progressEnabled ? { id: "progress", label: "Progress" } : { id: "profile", label: "Profile" },
-  ]
+/**
+ * With Progress on, it takes the 5th tab and Profile moves behind the avatar ring. Until that is
+ * known the 5th place stays empty, unless the viewer is on one of the two.
+ */
+function tabsFor(progress: ProgressStatus, active: NavKey): Array<{ id: NavKey; label: string }> {
+  if (progress === "enabled" || (progress === "loading" && active === "progress")) {
+    return [...baseTabs, { id: "progress", label: "Progress" }]
+  }
+  if (progress === "loading" && active !== "profile") return baseTabs
+  return [...baseTabs, { id: "profile", label: "Profile" }]
 }
 
 function NavigationIcon({ destination }: { destination: NavKey }) {
@@ -201,7 +205,7 @@ export function BottomNav({
   ariaLabel = "Primary navigation",
 }: BottomNavProps) {
   const boardUnseen = useContext(BoardUnseenContext)
-  const tabs = tabsFor(useProgressEnabled())
+  const tabs = tabsFor(useProgress().status, active)
   return (
     <nav aria-label={ariaLabel} className={styles.navigation} data-theme={theme}>
       <div className={styles.capsule}>

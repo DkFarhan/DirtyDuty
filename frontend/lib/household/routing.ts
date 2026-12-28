@@ -1,5 +1,11 @@
 import type { Screen } from "@/lib/chore-sync/types"
+import type { Household } from "./api"
 import type { HouseholdStatus } from "./household-context"
+
+/** Manage chores is for owners and admins; anyone else who opens its address goes Home. */
+export function mayOpen(screen: Screen, role: Household["currentUserRole"] | undefined) {
+  return screen !== "admin" || role === undefined || role === "OWNER" || role === "ADMIN"
+}
 
 const onboardingScreens = new Set<Screen>(["welcome", "create-household", "join-household"])
 const authenticatedScreens = new Set<Screen>([

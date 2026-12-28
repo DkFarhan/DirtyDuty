@@ -40,9 +40,11 @@ describe("Start with the basics", () => {
     expect(onAddChore).toHaveBeenCalledOnce()
   })
 
-  it("shows members the welcome without the button", () => {
+  it("tells people who can't add chores that their housemates can", () => {
     renderHome(member)
-    expect(screen.getByRole("heading", { name: "Let's add your first chore" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "No chores here yet." })).toBeTruthy()
+    expect(screen.getByText("Your housemates can add the first one.")).toBeTruthy()
+    expect(screen.queryByText(/add your first chore/)).toBeNull()
     expect(screen.queryByRole("button", { name: "Add a chore" })).toBeNull()
   })
 

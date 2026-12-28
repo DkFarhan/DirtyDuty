@@ -166,8 +166,8 @@ export type AssignmentDTO = {
   completedByUserId?: string | null
   overdue: boolean
   /**
-   * An open "When needed" job whose deadline came from "Needs doing" (F53): label it "Needs doing",
-   * not "Overdue" (see isNeedsDoingDue). Counts and sorting still treat it as overdue.
+   * An open "When needed" job someone asked for with "Needs doing" before it was late (F53): label
+   * it "Needs doing", not "Overdue" (see isNeedsDoingDue).
    */
   deadlineFromFlag?: boolean
   /** The day it was originally due, when it has been moved to another day. */

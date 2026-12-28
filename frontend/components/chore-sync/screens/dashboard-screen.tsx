@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { useClearErrorOnReconnect } from "@/lib/household/use-clear-error-on-reconnect"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useProgressMoments } from "@/lib/progress/moments-context"
@@ -209,6 +210,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
       unreadRequestSequence.current += 1
     }
   }, [loadUnreadCount, notificationsRevision])
+  useRetryOnReturn(status === "error" || refreshError !== null, loadDashboard)
+  useRetryOnReturn(notificationCountError !== null, loadUnreadCount)
 
   useEffect(() => {
     if (!createdHouseholdInvite) return

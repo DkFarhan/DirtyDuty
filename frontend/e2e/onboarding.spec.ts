@@ -2,12 +2,13 @@ import { expect, test } from "./support/fixtures"
 import {
   Api,
   createHousehold,
+  join,
   newPassword,
   signUp,
   uniqueEmail,
   verificationCode,
 } from "./support/api"
-import { expectAccessible } from "./support/app"
+import { expectAccessible, openScreen } from "./support/app"
 
 test("sign up, verify the email, name shows, create a household", async ({ page }, testInfo) => {
   const email = uniqueEmail("Nadia")
@@ -124,4 +125,39 @@ test("sign out and sign back in", async ({ page }) => {
   await page.getByLabel("Password", { exact: true }).fill(user.password)
   await page.getByRole("button", { name: "Sign in" }).click()
   await expect(page.getByRole("heading", { name: /Omar/ }).first()).toBeVisible({ timeout: 30_000 })
+})
+
+test("an address that doesn't exist looks like the app and leads back to it", async ({
+  page,
+  signIn,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark" })
+  const response = await page.goto("/no-such-page")
+  expect(response!.status()).toBe(404)
+  await expect(page.locator("html")).toHaveClass(/dark/)
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible()
+  await expectAccessible(page, "not-found", testInfo)
+  await page.getByRole("link", { name: "Go to DirtyDuty" }).click()
+  await expect(page.getByRole("heading", { level: 1, name: /Whose turn/ })).toBeVisible()
+
+  const user = await signUp("Tariq Aziz")
+  await createHousehold(user)
+  const signedIn = await signIn(user, "light")
+  await signedIn.goto("/no-such-page")
+  await signedIn.getByRole("link", { name: "Go to DirtyDuty" }).click()
+  await expect(signedIn.getByRole("heading", { name: /Tariq/ }).first()).toBeVisible({
+    timeout: 30_000,
+  })
+})
+
+test("Manage chores sends someone who can't add chores Home, which says who can", async ({
+  signIn,
+}) => {
+  const owner = await signUp("Hana Sato")
+  const member = await signUp("Leo Costa")
+  await join(owner, await createHousehold(owner), member)
+  const page = await signIn(member)
+  await openScreen(page, "admin")
+  await expect(page.getByText("Your housemates can add the first one.")).toBeVisible()
+  await expect(page.getByText("Chores didn’t load.")).toHaveCount(0)
 })

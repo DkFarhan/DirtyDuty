@@ -39,6 +39,25 @@ describe("post summary", () => {
     expect(summary({ type: "EVENT", eventDate: "2026-11-24" })).toBe(
       "Everyone gets it now, then a reminder this evening and Tue morning.",
     )
+    // Whoever posts it is reminded with the people they picked.
+    const picked = { type: "EVENT", eventDate: "2026-11-26", notifyMode: "PICKED" } as const
+    expect(summary({ ...picked, recipients: ["ana"] })).toBe(
+      "Only Ana gets it now. You and they get a reminder Wed evening and Thu morning." +
+        " Everyone can still see it on the board.",
+    )
+    // An admin edits Ben's event.
+    expect(
+      summaryText(
+        postSummary(
+          values({ ...picked, recipients: ["ana"] }),
+          members,
+          "ben",
+          "UTC",
+          MONDAY,
+          "me",
+        ),
+      ),
+    ).toContain("Only Ana gets it now. They and Ben get a reminder")
   })
 
   it("says how long problems and heads-ups stay, and who hears about them", () => {

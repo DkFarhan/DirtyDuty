@@ -1,6 +1,14 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react"
 
 export type Theme = "light" | "dark" | "system"
 
@@ -55,6 +63,15 @@ function applyTheme(theme: Theme) {
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
     meta.content = dark ? "#061923" : "#edf8f4"
   })
+}
+
+/**
+ * For the page-not-found screen, which Next.js draws in the browser: the layout's theme script
+ * doesn't run there, so this sets the theme before anything shows.
+ */
+export function ApplySavedTheme() {
+  useLayoutEffect(() => applyTheme(readSavedTheme() ?? "system"), [])
+  return null
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

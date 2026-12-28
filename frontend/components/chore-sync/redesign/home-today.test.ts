@@ -445,12 +445,26 @@ describe("a job whose deadline came from Needs doing (F53)", () => {
       tone: "needs",
       statusText: "Needs doing · Kazi asked 30 min ago",
     })
-    // Asked before its deadline, or a planned deadline: the asked line as before.
-    const before = { ...job, overdue: false, dueAt: "2026-12-04T23:00:00Z" }
-    expect(yoursToday(input({ jobs: [before] })).items[0]).toMatchObject({
+    // The same from the tap on, before the day it gives has passed.
+    const ahead = { ...job, overdue: false, dueAt: "2026-12-05T18:30:00Z" }
+    expect(yoursToday(input({ jobs: [ahead] })).items[0]).toMatchObject({
       tone: "asked",
-      statusText: "Kazi asked 30 min ago",
+      statusText: "Needs doing · Kazi asked 30 min ago",
     })
+    expect(
+      housemateSheetView(
+        { ...theirs, ...{ dueAt: ahead.dueAt, overdue: false } },
+        ME.userId,
+        "UTC",
+        NOW,
+        (item) => item.title,
+      ),
+    ).toMatchObject({ tone: "needs", statusText: "Needs doing · Kazi asked 30 min ago" })
+    expect(
+      jobsSummary(input({ jobs: [{ ...theirs, dueAt: ahead.dueAt, overdue: false }] }))?.rows[0]
+        .state,
+    ).toBe("needs")
+    // Asked for when it was already late: the asked line as before.
     expect(yoursToday(input({ jobs: [flagged(KAZI, false)] })).items[0]).toMatchObject({
       tone: "asked",
       statusText: "Kazi asked 30 min ago",

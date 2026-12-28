@@ -6,6 +6,11 @@
 /** The backend's label for someone who has left: kept whole, never shortened to "Former". */
 const FORMER_MEMBER = "Former member"
 
+/** Whether this is that label, which needs room for two lines where names get only one. */
+export function isFormerMember(name: string) {
+  return name.trim() === FORMER_MEMBER
+}
+
 /** "Maya" from "Maya Member"; the trimmed name when it has one word; "Someone" when blank. */
 export function firstName(name: string | null | undefined) {
   const trimmed = (name ?? "").trim()

@@ -5,6 +5,7 @@ import type { CSSProperties } from "react"
 import type { ProgressWalls, WallMember } from "@/lib/progress/api"
 import { faceFor, initialOf } from "@/lib/progress/view-model"
 import { type FameKey, fameCards, fameCopy, shameCopy } from "@/lib/progress/walls"
+import { isFormerMember } from "@/lib/names"
 import { cn } from "@/lib/utils"
 import { DustBunny } from "./dust-bunny"
 import styles from "./walls.module.css"
@@ -93,7 +94,14 @@ export function WallsSection({
                   {card.winner ? (
                     <>
                       <WallFace colorFor={colorFor} member={card.winner.member} size={40} />
-                      <span className={styles.fameName}>{card.winner.member.displayName}</span>
+                      <span
+                        className={cn(
+                          styles.fameName,
+                          isFormerMember(card.winner.member.displayName) && styles.whole,
+                        )}
+                      >
+                        {card.winner.member.displayName}
+                      </span>
                       <span className={styles.fameStat}>{card.stat}</span>
                     </>
                   ) : (

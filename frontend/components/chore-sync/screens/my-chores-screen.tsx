@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { useClearErrorOnReconnect } from "@/lib/household/use-clear-error-on-reconnect"
 import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useProgress } from "@/lib/progress/progress-context"
@@ -215,6 +216,10 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       statusSequence.current += 1
     }
   }, [refreshStatus, revision])
+
+  useRetryOnReturn(status === "error" || refreshError !== null, () =>
+    Promise.all([loadChores(), refreshStatus()]),
+  )
 
   // The open Progress week changes at Monday noon in the household's zone, and the count can move
   // while the screen is in the background: refresh then too.

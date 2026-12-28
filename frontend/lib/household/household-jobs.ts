@@ -37,8 +37,8 @@ export type HouseholdJobViewModel = {
   /** "Last done 2 days ago by Sam", or "Not done yet". */
   lastDoneLabel: string
   /**
-   * "Due by 8:00 PM today", "Due Sun, Nov 16 by 8:00 PM", "Due now" while flagged, or null without
-   * a deadline.
+   * "Due by 8:00 PM today", "Due Sun, Nov 16 by 8:00 PM", "Needs doing" once asked for, or null
+   * without a deadline.
    */
   deadlineLabel: string | null
   /** "You asked 5 min ago" or "Sam asked 5 min ago", or null. */
@@ -46,9 +46,9 @@ export type HouseholdJobViewModel = {
   flagged: boolean
   /** When the open flag was raised (ISO), or null. */
   flaggedAt: string | null
-  /** Past its deadline, shown in coral ("Was due …"); false when the deadline is the flag's. */
+  /** Past its deadline, shown in coral ("Was due …"); false once it says "Needs doing". */
   overdue: boolean
-  /** Its deadline came from "Needs doing" (F53): amber "Needs doing" instead of "Overdue". */
+  /** Asked for with "Needs doing" (F53): amber "Needs doing" instead of its deadline. */
   needsDoing: boolean
   /** "I did it" for anyone in the rotation who may complete it, else null. */
   completeLabel: string | null
@@ -72,6 +72,9 @@ export type HouseholdJobViewModel = {
  * OccurrenceService.FLAG_REPEAT_WINDOW; keep the two in step.
  */
 export const FLAG_REPEAT_WINDOW_MS = 2 * 60 * 60 * 1000
+
+/** How long "Needs doing" gives. Mirrors the backend's OccurrenceService.NEEDS_DOING_TIME. */
+const NEEDS_DOING_TIME_MS = 24 * 60 * 60 * 1000
 
 export type JobReminderView =
   | { state: "needs-doing" }
@@ -208,14 +211,11 @@ export function householdJobView(
     lastDoneLabel: lastDone
       ? `Last done ${timeAgo(lastDone.at, now)} by ${byName(lastDone.byUserId, lastDone.byDisplayName)}`
       : "Not done yet",
-    // A flag pulls the deadline to now.
     deadlineLabel: needsDoing
       ? "Needs doing"
-      : flag && !overdue
-        ? "Due now"
-        : open && assignment.dueAt
-          ? `${overdue ? "Was due" : "Due"} ${deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)}`
-          : null,
+      : open && assignment.dueAt
+        ? `${overdue ? "Was due" : "Due"} ${deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)}`
+        : null,
     flagLabel: flag
       ? `${flag.byUserId === viewerId ? "You" : firstName(flag.byDisplayName)} asked ${timeAgo(flag.at, now)}`
       : null,
@@ -243,16 +243,17 @@ export function optimisticFlag(
   now: number = Date.now(),
 ): AssignmentDTO {
   const at = new Date(now).toISOString()
-  // Only a "When needed" job's deadline moves up; a reminder leaves a scheduled chore's alone.
-  const pullForward =
-    assignment.kind === "AS_NEEDED" &&
-    (!assignment.dueAt || new Date(assignment.dueAt).getTime() > now)
+  // Only a "When needed" job gets a deadline, never a later one than it had, and one already late
+  // stays late. A reminder leaves a scheduled chore's alone.
+  const due = assignment.dueAt ? new Date(assignment.dueAt).getTime() : Number.POSITIVE_INFINITY
+  const asked = assignment.kind === "AS_NEEDED" && due > now
+  const limit = now + NEEDS_DOING_TIME_MS
   return {
     ...assignment,
     flag: { at, byUserId: viewer.userId, byDisplayName: viewer.displayName },
-    dueAt: pullForward ? at : assignment.dueAt,
-    // The new deadline is the flag's, as the server will say (F53).
-    deadlineFromFlag: pullForward || assignment.deadlineFromFlag,
+    dueAt: asked && limit < due ? new Date(limit).toISOString() : assignment.dueAt,
+    // It reads "Needs doing" at once, as the server will say (F53).
+    deadlineFromFlag: asked || assignment.deadlineFromFlag,
   }
 }
 

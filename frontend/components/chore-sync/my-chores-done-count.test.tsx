@@ -247,4 +247,24 @@ describe("My Chores DONE counter", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull())
     await waitFor(() => expect(doneCounter()).toContain("6DONE"))
   })
+
+  it("loads again by itself when the connection returns", async () => {
+    const server: Server = {
+      upcoming: [pending],
+      completed: [],
+      listsFail: true,
+      status: async () => statusOf(5),
+      complete: async () => json(done),
+    }
+    serve(server)
+    render(<AppShell initialScreen="dashboard" />)
+    await screen.findByRole("heading", { name: "Yours today" }, { timeout: 3_000 })
+    fireEvent.click(screen.getByRole("button", { name: "My Chores" }))
+    await screen.findByRole("button", { name: "Try again" })
+
+    server.listsFail = false
+    fireEvent(window, new Event("online"))
+    await screen.findByText("Kitchen clean-up")
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+  })
 })

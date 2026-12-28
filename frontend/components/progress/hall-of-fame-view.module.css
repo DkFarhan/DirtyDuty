@@ -416,6 +416,13 @@
   white-space: nowrap;
 }
 
+/* "Former member": on two lines rather than cut off. */
+.whole {
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+
 .ringed {
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--pg-gold) 70%, transparent);
 }
