@@ -527,7 +527,8 @@
 
 .actionMenuAbove {
   top: auto;
-  bottom: calc(100% - 36px);
+  /* Clear of its button, so a second tap there closes it rather than choosing Archive. */
+  bottom: calc(100% - 4px);
 }
 
 .actionMenu button {

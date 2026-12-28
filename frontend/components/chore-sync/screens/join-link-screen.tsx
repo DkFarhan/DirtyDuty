@@ -45,6 +45,7 @@ export function JoinLinkScreen() {
   const { refresh, selectHousehold } = useHouseholds()
   const {
     pending,
+    malformed,
     loaded,
     joinAfterSignIn,
     waitForConfirmation,
@@ -127,6 +128,8 @@ export function JoinLinkScreen() {
     // Wait for sign-in state: it decides between preview and join, and the first anonymous
     // request sets up the session the preview's CSRF token belongs to.
     if (!loaded || authLoading) return
+    // The screen says it can't be an invite; there's nothing to load.
+    if (malformed) return
     if (!token) {
       // Joined, finished, or nothing to join (the link was cleared in another tab).
       if (!autoJoinStarted.current) actions.current.redirect("welcome")
@@ -147,7 +150,7 @@ export function JoinLinkScreen() {
     if (previewStarted.current === previewKey) return
     previewStarted.current = previewKey
     void actions.current.loadPreview()
-  }, [authLoading, autoJoin, isAuthenticated, loaded, token])
+  }, [authLoading, autoJoin, isAuthenticated, loaded, malformed, token])
 
   const leaveTo = (screen: "welcome" | "join-household" | "dashboard") => {
     finish()
@@ -164,7 +167,7 @@ export function JoinLinkScreen() {
     }
   }
 
-  if (!loaded || authLoading || phase.kind === "loading") return <AppShellLoading />
+  if (!loaded || authLoading || (phase.kind === "loading" && !malformed)) return <AppShellLoading />
 
   if (phase.kind === "already") {
     return (
@@ -192,7 +195,7 @@ export function JoinLinkScreen() {
     )
   }
 
-  if (phase.kind === "invalid") {
+  if (malformed || phase.kind === "invalid" || phase.kind === "loading") {
     return (
       <JoinLayout
         description="Ask a housemate to send you a new invite link."

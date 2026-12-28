@@ -766,8 +766,9 @@ describe("authentication screens", () => {
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/api/notifications/n-1/read"))
     window.history.replaceState({}, "", "/?screen=my-chores&notificationId=n-1")
     await openLogin()
-    // Only the id is kept, for this tab.
-    expect(Object.values({ ...sessionStorage })).toContain("n-1")
+    // Only the id (and when it was tapped) is kept, for this tab.
+    const stored = () => Object.values({ ...sessionStorage }).join("\n")
+    expect(stored()).toMatch(/^n-1 [\de.-]+$/m)
 
     for (let load = 0; load < 2; load += 1) {
       cleanup()
@@ -777,7 +778,7 @@ describe("authentication screens", () => {
       expect(await screen.findByText("Welcome!")).toBeTruthy()
       await waitFor(() => expect(alertReads()).toHaveLength(1))
     }
-    expect(Object.values({ ...sessionStorage })).not.toContain("n-1")
+    expect(stored()).not.toContain("n-1")
   })
 
   it("shows generic credential failure for login 401 responses", async () => {

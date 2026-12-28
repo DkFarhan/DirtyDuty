@@ -185,6 +185,8 @@ describe("chore management", () => {
 
   it.each([
     [200, "below"],
+    // Five items: it would fit, but only just.
+    [236, "above"],
     [300, "above"],
   ])("opens a %ipx tall menu %s its button when 250px are left", async (height, side) => {
     await openHousehold()

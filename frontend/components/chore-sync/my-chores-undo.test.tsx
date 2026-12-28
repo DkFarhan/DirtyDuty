@@ -211,6 +211,80 @@ describe("My Chores Undo (F1)", () => {
     expect(await screen.findByRole("button", { name: /^I did it/ })).toBeTruthy()
   })
 
+  it("puts a chore that couldn't be saved back where it was, not at the end", async () => {
+    const fail = new Map<string, () => void>()
+    const server: Server = {
+      upcoming: [
+        pending,
+        { ...pending, id: "bins", title: "Bins" },
+        { ...pending, id: "hall", title: "Hall" },
+      ],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: (id) =>
+        new Promise((resolve) => fail.set(id, () => resolve(json({ message: "Offline" }, 503)))),
+    }
+    serve(server)
+    await openMyChores()
+
+    server.listsFail = true
+    // Two at once: the second starts while the first is off the list.
+    fireEvent.click(screen.getByRole("button", { name: /^I did it: Kitchen/ }))
+    fireEvent.click(screen.getByRole("button", { name: /^I did it: Bins/ }))
+    await waitFor(() => expect(fail.size).toBe(2))
+    const listed = () =>
+      screen
+        .getAllByRole("button", { name: /^I did it/ })
+        .map((button) => button.getAttribute("aria-label")!.match(/Kitchen|Bins|Hall/)?.[0])
+    fail.get("kitchen")!()
+    await waitFor(() => expect(listed()).toEqual(["Kitchen", "Hall"]))
+    fail.get("bins")!()
+    await waitFor(() => expect(listed()).toEqual(["Kitchen", "Bins", "Hall"]))
+  })
+
+  it("a double tap finishes one chore, not the next one that slides into its place", async () => {
+    const completed: string[] = []
+    serve({
+      upcoming: [pending, { ...pending, id: "bins", title: "Bins" }],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async (id) => {
+        completed.push(id)
+        return json({ ...undoable, id })
+      },
+    })
+    await openMyChores()
+
+    const spot = { detail: 1, clientX: 180, clientY: 420 }
+    fireEvent.click(screen.getAllByRole("button", { name: /^I did it/ })[0], spot)
+    fireEvent.click(screen.getAllByRole("button", { name: /^I did it/ })[0], spot)
+
+    await screen.findByRole("status")
+    expect(completed).toEqual(["kitchen"])
+  })
+
+  it("lets a chore be tried again at once after it couldn't be saved", async () => {
+    let tries = 0
+    serve({
+      upcoming: [pending],
+      completed: [],
+      listsFail: false,
+      status: async () => statusOf(5),
+      complete: async () => (++tries === 1 ? json({ message: "Offline" }, 503) : json(undoable)),
+    })
+    await openMyChores()
+
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000)
+    const spot = { detail: 1, clientX: 180, clientY: 420 }
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }), spot)
+    await screen.findAllByRole("alert")
+    now.mockReturnValue(1300)
+    fireEvent.click(screen.getByRole("button", { name: /^I did it/ }), spot)
+    await waitFor(() => expect(tries).toBe(2))
+  })
+
   it("offers no Undo when the server says this person can't undo it", async () => {
     const server: Server = {
       upcoming: [pending],
