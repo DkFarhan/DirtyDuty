@@ -15,7 +15,7 @@ function element(tag: string, text: string) {
  * 5. The same phone turns into a lock screen. Scrolling brings the first reminders; choosing a
  * style sends its own. Returns what lays the cards out again after a resize.
  */
-export function remindersScene({ G, byId, film, phone, show, handover, signal }: Stage) {
+export function remindersScene({ G, byId, film, phone, byLayout, show, handover, signal }: Stage) {
   const picture = byId("rph")
   const stack = byId("stack")
   const clock = byId("clk")
@@ -160,9 +160,13 @@ export function remindersScene({ G, byId, film, phone, show, handover, signal }:
   function relayOut() {
     covered = bar.offsetHeight
     // On phones the newest card sits just above where the buttons come to rest.
-    stack.style.bottom = G.m
-      ? Math.max(84, 844 - (tones.offsetTop - covered - 10 - G.py) / G.s + 12) + "px"
-      : "84px"
+    // On a phone on its side it sits just above the screen's lower edge.
+    const bottom = byLayout(
+      865 - (G.H - G.py) / G.s,
+      Math.max(84, 844 - (tones.offsetTop - covered - 10 - G.py) / G.s + 12),
+      84,
+    )
+    stack.style.bottom = bottom + "px"
     layOut()
   }
   return relayOut

@@ -8,7 +8,7 @@ const BACKDROP = hex("#0b2f3a")
 const GOLD = hex(RANKING[WINNER].color)
 
 /** 8. The gold drains into the winner's bar. */
-export function rankingScene({ G, byId, film, show }: Stage) {
+export function rankingScene({ G, byId, film, byLayout, show }: Stage) {
   const bars = children(byId("bars"))
   const gold = byId("gb")
   const backdrop = byId("rbk")
@@ -18,11 +18,15 @@ export function rankingScene({ G, byId, film, show }: Stage) {
   const scene = film("rank", (_p, e) => {
     const { W, H, V, m, l, tw } = G
     const gap = 12
-    const bx = m ? 18 : l + tw + 44
+    const bx = byLayout(W * 0.56, 18, l + tw + 44)
     const bw = m ? W - 36 : W - l - bx
     const w = (bw - gap * 2) / 3
-    const base = m ? Math.min(H * 0.78, H - 152) : H * 0.8
-    const highest = m ? Math.min(H * 0.36, base - 76 - text.offsetHeight - 18) : H * 0.56
+    const base = byLayout(H - 70, Math.min(H * 0.78, H - 152), H * 0.8)
+    const highest = byLayout(
+      base - 22,
+      Math.min(H * 0.36, base - 76 - text.offsetHeight - 18),
+      H * 0.56,
+    )
     const q = smooth(e, 0.34, 0.9)
     backdrop.style.opacity = e >= 0.3 ? "1" : "0"
     const shine = smooth(e, 0, 0.26)
@@ -53,7 +57,7 @@ export function rankingScene({ G, byId, film, show }: Stage) {
     show(
       text,
       t,
-      `translateY(${(m ? 76 : H * 0.5 - text.offsetHeight / 2 - H * 0.04) + (1 - t) * 26}px)`,
+      `translateY(${byLayout(62, 76, H * 0.5 - text.offsetHeight / 2 - H * 0.04) + (1 - t) * 26}px)`,
     )
     show(belt, t)
   })

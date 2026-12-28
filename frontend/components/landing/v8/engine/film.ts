@@ -60,25 +60,39 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
   }
   const area = ([w, h]: [number, number]) => w * h
 
-  const scene = film("vid", (_p, e, x) => {
-    const { W, H, V } = G
+  /** The film's place on the screen. */
+  const placed = (): [x: number, y: number, w: number, h: number] => {
+    const { W, H } = G
+    // On its side: all the height, between the camera and the other edge, a little cropped if need be.
+    if (G.f) return [G.side, 0, Math.min(W - 2 * G.side, H * 2.35), H]
     const wide = fit(16 / 9)
     const tall = fit(portrait())
-    const [vw, vh] = area(wide) >= area(tall) ? wide : tall
-    const vx = (W - vw) / 2
-    const vy = 84 + (H - 104 - vh) / 2
+    const [w, h] = area(wide) >= area(tall) ? wide : tall
+    return [(W - w) / 2, 84 + (H - 104 - h) / 2, w, h]
+  }
+
+  const scene = film("vid", (_p, e, x) => {
+    const { W, H, V } = G
+    const [vx, vy, vw, vh] = placed()
     for (const { style } of [grain, video]) {
       style.left = vx + "px"
       style.top = vy + "px"
       style.width = vw + "px"
       style.height = vh + "px"
     }
-    button.style.right = vx + 18 + "px"
+    button.style.right = W - vx - vw + 18 + "px"
     button.style.bottom = V - vy - vh + 18 + "px"
 
     const q = smooth(e, 0.12, 1)
     const r = handover.push ?? [W * 0.3, H * 0.7, W * 0.4, 80]
-    box(frame, lerp(r[0], vx, q), lerp(r[1], vy, q), lerp(r[2], vw, q), lerp(r[3], vh, q), 26)
+    box(
+      frame,
+      lerp(r[0], vx, q),
+      lerp(r[1], vy, q),
+      lerp(r[2], vw, q),
+      lerp(r[3], vh, q),
+      G.f ? lerp(26, 0, q) : 26,
+    )
     const shade = smooth(e, 0.45, 1) * (1 - smooth(x, 0.02, 0.4))
     backdrop.style.opacity = String(shade)
     scene.covers = [{ color: BACKDROP, top: shade, bottom: shade }]
@@ -110,7 +124,9 @@ export function filmScene({ G, byId, film, box, calm, handover, signal }: Stage)
   })
 
   return function load() {
-    const name = area(fit(16 / 9)) >= area(fit(portrait())) ? "wide" : G.W <= 760 ? "small" : "tall"
+    const wide = G.f || area(fit(16 / 9)) >= area(fit(portrait()))
+    const upright = G.W <= 760 ? "small" : "tall"
+    const name = wide ? "wide" : upright
     if (name === version) return
     const first = !version
     const playing = !first && !video.paused

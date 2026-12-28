@@ -4,12 +4,22 @@ import { clamp } from "./maths"
 
 /** One geometry for every screen size. The text column always ends before the phone starts. */
 export type Geometry = {
-  /** Width and height of a stage; `H` is the height that stays visible under mobile toolbars. */
+  /** Width and height of a stage; `H` is the visible height the page is laid out for. */
   W: number
   V: number
   H: number
+  /** One screen of scrolling (100svh). The same as H, except on a phone on its side. */
+  U: number
   /** Phone layout. */
   m: boolean
+  /** A phone on its side: text on the left, picture on the right. */
+  f: boolean
+  /** The room its camera needs at the sides. */
+  side: number
+  /** The size of the plate there. */
+  dish: number
+  /** Where the medal's phone stands on a phone on its side. */
+  qy: number
   /** The phone picture's scale and place. */
   s: number
   px: number
@@ -52,6 +62,9 @@ export type Rect = [left: number, top: number, width: number, height: number]
 
 export type Stage = ReturnType<typeof createStage>
 
+/** A phone on its side; landing.css has the same query. */
+const FLAT = "(orientation: landscape) and (max-height: 500px) and (max-width: 1000px)"
+
 /** What the scenes share: the page's elements, its geometry, and the ends of their hand-overs. */
 export function createStage(root: HTMLElement, signal: AbortSignal) {
   const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
@@ -65,7 +78,12 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     W: 0,
     V: 0,
     H: 0,
+    U: 0,
     m: false,
+    f: false,
+    side: 0,
+    dish: 0,
+    qy: 0,
     s: 1,
     px: 0,
     py: 0,
@@ -75,15 +93,21 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     ny: 0,
     wy: 0,
   }
+  /** The value for the layout in use: a phone on its side, an upright phone, or a wider screen. */
+  const byLayout = <T>(flat: T, phone: T, wide: T): T => {
+    if (G.f) return flat
+    return G.m ? phone : wide
+  }
   const css = (el: Element, name: string) => +getComputedStyle(el).getPropertyValue(name)
 
-  const measure = () => {
-    const stage = root.querySelector<HTMLElement>(".stage")!
-    const W = (G.W = stage.clientWidth)
-    const V = (G.V = stage.clientHeight)
-    const H = (G.H = V - parseFloat(getComputedStyle(byId("dv")).height || "0"))
-    const m = (G.m = W <= 760)
-    const l = (G.l = m ? 18 : Math.max(26, (W - 1260) / 2))
+  /** What is visible now: on its side a phone loses a third of its height to the browser's bars. */
+  const visible = () => G.V - byId("bv").offsetHeight
+
+  /** Lays the page out for G.H. */
+  const place = () => {
+    const { W, H, f, m } = G
+    const side = (G.side = parseFloat(getComputedStyle(byId("dv")).paddingLeft) || 0)
+    const l = (G.l = byLayout(Math.max(24, side + 14), 18, Math.max(26, (W - 1260) / 2)))
     G.s = m ? Math.min(0.92, (W * 0.84) / 408) : Math.min(1, (H - 112) / 862, (W * 0.42) / 408)
     G.px = m ? (W - 408 * G.s) / 2 : W - l - 408 * G.s - (W > 1180 ? 56 : 0)
     // No room for a text under the title: the styles hide it, and the phone stays higher up.
@@ -91,7 +115,21 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     G.py = m ? Math.max(H * 0.268, 88 + W * 0.275) + (tiny ? 0 : 46) : (H - 862 * G.s) / 2 + 36
     G.tw = m ? W - 36 : G.px - l - 44
     G.w1 = m ? W - 36 : W * 0.36
+    G.qy = G.py
+    if (f) {
+      const room = W - 2 * l
+      G.s = Math.min(0.74, (room * 0.385) / 408)
+      G.px = W - l - 408 * G.s - 8
+      G.py = 20
+      G.qy = H * 0.46 - 329 * G.s
+      G.tw = G.px - l - 24
+      G.dish = Math.min(H * 0.92, room * 0.47)
+      G.w1 = room - G.dish - 30
+    }
+    root.style.setProperty("--h", H + "px")
     root.classList.toggle("tiny", tiny)
+    // A small phone on its side while the browser's bars show: no room for some of the texts.
+    root.classList.toggle("low", f && H < 275)
     root.style.setProperty("--l", l + "px")
     root.style.setProperty("--tw", G.tw + "px")
     root.style.setProperty("--w1", G.w1 + "px")
@@ -100,11 +138,36 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     const b2 = byId("b2")
     G.ny = Math.min(H - 150, Math.max(H * 0.59, b1.offsetTop + b1.offsetHeight + 34))
     G.wy = Math.min(H - 262, Math.max(H * 0.55, b2.offsetTop + b2.offsetHeight + 26))
+  }
+
+  const measure = () => {
+    const stage = root.querySelector<HTMLElement>(".stage")!
+    const before = `${G.f}/${G.W}/${G.V}`
+    G.W = stage.clientWidth
+    G.V = stage.clientHeight
+    G.U = G.V - parseFloat(getComputedStyle(byId("dv")).height || "0")
+    G.f = matchMedia(FLAT).matches
+    G.m = G.W <= 760 && !G.f
+    const same = before === `${G.f}/${G.W}/${G.V}`
+    // The bars alone changed: follow() goes there calmly.
+    if (!same || !G.f) G.H = G.f ? visible() : G.U
+    place()
     for (const scene of scenes) {
       scene.c = css(scene.el, "--c")
       scene.top = scene.el.offsetTop
       scene.stale = true
     }
+  }
+
+  /** On its side: grows or shrinks with the browser's bars, a step per frame. Whether it moved. */
+  const follow = () => {
+    if (!G.f) return false
+    const missing = visible() - G.H
+    if (!missing) return false
+    G.H = calm.matches || Math.abs(missing) < 1 ? G.H + missing : G.H + missing * 0.2
+    place()
+    for (const scene of scenes) scene.stale = true
+    return true
   }
 
   return {
@@ -114,7 +177,9 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     scenes,
     G,
     byId,
+    byLayout,
     measure,
+    follow,
     /** Bounds the scenes hand to the next one; null until they have been drawn. */
     handover: {
       push: null as Rect | null,
@@ -154,11 +219,20 @@ export function createStage(root: HTMLElement, signal: AbortSignal) {
     /** The scroll position a share {@link q} of the way through a scene. */
     goTo(id: string, q: number) {
       const scene = scenes.find((s) => s.el.id === id)
-      return scene ? scene.top + ((scene.i + scene.c * q) * G.H) / 100 : 0
+      return scene ? scene.top + ((scene.i + scene.c * q) * G.U) / 100 : 0
     },
     /** Where a sticky note rests on the Board, and its scale. */
     spot(i: number): [x: number, y: number, scale: number] {
       const { W, H, s, py, l, tw } = G
+      if (G.f) {
+        // Beside the phone, under the text, so that nothing hides where they land.
+        const text = byId("b1")
+        const top = text.offsetTop + text.offsetHeight + 22
+        const k = clamp(Math.min((H - top - 16) / 196, (tw - 4) / 3 / 208), 0.4, 0.8)
+        const z = 196 * k
+        const gap = Math.min(46, (tw - 4 - 3 * z) / 2)
+        return [l + 2 + i * (z + gap), top + (H - top - 12 - z) / 2 + [0, 3, -1][i], k]
+      }
       if (G.m) {
         const a = py + (9 + 312) * s
         const k = clamp((H - a - 34) / 215, 0.6, 0.94)

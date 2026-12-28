@@ -27,7 +27,18 @@ const BUBBLES = Array.from({ length: 70 }, (_, i) => ({
  * 6. The last notification opens into the plate, and the clean plate becomes the medal. Returns
  * what loads the dirt on the plate.
  */
-export function dishesScene({ G, byId, root, scenes, film, box, show, handover, signal }: Stage) {
+export function dishesScene({
+  G,
+  byId,
+  root,
+  scenes,
+  film,
+  box,
+  byLayout,
+  show,
+  handover,
+  signal,
+}: Stage) {
   const plate = byId("plate")
   const plateShadow = byId("sh")
   const canvas = byId<HTMLCanvasElement>("cv")
@@ -93,7 +104,7 @@ export function dishesScene({ G, byId, root, scenes, film, box, show, handover, 
   }
 
   const scene = film("wash", (p, e, x) => {
-    const { W, H, V, m, s, px, l, w1 } = G
+    const { W, H, V, m, s, px, l, w1, qy } = G
     const { stage } = scene
     const q = clamp((p - 0.02) / 0.56)
     const day = smooth(p, 0.4, 0.58)
@@ -131,22 +142,25 @@ export function dishesScene({ G, byId, root, scenes, film, box, show, handover, 
       scene.covers = [{ color, top: 1, bottom: 1 }]
     }
 
-    const X0 = m ? W / 2 : l + w1 + (W > 1000 ? 10 : 14)
+    const X0 = byLayout(W - l - G.dish, W / 2, l + w1 + (W > 1000 ? 10 : 14))
     const top = m ? 76 + t1.offsetHeight + 20 : 0
     // Never below 0 (a phone on its side): the canvas throws on a negative radius.
-    const big = m
-      ? Math.max(0, Math.min(W * 0.94, H - top - 26))
-      : Math.min(H * 1.14, (W - X0) * 1.38)
+    const big = byLayout(
+      G.dish,
+      Math.max(0, Math.min(W * 0.94, H - top - 26)),
+      Math.min(H * 1.14, (W - X0) * 1.38),
+    )
     const k = smooth(p, 0.68, 0.84)
-    const rise = lerp(V + 60, G.py, smooth(p, 0.66, 0.82))
+    const rise = lerp(V + 60, qy, smooth(p, 0.66, 0.82))
     const py = rise + smooth(x, 0.1, 0.7) * H * 0.9
     const mx = px + 204 * s
     const my = rise + 329 * s
     const D = lerp(big, 184 * s, k)
     const X = lerp(m ? W * 0.5 : X0 + big / 2, mx, k)
     const Y =
-      lerp(m ? top + (H - top - 14) / 2 : H * 0.55, my, k) - Math.sin(k * Math.PI) * H * 0.05
-    handover.medal = { x: px + 112 * s, y: G.py + 237 * s, scale: s }
+      lerp(byLayout(H * 0.5, top + (H - top - 14) / 2, H * 0.55), my, k) -
+      Math.sin(k * Math.PI) * H * 0.05
+    handover.medal = { x: px + 112 * s, y: qy + 237 * s, scale: s }
 
     const pop = 1 + Math.sin(clamp((p - 0.6) / 0.07) * Math.PI) * 0.035
     plate.style.transform = `translate3d(${X - (D * pop) / 2}px,${Y - (D * pop) / 2}px,0) scale(${(D * pop) / 1000})`
@@ -210,7 +224,8 @@ export function dishesScene({ G, byId, root, scenes, film, box, show, handover, 
 
     const o1 = smooth(e, 0.6, 1) * (1 - smooth(p, 0.6, 0.68))
     const o3 = smooth(p, 0.78, 0.88) * (1 - smooth(x, 0.05, 0.4))
-    show(t1, o1, `translateY(${m ? 76 : H * 0.55 - t1.offsetHeight / 2}px)`)
+    const half = t1.offsetHeight / 2
+    show(t1, o1, `translateY(${byLayout(Math.max(62, H * 0.53 - half), 76, H * 0.55 - half)}px)`)
     show(t3, o3, `translateY(${m ? 76 : H * 0.52 - t3.offsetHeight / 2 + (1 - o3) * 30}px)`)
   })
 

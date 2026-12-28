@@ -927,7 +927,8 @@
     #f6fffd 66%
   );
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   /* It ends where the browser's bars may start: its last colour goes on behind them. */
   .lp #dawn {
     box-shadow: 0 var(--d) #f6fffd;
@@ -956,7 +957,8 @@
 .lp .mb {
   display: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .mb {
     display: inline;
   }
@@ -1022,7 +1024,8 @@
   object-fit: contain;
   filter: drop-shadow(0 30px 24px rgba(0, 0, 0, 0.28));
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .pn h3 {
     font-size: 33vw;
     white-space: normal;
@@ -1643,7 +1646,8 @@
 .lp #end {
   z-index: 30;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .tx {
     text-align: center;
   }
@@ -1783,7 +1787,8 @@
 .lp #two {
   bottom: var(--d);
 }
-@media (max-width: 760px) and (max-height: 800px) {
+@media (max-width: 760px) and (max-height: 800px) and (orientation: portrait),
+  (max-width: 760px) and (max-height: 800px) and (min-height: 500.02px) {
   .lp #one .ask {
     font-size: 31vw;
   }
@@ -1820,7 +1825,8 @@
 .lp #rank .belt {
   align-items: flex-start;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #rank .tg {
     height: 66px;
   }
@@ -1844,7 +1850,8 @@
   background: linear-gradient(#061923 82%, rgba(6, 25, 35, 0));
   opacity: var(--sbo, 0);
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .nav {
     padding-left: 14px;
   }
@@ -1876,12 +1883,14 @@
 .lp #ohd h2 span {
   white-space: nowrap;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #ohd h2 {
     line-height: 1.03;
   }
 }
-@media (min-width: 761px) and (max-height: 780px) {
+@media (min-width: 761px) and (min-height: 500.02px) and (max-height: 780px),
+  (min-width: 1000.02px) and (max-height: 780px) {
   .lp #one {
     padding-top: 62px;
   }
@@ -1898,7 +1907,8 @@
     bottom: calc(12px + var(--d));
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #board .tx h2 {
     font-size: 13.1vw;
   }
@@ -1907,7 +1917,7 @@
   }
 }
 /* v7: a bigger notification */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 500.02px), (min-width: 1000.02px) {
   .lp #push {
     width: min(88vw, 650px);
     grid-template-columns: 62px minmax(0, 1fr) auto;
@@ -1930,7 +1940,8 @@
     font-size: 21px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #push b {
     font-size: 17px;
   }
@@ -1944,7 +1955,8 @@
 }
 
 /* v8: phones only */
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp #board {
     --c: 180 !important;
   }
@@ -2173,7 +2185,8 @@
 .lp #vid:not(.near) #gr {
   background: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .tones .wide {
     display: none;
   }
@@ -2205,7 +2218,8 @@
 .lp .short {
   display: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px) {
   .lp .long {
     display: none;
   }
@@ -2230,7 +2244,9 @@
 .lp .edge {
   display: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait),
+  (max-width: 760px) and (min-height: 500.02px),
+  (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
   .lp .edge {
     display: block;
     position: fixed;
@@ -2248,5 +2264,363 @@
   }
   .lp #ebot {
     bottom: 0;
+  }
+}
+
+/* Phones on their side. --h: the visible height (engine/stage.ts), as the browser's bars come and go. */
+.lp #dv {
+  padding-left: max(env(safe-area-inset-left), env(safe-area-inset-right));
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .lp {
+    --low: calc(100 * var(--lv) - var(--h, 100 * var(--sv)));
+  }
+  /* As on upright phones: its last colour goes on where the browser's bars were. */
+  .lp #dawn {
+    box-shadow: 0 var(--d) #f6fffd;
+  }
+  .lp .mb,
+  .lp .short {
+    display: inline;
+  }
+  .lp .long,
+  .lp .facts,
+  .lp .tones .wide,
+  .lp #more,
+  .lp .nav .word {
+    display: none;
+  }
+  .lp .nav {
+    top: 11px;
+    left: calc(var(--l) - 4px);
+    transform: none;
+    width: auto;
+    height: 44px;
+    padding: 3px 3px 3px 15px;
+    gap: 10px;
+  }
+  .lp .nm {
+    height: 23px;
+  }
+  .lp .nav > a {
+    min-height: 38px;
+  }
+  .lp .nav .btn {
+    min-height: 38px;
+    padding: 0 15px;
+    font-size: 13.5px;
+    white-space: nowrap;
+  }
+  .lp .nav .in {
+    padding: 9px 15px 9px 4px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .lp .nav:not(.sc) .btn,
+  .lp .nav.sc .in {
+    display: none;
+  }
+  .lp .tx h2,
+  .lp #ohd h2,
+  .lp #wt h2,
+  .lp #intro h2 {
+    font-size: min(calc(var(--tw) * 0.147), calc(var(--h) * 0.15), 60px) !important;
+    line-height: 0.98;
+    white-space: nowrap;
+    text-wrap: nowrap;
+    letter-spacing: -0.025em;
+  }
+  .lp .tx p,
+  .lp .intro p,
+  .lp #t1 p {
+    font-size: 15.5px !important;
+    line-height: 1.38;
+    margin: 10px 0 0 !important;
+    max-width: 34ch;
+    text-wrap: balance;
+  }
+  .lp #intro p {
+    max-width: min(34ch, calc(47vw - var(--l)));
+  }
+  .lp #one {
+    display: block;
+    justify-items: start;
+    padding: calc(var(--h) * 0.21) 0 0 var(--l);
+    text-align: left;
+  }
+  .lp #one .ask,
+  .lp #one p {
+    max-width: none;
+    width: max-content;
+  }
+  .lp #one .ask {
+    font-size: min(calc(var(--h) * 0.23), 10vw);
+  }
+  .lp #one p {
+    font-size: min(16px, 2.2vw);
+    margin: calc(var(--h) * 0.038) 0 calc(var(--h) * 0.044);
+  }
+  .lp #one .btn {
+    min-height: 46px;
+    padding: 0 24px;
+    font-size: 16px;
+  }
+  .lp #one .fr {
+    display: inline-block;
+    margin: 0 0 0 14px;
+    font-size: 13.5px;
+  }
+  .lp .cue {
+    display: none;
+  }
+  .lp #two {
+    padding-top: 64px;
+  }
+  .lp #two h2 {
+    font-size: min(12vw, calc(var(--h) * 0.265));
+  }
+  .lp #two .mb {
+    display: none;
+  }
+  .lp #two p {
+    font-size: 17px;
+    margin-top: 17px;
+  }
+  .lp #push {
+    width: 440px;
+    padding: 11px 14px;
+  }
+  .lp #push span {
+    font-size: 15.5px;
+  }
+  .lp #blob {
+    height: 90vh;
+  }
+  .lp .intro {
+    left: var(--l);
+    width: var(--tw);
+    top: 70px;
+    text-align: left;
+    padding: 0;
+  }
+  .lp .pn h3 {
+    left: var(--l);
+    top: 94px;
+    text-align: left;
+    transform: none;
+    font-size: min(calc(var(--h) * 0.34), 14.5vw);
+  }
+  .lp .pn p {
+    left: var(--l);
+    top: 66px;
+    text-align: left;
+    padding: 0;
+    font-size: 16px;
+  }
+  .lp #board .tx {
+    top: 67px !important;
+  }
+  .lp #board .tx h2 {
+    font-size: min(calc(var(--tw) * 0.13), calc(var(--h) * 0.138)) !important;
+  }
+  .lp #board .tx p {
+    max-width: none;
+    text-wrap: pretty;
+    margin-top: 9px !important;
+    font-size: 15px !important;
+  }
+  .lp #who3 {
+    left: calc(var(--l) - 4px);
+    width: calc(var(--tw) + 4px);
+    display: flex;
+    gap: 8px;
+    z-index: 15;
+  }
+  .lp #who3 div {
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 9px 2px 9px;
+    border-radius: 18px;
+    background: #fff;
+    color: var(--ink);
+    text-align: center;
+    font-size: 12.5px;
+    line-height: 1.25;
+    box-shadow: 0 12px 24px -8px rgba(0, 12, 18, 0.35);
+  }
+  .lp #who3 i {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+  }
+  .lp #who3 b {
+    font-size: 14.5px;
+  }
+  .lp #rt > div {
+    padding-top: 68px !important;
+  }
+  .lp .tones {
+    flex-wrap: nowrap;
+    gap: 7px;
+    margin-top: 18px;
+  }
+  .lp .tones button {
+    min-height: 44px;
+    padding: 0 15px;
+    font-size: 14.5px;
+  }
+  .lp #t1 {
+    width: var(--w1);
+  }
+  .lp #t1 .h {
+    font-size: min(calc(var(--h) * 0.36), calc(var(--w1) * 0.272));
+    white-space: nowrap;
+  }
+  .lp #t1 .h br {
+    display: none;
+  }
+  .lp #t1 p {
+    font-size: 17px !important;
+    margin-top: 16px !important;
+    max-width: none;
+  }
+  .lp #orbs .hd {
+    left: var(--l);
+    right: auto;
+    width: var(--tw);
+    top: 68px;
+    padding: 0;
+    text-align: left;
+  }
+  .lp #ob2 {
+    left: var(--l);
+    right: auto;
+    width: calc(var(--tw) - 20px);
+    bottom: calc(8px + var(--low));
+    padding: 0;
+    text-align: left;
+  }
+  .lp #orbs .hd h2 {
+    font-size: min(calc(var(--tw) * 0.13), calc(var(--h) * 0.138)) !important;
+  }
+  .lp #oname {
+    font-size: min(38px, calc(var(--h) * 0.098));
+  }
+  .lp #oweeks {
+    margin: 3px 0 0;
+    font-size: 14.5px;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  .lp #weeks {
+    width: 100%;
+    height: 38px;
+  }
+  .lp .bar {
+    border-radius: 18px 18px 0 0;
+    padding-top: 10px;
+    font-size: 15px;
+  }
+  .lp .bar b {
+    font-size: 34px;
+  }
+  .lp #rank .tx {
+    width: calc(100vw * 0.56 - var(--l) - 24px);
+  }
+  .lp #rank .belt {
+    bottom: calc(10px + var(--low));
+    gap: 18px;
+    align-items: center;
+  }
+  .lp #rank .md {
+    width: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .lp #rank .md div {
+    width: 44px;
+    height: 44px;
+    padding: 4px;
+    margin: 0;
+  }
+  .lp #rank .md svg {
+    padding: 9px;
+  }
+  .lp #rank .tg {
+    height: 44px;
+  }
+  .lp #rank .tg span {
+    padding: 8px 12px;
+    font-size: 13.5px;
+  }
+  .lp .whot {
+    left: var(--l);
+    right: auto;
+    top: 92px;
+    text-align: left;
+    padding: 0;
+  }
+  .lp #wt h2 {
+    font-size: min(calc(var(--tw) * 0.147), 5.6vw) !important;
+  }
+  .lp .cl {
+    font-size: 29px;
+    max-width: 42vw;
+  }
+  .lp .cl .mb {
+    display: inline;
+  }
+  .lp .fx {
+    width: min(44vw, 380px);
+    padding: 13px 15px;
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 2px 13px;
+    border-radius: 22px;
+  }
+  .lp .fx > div {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+  }
+  .lp .fx img {
+    width: 44px;
+    height: 44px;
+  }
+  .lp .fx p {
+    font-size: 17px;
+  }
+  .lp .fx em {
+    font-size: 14px;
+  }
+  .lp #vb {
+    min-height: 44px;
+  }
+  .lp #end h2 {
+    font-size: min(13vw, 30svh);
+  }
+  .lp #end .sub {
+    margin: 12px 0 20px;
+    font-size: 18px;
+  }
+  .lp #pit {
+    padding-top: 78px;
+    padding-bottom: 190px;
+  }
+  .lp .wrap {
+    padding: 0 max(24px, calc(var(--l)));
+  }
+  .lp footer {
+    padding: 40px 0 20px;
+  }
+  .lp.low #b2 p,
+  .lp.low #rank .tx p,
+  .lp.low #oweeks {
+    display: none;
   }
 }

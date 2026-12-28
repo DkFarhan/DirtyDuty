@@ -25,7 +25,7 @@ export function startLanding(root: HTMLElement) {
   const controller = new AbortController()
   const { signal } = controller
   const stage = createStage(root, signal)
-  const { G, byId, calm, scenes, measure, goTo } = stage
+  const { G, byId, calm, scenes, measure, follow, goTo } = stage
 
   chatScene(stage)
   const loadFilm = filmScene(stage)
@@ -45,16 +45,21 @@ export function startLanding(root: HTMLElement) {
   const markD = byId("mD")
   const markArrow = byId("mA")
   const questions = byId("qs")
+  const page = document.documentElement
   const started = performance.now()
   let Y = window.scrollY
   let filmLoaded = false
   let frame = 0
+  /** What the page is laid out for: its width, where the end starts, and the last scroll position. */
+  let width = 0
+  let endTop = 0
+  let lastY = 0
 
   // Nothing below the first screen loads before the reader scrolls.
   const waiting = new Set([...scenes.map((scene) => scene.el), end])
   const loadPictures = () => {
     for (const section of waiting) {
-      if (Y <= section.offsetTop - G.H * PICTURES_AHEAD) continue
+      if (Y <= section.offsetTop - G.U * PICTURES_AHEAD) continue
       waiting.delete(section)
       section.classList.add("near")
       if (section.id === "wash") loadMess()
@@ -65,19 +70,29 @@ export function startLanding(root: HTMLElement) {
   }
 
   const loop = (now: number) => {
+    // The phone is being turned: the browser may already have moved the page, so wait for "resize".
+    // Not `innerWidth`: on iPhones that also changes with pinch-zoom, which sends no "resize".
+    if ((G.m || G.f) && page.clientWidth !== width) {
+      frame = requestAnimationFrame(loop)
+      return
+    }
+    if (follow()) relayOut()
     const y = window.scrollY
     const step = Math.abs(y - Y)
-    Y = calm.matches || step < 0.4 || step > G.H * 3 ? y : lerp(Y, y, 0.14)
+    Y = calm.matches || step < 0.4 || step > G.U * 3 ? y : lerp(Y, y, 0.14)
     const T = calm.matches ? 0 : (now - started) / 1000
 
+    // How long a stage is still seen after its scene, in hundredths of a screen of scrolling. On its
+    // side a phone's stage is much higher than one of those, and the end uncovers the last one.
+    const leaving = G.f ? (G.V / G.U) * 100 : 100
     scenes.forEach((scene, j) => {
-      const at = (value: number) => ((value - scene.top) / G.H) * 100
+      const at = (value: number) => ((value - scene.top) / G.U) * 100
       const s = at(Y)
       const r = Math.min(s, at(y))
       const length = scene.i + scene.c + scene.o
       const on =
         (j === 0 || r > 0) &&
-        Math.max(0, at(y)) < length + 100 &&
+        Math.max(0, at(y)) < length + leaving &&
         !(scene.el.id === "take" && s >= length)
       if (on !== scene.on) {
         scene.on = on
@@ -97,7 +112,7 @@ export function startLanding(root: HTMLElement) {
 
     if (y > 0) {
       if (waiting.size) loadPictures()
-      if (!filmLoaded && Y > scenes[1].top - G.H * FILM_AHEAD) {
+      if (!filmLoaded && Y > scenes[1].top - G.U * FILM_AHEAD) {
         filmLoaded = true
         loadFilm()
       }
@@ -118,13 +133,39 @@ export function startLanding(root: HTMLElement) {
         `translate(${-left * 110} ${left * 70}) rotate(${-left * 38} 130 140)`,
       )
     }
-    header.classList.toggle("sc", y > G.H * 0.55)
+    header.classList.toggle("sc", y > G.U * 0.55)
     frame = requestAnimationFrame(loop)
   }
 
+  /** Where the reader is, kept across a new layout: returns the scroll position of the same moment. */
+  const keepPlace = () => {
+    if (Y >= endTop) {
+      const share = (Y - endTop) / Math.max(1, lastY - endTop)
+      return () => endTop + share * (lastY - endTop)
+    }
+    const scene = scenes.findLast(({ top }) => top <= Y) ?? scenes[0]
+    const { i, c } = scene
+    const s = ((Y - scene.top) / G.U) * 100
+    return () => {
+      // The way through a scene can be longer in one layout than in the other (the Board).
+      const through = clamp((s - i) / c) * (scene.c - c)
+      return scene.top + ((s + through) * G.U) / 100
+    }
+  }
   const refit = () => {
+    const { m, f } = G
+    const samePlace = width ? keepPlace() : null
+    width = page.clientWidth
     measure()
     relayOut()
+    endTop = end.offsetTop
+    lastY = page.scrollHeight - innerHeight
+    if (!samePlace || (G.m === m && G.f === f)) return
+    // The phone was turned: the scenes are as long as the screen is high, so stay at the same one.
+    // Done here, as a font that arrives during the turn can lay the page out before "resize" does.
+    const y = samePlace()
+    window.scrollTo(0, y)
+    Y = y
   }
   refit()
   window.addEventListener(
@@ -136,6 +177,11 @@ export function startLanding(root: HTMLElement) {
     { signal },
   )
   window.addEventListener("load", refit, { signal })
+  // An opened answer makes the page longer ("toggle" doesn't bubble).
+  questions.addEventListener("toggle", () => (lastY = page.scrollHeight - innerHeight), {
+    capture: true,
+    signal,
+  })
   // Texts are measured: once more with every font that arrives.
   document.fonts.addEventListener("loadingdone", refit, { signal })
   frame = requestAnimationFrame(loop)

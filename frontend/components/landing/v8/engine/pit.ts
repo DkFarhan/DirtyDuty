@@ -30,7 +30,7 @@ type Body = {
 }
 
 /** The things that fall behind "Let's settle this.", to drag and throw, or tap on a phone. */
-export function createPit({ byId, calm, signal }: Stage) {
+export function createPit({ G, byId, calm, signal }: Stage) {
   const pit = byId("pit")
   const bodies: Body[] = OBJECTS.map(([name, size], i) => {
     const el = new Image()
@@ -42,11 +42,13 @@ export function createPit({ byId, calm, signal }: Stage) {
     return { el, i, size, r: 0, x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0 }
   })
   let started = false
+  /** The pit's width when it was last drawn. */
+  let width = 0
   let grabbed: Body | null = null
 
   const drop = () => {
     const W = pit.clientWidth
-    const u = W < 760 ? 0.5 : clamp(W / 1440, 0.65, 1.1)
+    const u = W < 760 || G.f ? 0.5 : clamp(W / 1440, 0.65, 1.1)
     for (const b of bodies) {
       b.r = 80 * b.size * u
       b.x = W * (0.08 + (0.84 * ((b.i * 4) % bodies.length)) / (bodies.length - 1))
@@ -121,6 +123,12 @@ export function createPit({ byId, calm, signal }: Stage) {
     }
   }
 
+  const settle = () => {
+    width = pit.clientWidth
+    drop()
+    if (calm.matches) for (let i = 0; i < 700; i++) tick()
+  }
+
   const paint = () => {
     for (const b of bodies) {
       const ratio = (b.el.naturalHeight || 1) / (b.el.naturalWidth || 1)
@@ -165,10 +173,15 @@ export function createPit({ byId, calm, signal }: Stage) {
     const r = pit.getBoundingClientRect()
     if (r.top < innerHeight * 0.45 && !started) {
       started = true
-      drop()
-      if (calm.matches) for (let i = 0; i < 700; i++) tick()
+      settle()
     }
-    if (started && r.bottom > 0 && r.top < innerHeight) {
+    // The phone was turned: into the new pit, also while it is off screen, or things lie on the footer.
+    const turned = started && pit.clientWidth !== width
+    if (turned) {
+      width = pit.clientWidth
+      if (calm.matches && !grabbed) settle()
+    }
+    if (started && (turned || (r.bottom > 0 && r.top < innerHeight))) {
       if (!calm.matches || grabbed) tick()
       paint()
     }

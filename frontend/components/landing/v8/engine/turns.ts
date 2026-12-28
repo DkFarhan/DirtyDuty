@@ -7,7 +7,7 @@ const LIME = hex("#c4f94b")
 const COLORS = TURNS.map((turn) => hex(turn.background))
 
 /** 3. Everyone gets a turn; at the end the lime screen shrinks into a sticky note. */
-export function turnsScene({ G, byId, film, spot }: Stage) {
+export function turnsScene({ G, byId, film, byLayout, spot }: Stage) {
   const panels = byId("ps")
   const turns = children(panels)
   const breaks = [...panels.querySelectorAll("br")]
@@ -19,16 +19,16 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
   const limeText = lime.firstElementChild as HTMLElement
 
   const scene = film("take", (p, e, x, T) => {
-    const { W, H, V, m } = G
+    const { W, H, V, m, f: flat } = G
     const f = clamp(p / 0.97) * 5 - 1
-    const cx = W / 2
+    const cx = flat ? W * 0.72 : W / 2
     const textBottom = m ? 108 + W * 0.645 : 0
     // None left on a phone on its side: no picture there, rather than one upside down.
     const room = Math.max(0, H - textBottom - 14)
-    const cy = m ? textBottom + room / 2 : H * 0.745
+    const cy = byLayout(H * 0.52, textBottom + room / 2, H * 0.745)
     const R = Math.hypot(W, H)
     const gone = x >= 0.24
-    for (const br of breaks) br.style.display = m ? "" : "none"
+    for (const br of breaks) br.style.display = m || flat ? "" : "none"
     for (const el of [backdrop, intro, panels, objects]) {
       el.style.visibility = gone ? "hidden" : "visible"
     }
@@ -47,7 +47,9 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
     const r = Math.round(f)
     const pulse = Math.sin(clamp((f - (r - 0.4)) / 0.5) * Math.PI)
     const now = f < 0.7 ? 0 : f < 1.7 ? 1 : 2
-    const s = (m ? Math.min(0.77, room / 455) : Math.min(1, H / 960, W / 1150)) * (1 + pulse * 0.12)
+    const s =
+      byLayout(H / 455, Math.min(0.77, room / 455), Math.min(1, H / 960, W / 1150)) *
+      (1 + pulse * 0.12)
     const sad = smooth(f, 2.6, 2.9) * (1 - smooth(f, 3.5, 3.8))
     pictures.forEach((el, i) => (el.style.opacity = i === now ? "1" : "0"))
     objects.style.transform = `translate3d(${cx - 220}px,${cy - 220 + Math.sin(T * 1.3) * 8 - pulse * H * 0.03 + sad * H * 0.02 + (1 - smooth(e, 0.35, 1)) * H * 0.4}px,0) rotate(${(f - r) * 30 + Math.sin(T) * 3}deg) scale(${s * (1 - sad * 0.1)})`
@@ -63,7 +65,7 @@ export function turnsScene({ G, byId, film, spot }: Stage) {
     const height = lerp(V, z, q)
     const left = lerp(0, tx, q)
     const top = lerp(0, ty, q) - Math.sin(q * Math.PI) * H * 0.08
-    const turn = (m ? -7 : NOTES[2].tilt) * q + Math.sin(q * Math.PI) * -9
+    const turn = (m || flat ? -7 : NOTES[2].tilt) * q + Math.sin(q * Math.PI) * -9
     /** Whether the turned sheet still covers the middle of the screen at height {@link y}. */
     const covers = (y: number) => {
       const angle = (turn * Math.PI) / 180
