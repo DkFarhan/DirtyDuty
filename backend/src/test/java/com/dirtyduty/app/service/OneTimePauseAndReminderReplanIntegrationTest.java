@@ -444,7 +444,8 @@ class OneTimePauseAndReminderReplanIntegrationTest {
 
   // ---- fixtures and queries ----
 
-  private record Fixture(UUID householdId, UUID ownerId) {}
+  /** The admin creates the chores, so the owner is told about theirs. */
+  private record Fixture(UUID householdId, UUID ownerId, UUID adminId) {}
 
   /** A reminder's identity for comparisons: type and scheduled instant. */
   private record Slot(String type, Instant scheduledAt) {}
@@ -466,7 +467,7 @@ class OneTimePauseAndReminderReplanIntegrationTest {
 
   private UUID createOneTimeChore(Fixture home, LocalDate date, UUID assigneeId) {
     return choreService
-        .createChore(home.householdId(), oneTimeRequest(date, assigneeId), auth(home.ownerId()))
+        .createChore(home.householdId(), oneTimeRequest(date, assigneeId), auth(home.adminId()))
         .id();
   }
 
@@ -521,7 +522,9 @@ class OneTimePauseAndReminderReplanIntegrationTest {
         householdId,
         ownerId);
     addMember(householdId, ownerId, "OWNER");
-    return new Fixture(householdId, ownerId);
+    UUID adminId = createUser(label + "-admin");
+    addMember(householdId, adminId, "ADMIN");
+    return new Fixture(householdId, ownerId, adminId);
   }
 
   private UUID createUser(String label) {

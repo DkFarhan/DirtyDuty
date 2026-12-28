@@ -523,7 +523,7 @@ class AwayModeIntegrationTest {
         ana,
         today.minusDays(2),
         today.plusDays(4));
-    occurrenceService.replanForAway(householdId);
+    occurrenceService.replanForAway(householdId, null);
     assertThat(status(occurrenceOn(plants, today.plusDays(1)))).isEqualTo("SKIPPED");
 
     AwayStatusResponse status = awayModeService.endNow(householdId, ana, auth(ana));
@@ -565,6 +565,99 @@ class AwayModeIntegrationTest {
         auth(ana));
     occurrenceService.generateHousehold(householdId);
     assertThat(plan(chore)).isEqualTo(once);
+  }
+
+  @Test
+  void turnsBeforeTheAwayDaysKeepTheirPeopleWhenDatesAreSetChangedAndCancelled() {
+    UUID chore = calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana, ben, cy), 1);
+    // One turn swapped by hand leaves the counts uneven, so picking again from today would move
+    // the turns right after it.
+    UUID tomorrows = occurrenceOn(chore, today.plusDays(1));
+    occurrenceService.reassign(
+        householdId, tomorrows, assignees(occurrenceOn(chore, today)), auth(owner));
+    Map<LocalDate, List<UUID>> before = plan(chore);
+
+    away(ana, ana, today.plusDays(9), today.plusDays(12));
+    assertKeptBefore(chore, before, today.plusDays(9));
+    assertThat(turnsOf(chore, ana, today.plusDays(9), today.plusDays(12))).isZero();
+
+    // Moved earlier: from the new first day.
+    change(ana, today.plusDays(6), today.plusDays(12));
+    assertKeptBefore(chore, before, today.plusDays(6));
+    assertThat(turnsOf(chore, ana, today.plusDays(6), today.plusDays(12))).isZero();
+    Map<LocalDate, List<UUID>> away = plan(chore);
+
+    // Moved later: from the old first day, whose turns are theirs again.
+    change(ana, today.plusDays(10), today.plusDays(12));
+    assertKeptBefore(chore, away, today.plusDays(6));
+    assertThat(turnsOf(chore, ana, today.plusDays(6), today.plusDays(9))).isPositive();
+    assertThat(turnsOf(chore, ana, today.plusDays(10), today.plusDays(12))).isZero();
+
+    // Cancelled before it starts: from what would have been the first day.
+    away = plan(chore);
+    awayModeService.endNow(householdId, ana, auth(ana));
+    assertKeptBefore(chore, away, today.plusDays(10));
+    assertThat(turnsOf(chore, ana, today.plusDays(10), today.plusDays(12))).isPositive();
+    away(ana, ana, today.plusDays(10), today.plusDays(12));
+    awayModeService.deleteUpcoming(householdId, ana, auth(ana));
+    assertKeptBefore(chore, away, today.plusDays(10));
+
+    // The scenario bites: picking again from today does move earlier turns.
+    occurrenceService.replanForAway(householdId, null);
+    assertThat(days(plan(chore), today.plusDays(6))).isNotEqualTo(days(away, today.plusDays(6)));
+  }
+
+  @Test
+  void anEarlierCoverKeepsItsPersonWhenSomeoneElseGoesAwayLater() {
+    UUID chore = calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana, ben, cy), 1);
+    // One turn swapped by hand: uneven counts, so who covers is a real choice.
+    occurrenceService.reassign(
+        householdId,
+        occurrenceOn(chore, today.plusDays(1)),
+        assignees(occurrenceOn(chore, today)),
+        auth(owner));
+    away(ben, ben, today.plusDays(2), today.plusDays(5));
+    Map<LocalDate, List<UUID>> before = plan(chore);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chore_assignments WHERE chore_id=?"
+                    + " AND away_from_user_id IS NOT NULL",
+                Long.class,
+                chore))
+        .isPositive();
+
+    away(cy, cy, today.plusDays(9), today.plusDays(12));
+    assertKeptBefore(chore, before, today.plusDays(9));
+    change(cy, today.plusDays(7), today.plusDays(12));
+    assertKeptBefore(chore, before, today.plusDays(7));
+    Map<LocalDate, List<UUID>> planned = plan(chore);
+    awayModeService.deleteUpcoming(householdId, cy, auth(cy));
+    assertKeptBefore(chore, planned, today.plusDays(7));
+  }
+
+  private void change(UUID member, LocalDate from, LocalDate until) {
+    awayModeService.update(
+        householdId, member, new AwayPeriodRequest(from, until, false, null), auth(member));
+  }
+
+  /** Days before {@code day} are as in {@code before}, and a visit has nothing to write. */
+  private void assertKeptBefore(UUID chore, Map<LocalDate, List<UUID>> before, LocalDate day) {
+    assertThat(days(plan(chore), day)).isEqualTo(days(before, day));
+    String written = "SELECT id || ' ' || xmin FROM chore_assignments WHERE chore_id=? ORDER BY 1";
+    List<String> rows = jdbc.queryForList(written, String.class, chore);
+    occurrenceService.generateHousehold(householdId);
+    assertThat(jdbc.queryForList(written, String.class, chore)).isEqualTo(rows);
+  }
+
+  private static Map<LocalDate, List<UUID>> days(Map<LocalDate, List<UUID>> plan, LocalDate until) {
+    return ((java.util.TreeMap<LocalDate, List<UUID>>) plan).headMap(until);
+  }
+
+  private long turnsOf(UUID chore, UUID person, LocalDate from, LocalDate until) {
+    return plan(chore).entrySet().stream()
+        .filter(turn -> !turn.getKey().isBefore(from) && !turn.getKey().isAfter(until))
+        .filter(turn -> turn.getValue().contains(person))
+        .count();
   }
 
   // ---- Notifications and stats

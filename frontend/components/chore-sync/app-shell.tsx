@@ -15,7 +15,7 @@ import {
   useDataSync,
 } from "@/lib/data-sync/data-sync-context"
 import { notificationApi } from "@/lib/notifications/api"
-import { getHouseholdRedirect } from "@/lib/household/routing"
+import { getHouseholdRedirect, mayOpen } from "@/lib/household/routing"
 import { LoginScreen } from "./screens/login-screen"
 import { RegisterScreen } from "./screens/register-screen"
 import { WelcomeScreen } from "./screens/welcome-screen"
@@ -100,10 +100,12 @@ function ScreenRouter() {
   const skipNextRouteGuard = useRef(false)
   const {
     households,
+    activeHousehold,
     status: householdStatus,
     error: householdError,
     refresh: refreshHouseholds,
   } = useHouseholds()
+  const allowed = mayOpen(screen, activeHousehold?.currentUserRole)
   const verificationEnabled = features.emailVerification !== false
   const emailVerified = !verificationEnabled || user?.emailVerified === true
   const { pending: pendingLink } = useJoinLink()
@@ -193,12 +195,14 @@ function ScreenRouter() {
     const target =
       authRedirect ??
       (isAuthenticated && emailVerified
-        ? getHouseholdRedirect(screen, true, householdStatus, households.length)
+        ? (getHouseholdRedirect(screen, true, householdStatus, households.length) ??
+          (allowed ? null : "dashboard"))
         : null)
     // The app moved, not the person: replace the entry so Back doesn't return to a screen that
     // would only redirect again.
     if (target) redirect(target)
   }, [
+    allowed,
     householdStatus,
     households.length,
     isAuthenticated,
@@ -297,6 +301,9 @@ function ScreenRouter() {
   if (screen === "display-name-personalization" && !user?.displayNamePersonalizationPending) {
     return <WelcomeScreen />
   }
+
+  // On its way Home (above).
+  if (!allowed) return <AppShellLoading />
 
   switch (screen) {
     case "login":

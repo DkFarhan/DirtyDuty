@@ -124,7 +124,7 @@ class BoardPostSeriesIntegrationTest {
     assertThat(next.series().id()).isEqualTo(first.series().id());
     assertThat(next.authorDisplayName()).isEqualTo("Owen");
     assertThat(newPostPushes()).isEqualTo(2);
-    assertThat(pendingReminders(next.id())).isEqualTo(4);
+    assertThat(pendingReminders(next.id())).isEqualTo(6);
 
     // The hourly series job does the same without anyone reading the board. (It works one
     // household at a time; only this test's household is advanced, to keep other tests' data.)
@@ -226,7 +226,7 @@ class BoardPostSeriesIntegrationTest {
     at(TODAY.plusDays(1), 7);
     BoardPostResponse tomorrow = board.board(householdId, auth(owner)).posts().getFirst();
     assertThat(tomorrow.eventDate()).isEqualTo(TODAY.plusDays(1));
-    assertThat(pendingReminders(tomorrow.id())).isEqualTo(2);
+    assertThat(pendingReminders(tomorrow.id())).isEqualTo(3);
     assertThat(newPostPushes()).isEqualTo(2);
   }
 

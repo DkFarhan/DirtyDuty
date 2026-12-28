@@ -220,6 +220,34 @@ test("turning the phone keeps the reader at the same place", async ({ page }) =>
   }
 })
 
+test("upright, with the browser's bars hidden: the last scene stays until the end covers it", async ({
+  page,
+}) => {
+  // Chrome on a computer has no such bars, so the page gets the height it has while they show.
+  await page.route("**/*.css*", async (route) => {
+    const response = await route.fetch()
+    const css = (await response.text()).replace(
+      /(\d*\.?\d+)svh\b/g,
+      (_, share) => `${share * 6.59}px`,
+    )
+    await route.fulfill({ response, body: css })
+  })
+  await page.setViewportSize({ width: 393, height: 793 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/")
+  await expect(landing(page)).toBeVisible()
+  // The end still leaves a gap of 60px above it.
+  await page.evaluate(() => {
+    const end = document.getElementById("end")!
+    window.scrollTo(0, end.getBoundingClientRect().top + window.scrollY - 60)
+  })
+  await expect
+    .poll(() => page.locator("#end").evaluate((el) => el.getBoundingClientRect().top))
+    .toBeCloseTo(60, 0)
+  await expect(page.locator("#board > .stage")).toHaveClass(/off/)
+  await expect(page.locator("#come > .stage")).not.toHaveClass(/off/)
+})
+
 test("a signed-in person always gets the app, never any of the landing page", async ({
   signIn,
 }) => {

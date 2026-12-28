@@ -277,6 +277,52 @@ class OneCreditRuleIntegrationTest {
         .containsExactly(kazi);
   }
 
+  // ---- Needs doing across the end of a week ----------------------------------------------------
+
+  @Test
+  void needsDoingShortlyBeforeMondayNoonGivesADayAndCountsOnceInTheWeekOfItsNewDeadline() {
+    UUID beforeNoon = occurrence("AS_NEEDED", MON.plusDays(4).atTime(18, 0), 2, kazi);
+    UUID nextDay = occurrence("AS_NEEDED", MON.plusDays(4).atTime(18, 0), 2, kazi);
+    UUID left = occurrence("AS_NEEDED", MON.plusDays(4).atTime(18, 0), 2, mo);
+    at(MON.atTime(11, 30)); // last week is open until noon
+    for (UUID asked : List.of(beforeNoon, nextDay, left)) {
+      occurrenceService.flag(householdId, asked, auth(farhan));
+      assertThat(dueAt(asked)).isEqualTo(MON.plusDays(1).atTime(11, 30).atOffset(ZoneOffset.UTC));
+    }
+
+    at(MON.atTime(11, 45));
+    occurrenceService.complete(householdId, beforeNoon, auth(kazi));
+    at(MON.plusDays(1).atTime(11, 0));
+    occurrenceService.complete(householdId, nextDay, auth(kazi));
+    for (UUID done : List.of(beforeNoon, nextDay)) {
+      UUID completion =
+          jdbc.queryForObject(
+              "SELECT id FROM chore_completions WHERE assignment_id=?", UUID.class, done);
+      scoring.scoreCompletion(completion);
+      assertThat(points(completion, kazi)).isEqualTo(20);
+      assertThat(detail(completion, kazi, "onTime")).isEqualTo("true");
+    }
+
+    // Both are this week's, on time, and neither is last week's too. The one nobody did is late
+    // only now that its day has passed.
+    at(MON.plusDays(1).atTime(12, 0));
+    WeekSnapshotReader.Snapshot week = liveWeek();
+    assertMember(week, kazi, 2, 2, 2);
+    assertMember(week, mo, 1, 0, 0);
+    assertThat(List.of(week.houseDue(), week.houseDone(), week.houseOnTime()))
+        .containsExactly(3, 2, 2);
+    WeekSnapshotReader.Snapshot lastWeek =
+        weekSnapshots.read(
+            householdId, UTC, MON.minusWeeks(1), MON.atTime(12, 0).toInstant(ZoneOffset.UTC));
+    assertThat(lastWeek.houseDue()).isZero();
+  }
+
+  private OffsetDateTime dueAt(UUID occurrence) {
+    return jdbc.queryForObject(
+            "SELECT due_at FROM chore_assignments WHERE id=?", OffsetDateTime.class, occurrence)
+        .withOffsetSameInstant(ZoneOffset.UTC);
+  }
+
   // ---- The weekly close ------------------------------------------------------------------------
 
   @Test

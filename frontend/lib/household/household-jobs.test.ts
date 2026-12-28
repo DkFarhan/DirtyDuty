@@ -68,7 +68,7 @@ describe("household job cards", () => {
     )
   })
 
-  it("shows the last completion, who asked and Due now while flagged", () => {
+  it("shows the last completion, who asked and Needs doing from the tap on", () => {
     const view = householdJobView(
       job({
         lastDone: {
@@ -77,6 +77,8 @@ describe("household job cards", () => {
           byDisplayName: "Abubakar",
         },
         flag: { at: "2026-11-14T14:50:00Z", byUserId: "rub", byDisplayName: "Rubayet" },
+        dueAt: "2026-11-15T14:50:00Z",
+        deadlineFromFlag: true,
       }),
       "sam",
       "UTC",
@@ -85,7 +87,7 @@ describe("household job cards", () => {
     expect(view.lastDoneLabel).toBe("Last done 2 days ago by Abubakar")
     expect(view.flagLabel).toBe("Rubayet asked 10 min ago")
     expect(view.flaggedAt).toBe("2026-11-14T14:50:00Z")
-    expect(view.deadlineLabel).toBe("Due now")
+    expect(view.deadlineLabel).toBe("Needs doing")
     const mine = householdJobView(
       job({ flag: { at: "2026-11-14T14:55:00Z", byUserId: "ana", byDisplayName: "Ana" } }),
       "ana",
@@ -128,10 +130,17 @@ describe("household job cards", () => {
     expect(timeAgo("2026-11-13T15:00:00Z", now)).toBe("yesterday")
   })
 
-  it("pulls the deadline forward in the optimistic flag, but never pushes it later", () => {
-    const flagged = optimisticFlag(job(), { userId: "ben", displayName: "Ben" }, now)
+  it("gives 24 hours in the optimistic flag, but never moves the deadline later", () => {
+    const ben = { userId: "ben", displayName: "Ben" }
+    const flagged = optimisticFlag(job({ dueAt: "2026-11-20T08:00:00Z" }), ben, now)
     expect(flagged.flag?.byUserId).toBe("ben")
-    expect(flagged.dueAt).toBe(new Date(now).toISOString())
+    expect(flagged.dueAt).toBe(new Date(now + 24 * 60 * 60 * 1000).toISOString())
+    expect(optimisticFlag(job({ dueAt: null }), ben, now).dueAt).toBe(flagged.dueAt)
+    const sooner = "2026-11-14T20:00:00Z"
+    expect(optimisticFlag(job({ dueAt: sooner }), ben, now)).toMatchObject({
+      dueAt: sooner,
+      deadlineFromFlag: true,
+    })
     const early = optimisticFlag(
       job({ dueAt: "2026-11-14T08:00:00Z" }),
       {
@@ -229,7 +238,7 @@ describe("householdJobView: a deadline set by Needs doing (F53)", () => {
     expect(view.deadlineLabel).toMatch(/^Was due /)
   })
 
-  it("expects the flag's deadline when Needs doing pulls it forward", () => {
+  it("reads Needs doing at once, unless it was already late", () => {
     const viewer = { userId: "alex", displayName: "Alex" }
     expect(optimisticFlag(job(), viewer, now).deadlineFromFlag).toBe(true)
     const earlier = job({ dueAt: "2026-11-14T13:00:00Z", overdue: true })

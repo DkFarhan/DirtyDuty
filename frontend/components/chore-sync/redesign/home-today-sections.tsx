@@ -347,8 +347,12 @@ export function YoursTodaySection({
           <span aria-hidden="true" className={styles.welcomeIcon}>
             <House size={22} strokeWidth={2} />
           </span>
-          <h3>Let&apos;s add your first chore</h3>
-          <p>Start with something that happens every week, like taking out the trash.</p>
+          <h3>{canAddChore ? "Let's add your first chore" : "No chores here yet."}</h3>
+          <p>
+            {canAddChore
+              ? "Start with something that happens every week, like taking out the trash."
+              : "Your housemates can add the first one."}
+          </p>
           {canAddChore && onAddChore && (
             <button className={styles.primaryCompact} onClick={onAddChore} type="button">
               <Plus aria-hidden="true" size={18} strokeWidth={2.6} />

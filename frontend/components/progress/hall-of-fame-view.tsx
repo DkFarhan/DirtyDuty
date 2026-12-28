@@ -11,6 +11,7 @@ import {
   monthParts,
   monthYear,
 } from "@/lib/progress/walls"
+import { firstName, isFormerMember } from "@/lib/names"
 import { cn } from "@/lib/utils"
 import { ShinyButton } from "./shiny-button"
 import { FAME_ICONS, WallFace } from "./walls-section"
@@ -107,7 +108,12 @@ export function HallOfFameView({
                       {card.winner ? (
                         <>
                           <WallFace colorFor={colorFor} member={card.winner.member} size={40} />
-                          <span className={styles.winnerName}>
+                          <span
+                            className={cn(
+                              styles.winnerName,
+                              isFormerMember(card.winner.member.displayName) && styles.whole,
+                            )}
+                          >
                             {card.winner.member.displayName}
                           </span>
                           <span className={styles.winnerStat}>{card.stat}</span>
@@ -220,7 +226,13 @@ function EarlierMonth({
                     size={30}
                   />
                   {/* The row's aria-label already names them. */}
-                  <span aria-hidden="true" className={styles.winnerFirst}>
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      styles.winnerFirst,
+                      isFormerMember(card.winner.member.displayName) && styles.whole,
+                    )}
+                  >
                     {firstName(card.winner.member.displayName)}
                   </span>
                 </>
@@ -233,11 +245,6 @@ function EarlierMonth({
       </ul>
     </li>
   )
-}
-
-/** "Maya" from "Maya Chen"; the whole name when it is one word. */
-function firstName(displayName: string) {
-  return displayName.trim().split(/\s+/)[0] || displayName
 }
 
 /** No month awarded yet (Figma 487:862): three empty plinths and a countdown. */

@@ -232,11 +232,11 @@ function dayBefore(isoDate: string) {
 }
 
 /**
- * The reminder part of an event's summary: "then a reminder Wed evening and Thu morning". Slots
- * that have passed are left out; "this evening"/"this morning" name today.
+ * The reminder part of an event's summary: "a reminder Wed evening and Thu morning". Slots that
+ * have passed are left out; "this evening"/"this morning" name today.
  */
 function reminderPhrase(eventDate: string, timeZone: string, now: Date) {
-  if (!eventDate) return "then a reminder the evening before and that morning"
+  if (!eventDate) return "a reminder the evening before and that morning"
   const today = todayIn(timeZone, now)
   const clock = clockIn(timeZone, now)
   const eve = dayBefore(eventDate)
@@ -248,22 +248,24 @@ function reminderPhrase(eventDate: string, timeZone: string, now: Date) {
     slots.push(eventDate === today ? "this morning" : `${weekdayOf(eventDate)} morning`)
   }
   if (slots.length === 0) return null
-  return `then a reminder ${slots.join(" and ")}`
+  return `a reminder ${slots.join(" and ")}`
 }
 
 /**
  * The live sentence under Type: who gets it now, the reminders for an event, and how long it stays
- * on the board.
+ * on the board. {@link authorId} is null once whoever posted it has left; an admin may edit someone
+ * else's post.
  */
 export function postSummary(
   values: PostFormValues,
   members: BoardMember[],
-  viewerId: string,
+  authorId: string | null,
   timeZone: string,
   now: Date = new Date(),
+  viewerId: string | null = authorId,
 ): SummaryPart[] {
   const type = values.type ?? "HEADS_UP"
-  const others = members.filter((member) => member.userId !== viewerId)
+  const others = members.filter((member) => member.userId !== authorId)
   const picked = values.recipients
     .map((userId) => others.find((member) => member.userId === userId)?.displayName)
     .map((name) => (name ? firstName(name) : name))
@@ -285,8 +287,17 @@ export function postSummary(
         : "Everyone"
     const plural = values.notifyMode === "PICKED" && picked.length !== 1
     parts.push({ text: who, strong: true })
-    if (reminders) {
-      parts.push({ text: ` ${plural ? "get" : "gets"} it now, ${reminders}.` })
+    if (reminders && values.notifyMode === "PICKED") {
+      // Whoever posts the event is reminded too.
+      const author = members.find((member) => member.userId === authorId)
+      const reminded = !author
+        ? "They get"
+        : authorId === viewerId
+          ? "You and they get"
+          : `They and ${firstName(author.displayName)} get`
+      parts.push({ text: ` ${plural ? "get" : "gets"} it now. ${reminded} ${reminders}.` })
+    } else if (reminders) {
+      parts.push({ text: ` gets it now, then ${reminders}.` })
     } else if (values.notifyMode === "PICKED") {
       parts.push({ text: ` ${plural ? "get" : "gets"} a notification.` })
     } else {

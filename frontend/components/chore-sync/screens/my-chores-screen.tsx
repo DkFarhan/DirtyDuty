@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { useClearErrorOnReconnect } from "@/lib/household/use-clear-error-on-reconnect"
 import { useProgressMoments } from "@/lib/progress/moments-context"
 import { useProgress } from "@/lib/progress/progress-context"
@@ -100,6 +101,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
   // The count shown may no longer be right (a completion is waiting for the server's figure, or a
   // refresh failed): show it as "—" until a status refresh returns. Never computed here.
   const [weekDoneUnavailable, setWeekDoneUnavailable] = useState(false)
+  /** The last status refresh failed: the count, and whether there are chores, wait for the next. */
+  const [statusFailed, setStatusFailed] = useState(false)
   const statusSequence = useRef(0)
   const statusHouseholdId = useRef<string | null>(null)
   // Whether a server count has been shown; until then a failed load falls back to the rows.
@@ -124,8 +127,10 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       weekDoneShown.current = count !== null
       setWeekDone(count)
       setWeekDoneUnavailable(false)
+      setStatusFailed(false)
     } catch {
       if (requestId !== statusSequence.current) return
+      setStatusFailed(true)
       // Only decides whether "Start with the basics" shows; never blocks the list.
       setHasChores(null)
       // A count already shown may be stale (a completion, a new week): don't leave it standing.
@@ -215,6 +220,9 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
       statusSequence.current += 1
     }
   }, [refreshStatus, revision])
+
+  useRetryOnReturn(status === "error" || refreshError !== null, loadChores)
+  useRetryOnReturn(statusFailed, refreshStatus)
 
   // The open Progress week changes at Monday noon in the household's zone, and the count can move
   // while the screen is in the background: refresh then too.

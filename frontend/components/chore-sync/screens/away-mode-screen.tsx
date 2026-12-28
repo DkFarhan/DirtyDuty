@@ -350,7 +350,7 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
             </h2>
             <p>
               {upcoming
-                ? "Nothing changes for their chores."
+                ? `${self ? "Your" : "Their"} turns on those days are planned as usual again.`
                 : `${self ? "Your" : "Their"} turns start again today, level with everyone.`}
             </p>
             <div className={formStyles.dialogButtons}>

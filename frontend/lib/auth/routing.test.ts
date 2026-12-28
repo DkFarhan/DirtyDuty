@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { getAuthRedirect } from "./routing"
-import { getHouseholdRedirect } from "../household/routing"
+import { getHouseholdRedirect, mayOpen } from "../household/routing"
 
 describe("auth route protection", () => {
   it("does not redirect while /me restoration is loading", () => {
@@ -93,5 +93,13 @@ describe("auth route protection", () => {
   it("leaves public login and authenticated protected screens unchanged", () => {
     expect(getAuthRedirect("login", false, false)).toBeNull()
     expect(getAuthRedirect("dashboard", true, false)).toBeNull()
+  })
+
+  it("keeps Manage chores for owners and admins, once the role is known", () => {
+    expect(mayOpen("admin", "OWNER")).toBe(true)
+    expect(mayOpen("admin", "ADMIN")).toBe(true)
+    expect(mayOpen("admin", undefined)).toBe(true)
+    expect(mayOpen("admin", "MEMBER")).toBe(false)
+    expect(mayOpen("household", "MEMBER")).toBe(true)
   })
 })

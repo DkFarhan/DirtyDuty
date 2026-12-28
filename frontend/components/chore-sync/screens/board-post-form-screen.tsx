@@ -304,7 +304,9 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
   }
   const titleError = fieldError?.field === "title" ? fieldError.message : null
   const chooseType = (type: BoardPostType) => update(withPostField(values, "type", { type }))
-  const summary = values.type ? postSummary(values, members, authorId ?? viewerId, timeZone) : null
+  const summary = values.type
+    ? postSummary(values, members, authorId, timeZone, new Date(), viewerId)
+    : null
 
   const nameCard = (
     <section aria-label="What's happening" className={formStyles.card}>

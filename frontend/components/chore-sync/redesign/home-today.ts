@@ -23,7 +23,7 @@ import { assignmentDate, assignmentTime } from "../chore-card"
 
 /**
  * Due now, overdue, asked by someone; on My Chores also a later day, or cancelled. "needs" (F53) is
- * a job past the deadline "Needs doing" set: amber like "asked", but it sorts as "overdue".
+ * a job the viewer asked for with "Needs doing": amber like "asked", but it sorts as "overdue".
  */
 export type HomeStatusTone = "due" | "overdue" | "needs" | "asked" | "upcoming" | "cancelled"
 
@@ -92,7 +92,7 @@ export interface HomeHouseRow {
   people: HomeFaces
   /** "Matthew · reminded 1h", "Matthew, Abubakar", "Shared by 5", "Kazi's turn". */
   whoLine: string
-  /** "needs": a job past the deadline "Needs doing" set (F53), amber instead of overdue's coral. */
+  /** "needs": a job asked for with "Needs doing" (F53), amber instead of overdue's coral. */
   state: "due" | "overdue" | "needs" | "done"
   /** "7:00 PM", "Overdue 2h", "Waiting 2d"; empty for done rows (the Thank pill goes there). */
   meta: string
@@ -259,10 +259,10 @@ export function yoursChore(
   const done = assignment.status === "COMPLETED" || assignment.status === "SKIPPED"
   let tone: HomeStatusTone = "due"
   let statusText: string
-  const needsDoing = overdue && isNeedsDoingDue(assignment)
+  const needsDoing = isNeedsDoingDue(assignment)
   if (asked) {
-    // Someone else asked: amber and first, as before. Past the deadline their flag set, it reads
-    // as the housemate sheet does: "Needs doing · Kazi asked 5 min ago" (F53).
+    // Someone else asked: amber and first. With "Needs doing" it reads as the housemate sheet
+    // does: "Needs doing · Kazi asked 5 min ago" (F53).
     tone = "asked"
     statusText = needsDoing
       ? needsDoingText(assignment, viewerId, now)
@@ -530,7 +530,7 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
       : yourTurn
         ? "Your turn"
         : `${firstName(turn.displayName)}'s turn`,
-    state: overdue ? (isNeedsDoingDue(assignment) ? "needs" : "overdue") : "due",
+    state: isNeedsDoingDue(assignment) ? "needs" : overdue ? "overdue" : "due",
     meta: flag
       ? `Asked ${shortSince(flag.at, now)}`
       : !overdue
@@ -591,7 +591,7 @@ export interface HousemateSheetView {
   tone: "due" | "overdue" | "needs"
   /**
    * "Overdue · was due Wed, Dec 2 by 11:00 PM" / "Due by 7:00 PM today" / "Needs doing · Sam asked
-   * 5 min ago" (a job past the deadline "Needs doing" set, F53).
+   * 5 min ago" (a job asked for with "Needs doing", F53).
    */
   statusText: string
   /** "2 of 6 steps", for a chore with a checklist (View steps opens it). */
@@ -639,7 +639,7 @@ export function housemateSheetView(
     : assignment.assignees.filter((assignee) => assignee.userId !== viewerId)
   const yours = job ? turn?.userId === viewerId : people.length === 0
   const overdue = isOverdue(assignment, now)
-  const needsDoing = overdue && isNeedsDoingDue(assignment)
+  const needsDoing = isNeedsDoingDue(assignment)
   const due = assignment.dueAt
     ? deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)
     : null

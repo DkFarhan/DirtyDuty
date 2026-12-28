@@ -40,10 +40,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * the whole plan is written down and compared with {@code planned-turns.txt}, recorded before turns
  * were compared in memory: planning must keep giving exactly that.
  *
- * <p>Each line is a chore: day:people, then {@code (X)} covered for X, {@code >d} moved to day d,
- * {@code ~} waiting while everyone is away, {@code s} skipped, {@code +} done, {@code x} cancelled.
- * After a wanted change of the rules, run it with {@code -DrecordPlannedTurns=true} and review the
- * difference.
+ * <p>Under each chore, one turn a line: its planned day and people, then {@code (X)} covered for X,
+ * {@code >day} moved to that day, {@code ~} waiting while everyone is away, {@code s} skipped,
+ * {@code +} done, {@code x} cancelled, and the full deadline while it is open. After a wanted
+ * change of the rules, run it with {@code -DrecordPlannedTurns=true} and review the difference.
  */
 @SpringBootTest(
     properties = {
@@ -220,56 +220,40 @@ class PlannedTurnsRecordingIntegrationTest {
   private String plan() {
     StringBuilder plan = new StringBuilder();
     chores.forEach(
-        (title, chore) ->
-            plan.append(title)
-                .append(' ')
-                .append(
-                    String.join(
-                        " ",
-                        jdbc.queryForList(
-                            """
-                                SELECT EXTRACT(DAY FROM a.planned_for)::int || ':'
-                                  || CASE WHEN s.assignment_strategy='RANDOM'
-                                          THEN (SELECT COUNT(*)::text FROM chore_assignment_assignees aa
-                                                WHERE aa.assignment_id=a.id)
-                                          ELSE COALESCE((SELECT string_agg(u.display_name, ''
-                                                                           ORDER BY u.display_name)
-                                                FROM chore_assignment_assignees aa
-                                                JOIN users u ON u.id=aa.user_id
-                                                WHERE aa.assignment_id=a.id), '') END
-                                  || COALESCE('(' || f.display_name || ')', '')
-                                  || CASE WHEN a.scheduled_for<>a.planned_for
-                                          THEN '>' || EXTRACT(DAY FROM a.scheduled_for)::int
-                                          ELSE '' END
-                                  || CASE WHEN a.away_paused THEN '~' ELSE '' END
-                                  || CASE a.status WHEN 'COMPLETED' THEN '+' WHEN 'CANCELLED' THEN 'x'
-                                       WHEN 'SKIPPED' THEN CASE WHEN a.away_paused THEN '' ELSE 's' END
-                                       ELSE '' END
-                                FROM chore_assignments a
-                                JOIN chore_schedules s ON s.id=a.schedule_id
-                                LEFT JOIN users f ON f.id=a.away_from_user_id
-                                WHERE a.chore_id=? ORDER BY a.planned_for, a.created_at
-                                """,
-                            String.class,
-                            chore)))
-                .append("\n  due ")
-                .append(
-                    String.join(
-                        " ",
-                        jdbc.queryForList(
-                            """
-                                SELECT at || '=' || string_agg(day, ',' ORDER BY planned_for) FROM (
-                                    SELECT COALESCE(to_char(
-                                               (due_at AT TIME ZONE 'UTC') - planned_for::timestamp,
-                                               'FMDD"d"HH24:MI'), 'never') AS at,
-                                           EXTRACT(DAY FROM planned_for)::int::text AS day,
-                                           planned_for
-                                    FROM chore_assignments WHERE chore_id=? AND status='PENDING') d
-                                GROUP BY at ORDER BY MIN(planned_for), at
-                                """,
-                            String.class,
-                            chore)))
-                .append('\n'));
+        (title, chore) -> {
+          plan.append(title).append('\n');
+          for (String turn :
+              jdbc.queryForList(
+                  """
+                      SELECT a.planned_for || ' '
+                        || CASE WHEN s.assignment_strategy='RANDOM'
+                                THEN (SELECT COUNT(*)::text FROM chore_assignment_assignees aa
+                                      WHERE aa.assignment_id=a.id)
+                                ELSE COALESCE((SELECT string_agg(u.display_name, ''
+                                                                 ORDER BY u.display_name)
+                                      FROM chore_assignment_assignees aa
+                                      JOIN users u ON u.id=aa.user_id
+                                      WHERE aa.assignment_id=a.id), '') END
+                        || COALESCE('(' || f.display_name || ')', '')
+                        || CASE WHEN a.scheduled_for<>a.planned_for
+                                THEN '>' || a.scheduled_for ELSE '' END
+                        || CASE WHEN a.away_paused THEN '~' ELSE '' END
+                        || CASE a.status WHEN 'COMPLETED' THEN '+' WHEN 'CANCELLED' THEN 'x'
+                             WHEN 'SKIPPED' THEN CASE WHEN a.away_paused THEN '' ELSE 's' END
+                             ELSE '' END
+                        || CASE WHEN a.status<>'PENDING' THEN ''
+                                ELSE ' due ' || COALESCE(to_char(a.due_at AT TIME ZONE 'UTC',
+                                       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'never') END
+                      FROM chore_assignments a
+                      JOIN chore_schedules s ON s.id=a.schedule_id
+                      LEFT JOIN users f ON f.id=a.away_from_user_id
+                      WHERE a.chore_id=? ORDER BY a.planned_for, a.created_at
+                      """,
+                  String.class,
+                  chore)) {
+            plan.append("  ").append(turn).append('\n');
+          }
+        });
     plan.append("told ")
         .append(
             counted(

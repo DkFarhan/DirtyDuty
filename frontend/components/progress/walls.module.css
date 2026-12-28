@@ -177,6 +177,12 @@
   white-space: nowrap;
 }
 
+/* "Former member": on two lines rather than cut off. */
+.whole {
+  line-height: 1.2;
+  white-space: normal;
+}
+
 .fameStat {
   margin-top: 2px;
   color: var(--pg-muted);

@@ -66,6 +66,25 @@ describe("BottomNav", () => {
     }
   })
 
+  it("keeps the last place empty until it knows whether that is Progress or Profile", () => {
+    const names = () => screen.getAllByRole("button").map((tab) => tab.textContent)
+    const nav = (status: "loading" | "enabled" | "disabled", active: NavKey = "dashboard") => (
+      <StaticProgressProvider value={{ status }}>
+        <BottomNav active={active} navigate={vi.fn()} />
+      </StaticProgressProvider>
+    )
+    const main = ["Home", "My Chores", "Board", "Household"]
+    const { rerender } = render(nav("loading"))
+    expect(names()).toEqual(main)
+    rerender(nav("enabled"))
+    expect(names()).toEqual([...main, "Progress"])
+    rerender(nav("disabled"))
+    expect(names()).toEqual([...main, "Profile"])
+    // On the tab itself it is known.
+    rerender(nav("loading", "progress"))
+    expect(names()).toEqual([...main, "Progress"])
+  })
+
   it("preserves navigation callback mapping and the primary navigation name by default", () => {
     const navigate = vi.fn()
     render(<BottomNav active="dashboard" navigate={navigate} />)

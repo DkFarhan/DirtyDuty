@@ -33,8 +33,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * F53: a When needed job whose deadline came from "Needs doing" says so ({@code deadlineFromFlag})
- * and its overdue reminders read as still needing doing. Deadlines, overdue and reminder timing are
- * unchanged (covered by OpenCopyChoreKindsIntegrationTest and the reminder tests).
+ * and its overdue reminders read as still needing doing. It gives 24 hours, or less when the job's
+ * own deadline is sooner, and nothing after that moves the deadline later.
  */
 @SpringBootTest(
     properties = {
@@ -122,18 +122,20 @@ class FlagDeadlineIntegrationTest {
   }
 
   @Test
-  void aFlagThatSetsTheDeadlineIsReportedOnEveryReadAndStillCountsAsOverdue() {
+  void needsDoingGivesADayAndReadsNeedsDoingFromTheTapOnEveryRead() {
     UUID chore = whenNeeded("Garbage", 2);
     UUID open = openOf(chore);
     assertThat(view(open, ana).deadlineFromFlag()).isFalse(); // not flagged
 
     AssignmentResponse flagged = occurrenceService.flag(householdId, open, auth(ben));
 
-    assertThat(dueAt(open)).isEqualTo(now);
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    assertThat(flagged.scheduledFor()).isEqualTo(now.toLocalDate());
     assertThat(flagged.deadlineFromFlag()).isTrue();
-    // Only the label changes: it is still past its deadline for every rule.
-    assertThat(flagged.overdue()).isFalse(); // due exactly now, not before it
-    occurrenceService.useClock(Clock.fixed(now.plusMinutes(5).toInstant(), ZoneOffset.UTC));
+    assertThat(flagged.overdue()).isFalse();
+    assertVisitWritesNothing(open);
+    // Past that day it is late for every rule; only the label stays.
+    at(now.plusHours(24).plusMinutes(5));
     AssignmentResponse later = view(open, owner);
     assertThat(later.deadlineFromFlag()).isTrue();
     assertThat(later.overdue()).isTrue();
@@ -160,18 +162,61 @@ class FlagDeadlineIntegrationTest {
 
     AssignmentResponse again = occurrenceService.flag(householdId, open, auth(ana));
 
-    assertThat(dueAt(open)).isEqualTo(now);
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
     assertThat(again.flag().at()).isAtSameInstantAs(now.plusHours(2).plusMinutes(30));
-    assertThat(again.overdue()).isTrue();
+    assertThat(again.overdue()).isFalse();
     assertThat(again.deadlineFromFlag()).isTrue();
+  }
+
+  @Test
+  void aSoonerDeadlineOfItsOwnIsKeptAndStillReadsNeedsDoing() {
+    UUID open = openOf(whenNeeded("Garbage", 2));
+    jdbc.update("UPDATE chore_assignments SET due_at=? WHERE id=?", now.plusHours(5), open);
+
+    AssignmentResponse flagged = occurrenceService.flag(householdId, open, auth(ben));
+
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(5));
+    assertThat(flagged.scheduledFor()).isEqualTo(now.toLocalDate());
+    assertThat(flagged.deadlineFromFlag()).isTrue();
+  }
+
+  @Test
+  void noEditMovesAnAskedForDeadlineLaterOrMakesItLate() {
+    UUID chore = whenNeeded("Garbage", 3);
+    UUID open = openOf(chore);
+    occurrenceService.flag(householdId, open, auth(ben));
+    at(now.plusHours(3));
+
+    edit(chore, "Garbage out", 3);
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    edit(chore, "Garbage out", 14);
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    edit(chore, "Garbage out", null);
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    AssignmentResponse edited = view(open, owner);
+    assertThat(edited.deadlineFromFlag()).isTrue();
+    assertThat(edited.scheduledFor()).isEqualTo(now.toLocalDate());
+    assertVisitWritesNothing(open);
+  }
+
+  @Test
+  void aJobAskedForBeforeThereWasADayKeepsItsDeadlineThroughEditsAndVisits() {
+    UUID chore = whenNeeded("Garbage", 3);
+    UUID open = openOf(chore);
+    flaggedTheOldWay(open);
+    at(now.plusHours(3));
+
+    edit(chore, "Garbage out", 14);
+    occurrenceService.generateHousehold(householdId);
+
+    assertThat(dueAt(open)).isEqualTo(now);
+    assertThat(view(open, owner).deadlineFromFlag()).isTrue();
   }
 
   @Test
   void aFlagFromBeforeTheMarkerKeepsNeedsDoingWhenPressedAgain() {
     UUID open = openOf(whenNeeded("Garbage", 2));
-    occurrenceService.flag(householdId, open, auth(ben));
-    // As a flag recorded before flagDueAt existed: the deadline equals flagged_at, no marker.
-    jdbc.update("UPDATE chore_assignments SET metadata=metadata - 'flagDueAt' WHERE id=?", open);
+    flaggedTheOldWay(open);
     occurrenceService.useClock(
         Clock.fixed(now.plusHours(2).plusMinutes(30).toInstant(), ZoneOffset.UTC));
 
@@ -251,7 +296,17 @@ class FlagDeadlineIntegrationTest {
     notificationScheduler.run();
 
     List<Map<String, Object>> overdue = reminders(open, owner);
-    assertThat(overdue).hasSize(2); // AGGRESSIVE: an hour and three hours after; unchanged
+    assertThat(overdue).hasSize(2); // AGGRESSIVE: an hour and three hours after the new deadline
+    assertThat(
+            jdbc.queryForObject(
+                """
+                    SELECT COUNT(*) FROM notifications WHERE reference_id=? AND status='PENDING'
+                      AND type='CHORE_OVERDUE' AND scheduled_at<=?
+                    """,
+                Integer.class,
+                open,
+                now.plusHours(24)))
+        .isZero();
     assertThat(overdue)
         .allSatisfy(
             row -> {
@@ -274,6 +329,32 @@ class FlagDeadlineIntegrationTest {
     assertThat(overdue).allSatisfy(row -> assertThat(row.get("title")).isEqualTo("Chore overdue"));
   }
 
+  private void at(OffsetDateTime instant) {
+    occurrenceService.useClock(Clock.fixed(instant.toInstant(), ZoneOffset.UTC));
+  }
+
+  /** As asked for before it gave a day: the deadline is the tap itself, with no marker. */
+  private void flaggedTheOldWay(UUID open) {
+    jdbc.update(
+        "UPDATE chore_assignments SET flagged_at=?, flagged_by_user_id=?, due_at=? WHERE id=?",
+        now,
+        ben,
+        now,
+        open);
+  }
+
+  private void assertVisitWritesNothing(UUID open) {
+    String row = "SELECT xmin::text FROM chore_assignments WHERE id=?";
+    String before = jdbc.queryForObject(row, String.class, open);
+    occurrenceService.generateHousehold(householdId);
+    assertThat(jdbc.queryForObject(row, String.class, open)).isEqualTo(before);
+  }
+
+  private void edit(UUID chore, String title, Integer backstopDays) {
+    choreService.updateChore(
+        householdId, chore, request(title, whenNeededSchedule(backstopDays)), auth(owner));
+  }
+
   private List<Map<String, Object>> reminders(UUID occurrence, UUID recipient) {
     return jdbc.queryForList(
         """
@@ -287,23 +368,27 @@ class FlagDeadlineIntegrationTest {
   }
 
   private UUID whenNeeded(String title, int backstopDays) {
-    ChoreScheduleRequest schedule =
-        new ChoreScheduleRequest(
-            null,
-            null,
-            null,
-            null,
-            EIGHT_PM,
-            AssignmentStrategy.ROUND_ROBIN,
-            null,
-            List.of(owner, ana),
-            1,
-            ScheduleKind.AS_NEEDED,
-            null,
-            null,
-            true,
-            backstopDays);
-    return choreService.createChore(householdId, request(title, schedule), auth(owner)).id();
+    return choreService
+        .createChore(householdId, request(title, whenNeededSchedule(backstopDays)), auth(owner))
+        .id();
+  }
+
+  private ChoreScheduleRequest whenNeededSchedule(Integer backstopDays) {
+    return new ChoreScheduleRequest(
+        null,
+        null,
+        null,
+        null,
+        EIGHT_PM,
+        AssignmentStrategy.ROUND_ROBIN,
+        null,
+        List.of(owner, ana),
+        1,
+        ScheduleKind.AS_NEEDED,
+        null,
+        null,
+        backstopDays != null,
+        backstopDays);
   }
 
   private UUID afterChore(String title) {

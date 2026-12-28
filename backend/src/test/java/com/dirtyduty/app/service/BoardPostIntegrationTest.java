@@ -285,6 +285,34 @@ class BoardPostIntegrationTest {
   }
 
   @Test
+  void whoeverPostedAnEventIsRemindedWithThePeopleTheyPickedAndNobodyIsWithNoOne() {
+    UUID picked = event("Dinner", "PICKED", List.of(ana));
+    assertThat(pendingReminders(picked))
+        .containsExactlyInAnyOrder(
+            reminder(ana, "2030-03-14T19:00:00Z"),
+            reminder(owner, "2030-03-14T19:00:00Z"),
+            reminder(ana, "2030-03-15T08:00:00Z"),
+            reminder(owner, "2030-03-15T08:00:00Z"));
+    // Only the reminders: the poster doesn't get the "new post" notice.
+    assertThat(
+            count(
+                "SELECT COUNT(*) FROM notifications WHERE reference_id=? AND recipient_user_id='"
+                    + owner
+                    + "' AND type<>'BOARD_EVENT_REMINDER'",
+                picked))
+        .isZero();
+
+    assertThat(pendingReminders(event("Quiet dinner", "NONE", null))).isEmpty();
+  }
+
+  private UUID event(String title, String notify, List<UUID> recipients) {
+    BoardPostRequest request =
+        new BoardPostRequest(
+            "EVENT", title, null, TODAY.plusDays(2), null, null, null, notify, recipients);
+    return board.create(householdId, request, auth(owner)).id();
+  }
+
+  @Test
   void eventRemindersArePlannedAndReplannedWhenTheDateMovesWhichAlsoResetsGotIt() {
     BoardPostRequest request =
         new BoardPostRequest(
@@ -302,8 +330,10 @@ class BoardPostIntegrationTest {
         .containsExactlyInAnyOrder(
             reminder(ana, "2030-03-14T19:00:00Z"),
             reminder(ben, "2030-03-14T19:00:00Z"),
+            reminder(owner, "2030-03-14T19:00:00Z"),
             reminder(ana, "2030-03-15T08:00:00Z"),
-            reminder(ben, "2030-03-15T08:00:00Z"));
+            reminder(ben, "2030-03-15T08:00:00Z"),
+            reminder(owner, "2030-03-15T08:00:00Z"));
     assertThat(
             jdbc.queryForObject(
                 "SELECT message FROM notifications WHERE reference_id=? AND recipient_user_id=?"
@@ -332,14 +362,16 @@ class BoardPostIntegrationTest {
         .containsExactlyInAnyOrder(
             reminder(ana, "2030-03-15T19:00:00Z"),
             reminder(ben, "2030-03-15T19:00:00Z"),
+            reminder(owner, "2030-03-15T19:00:00Z"),
             reminder(ana, "2030-03-16T08:00:00Z"),
-            reminder(ben, "2030-03-16T08:00:00Z"));
+            reminder(ben, "2030-03-16T08:00:00Z"),
+            reminder(owner, "2030-03-16T08:00:00Z"));
     assertThat(
             count(
                 "SELECT COUNT(*) FROM notifications WHERE reference_id=? AND status='CANCELLED'"
                     + " AND type='BOARD_EVENT_REMINDER'",
                 post))
-        .isEqualTo(4);
+        .isEqualTo(6);
     assertThat(
             jdbc.queryForList(
                 "SELECT message FROM notifications WHERE reference_id=? AND type='BOARD_POST_CHANGED'",
@@ -362,7 +394,9 @@ class BoardPostIntegrationTest {
             .id();
     assertThat(pendingReminders(late))
         .containsExactlyInAnyOrder(
-            reminder(owner, "2030-03-14T08:00:00Z"), reminder(ben, "2030-03-14T08:00:00Z"));
+            reminder(owner, "2030-03-14T08:00:00Z"),
+            reminder(ana, "2030-03-14T08:00:00Z"),
+            reminder(ben, "2030-03-14T08:00:00Z"));
   }
 
   // ---- Remind and Seen -------------------------------------------------------------------------
