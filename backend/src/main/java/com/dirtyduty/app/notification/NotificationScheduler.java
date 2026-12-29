@@ -151,15 +151,32 @@ public class NotificationScheduler {
     // Hand-off and swap requests past their deadline (or whose chores changed) close first, each
     // household in its own transaction, before this pass takes any lock (E11).
     choreRequests.maintain();
-    List<UUID> householdIds = reads.execute(status -> householdsTouchedByRun());
-    LiveNotifications live = reads.execute(status -> liveNotifications());
+    // Only what has something to do now: the reminders already planned wait untouched, so a pass
+    // costs what is due and not one locked visit to every household.
+    Set<UUID> missingReminders =
+        reads.execute(
+            status -> {
+              withoutJit();
+              return Set.copyOf(householdsMissingReminders());
+            });
+    LiveNotifications live =
+        reads.execute(
+            status -> {
+              withoutJit();
+              return actionableNotifications();
+            });
+    Set<UUID> householdIds = new TreeSet<>(Comparator.comparing(UUID::toString));
+    householdIds.addAll(missingReminders);
+    householdIds.addAll(live.byHousehold().keySet());
     Map<String, List<ReminderSchedulePlanner.ReminderRule>> rulesByMode = new HashMap<>();
     long longestLock = 0;
     int written = 0;
     for (UUID householdId : householdIds) {
       try {
         List<ReminderCandidate> plan =
-            reads.execute(status -> planReminders(householdId, rulesByMode));
+            missingReminders.contains(householdId)
+                ? reads.execute(status -> planReminders(householdId, rulesByMode))
+                : List.of();
         List<LiveNotification> scope = live.byHousehold().getOrDefault(householdId, List.of());
         if (plan.isEmpty() && scope.isEmpty()) {
           continue;
@@ -195,31 +212,73 @@ public class NotificationScheduler {
         longestLock);
   }
 
+  /** Compiling these two large reads takes PostgreSQL longer than running them. */
+  private void withoutJit() {
+    jdbc.execute("SET LOCAL jit=off");
+  }
+
   private static long millisSince(long nanoTime) {
     return Duration.ofNanos(System.nanoTime() - nanoTime).toMillis();
   }
 
   /**
-   * Notifications the run can still act on, by household (or by recipient when they belong to no
-   * household). Every processing statement requires a pending notification or a pending/failed
-   * delivery or push target, so nothing else is needed. Read without locks: anything created after
-   * this snapshot is picked up by the next run, as before.
+   * The notifications this pass has to send, retry or cancel, by household (or by recipient when
+   * they belong to no household). Read without locks: anything that comes due after this snapshot
+   * is picked up by the next run.
+   *
+   * <p>It may name one that turns out to need nothing (writing checks every rule again), but it
+   * must never miss one: a condition added to {@link #processHousehold} belongs here too.
    */
-  private LiveNotifications liveNotifications() {
+  private LiveNotifications actionableNotifications() {
     Map<UUID, List<LiveNotification>> byHousehold = new HashMap<>();
     Map<UUID, List<UUID>> accountLevelByUser = new HashMap<>();
     jdbc.query(
         NOTIFICATION_SCOPE_CTE
             + """
-            SELECT s.id, s.recipient_user_id, s.household_id
-            FROM notification_scope s
-            JOIN notifications n ON n.id=s.id
-            WHERE n.status='PENDING'
-               OR EXISTS (SELECT 1 FROM notification_deliveries d
-                          WHERE d.notification_id=n.id AND d.status IN ('PENDING', 'FAILED'))
-               OR EXISTS (SELECT 1 FROM notification_push_delivery_targets t
-                          WHERE t.notification_id=n.id AND t.status IN ('PENDING', 'FAILED'))
-            """,
+        , open AS (
+            -- What a pass can still act on, sent or not: nearly all of it is reminders
+            -- waiting for their time.
+            SELECT n.id, n.type, n.status, n.recipient_user_id, n.reference_type, n.reference_id,
+                   n.expires_at, n.scheduled_at<=NOW() AS due
+            FROM notifications n WHERE n.status='PENDING'
+            UNION ALL
+            SELECT n.id, n.type, n.status, n.recipient_user_id, n.reference_type, n.reference_id,
+                   n.expires_at,
+                   n.scheduled_at<=NOW() AND d.channel='WEB_PUSH' AND d.quiet_held_until IS NULL
+                       AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=NOW())
+                       AND (d.push_targets_snapshotted_at IS NULL OR EXISTS (
+                           SELECT 1 FROM notification_push_delivery_targets t
+                           WHERE t.notification_id=n.id
+                             AND t.status IN ('PENDING', 'FAILED') AND t.attempts<3))
+            FROM notification_deliveries d JOIN notifications n ON n.id=d.notification_id
+            WHERE d.status IN ('PENDING', 'FAILED') AND n.status<>'PENDING'
+            UNION ALL
+            SELECT n.id, n.type, n.status, n.recipient_user_id, n.reference_type, n.reference_id,
+                   n.expires_at, FALSE
+            FROM notification_push_delivery_targets t JOIN notifications n ON n.id=t.notification_id
+            WHERE t.status IN ('PENDING', 'FAILED') AND n.status<>'PENDING'
+        ), actionable AS (
+            SELECT o.id FROM open o
+            -- Joined to open turns only: the finished ones are most of the table.
+            LEFT JOIN chore_assignments a
+              ON o.reference_type='CHORE_ASSIGNMENT' AND a.id=o.reference_id
+             AND a.status IN ('PENDING', 'SUBMITTED')
+            WHERE o.due OR o.expires_at<=NOW() OR o.status='CANCELLED'
+               -- A turn that is over, undone, or no longer the recipient's.
+               OR (o.reference_type='CHORE_ASSIGNMENT' AND (
+                      (CASE WHEN o.type='CHORE_DONE_WITH_YOU'
+                       THEN NOT EXISTS (SELECT 1 FROM chore_assignments done
+                                        WHERE done.id=o.reference_id AND done.status='COMPLETED')
+                       ELSE a.id IS NULL END)
+                      OR (o.type IN ('CHORE_DUE_SOON', 'CHORE_DUE_NOW', 'CHORE_OVERDUE')
+                          AND a.assigned_to_user_id IS DISTINCT FROM o.recipient_user_id
+                          AND NOT EXISTS (
+                              SELECT 1 FROM chore_assignment_assignees aa
+                              WHERE aa.assignment_id=a.id AND aa.user_id=o.recipient_user_id))))
+        )
+        SELECT s.id, s.recipient_user_id, s.household_id FROM notification_scope s
+        WHERE s.id = ANY(ARRAY(SELECT id FROM actionable))
+        """,
         (RowCallbackHandler)
             rs -> {
               UUID id = rs.getObject("id", UUID.class);
@@ -351,68 +410,38 @@ public class NotificationScheduler {
         uuidArray(notificationIds));
   }
 
-  private List<UUID> householdsTouchedByRun() {
-    return jdbc.query(
-        NOTIFICATION_SCOPE_CTE
-            + """
-        , candidate_scope AS (
-            SELECT s.id, s.recipient_user_id, s.household_id, n.status, n.reference_type,
-                   n.reference_id, n.scheduled_at, n.expires_at, n.type,
-                   d.status AS delivery_status, d.next_attempt_at, d.push_targets_snapshotted_at,
-                   EXISTS (
-                       SELECT 1 FROM notification_push_delivery_targets t
-                       WHERE t.notification_id=n.id
-                         AND t.status IN ('PENDING', 'FAILED') AND t.attempts<3
-                   ) AS has_eligible_push_target
-            FROM notification_scope s
-            JOIN notifications n ON n.id=s.id
-            LEFT JOIN notification_deliveries d
-              ON d.notification_id=n.id AND d.channel='WEB_PUSH'
-        )
-        SELECT DISTINCT household_id FROM (
-            SELECT a.household_id
-            FROM chore_assignments a
-            JOIN chores ch ON ch.id=a.chore_id
-            JOIN notification_reminder_rules r ON r.mode=ch.reminder_mode AND r.enabled=TRUE
-            WHERE a.status IN ('PENDING', 'SUBMITTED') AND a.due_at IS NOT NULL
-            UNION
-            SELECT s.household_id
-            FROM candidate_scope s
-            LEFT JOIN chore_assignments a
-              ON s.reference_type='CHORE_ASSIGNMENT' AND a.id=s.reference_id
-            WHERE s.household_id IS NOT NULL
-              AND (
-                  (s.status='PENDING' AND (
-                      s.reference_type='CHORE_ASSIGNMENT'
-                      OR s.expires_at<=NOW()
-                      OR (s.scheduled_at<=NOW()
-                          AND (s.expires_at IS NULL OR s.expires_at>NOW()))
-                  ))
-                  OR (s.delivery_status IN ('PENDING', 'FAILED') AND (
-                      s.status='CANCELLED'
-                      OR (s.reference_type='CHORE_ASSIGNMENT'
-                          AND (a.id IS NULL OR (CASE WHEN s.type='CHORE_DONE_WITH_YOU'
-                                  THEN a.status<>'COMPLETED' ELSE a.status NOT IN ('PENDING', 'SUBMITTED') END)
-                              OR (s.type IN ('CHORE_DUE_SOON', 'CHORE_DUE_NOW', 'CHORE_OVERDUE')
-                                  AND a.assigned_to_user_id IS DISTINCT FROM s.recipient_user_id
-                                  AND NOT EXISTS (
-                                      SELECT 1 FROM chore_assignment_assignees aa
-                                      WHERE aa.assignment_id=a.id
-                                        AND aa.user_id=s.recipient_user_id
-                                  ))))
-                      OR (s.status IN ('PENDING', 'SENT', 'FAILED')
-                          AND s.scheduled_at<=NOW()
-                          AND (s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW())
-                          AND (s.push_targets_snapshotted_at IS NULL
-                               OR s.has_eligible_push_target)
-                          AND (s.expires_at IS NULL OR s.expires_at>NOW()))
-                  ))
-              )
-        ) affected
-        WHERE household_id IS NOT NULL
-        ORDER BY household_id
-        """,
-        (rs, row) -> rs.getObject("household_id", UUID.class));
+  /**
+   * Households with a reminder slot at or after now that has no pending, sent or failed row. Like
+   * {@link #actionableNotifications}, it may name too many (someone away, no template), never too
+   * few: a rule that adds slots to {@link #planReminders} belongs here too.
+   */
+  private List<UUID> householdsMissingReminders() {
+    return jdbc.queryForList(
+        """
+            WITH slots AS (
+                SELECT a.id, a.household_id, a.assigned_to_user_id, r.event_type,
+                       a.due_at - make_interval(mins => r.minutes_before_due) AS scheduled_at
+                FROM chore_assignments a
+                JOIN chores ch ON ch.id=a.chore_id
+                JOIN notification_reminder_rules r ON r.mode=ch.reminder_mode AND r.enabled=TRUE
+                WHERE a.status IN ('PENDING', 'SUBMITTED') AND a.due_at IS NOT NULL
+                  AND a.due_at - make_interval(mins => r.minutes_before_due) >= NOW()
+            ), needed AS (
+                SELECT s.id, s.household_id, s.event_type, s.scheduled_at, aa.user_id
+                FROM slots s JOIN chore_assignment_assignees aa ON aa.assignment_id=s.id
+                UNION ALL
+                SELECT s.id, s.household_id, s.event_type, s.scheduled_at, s.assigned_to_user_id
+                FROM slots s WHERE s.assigned_to_user_id IS NOT NULL
+            )
+            SELECT DISTINCT needed.household_id FROM needed
+            WHERE NOT EXISTS (
+                SELECT 1 FROM notifications n
+                WHERE n.reference_type='CHORE_ASSIGNMENT' AND n.reference_id=needed.id
+                  AND n.recipient_user_id=needed.user_id AND n.type=needed.event_type
+                  AND n.scheduled_at=needed.scheduled_at AND n.scheduled_at>=NOW()
+                  AND n.status<>'CANCELLED')
+            """,
+        UUID.class);
   }
 
   /**
