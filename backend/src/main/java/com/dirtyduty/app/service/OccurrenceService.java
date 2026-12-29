@@ -5097,7 +5097,10 @@ public class OccurrenceService {
                        COALESCE(a.away_from_user_id, a.assigned_to_user_id) week_owner_id,
                        CASE WHEN wo.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=wo.id AND fm.status='ACTIVE') THEN wo.display_name ELSE 'Former member' END week_owner_name,
                        a.steps_total, a.steps_ticked, ch.reminder_mode
-                FROM chore_assignments a
+                -- The picked ids come first. PostgreSQL only reorders the first 8 tables of a join, so
+                -- with the ids in the WHERE it read every household's occurrences to find these.
+                FROM unnest(CAST(? AS uuid[])) picked(id)
+                JOIN chore_assignments a ON a.id=picked.id
                 LEFT JOIN users au ON au.id=a.away_from_user_id
                 LEFT JOIN users wo ON wo.id=COALESCE(a.away_from_user_id, a.assigned_to_user_id)
                 JOIN chores ch ON ch.id=a.chore_id
@@ -5119,13 +5122,15 @@ public class OccurrenceService {
                     FROM chore_assignments a2
                     JOIN chore_completions c2 ON c2.assignment_id=a2.id
                     JOIN users u2 ON u2.id=c2.completed_by_user_id
-                    WHERE a2.schedule_id=a.schedule_id AND a2.status='COMPLETED' AND a2.id<>a.id
+                    -- The kind here too, not only in ON: PostgreSQL would first read the whole
+                    -- history of every scheduled chore and then drop it.
+                    WHERE a.kind_snapshot<>'CALENDAR'
+                      AND a2.schedule_id=a.schedule_id AND a2.status='COMPLETED' AND a2.id<>a.id
                       -- Before this one when it is done; any time while it is open (no NOW():
                       -- completion times come from the app's clock, not the database's).
                       AND (cc.completed_at IS NULL OR c2.completed_at <= cc.completed_at)
                     ORDER BY c2.completed_at DESC LIMIT 1) ld
                     ON a.kind_snapshot<>'CALENDAR' AND a.schedule_id IS NOT NULL
-                WHERE a.id IN (SELECT unnest(CAST(? AS uuid[])))
                 """,
         rs -> {
           if (batch[0] == null) {
@@ -5144,8 +5149,8 @@ public class OccurrenceService {
         },
         OffsetDateTime.now(clock),
         viewerId.toString(),
-        viewerId,
-        PlannedTurns.array(ids));
+        PlannedTurns.array(ids),
+        viewerId);
     return responses;
   }
 
