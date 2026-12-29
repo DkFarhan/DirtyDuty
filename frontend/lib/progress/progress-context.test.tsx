@@ -60,18 +60,21 @@ describe("ProgressProvider", () => {
       return (
         <>
           <p>{`revision:${dataRevision}`}</p>
+          <button onClick={() => navigate("dashboard")}>home</button>
           <button onClick={() => navigate("progress")}>open</button>
           <button onClick={refresh}>refresh</button>
         </>
       )
     }
     render(
-      <ChoreSyncProvider initialScreen="dashboard">
+      <ChoreSyncProvider initialScreen="login">
         <ProgressProvider>
           <Revision />
         </ProgressProvider>
       </ChoreSyncProvider>,
     )
+    // As the app starts: Home follows the start screen while /me is still on its way.
+    screen.getByText("home").click()
     expect(await screen.findByText("revision:1")).toBeTruthy()
     expect(progressApi.me).toHaveBeenCalledTimes(1)
 

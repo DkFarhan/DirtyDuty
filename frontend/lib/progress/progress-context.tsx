@@ -124,18 +124,19 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   const sequence = useRef(0)
   const refresh = useCallback(() => setRefreshTick((tick) => tick + 1), [])
 
-  // Main tabs refetch when they open, so the ring and the tab are current. The first screen
-  // doesn't need it: the load below runs with it.
+  // Main tabs refetch when they open, so the ring and the tab are current. Not while the first
+  // load below is still on its way (the app opening on Home): that one is just as current.
   const onMainTab = (MAIN_TABS as readonly string[]).includes(screen)
   const shownScreen = useRef(screen)
   const askedByTab = useRef(false)
+  const answered = loaded !== null && loaded.key === key
   useEffect(() => {
     if (shownScreen.current === screen) return
     shownScreen.current = screen
-    if (!onMainTab) return
+    if (!onMainTab || !answered) return
     askedByTab.current = true
     refresh()
-  }, [onMainTab, screen, refresh])
+  }, [answered, onMainTab, screen, refresh])
 
   useEffect(() => {
     const onFocus = () => refresh()
