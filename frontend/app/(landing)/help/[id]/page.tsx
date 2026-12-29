@@ -52,7 +52,7 @@ export default async function HelpAnswerPage({ params }: Props) {
   }
 
   return (
-    <HelpPage>
+    <HelpPage address={`/help/${answer.id}`}>
       <script
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb).replace(/</g, "\\u003c") }}
         nonce={nonce}

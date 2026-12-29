@@ -1736,8 +1736,19 @@
   font-size: 15.5px;
   line-height: 1.35;
 }
-.lp footer a:hover {
+.lp footer a:hover,
+.lp footer [aria-current] {
   color: var(--lime);
+}
+.lp .ft div nav + nav {
+  margin-top: 26px;
+}
+/* The app opened from the home screen (layout.tsx says so): see components/site-footer/. */
+html[data-standalone] .lp footer [data-web] {
+  display: none;
+}
+html[data-standalone] .lp .ft div nav + nav {
+  margin-top: 0;
 }
 .lp .mk {
   position: relative;
@@ -2617,6 +2628,9 @@
   }
   .lp footer {
     padding: 40px 0 20px;
+  }
+  .lp > footer {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
   .lp.low #b2 p,
   .lp.low #rank .tx p,

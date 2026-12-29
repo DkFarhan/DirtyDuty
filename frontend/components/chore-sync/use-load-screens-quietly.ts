@@ -41,11 +41,14 @@ export function useLoadScreensQuietly(screens: readonly LazyScreen<never>[], act
     let cancel = () => {}
     let stopped = false
     let loading = false
+    /** The connection came back while a file was loading: if that load fails, try once more. */
+    let cameBack = false
     const next = (delay: number) => {
       cancel = whenIdle(() => {
         const screen = screens.find((candidate) => !candidate.isLoaded())
         if (!screen) return
         loading = true
+        cameBack = false
         screen.load().then(
           () => {
             loading = false
@@ -53,13 +56,17 @@ export function useLoadScreensQuietly(screens: readonly LazyScreen<never>[], act
           },
           () => {
             loading = false
+            if (cameBack && !stopped) next(FIRST_AFTER_MS)
           },
         )
       }, delay)
     }
     next(FIRST_AFTER_MS)
     const onOnline = () => {
-      if (loading) return
+      if (loading) {
+        cameBack = true
+        return
+      }
       cancel()
       next(FIRST_AFTER_MS)
     }

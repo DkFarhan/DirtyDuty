@@ -16,6 +16,18 @@ async function savesData(context: BrowserContext) {
   })
 }
 
+/** Resolves once the Board's file has come quietly (call it before opening the page). */
+async function boardFileCame(page: Page) {
+  await page.waitForResponse(
+    async (response) =>
+      /\/_next\/static\/.*\.js$/.test(response.url()) &&
+      (await response.text()).includes("Tell the house something…"),
+    { timeout: 45_000 },
+  )
+  // One screen loads after another: when the next one's file is asked for, the Board is ready.
+  await page.waitForRequest(FILES)
+}
+
 /** Counts how often the page itself is loaded. */
 function countLoads(page: Page) {
   const loads = { count: 0 }
@@ -105,9 +117,10 @@ test("offline: the tabs open once their files came quietly; before that the app 
     const context = await signedInContext(browser, owner)
     if (!quietly) await savesData(context)
     const page = await context.newPage()
+    const boardReady = quietly && boardFileCame(page)
     await page.goto("/")
     await homeOpen(page)
-    if (quietly) await page.waitForTimeout(8000)
+    await boardReady
 
     await context.setOffline(true)
     await tab(page, "Board").click()

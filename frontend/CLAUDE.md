@@ -14,3 +14,6 @@ The pictures get an iPhone's status bar (`webp.ts`). The iPhone's own screens (`
 rings in `lib/help/ios-pictures.json`) were made by hand; the script leaves them alone. The words are
 in `lib/help/answers.ts`, for `/help` and for Help & support in the app: an answer lights up only if
 every step names a picture.
+
+`public/roommates/ranking.webp` (the page for roommates) was taken by hand from the same sample home,
+with clearly different points this week; the script leaves it alone too.

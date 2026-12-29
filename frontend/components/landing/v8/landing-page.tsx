@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- plain images: the scroll engine places and loads them */
 /* eslint-disable @next/next/no-html-link-for-pages -- normal page loads on purpose: the server decides what "/" shows */
 import { Fragment, type CSSProperties, type ReactNode } from "react"
+import { SiteFooter } from "@/components/site-footer/site-footer"
 import { BoardScreen, Medal, MedalGlyph, MedalScreen, StatusBar } from "./app-screens"
 import {
   BELT,
@@ -534,21 +535,6 @@ function ClaimsFilm() {
   )
 }
 
-/**
- * Footer links that jump into a scene say how far into it (data-q, a share of its scroll); those
- * to the questions say which one to open (data-open).
- */
-const SCENES = [
-  { href: "#vid", at: 0, name: "Watch the film" },
-  { href: "#take", name: "Fair turns" },
-  { href: "#board", name: "Board" },
-  { href: "#remind", at: 0.1, name: "Reminders" },
-  { href: "#wash", at: 0.96, name: "Medals" },
-  { href: "#orbs", at: 0.3, name: "Streaks" },
-  { href: "#rank", at: 0.4, name: "Weekly ranking" },
-  { href: "#come", at: 0.2, name: "Activity" },
-]
-
 function End() {
   return (
     <section className="over" id="end">
@@ -569,47 +555,7 @@ function End() {
           </a>
         </div>
       </div>
-      <footer>
-        <div className="wrap">
-          <div className="ft">
-            <nav aria-label="See it">
-              <h3>See it</h3>
-              {SCENES.map(({ href, at, name }) => (
-                <a data-q={at} href={href} key={href}>
-                  {name}
-                </a>
-              ))}
-            </nav>
-            <nav aria-label="Try it">
-              <h3>Try it</h3>
-              <a href="/join">Create an account</a>
-              <a href="/login">Sign in</a>
-              <a href="/join">Join a household</a>
-              <a data-open="1" href="#qs">
-                Add to your phone
-              </a>
-            </nav>
-            <nav aria-label="Help">
-              <h3>Help</h3>
-              <a href="/help">Help</a>
-              <a data-open="0" href="#qs">
-                Questions
-              </a>
-              <a href="mailto:support@dirtyduty.app">Contact support</a>
-            </nav>
-            <nav aria-label="DirtyDuty">
-              <h3>DirtyDuty</h3>
-              <a href="/privacy">Privacy Policy</a>
-              <a href="/terms">Terms of Service</a>
-            </nav>
-            <div className="mk">
-              <LogoMark id="lg" partIds={["mD", "mA"]} svgId="mark" />
-              <LogoWord />
-            </div>
-          </div>
-          <p className="c">© 2026 DirtyDuty. All rights reserved.</p>
-        </div>
-      </footer>
+      <SiteFooter address="/" />
     </section>
   )
 }

@@ -1,10 +1,11 @@
+import { footerLogo } from "@/components/site-footer/logo-motion"
 import { createBars } from "./bars"
 import { boardScene } from "./board"
 import { chatScene } from "./chat"
 import { claimsScene } from "./claims"
 import { dishesScene } from "./dishes"
 import { filmScene } from "./film"
-import { clamp, lerp, smooth } from "./maths"
+import { clamp, lerp } from "./maths"
 import { createPit } from "./pit"
 import { rankingScene } from "./ranking"
 import { remindersScene } from "./reminders"
@@ -41,9 +42,7 @@ export function startLanding(root: HTMLElement) {
 
   const header = byId("hdr")
   const end = byId("end")
-  const mark = byId("mark")
-  const markD = byId("mD")
-  const markArrow = byId("mA")
+  const drawLogo = footerLogo()
   const questions = byId("qs")
   const page = document.documentElement
   const started = performance.now()
@@ -120,19 +119,7 @@ export function startLanding(root: HTMLElement) {
     pitFrame()
     barsFrame()
 
-    const box = mark.getBoundingClientRect()
-    const t = calm.matches ? 1 : smooth((innerHeight - box.top) / box.height, 0.1, 0.8)
-    if (box.top < innerHeight) {
-      const left = 1 - t
-      markD.setAttribute(
-        "transform",
-        `translate(${left * 120} ${left * 46}) rotate(${left * 24} 160 130)`,
-      )
-      markArrow.setAttribute(
-        "transform",
-        `translate(${-left * 110} ${left * 70}) rotate(${-left * 38} 130 140)`,
-      )
-    }
+    drawLogo(calm.matches)
     header.classList.toggle("sc", y > G.U * 0.55)
     frame = requestAnimationFrame(loop)
   }
@@ -176,50 +163,72 @@ export function startLanding(root: HTMLElement) {
     },
     { signal },
   )
-  window.addEventListener("load", refit, { signal })
   // An opened answer makes the page longer ("toggle" doesn't bubble).
   questions.addEventListener("toggle", () => (lastY = page.scrollHeight - innerHeight), {
     capture: true,
     signal,
   })
-  // Texts are measured: once more with every font that arrives.
-  document.fonts.addEventListener("loadingdone", refit, { signal })
-  frame = requestAnimationFrame(loop)
-
   // Keyboard and screen-reader users go on from where the link took them.
   const focus = (el: HTMLElement) => {
     if (el.tabIndex < 0) el.tabIndex = -1
     el.focus({ preventScroll: true })
   }
 
-  // Footer and menu links jump to the right moment of a section.
+  /** Goes to the right moment of a section, as its footer link says. False if there is none. */
+  const jump = (id: string, { q, open }: DOMStringMap = {}) => {
+    const scene = scenes.find((s) => s.el.id === id)
+    if (scene?.i) {
+      const y = goTo(id, +(q || 0.03))
+      window.scrollTo(0, y)
+      Y = y
+      focus(scene.el)
+    } else if (id === "qs") {
+      let target: HTMLElement = questions
+      if (open) {
+        const question = questions.children[+open] as HTMLDetailsElement
+        question.open = true
+        target = question.querySelector("summary")!
+      }
+      window.scrollTo(0, questions.getBoundingClientRect().top + scrollY - innerHeight * 0.3)
+      focus(target)
+    } else return false
+    return true
+  }
   root.addEventListener(
     "click",
     (event) => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]')
-      if (!link) return
-      const id = link.getAttribute("href")!.slice(1)
-      const scene = scenes.find((s) => s.el.id === id)
-      if (scene?.i) {
-        event.preventDefault()
-        const y = goTo(id, +(link.dataset.q || 0.03))
-        window.scrollTo(0, y)
-        Y = y
-        focus(scene.el)
-      } else if (id === "qs") {
-        event.preventDefault()
-        let target: HTMLElement = questions
-        if (link.dataset.open) {
-          const question = questions.children[+link.dataset.open] as HTMLDetailsElement
-          question.open = true
-          target = question.querySelector("summary")!
-        }
-        window.scrollTo(0, questions.getBoundingClientRect().top + scrollY - innerHeight * 0.3)
-        focus(target)
-      }
+      if (link && jump(link.hash.slice(1), link.dataset)) event.preventDefault()
     },
     { signal },
   )
+
+  // Opened at a link's address from another page (/#board): to the same moment. Back and a reload
+  // return to where the reader was, which the browser does itself.
+  const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]
+  // "Questions" comes after the other link to them.
+  const asked = [...root.querySelectorAll<HTMLAnchorElement>('footer a[href^="#"]')].findLast(
+    (link) => link.hash === location.hash,
+  )
+  let arrived: number | null = null
+  const arrive = () => {
+    if (!asked) return
+    jump(asked.hash.slice(1), asked.dataset)
+    arrived = window.scrollY
+  }
+  // Until the reader moves: the browser goes to the start of the section, and fonts move the end.
+  const stay = () => {
+    refit()
+    if (arrived !== null) arrive()
+  }
+  if (visit?.type === "navigate") arrive()
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+    window.addEventListener(type, () => (arrived = null), { passive: true, signal })
+  }
+  window.addEventListener("load", stay, { signal })
+  // Texts are measured: once more with every font that arrives.
+  document.fonts.addEventListener("loadingdone", stay, { signal })
+  frame = requestAnimationFrame(loop)
 
   return () => {
     controller.abort()

@@ -79,4 +79,11 @@ test("opened from the home screen, the help center stays, with a way back to the
   expect(pathOf(page)).toBe("/help/add-a-chore")
   await expect(page.getByRole("link", { name: "Back to DirtyDuty" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Get started free" })).toBeHidden()
+  // Its footer leaves out what the app from the home screen would send to sign-in.
+  await expect(page.getByRole("contentinfo").getByRole("link")).toHaveText([
+    "Help",
+    "Contact support",
+    "Privacy Policy",
+    "Terms of Service",
+  ])
 })
