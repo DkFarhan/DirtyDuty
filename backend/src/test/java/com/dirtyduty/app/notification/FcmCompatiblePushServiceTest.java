@@ -2,6 +2,7 @@ package com.dirtyduty.app.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.http.HttpRequest;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.SecureRandom;
@@ -14,6 +15,7 @@ import nl.martijndwars.webpush.Encoding;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
 import nl.martijndwars.webpush.Utils;
+import org.apache.http.Header;
 import org.apache.http.client.methods.HttpPost;
 import org.bouncycastle.jce.interfaces.ECPublicKey;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
@@ -71,6 +73,35 @@ class FcmCompatiblePushServiceTest {
     signature.setCompactSerialization(authorizationParameters[0]);
     signature.setKey(vapidKeyPair.getPublic());
     assertThat(signature.verifySignature()).isTrue();
+  }
+
+  @Test
+  void theRequestThatIsSentIsTheLibrarysOwn() throws Exception {
+    Security.addProvider(new BouncyCastleProvider());
+    byte[] subscriptionAuth = new byte[16];
+    new SecureRandom().nextBytes(subscriptionAuth);
+    HttpPost prepared =
+        new FcmCompatiblePushService(generateKeyPair(), "mailto:push@example.test")
+            .preparePost(
+                new Notification(
+                    "https://push.example.test/send",
+                    (ECPublicKey) generateKeyPair().getPublic(),
+                    subscriptionAuth,
+                    "test payload".getBytes(),
+                    3600),
+                Encoding.AES128GCM);
+
+    HttpRequest sent = DefaultWebPushClient.requestOf(prepared);
+
+    assertThat(sent.method()).isEqualTo("POST");
+    assertThat(sent.uri()).isEqualTo(prepared.getURI());
+    for (Header header : prepared.getAllHeaders()) {
+      if (!"Content-Length".equalsIgnoreCase(header.getName())) {
+        assertThat(sent.headers().allValues(header.getName())).containsExactly(header.getValue());
+      }
+    }
+    assertThat(sent.bodyPublisher().orElseThrow().contentLength())
+        .isEqualTo(prepared.getEntity().getContentLength());
   }
 
   private static KeyPair generateKeyPair() throws Exception {

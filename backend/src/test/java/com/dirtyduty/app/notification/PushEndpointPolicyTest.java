@@ -56,6 +56,13 @@ class PushEndpointPolicyTest {
   }
 
   @Test
+  void aServicesManyHostsAreOneService() {
+    assertThat(PushEndpointPolicy.serviceOf("https://wns2-a.notify.windows.com/w/1"))
+        .isEqualTo(PushEndpointPolicy.serviceOf("https://wns2-b.notify.windows.com/w/2"))
+        .isNotEqualTo(PushEndpointPolicy.serviceOf("https://fcm.googleapis.com/fcm/send/1"));
+  }
+
+  @Test
   void refusesNullAndOverlongEndpoints() {
     assertThat(PushEndpointPolicy.isAllowedUrl(null)).isFalse();
     assertThat(PushEndpointPolicy.isAllowedUrl("https://fcm.googleapis.com/" + "a".repeat(2100)))

@@ -240,6 +240,61 @@ class NotificationSchedulerLockingIntegrationTest {
         .send(any(), any(), any(), eq(endpoint), any(), any(), any());
   }
 
+  @Test
+  void remindersFromTwoHomesInOneRunAreStillOnePushAnHour() throws Exception {
+    Fixture home = createHousehold("two-homes-a");
+    Fixture other = createHousehold("two-homes-b");
+    String endpoint = "https://push.example.test/two-homes-" + UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO notification_preferences (user_id, push_enabled) VALUES (?, TRUE)",
+        home.ownerId());
+    jdbc.update(
+        "INSERT INTO push_subscriptions (user_id, endpoint, public_key, auth_secret)"
+            + " VALUES (?, ?, gen_random_uuid()::text, gen_random_uuid()::text)",
+        home.ownerId(),
+        endpoint);
+    jdbc.update(
+        """
+            INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)
+            VALUES (?, ?, 'MEMBER', 'ACTIVE', NOW())
+            """,
+        other.householdId(),
+        home.ownerId());
+    for (Fixture where : List.of(home, other)) {
+      jdbc.update(
+          """
+              INSERT INTO notifications
+                  (id, recipient_user_id, type, category, title, message, status, reference_type,
+                   reference_id, scheduled_at, expires_at, deduplication_key)
+              VALUES (?, ?, 'CHORE_DUE_NOW', 'CHORE_REMINDER', 'Title', 'Body', 'PENDING',
+                      'HOUSEHOLD', ?, NOW() - INTERVAL '1 minute', NOW() + INTERVAL '1 hour', ?)
+              """,
+          UUID.randomUUID(),
+          home.ownerId(),
+          where.householdId(),
+          "two-homes-" + where.householdId());
+    }
+    // Still on its way when the run gets to the other home.
+    doAnswer(
+            invocation -> {
+              Thread.sleep(200);
+              return 201;
+            })
+        .when(webPushClient)
+        .send(any(), any(), any(), eq(endpoint), any(), any(), any());
+
+    notificationScheduler.run();
+
+    org.mockito.Mockito.verify(webPushClient, org.mockito.Mockito.times(1))
+        .send(any(), any(), any(), eq(endpoint), any(), any(), any());
+    assertThat(
+            jdbc.queryForList(
+                "SELECT status FROM notifications WHERE recipient_user_id=?",
+                String.class,
+                home.ownerId()))
+        .containsExactlyInAnyOrder("SENT", "PENDING");
+  }
+
   private String pushTargetStatus(UUID notificationId) {
     return jdbc.queryForObject(
         "SELECT status FROM notification_push_delivery_targets WHERE notification_id=?",

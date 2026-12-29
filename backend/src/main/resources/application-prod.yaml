@@ -74,6 +74,8 @@ app:
       public-key: ${WEB_PUSH_PUBLIC_KEY:}
       private-key: ${WEB_PUSH_PRIVATE_KEY:}
       subject: ${WEB_PUSH_SUBJECT:mailto:support@dirtyduty.app}
+      # Pushes the notification job has on their way at the same time.
+      parallel: ${WEB_PUSH_PARALLEL:8}
 
 server:
   port: 8080
