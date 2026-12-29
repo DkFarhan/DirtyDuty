@@ -199,7 +199,7 @@ public class ThanksService {
     jdbc.query(
         """
             SELECT DISTINCT ON (a.id) a.id AS assignment_id, c.id, c.completed_by_user_id,
-                   CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+                   CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u.id AND fm.status='ACTIVE' OFFSET 0) THEN u.display_name ELSE 'Former member' END AS display_name,
                    u.avatar_url, c.completed_at, a.title_snapshot,
                    cat.name AS category_name,
                    ARRAY(SELECT cr.user_id FROM completion_credits cr
@@ -269,7 +269,7 @@ public class ThanksService {
     Map<String, Integer> stickerCounts = new LinkedHashMap<>();
     jdbc.query(
         """
-            SELECT t.sender_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=t.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+            SELECT t.sender_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=t.household_id AND fm.user_id=u.id AND fm.status='ACTIVE' OFFSET 0) THEN u.display_name ELSE 'Former member' END AS display_name,
                    u.avatar_url, t.source_type, t.source_id,
                    t.sticker_key,
                    CASE t.source_type
@@ -317,7 +317,7 @@ public class ThanksService {
       // Current only: the latest attempt on an occurrence that is still COMPLETED.
       jdbc.query(
           """
-              SELECT c.id, c.completed_by_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=c.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+              SELECT c.id, c.completed_by_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=c.household_id AND fm.user_id=u.id AND fm.status='ACTIVE' OFFSET 0) THEN u.display_name ELSE 'Former member' END AS display_name,
                      u.avatar_url, c.completed_at,
                      a.title_snapshot, cat.name AS category_name,
                      ARRAY(SELECT cr.user_id FROM completion_credits cr
@@ -342,7 +342,7 @@ public class ThanksService {
     } else {
       jdbc.query(
           """
-              SELECT p.id, p.fixed_by_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=p.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+              SELECT p.id, p.fixed_by_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=p.household_id AND fm.user_id=u.id AND fm.status='ACTIVE' OFFSET 0) THEN u.display_name ELSE 'Former member' END AS display_name,
                      u.avatar_url, p.fixed_at, p.title
               FROM board_posts p
               LEFT JOIN users u ON u.id=p.fixed_by_user_id
@@ -399,7 +399,7 @@ public class ThanksService {
     Map<UUID, List<Row>> rows = new HashMap<>();
     jdbc.query(
         """
-            SELECT t.source_id, t.sender_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=t.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END AS display_name,
+            SELECT t.source_id, t.sender_user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=t.household_id AND fm.user_id=u.id AND fm.status='ACTIVE' OFFSET 0) THEN u.display_name ELSE 'Former member' END AS display_name,
                    u.avatar_url, t.sticker_key
             FROM thanks t
             JOIN users u ON u.id=t.sender_user_id

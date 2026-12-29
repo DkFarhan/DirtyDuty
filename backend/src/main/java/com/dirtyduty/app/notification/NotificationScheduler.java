@@ -642,10 +642,10 @@ public class NotificationScheduler {
             SELECT aa.assignment_id, aa.user_id
             FROM chore_assignment_assignees aa
             JOIN chore_assignments a ON a.id=aa.assignment_id
-            WHERE a.household_id=? AND a.status IN ('PENDING', 'SUBMITTED')
+            WHERE a.household_id=? AND (a.status='PENDING' OR a.status='SUBMITTED')
             UNION
             SELECT id, assigned_to_user_id FROM chore_assignments
-            WHERE household_id=? AND status IN ('PENDING', 'SUBMITTED')
+            WHERE household_id=? AND (status='PENDING' OR status='SUBMITTED')
               AND assigned_to_user_id IS NOT NULL
             """,
         (RowCallbackHandler)

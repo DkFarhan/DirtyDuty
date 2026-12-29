@@ -261,6 +261,43 @@ class PlannedTurnsReadCostIntegrationTest {
   }
 
   @Test
+  void anotherHomesOpenTurnsAreNeverRead() {
+    chores(40);
+    occurrenceService.generateHousehold(householdId);
+    UUID choreId = neighbor();
+    UUID neighborId = neighbors.getLast();
+    jdbc.update(
+        """
+            INSERT INTO chore_assignments
+                (household_id, chore_id, scheduled_for, planned_for, due_at, status, title_snapshot,
+                 priority_snapshot, difficulty_snapshot)
+            SELECT ?, ?, DATE '2026-01-01' + n % 300, DATE '2026-01-01' + n % 300,
+                   TIMESTAMPTZ '2026-01-01 12:00:00+00' + n % 300 * INTERVAL '1 day',
+                   CASE WHEN n % 3 = 0 THEN 'COMPLETED' ELSE 'PENDING' END, 'Theirs', 'NORMAL', 1
+            FROM generate_series(1, 9000) n
+            """,
+        neighborId, choreId);
+    jdbc.execute("ANALYZE");
+    Authentication viewer = auth(owner());
+    long before = turnsOfAllHomesRead();
+    occurrenceService.dashboard(householdId, viewer);
+    occurrenceService.myChores(householdId, "UPCOMING", viewer);
+    occurrenceService.myChores(householdId, "COMPLETED", viewer);
+    assertThat(turnsOfAllHomesRead() - before).isLessThan(3000);
+  }
+
+  /** Entries read so far from the two indexes that hold every home's turns by status only. */
+  private long turnsOfAllHomesRead() {
+    jdbc.execute("SELECT pg_stat_force_next_flush()");
+    return jdbc.queryForObject(
+        """
+            SELECT SUM(idx_tup_read) FROM pg_stat_user_indexes
+            WHERE indexrelname IN ('ix_assignments_due_pending', 'ix_assignments_status')
+            """,
+        Long.class);
+  }
+
+  @Test
   void aWeekIsReadWithoutTheHomesOlderHistory() {
     neighborWithALongHistory();
     assertThat(
@@ -434,9 +471,9 @@ class PlannedTurnsReadCostIntegrationTest {
             INSERT INTO chore_assignments
                 (household_id, chore_id, scheduled_for, planned_for, status, title_snapshot,
                  priority_snapshot, difficulty_snapshot)
-            SELECT ?, ?, DATE '2026-01-01' + n % 300, DATE '2026-01-01' + n % 300, 'COMPLETED',
+            SELECT ?, ?, DATE '2026-12-31' - n % 2000, DATE '2026-12-31' - n % 2000, 'COMPLETED',
                    'Old', 'NORMAL', 1
-            FROM generate_series(1, 6000) n
+            FROM generate_series(1, 40000) n
             """,
         neighborId, choreId);
     closedWeeks(neighborId, neighbor, LocalDate.of(2026, 1, 5), 3000);
@@ -467,9 +504,8 @@ class PlannedTurnsReadCostIntegrationTest {
             SELECT 'crowd-' || n || '@example.test', gen_random_uuid()::text, 'Crowd'
             FROM generate_series(1, 2000) n
             """);
-    jdbc.execute(
-        "ANALYZE chore_assignments, chore_completions, weekly_results, household_weeks,"
-            + " board_lists, board_list_items, users");
+    // Everything, as autovacuum would: a table without statistics makes PostgreSQL guess.
+    jdbc.execute("ANALYZE");
   }
 
   private void assertSettled(int limit) {

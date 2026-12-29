@@ -157,9 +157,9 @@ public class BoardListService {
     Integer count =
         jdbc.queryForObject(
             """
-                SELECT COUNT(*) FROM board_list_items i
-                JOIN board_lists l ON l.id=i.list_id AND l.archived_at IS NULL
-                WHERE i.household_id=? AND i.bought_at IS NULL
+                SELECT COUNT(*) FROM board_lists l
+                JOIN board_list_items i ON i.list_id=l.id AND i.bought_at IS NULL
+                WHERE l.household_id=? AND l.archived_at IS NULL
                 """,
             Integer.class,
             householdId);
