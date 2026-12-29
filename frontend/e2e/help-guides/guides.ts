@@ -23,6 +23,10 @@ export type Step = {
   act?: (target: Locator, walk: Walk) => Promise<unknown>
   /** The ring shows where to look; nothing is tapped. */
   look?: true
+  /** Lights only the top of something taller than what a phone shows of the picture. */
+  upper?: true
+  /** Seen in a browser and not in the app: the page starts below the status bar. */
+  browser?: true
   /** The step is about a message that leaves by itself, so don't wait for it to go. */
   toast?: true
 }
@@ -30,6 +34,8 @@ export type Guide = {
   id: string
   /** "empty" is the app before anyone signed up. */
   home?: Snapshot
+  /** Every step is in a browser (see Step). */
+  browser?: true
   steps: Step[]
 }
 export type Walk = {
@@ -97,6 +103,11 @@ const newChore = (title: string) => async (walk: Walk) => {
   await button("Create chore")(page).tap()
   await typeName(title)(field("What needs doing?")(page))
 }
+const newPost = (title: string) => async (walk: Walk) => {
+  const page = await walk.open("Maya", "/?screen=board")
+  await button(/^Tell the house something/)(page).tap()
+  await typeName(title)(field("What's happening?")(page))
+}
 const choreMenu = (title: string): Step => ({
   text: "Tap the three dots on your chore.",
   go: home(),
@@ -128,6 +139,7 @@ export const guides: Guide[] = [
   {
     id: "start-a-home",
     home: "empty",
+    browser: true,
     steps: [
       {
         text: "Tap Get started free.",
@@ -293,6 +305,7 @@ export const guides: Guide[] = [
         text: "See what happens to your chores.",
         tap: (page) => page.getByRole("region", { name: "What happens to your chores" }),
         look: true,
+        upper: true,
       },
       { text: "Tap Set away.", tap: button("Set away") },
     ],
@@ -333,10 +346,13 @@ export const guides: Guide[] = [
       {
         text: "Turn on Push notifications.",
         tap: (page) => page.getByRole("switch", { name: "Push notifications" }),
+      },
+      {
+        // The iPhone's own question comes next: ios-allow.webp, made by hand.
+        text: "Tap Save preferences, and tap Allow when your phone asks.",
+        tap: button("Save preferences"),
         look: true,
       },
-      // The guide ends here: a headless browser can't really turn push on, so there is no true
-      // picture of saving it.
     ],
   },
   {
@@ -395,6 +411,7 @@ export const guides: Guide[] = [
       {
         text: "Your housemate opens it and taps Create account to join.",
         go: (walk) => walk.open("someone new", `/join/${walk.home.inviteToken}`),
+        browser: true,
         tap: button("Create account to join"),
       },
     ],
@@ -463,6 +480,269 @@ export const guides: Guide[] = [
       { text: "Tap Review account deletion.", tap: button("Review account deletion") },
     ],
   },
+  {
+    id: "after-its-done",
+    steps: [
+      {
+        text: "In a new chore, tap How often.",
+        go: newChore("Clean the filter"),
+        tap: button(/^How often/),
+      },
+      { text: "Tap Every few days, after it's done.", tap: inSheet(/^Every few days/) },
+      { text: "Tap Done.", tap: inSheet("Done") },
+    ],
+  },
+  {
+    id: "move-a-chore",
+    steps: [
+      choreMenu("Wash dishes"),
+      { text: "Tap Move to another day.", tap: inSheet("Move to another day") },
+      {
+        text: "Pick the day.",
+        tap: (page) => page.getByRole("dialog").getByLabel("Day"),
+        act: type("2027-04-17"),
+      },
+      { text: "Tap Move.", tap: inSheet("Move") },
+    ],
+  },
+  {
+    id: "skip-a-chore",
+    steps: [
+      choreMenu("Wash dishes"),
+      { text: "Tap Skip this day.", tap: inSheet("Skip this day") },
+      { text: "Tap Skip this day again.", tap: inSheet("Skip this day") },
+    ],
+  },
+  {
+    id: "chore-history",
+    steps: [choreMenu("Wash dishes"), { text: "Tap History.", tap: inSheet("History") }],
+  },
+  {
+    id: "change-a-chore",
+    steps: [
+      ...manageChores,
+      { text: "Tap the three dots on the chore.", tap: button("Actions for Vacuum") },
+      { text: "Tap Pause.", tap: button("Pause") },
+    ],
+  },
+  {
+    id: "checklist",
+    steps: [
+      {
+        text: "In a new chore, tap More options.",
+        go: newChore("Clean the fridge"),
+        tap: button(/^More options/),
+      },
+      { text: "Type a step.", tap: field("New step"), act: type("Wipe the shelves") },
+      { text: "Tap Add.", tap: button("Add") },
+    ],
+  },
+  {
+    id: "coming-up",
+    steps: [
+      tab("My Chores"),
+      { text: "Tap the calendar icon.", tap: button("Open the household calendar") },
+    ],
+  },
+  {
+    id: "back-early",
+    steps: [
+      {
+        ...profile(),
+        go: async (walk) => {
+          const page = await walk.open("Maya", "/?screen=profile")
+          await button(/^Away mode/)(page).tap()
+          await button("1 week")(page).tap()
+          await button("Set away")(page).tap()
+          await button("I'm back now")(page).waitFor()
+          await home()(walk)
+        },
+      },
+      { text: "Tap Away mode.", tap: button(/^Away mode/) },
+      { text: "Tap I'm back now.", tap: button("I'm back now") },
+    ],
+  },
+  {
+    id: "set-someone-away",
+    steps: [
+      tab("Household"),
+      { text: "Tap the three dots next to their name.", tap: button("Actions for Leo") },
+      { text: "Tap Set as away.", tap: inSheet("Set Leo as away") },
+      { text: "Pick the dates, or a quick pick.", tap: button("1 week") },
+      { text: "Tap Set away.", tap: button("Set away") },
+    ],
+  },
+  {
+    id: "say-thanks",
+    steps: [
+      {
+        text: "Tap Thank on the finished chore.",
+        go: async (walk) => {
+          const page = await home("Sam")(walk)
+          await inPart("Yours today", "I did it: Vacuum")(page).tap()
+          await home()(walk)
+        },
+        tap: button("Thank Sam"),
+      },
+      { text: "Pick a sticker.", tap: radio(/^Strong work/) },
+      { text: "Tap Send.", tap: inSheet(/^Send/) },
+    ],
+  },
+  {
+    id: "notify-some",
+    steps: [
+      { text: "In a new post, tap Notify.", go: newPost("Movie night"), tap: button(/^Notify/) },
+      { text: "Tap Pick people.", tap: radio(/^Pick people/) },
+      {
+        text: "Pick who gets a notification.",
+        tap: (page) => page.getByRole("checkbox", { name: "Leo" }),
+      },
+      { text: "Tap Done.", tap: inSheet("Done") },
+    ],
+  },
+  {
+    id: "urgent",
+    steps: [
+      {
+        text: "In a new post, turn on Urgent.",
+        go: newPost("Water is off until 6"),
+        tap: (page) => page.getByRole("switch", { name: /^Urgent/ }),
+      },
+      { text: "Tap Post.", tap: button("Post") },
+    ],
+  },
+  {
+    id: "choose-notifications",
+    steps: [
+      ...notificationSettings,
+      {
+        text: "Turn off what you don't want to hear about.",
+        tap: (page) => page.getByRole("switch", { name: "Household updates" }),
+      },
+      savePreferences,
+    ],
+  },
+  {
+    id: "remind-a-housemate",
+    steps: [
+      {
+        text: "On Home, tap their overdue chore.",
+        go: home(),
+        tap: inPart("The house today", /^Clean bathroom, Leo, Overdue/),
+      },
+      { text: "Tap Needs doing to remind them.", tap: inSheet("Needs doing") },
+    ],
+  },
+  {
+    id: "link-not-working",
+    steps: [
+      { ...tab("Household"), text: "To reset it as an owner or admin, tap Household." },
+      { text: "Tap Invite housemates.", tap: button(/^Invite housemates/) },
+      { text: "Tap Reset link.", go: showExampleLink, tap: inSheet("Reset link") },
+      { text: "Tap Reset link again. The new link is ready to share.", tap: inSheet("Reset link") },
+    ],
+  },
+  {
+    id: "hand-over",
+    steps: [
+      tab("Household"),
+      { text: "Tap the three dots next to their name.", tap: button("Actions for Sam") },
+      { text: "Tap Transfer ownership.", tap: inSheet("Transfer ownership") },
+      {
+        // The button this wakes up is the last confirmation: the guide stops here.
+        text: "Type your home's name. The button under it hands the home over.",
+        tap: (page) => page.getByRole("dialog").getByRole("textbox"),
+        look: true,
+      },
+    ],
+  },
+  {
+    id: "make-someone-admin",
+    steps: [
+      tab("Household"),
+      { text: "Tap the three dots next to their name.", tap: button("Actions for Leo") },
+      { text: "Tap Promote to admin.", tap: inSheet("Promote to admin") },
+      { text: "Tap Make admin.", tap: inSheet("Make Leo admin") },
+    ],
+  },
+  {
+    id: "activity",
+    steps: [tab("Household"), { text: "Tap Activity.", tap: button(/^Activity/) }],
+  },
+  {
+    id: "change-my-name",
+    steps: [
+      profile(),
+      { text: "Tap the pencil.", tap: button("Edit profile") },
+      { text: "Type the name.", tap: field("Display name"), act: type("Maya R.") },
+      { text: "Tap Save profile.", tap: button("Save profile") },
+    ],
+  },
+  {
+    id: "forgot-password",
+    browser: true,
+    steps: [
+      {
+        text: "Tap Sign in.",
+        go: (walk) => walk.open("someone new", "/"),
+        tap: (page) => page.getByRole("link", { name: "Sign in" }).first(),
+      },
+      { text: "Tap Forgot password.", tap: button("Forgot password?") },
+      { text: "Type your email.", tap: field("Email"), act: type(emailOf("Maya")) },
+      {
+        text: "Tap Send reset instructions, and open the link in the email.",
+        tap: button("Send reset instructions"),
+      },
+    ],
+  },
+  {
+    id: "lost-phone",
+    steps: [
+      ...privacy(),
+      { text: "Tap Sign out other devices.", tap: button("Sign out other devices") },
+      { text: "Tap Sign out others.", tap: inSheet("Sign out others") },
+    ],
+  },
+  {
+    id: "dark-mode",
+    steps: [
+      profile(),
+      { text: "Tap Appearance.", tap: button("Appearance") },
+      {
+        text: "Pick Light, Dark or System.",
+        tap: (page) => page.getByRole("radiogroup").locator("label", { hasText: "Dark" }),
+      },
+    ],
+  },
+  {
+    id: "delete-a-home",
+    steps: [
+      tab("Household"),
+      { text: "Tap Household settings.", tap: button(/^Household settings/) },
+      { text: "Tap Review deletion steps.", tap: button("Review deletion steps") },
+      { text: "Tap Continue to deletion.", tap: inSheet("Continue to deletion") },
+      {
+        text: "Tick all three boxes.",
+        // All three: the box around them.
+        tap: (page) =>
+          page
+            .getByRole("dialog")
+            .locator("div:has(> label)")
+            .filter({ hasText: "All members will lose access." }),
+        act: async (_, { page }) => {
+          for (const box of await page.getByRole("dialog").getByRole("checkbox").all()) {
+            await box.check()
+          }
+        },
+      },
+      {
+        // The page this opens holds the last confirmation: the guide stops here.
+        text: "Tap Continue. Last, it asks for the home's name and your password.",
+        tap: inSheet("Continue"),
+        look: true,
+      },
+    ],
+  },
 
   // One picture each, for answers that only explain.
   picture("how-points-work", "Points on Progress.", openAt("Maya", "progress"), part("This week")),
@@ -477,6 +757,26 @@ export const guides: Guide[] = [
   picture("whose-turn", "The choices under Who.", async (walk) => {
     await newChore("Clean the fridge")(walk)
     await button(/^Who/)(walk.page).tap()
+  }),
+  picture("shields", "A shield on Progress.", openAt("Maya", "progress")),
+  picture("levels", "Your level and rank on Progress.", async (walk) => {
+    const page = await openAt("Maya", "progress")(walk)
+    await page.getByRole("tab", { name: "Trophies" }).tap()
+  }),
+  picture(
+    "house-streak",
+    "The house streak on Progress.",
+    openAt("Maya", "progress"),
+    part("House streak"),
+  ),
+  picture("wall-of-fame", "The Wall of Fame on Progress.", async (walk) => {
+    const page = await openAt("Maya", "progress")(walk)
+    await page.getByRole("tab", { name: "History" }).tap()
+  }),
+  picture("seen-by", "Who has seen a post.", async (walk) => {
+    const post = /^House dinner/
+    await button(post)(await openAt("Sam", "board")(walk)).tap()
+    await button(post)(await openAt("Maya", "board")(walk)).tap()
   }),
   picture("roles", "Everyone's role on Household.", openAt("Maya", "household")),
 ]

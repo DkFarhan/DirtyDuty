@@ -200,6 +200,11 @@ export const helpAnswers: HelpAnswer[] = [
     question: "What if a chore depends on when it was last done?",
     answer:
       "Choose Every few days, after it’s done. If you clean the filter two days late, the next one moves too.",
+    steps: [
+      { text: "In a new chore, tap How often.", picture: "after-its-done-1" },
+      { text: "Tap Every few days, after it’s done.", picture: "after-its-done-2" },
+      { text: "Tap Done.", picture: "after-its-done-3" },
+    ],
     searchWords: "every few days last time filter interval",
   },
   {
@@ -259,9 +264,10 @@ export const helpAnswers: HelpAnswer[] = [
     answer:
       "Yes. You can move your own turn up to 7 days earlier or later, but never into the past. Owners and admins can move any turn.",
     steps: [
-      { text: "Tap the three dots on the chore." },
-      { text: "Tap Move to another day." },
-      { text: "Pick the day and tap Move." },
+      { text: "Tap the three dots on your chore.", picture: "move-a-chore-1" },
+      { text: "Tap Move to another day.", picture: "move-a-chore-2" },
+      { text: "Pick the day.", picture: "move-a-chore-3" },
+      { text: "Tap Move.", picture: "move-a-chore-4" },
     ],
     searchWords: "reschedule postpone later earlier date change",
   },
@@ -271,8 +277,9 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Can we skip a chore this time?",
     answer: "Yes. An owner or admin can skip one day, and it doesn’t count against anyone.",
     steps: [
-      { text: "Tap the three dots on the chore.", picture: "swap-a-turn-1" },
-      { text: "Tap Skip this day.", picture: "swap-a-turn-2" },
+      { text: "Tap the three dots on your chore.", picture: "skip-a-chore-1" },
+      { text: "Tap Skip this day.", picture: "skip-a-chore-2" },
+      { text: "Tap Skip this day again.", picture: "skip-a-chore-3" },
     ],
     searchWords: "cancel miss this week",
   },
@@ -282,6 +289,12 @@ export const helpAnswers: HelpAnswer[] = [
     question: "How do I change, pause or stop a chore?",
     answer:
       "In Manage chores, open the chore’s menu. Pause it for a while, or archive it when you don’t need it anymore.",
+    steps: [
+      { text: "Tap Household at the bottom.", picture: "change-a-chore-1" },
+      { text: "Tap Manage chores.", picture: "change-a-chore-2" },
+      { text: "Tap the three dots on the chore.", picture: "change-a-chore-3" },
+      { text: "Tap Pause.", picture: "change-a-chore-4" },
+    ],
     goodToKnow: ["What was already done stays in the history."],
     searchWords: "edit delete remove archive pause stop",
   },
@@ -290,6 +303,11 @@ export const helpAnswers: HelpAnswer[] = [
     topic: "chores",
     question: "Can a chore have a checklist?",
     answer: "Yes, up to 15 steps. Add them under More options when you create or edit the chore.",
+    steps: [
+      { text: "In a new chore, tap More options.", picture: "checklist-1" },
+      { text: "Type a step.", picture: "checklist-2" },
+      { text: "Tap Add.", picture: "checklist-3" },
+    ],
     searchWords: "steps list tasks sub",
   },
   {
@@ -298,6 +316,10 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Where can I see what’s coming up?",
     answer:
       "In the calendar. Open My Chores and tap the calendar icon to see the whole home by week or month.",
+    steps: [
+      { text: "Tap My Chores at the bottom.", picture: "coming-up-1" },
+      { text: "Tap the calendar icon.", picture: "coming-up-2" },
+    ],
     searchWords: "calendar schedule month week future plan",
   },
   {
@@ -306,8 +328,8 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Who did this chore last time?",
     answer: "The chore’s history shows who did it, when, and who swapped.",
     steps: [
-      { text: "Tap the three dots on the chore.", picture: "swap-a-turn-1" },
-      { text: "Tap History.", picture: "swap-a-turn-2" },
+      { text: "Tap the three dots on your chore.", picture: "chore-history-1" },
+      { text: "Tap History.", picture: "chore-history-2" },
     ],
     searchWords: "log past last who",
   },
@@ -370,6 +392,11 @@ export const helpAnswers: HelpAnswer[] = [
     question: "I came back early. What now?",
     answer:
       "Open Away mode and end it. Your turns start again the same day, and you don’t have to catch up on the ones you missed.",
+    steps: [
+      { text: "Tap your picture at the top.", picture: "back-early-1" },
+      { text: "Tap Away mode.", picture: "back-early-2" },
+      { text: "Tap I’m back now.", picture: "back-early-3" },
+    ],
     searchWords: "return home end stop",
   },
   {
@@ -378,6 +405,13 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Someone forgot to say they’re away. Can I set it for them?",
     answer:
       "Yes, if you’re an owner or admin. Open Household and tap the three dots next to their name.",
+    steps: [
+      { text: "Tap Household at the bottom.", picture: "set-someone-away-1" },
+      { text: "Tap the three dots next to their name.", picture: "set-someone-away-2" },
+      { text: "Tap Set as away.", picture: "set-someone-away-3" },
+      { text: "Pick the dates, or a quick pick.", picture: "set-someone-away-4" },
+      { text: "Tap Set away.", picture: "set-someone-away-5" },
+    ],
     searchWords: "admin for other vacation",
   },
   {
@@ -415,6 +449,7 @@ export const helpAnswers: HelpAnswer[] = [
     question: "What is a shield?",
     answer:
       "It saves your streak when you miss something. You earn one for every 4 clean weeks and can hold two. It works by itself.",
+    picture: "shields-1",
     searchWords: "protect save streak",
   },
   {
@@ -433,6 +468,7 @@ export const helpAnswers: HelpAnswer[] = [
     question: "What are levels and ranks?",
     answer:
       "Your points add up to a level, from 1 to 50. Every five levels you get a new rank, from Rookie to Mythic.",
+    picture: "levels-1",
     searchWords: "rank medal title",
   },
   {
@@ -441,6 +477,7 @@ export const helpAnswers: HelpAnswer[] = [
     question: "What is the house streak?",
     answer:
       "A streak you build together. It grows every week the home finishes at least 90% of its chores.",
+    picture: "house-streak-1",
     searchWords: "home together goal",
   },
   {
@@ -453,6 +490,7 @@ export const helpAnswers: HelpAnswer[] = [
       "Winners are announced on the 1st at noon.",
       "At least two people need 3 or more chores that month.",
     ],
+    picture: "wall-of-fame-1",
     searchWords: "mvp award winner month best hall",
   },
   {
@@ -469,6 +507,11 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Can I thank someone?",
     answer:
       "Yes. When a housemate finishes a chore, tap Thank and pick a sticker. You can do it until the end of the next day.",
+    steps: [
+      { text: "Tap Thank on the finished chore.", picture: "say-thanks-1" },
+      { text: "Pick a sticker.", picture: "say-thanks-2" },
+      { text: "Tap Send.", picture: "say-thanks-3" },
+    ],
     searchWords: "thank sticker appreciate",
   },
   {
@@ -526,6 +569,7 @@ export const helpAnswers: HelpAnswer[] = [
     topic: "board",
     question: "Who has seen my post?",
     answer: "The post shows it, for example Seen by 2 of 3. Open the post to see the names.",
+    picture: "seen-by-1",
     searchWords: "read viewed",
   },
   {
@@ -534,6 +578,12 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Can I tell only some people?",
     answer:
       "Yes. Under Notify, pick who gets a notification, or No one. Everyone in the home can still read the post.",
+    steps: [
+      { text: "In a new post, tap Notify.", picture: "notify-some-1" },
+      { text: "Tap Pick people.", picture: "notify-some-2" },
+      { text: "Pick who gets a notification.", picture: "notify-some-3" },
+      { text: "Tap Done.", picture: "notify-some-4" },
+    ],
     searchWords: "private only some choose people",
   },
   {
@@ -542,6 +592,10 @@ export const helpAnswers: HelpAnswer[] = [
     question: "When should I use Urgent?",
     answer:
       "When it can’t wait, like a burst pipe. Urgent posts notify everyone, even during quiet hours. You can send one an hour.",
+    steps: [
+      { text: "In a new post, turn on Urgent.", picture: "urgent-1" },
+      { text: "Tap Post.", picture: "urgent-2" },
+    ],
     searchWords: "emergency important night",
   },
   {
@@ -556,7 +610,7 @@ export const helpAnswers: HelpAnswer[] = [
       { text: "Turn on Push notifications.", picture: "no-notifications-3" },
       {
         text: "Tap Save preferences, and tap Allow when your phone asks.",
-        picture: "quiet-hours-6",
+        picture: "no-notifications-4",
       },
       {
         text: "Still nothing? In your iPhone’s settings, open Notifications, then DirtyDuty, and turn on Allow Notifications.",
@@ -636,6 +690,12 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Can I choose what I hear about?",
     answer:
       "Yes. In the notification settings you can turn off chore reminders, overdue reminders, updates from the home, thanks and your weekly summary, each by itself.",
+    steps: [
+      { text: "Tap the bell at the top.", picture: "choose-notifications-1" },
+      { text: "Tap the settings icon.", picture: "choose-notifications-2" },
+      { text: "Turn off what you don’t want to hear about.", picture: "choose-notifications-3" },
+      { text: "Tap Save preferences.", picture: "choose-notifications-4" },
+    ],
     searchWords: "turn off weekly summary recap settings",
   },
   {
@@ -644,6 +704,10 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Can I remind a housemate?",
     answer:
       "Yes, once their chore is late. Tap it on Home, under The house today, and send a reminder. You can send one every 2 hours.",
+    steps: [
+      { text: "On Home, tap their overdue chore.", picture: "remind-a-housemate-1" },
+      { text: "Tap Needs doing to remind them.", picture: "remind-a-housemate-2" },
+    ],
     searchWords: "nudge late overdue lazy",
   },
   {
@@ -694,6 +758,15 @@ export const helpAnswers: HelpAnswer[] = [
     question: "The invite link doesn’t work. Why?",
     answer:
       "It was probably reset, which stops the old link. Ask someone in the home for the current one.",
+    steps: [
+      { text: "To reset it as an owner or admin, tap Household.", picture: "link-not-working-1" },
+      { text: "Tap Invite housemates.", picture: "link-not-working-2" },
+      { text: "Tap Reset link.", picture: "link-not-working-3" },
+      {
+        text: "Tap Reset link again. The new link is ready to share.",
+        picture: "link-not-working-4",
+      },
+    ],
     searchWords: "invite broken expired",
   },
   {
@@ -721,6 +794,12 @@ export const helpAnswers: HelpAnswer[] = [
     question: "How do I make someone an admin?",
     answer:
       "Only the owner can do it. Open Household, tap the three dots next to their name and choose Promote to admin.",
+    steps: [
+      { text: "Tap Household at the bottom.", picture: "make-someone-admin-1" },
+      { text: "Tap the three dots next to their name.", picture: "make-someone-admin-2" },
+      { text: "Tap Promote to admin.", picture: "make-someone-admin-3" },
+      { text: "Tap Make admin.", picture: "make-someone-admin-4" },
+    ],
     goodToKnow: ["The same menu makes them a member again."],
     searchWords: "promote demote rights role change",
   },
@@ -761,6 +840,15 @@ export const helpAnswers: HelpAnswer[] = [
     question: "How do I hand over the home to someone else?",
     answer:
       "Only the owner can do it. Open Household, tap the three dots next to their name and choose Transfer ownership.",
+    steps: [
+      { text: "Tap Household at the bottom.", picture: "hand-over-1" },
+      { text: "Tap the three dots next to their name.", picture: "hand-over-2" },
+      { text: "Tap Transfer ownership.", picture: "hand-over-3" },
+      {
+        text: "Type your home’s name. The button under it hands the home over.",
+        picture: "hand-over-4",
+      },
+    ],
     searchWords: "transfer ownership owner new",
   },
   {
@@ -777,6 +865,10 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Where can I see everything that happened?",
     answer:
       "In Activity, under Household. It shows who did, moved, swapped or changed what, for the last 12 months. Nobody can edit it.",
+    steps: [
+      { text: "Tap Household at the bottom.", picture: "activity-1" },
+      { text: "Tap Activity.", picture: "activity-2" },
+    ],
     goodToKnow: [
       "Only owners and admins see Activity. Everyone can see the history of a single chore.",
     ],
@@ -797,6 +889,12 @@ export const helpAnswers: HelpAnswer[] = [
     question: "How do I change my name?",
     answer:
       "Tap your picture, then the pencil. Type the name your housemates should see and save it.",
+    steps: [
+      { text: "Tap your picture at the top.", picture: "change-my-name-1" },
+      { text: "Tap the pencil.", picture: "change-my-name-2" },
+      { text: "Type the name.", picture: "change-my-name-3" },
+      { text: "Tap Save profile.", picture: "change-my-name-4" },
+    ],
     goodToKnow: ["Your email can’t be changed in the app yet. Write to us if you need that."],
     searchWords: "display name edit profile email nickname",
   },
@@ -822,6 +920,15 @@ export const helpAnswers: HelpAnswer[] = [
     question: "I forgot my password.",
     answer:
       "Tap Forgot password on the sign-in page and enter your email. We send you a link to set a new one.",
+    steps: [
+      { text: "Tap Sign in.", picture: "forgot-password-1" },
+      { text: "Tap Forgot password.", picture: "forgot-password-2" },
+      { text: "Type your email.", picture: "forgot-password-3" },
+      {
+        text: "Tap Send reset instructions, and open the link in the email.",
+        picture: "forgot-password-4",
+      },
+    ],
     goodToKnow: ["If you signed up with Google, just tap the Google button."],
     searchWords: "reset email link login",
   },
@@ -830,6 +937,12 @@ export const helpAnswers: HelpAnswer[] = [
     topic: "account",
     question: "I lost my phone. How do I sign it out?",
     answer: "Sign in on another device, open Privacy & security and tap Sign out other devices.",
+    steps: [
+      { text: "Tap your picture at the top.", picture: "lost-phone-1" },
+      { text: "Tap Privacy & security.", picture: "lost-phone-2" },
+      { text: "Tap Sign out other devices.", picture: "lost-phone-3" },
+      { text: "Tap Sign out others.", picture: "lost-phone-4" },
+    ],
     searchWords: "stolen device sign out logout",
   },
   {
@@ -838,6 +951,11 @@ export const helpAnswers: HelpAnswer[] = [
     question: "Is there a dark mode?",
     answer:
       "Yes. Tap your picture, then Appearance, and choose light, dark, or the same as your phone.",
+    steps: [
+      { text: "Tap your picture at the top.", picture: "dark-mode-1" },
+      { text: "Tap Appearance.", picture: "dark-mode-2" },
+      { text: "Pick Light, Dark or System.", picture: "dark-mode-3" },
+    ],
     searchWords: "light theme appearance night colour color",
   },
   {
@@ -864,6 +982,17 @@ export const helpAnswers: HelpAnswer[] = [
     question: "How do I delete a home?",
     answer:
       "Only the owner can, in Household settings. It removes the home and everything in it, for everyone, and can’t be undone.",
+    steps: [
+      { text: "Tap Household at the bottom.", picture: "delete-a-home-1" },
+      { text: "Tap Household settings.", picture: "delete-a-home-2" },
+      { text: "Tap Review deletion steps.", picture: "delete-a-home-3" },
+      { text: "Tap Continue to deletion.", picture: "delete-a-home-4" },
+      { text: "Tick all three boxes.", picture: "delete-a-home-5" },
+      {
+        text: "Tap Continue. Last, it asks for the home’s name and your password.",
+        picture: "delete-a-home-6",
+      },
+    ],
     searchWords: "remove household close",
   },
   {
@@ -887,4 +1016,20 @@ const byId = new Map(helpAnswers.map((answer) => [answer.id, answer]))
 
 export function helpAnswer(id: string): HelpAnswer | undefined {
   return byId.get(id)
+}
+
+export function helpTopic(id: HelpTopicId): HelpTopic {
+  return helpTopics.find((topic) => topic.id === id)!
+}
+
+/** All or nothing: an answer lights up only if every step has a picture (help.test.ts). */
+export function lightsUp(answer: HelpAnswer): boolean {
+  return Boolean(answer.steps?.every((step) => step.picture))
+}
+
+/** The text with the support address in it; without one, the app's own form is the way. */
+export function helpText(text: string, email: string | null): string {
+  return email
+    ? text.replace("{email}", email)
+    : text.replace("Write to {email}. In the app, open", "In the app, open")
 }
