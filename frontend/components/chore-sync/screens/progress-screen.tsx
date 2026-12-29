@@ -31,7 +31,7 @@ let openedThisSession = false
 export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
   const { navigate, redirect, openTrophyCase } = useChoreSync()
   const progress = useProgress()
-  const { status, me, householdId, viewerId, refresh } = progress
+  const { status, me, dataRevision, householdId, viewerId, refresh } = progress
   const activeHousehold = progress.household
   const canInvite =
     activeHousehold?.currentUserRole === "OWNER" || activeHousehold?.currentUserRole === "ADMIN"
@@ -102,10 +102,11 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
       })
   }, [householdId])
 
-  // Reload with /me: it refreshes on focus, on tab changes and after a chore is completed.
+  // On opening, then again with each /me that isn't just this tab opening: on focus and after a
+  // chore is completed. The same for the trophy row, the walls and the quests below.
   useEffect(() => {
     if (status === "enabled") loadHousehold()
-  }, [loadHousehold, me, status])
+  }, [loadHousehold, dataRevision, status])
 
   useEffect(() => {
     if (status !== "enabled" || !householdId) return
@@ -119,7 +120,7 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
     return () => {
       current = false
     }
-  }, [householdId, me, status])
+  }, [householdId, dataRevision, status])
 
   useEffect(() => {
     if (status !== "enabled" || !householdId) return
@@ -133,7 +134,7 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
     return () => {
       current = false
     }
-  }, [householdId, me, status])
+  }, [householdId, dataRevision, status])
 
   useEffect(() => {
     if (status !== "enabled" || !householdId) return
@@ -147,7 +148,7 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
     return () => {
       current = false
     }
-  }, [householdId, me, status])
+  }, [householdId, dataRevision, status])
 
   useEffect(() => {
     const onRequest = () => {

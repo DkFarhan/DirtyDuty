@@ -52,25 +52,29 @@ export function QuestNudge({
 
 /** The nudge as Home shows it: only while Progress is on and a quest is active. */
 export function QuestNudgeSlot({ theme }: { theme: "light" | "dark" }) {
-  const { enabled, me, householdId } = useProgress()
+  const { enabled, me, dataRevision, householdId } = useProgress()
   if (!enabled || !me || !householdId) return null
-  return <ConnectedNudge householdId={householdId} me={me} theme={theme} />
+  return (
+    <ConnectedNudge householdId={householdId} me={me} dataRevision={dataRevision} theme={theme} />
+  )
 }
 
 function ConnectedNudge({
   householdId,
   me,
+  dataRevision,
   theme,
 }: {
   householdId: string
   me: ProgressMe
+  dataRevision: number
   theme: "light" | "dark"
 }) {
   const { navigate } = useChoreSync()
   // Kept with its household and week: a response from before the weekly close never shows.
   const [loaded, setLoaded] = useState<LoadedQuests | null>(null)
 
-  // Refreshed with /me, which follows every completion, focus and tab change.
+  // Read on opening Home, then again after every completion and focus.
   useEffect(() => {
     let live = true
     progressApi
@@ -84,7 +88,7 @@ function ConnectedNudge({
     return () => {
       live = false
     }
-  }, [householdId, me])
+  }, [householdId, dataRevision])
 
   const quest = currentQuests(loaded, householdId, me.thisWeek.weekStart)?.nudge ?? null
   if (!quest) return null
