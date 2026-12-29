@@ -3076,7 +3076,7 @@ public class OccurrenceService {
         """
                 SELECT a.id FROM chore_assignments a
                 JOIN chore_schedules s ON s.id=a.schedule_id AND s.kind='AS_NEEDED' AND s.is_active
-                WHERE a.household_id=? AND a.kind_snapshot='AS_NEEDED'
+                WHERE a.household_id=? AND (a.kind_snapshot='AS_NEEDED') IS TRUE
                   AND (a.status='PENDING' OR a.status='SUBMITTED')
                 ORDER BY a.flagged_at IS NULL, a.due_at NULLS LAST, LOWER(a.title_snapshot), a.id
                 """,
