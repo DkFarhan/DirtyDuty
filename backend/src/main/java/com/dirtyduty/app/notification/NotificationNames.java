@@ -40,7 +40,7 @@ public final class NotificationNames {
           "CHORE_DUE_SOON",
           "CHORE_DUE_NOW",
           "CHORE_OVERDUE",
-          // The templates of a CHORE_OVERDUE whose deadline is when someone asked for it.
+          // Not sent any more; notifications already stored can still have it.
           "CHORE_OVERDUE_NEEDS_DOING");
 
   /** Messages that are something people typed: a post's title. */

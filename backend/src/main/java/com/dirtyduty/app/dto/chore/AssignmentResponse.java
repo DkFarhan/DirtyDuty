@@ -46,7 +46,7 @@ import java.util.UUID;
  *
  * <p>{@code deadlineFromFlag} (F53) is set on an open When needed job someone asked for before it
  * was late, with "Needs doing" ({@link com.dirtyduty.app.service.FlagDeadline}): clients label it
- * "Needs doing" from the tap on, also once it is {@code overdue}.
+ * "Needs doing" from the tap on, until it is {@code overdue}.
  */
 public record AssignmentResponse(
     UUID id,

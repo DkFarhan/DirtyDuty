@@ -2,7 +2,6 @@ package com.dirtyduty.app.notification;
 
 import com.dirtyduty.app.progress.ProgressPushService;
 import com.dirtyduty.app.service.AwayPeriods;
-import com.dirtyduty.app.service.FlagDeadline;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -558,9 +557,8 @@ public class QuietHoursRelease {
 
   /**
    * A chore reminder held overnight is worded from the chore as it is when it goes, not as it was
-   * when it was held: past its deadline it says so ("Dishes is overdue"), and past a deadline set
-   * by "Needs doing" it still needs doing (F53). Null keeps the push's own wording. {@link #reword}
-   * stores it on the row (push and in-app card say the same).
+   * when it was held: past its deadline it says so ("Dishes is overdue"). Null keeps the push's own
+   * wording. {@link #reword} stores it on the row (push and in-app card say the same).
    */
   Wording currentWording(Held item, OffsetDateTime now) {
     if (!"CHORE_ASSIGNMENT".equals(item.referenceType())
@@ -575,11 +573,6 @@ public class QuietHoursRelease {
       return null;
     }
     String title = (String) chore.get("title_snapshot");
-    if (deadlineFromFlag(chore)) {
-      return new Wording(
-          title + " still needs doing",
-          flaggedBy(chore, item.recipientId()) + " asked for this to be done.");
-    }
     return "CHORE_OVERDUE".equals(item.type())
         ? null
         : new Wording("Chore overdue", title + " is overdue.");
@@ -615,38 +608,11 @@ public class QuietHoursRelease {
         item.id());
   }
 
-  /** "You", the flagger's first name, or "Someone" once they've left. */
-  private String flaggedBy(Map<String, Object> chore, UUID recipient) {
-    Object by = chore.get("flagged_by_user_id");
-    if (by == null) {
-      return "Someone";
-    }
-    if (recipient.equals(by)) {
-      return "You";
-    }
-    return jdbc
-        .queryForList(
-            """
-                SELECT u.display_name FROM users u
-                JOIN household_memberships m ON m.user_id=u.id AND m.status='ACTIVE'
-                JOIN chore_assignments a ON a.household_id=m.household_id AND a.id=?
-                WHERE u.id=?
-                """,
-            String.class,
-            chore.get("id"),
-            by)
-        .stream()
-        .findFirst()
-        .map(PersonNames::firstName)
-        .orElse("Someone");
-  }
-
   private Map<String, Object> chore(Held item) {
     return jdbc
         .queryForList(
             """
-                SELECT a.id, a.title_snapshot, a.due_at, h.timezone, a.kind_snapshot, a.status,
-                       a.flagged_at, a.flagged_by_user_id, a.metadata->>'flagDueAt' flag_due_at
+                SELECT a.id, a.title_snapshot, a.due_at, h.timezone, a.kind_snapshot
                 FROM chore_assignments a
                 JOIN households h ON h.id=a.household_id WHERE a.id=?
                 """,
@@ -781,14 +747,7 @@ public class QuietHoursRelease {
       type = "CHORE_OVERDUE";
     }
     return switch (type) {
-      // F53: a job whose deadline is when someone pressed "Needs doing" isn't late, it's wanted.
-      case "CHORE_OVERDUE" ->
-          new ChoreLine(
-              item,
-              title,
-              deadlineFromFlag(chore) ? title + " still needs doing" : title + " is overdue",
-              0,
-              dueAt);
+      case "CHORE_OVERDUE" -> new ChoreLine(item, title, title + " is overdue", 0, dueAt);
       case "CHORE_DUE_NOW" -> new ChoreLine(item, title, title + " is due now", 1, dueAt);
       case "CHORE_NEEDS_DOING" -> new ChoreLine(item, title, title + " needs doing", 1, dueAt);
       // The notice's own title names who tapped: "Farhan marked Bins done with you".
@@ -817,16 +776,6 @@ public class QuietHoursRelease {
             : new ChoreLine(item, title, title + " assigned to you", 3, dueAt);
       }
     };
-  }
-
-  private static boolean deadlineFromFlag(Map<String, Object> chore) {
-    return !chore.isEmpty()
-        && FlagDeadline.fromFlag(
-            (String) chore.get("kind_snapshot"),
-            (String) chore.get("status"),
-            instant(chore.get("flagged_at")),
-            FlagDeadline.parse((String) chore.get("flag_due_at")),
-            instant(chore.get("due_at")));
   }
 
   private static OffsetDateTime instant(Object value) {

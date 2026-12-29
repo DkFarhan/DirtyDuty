@@ -250,7 +250,7 @@ class ActivityIntegrationTest {
     Event needed = only(ActivityType.CHORE_NEEDS_DOING);
     assertThat(needed.actor()).isEqualTo(ben);
     assertChange(needed, "day", backstop.toString(), today.toString());
-    assertChange(needed, "dueAt", backstop + "T20:00:00Z", today.plusDays(1) + "T12:00:00Z");
+    assertChange(needed, "dueAt", backstop + "T20:00:00Z", today.plusDays(1) + "T00:00:00Z");
 
     away(ben, today.plusDays(5), today.plusDays(6));
     awayMode.update(

@@ -684,6 +684,11 @@ span.lineButton {
   font-size: 11px;
 }
 
+.undatedText small[data-late] {
+  color: var(--late);
+  font-weight: 700;
+}
+
 /* ---- Filter sheet ---- */
 
 .backdrop {

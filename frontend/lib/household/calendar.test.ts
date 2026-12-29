@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  calendarDeadlines,
   addState,
   calendarTitle,
   dayDots,
@@ -210,7 +211,16 @@ describe("people", () => {
     expect(personCounts(calendar, "sam")).toEqual([{ member: members[3], count: 1 }])
     expect(filterUndated(calendar.undated, "sam").map((u) => u.id)).toEqual(["u-1"])
     expect(filterUndated(calendar.undated, "farhan").map((u) => u.id)).toEqual(["u-1", "u-2"])
-    expect(calendar.undated.map(undatedSubtitle)).toEqual(["Anyone · needs doing", "Farhan's turn"])
+    expect(calendar.undated.map((u) => undatedSubtitle(u))).toEqual([
+      "Anyone · needs doing",
+      "Farhan's turn",
+    ])
+    // Once the time "Needs doing" gave has passed it is late, and the screen's clock knows when.
+    const dueAt = "2026-11-26T20:00:00Z"
+    const asked = { ...calendar.undated[0], dueAt }
+    expect(undatedSubtitle(asked, Date.parse(dueAt) - 1)).toBe("Anyone · needs doing")
+    expect(undatedSubtitle(asked, Date.parse(dueAt) + 1)).toBe("Overdue")
+    expect(calendarDeadlines({ days: [], undated: [asked] })).toEqual([Date.parse(dueAt)])
   })
 })
 

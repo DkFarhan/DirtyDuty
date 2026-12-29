@@ -167,7 +167,7 @@ export type AssignmentDTO = {
   overdue: boolean
   /**
    * An open "When needed" job someone asked for with "Needs doing" before it was late (F53): label
-   * it "Needs doing", not "Overdue" (see isNeedsDoingDue).
+   * it "Needs doing" until its deadline (see isNeedsDoingDue).
    */
   deadlineFromFlag?: boolean
   /** The day it was originally due, when it has been moved to another day. */

@@ -61,6 +61,7 @@ public record CalendarResponse(
       String title,
       String kind,
       boolean flagged,
+      OffsetDateTime dueAt,
       List<AssigneeResponse> turn) {}
 
   public record MemberCount(UUID userId, int count) {}

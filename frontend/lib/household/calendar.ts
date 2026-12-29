@@ -36,6 +36,8 @@ export type CalendarUndated = {
   title: string
   kind: string
   flagged: boolean
+  /** Only "Needs doing" gives these a deadline; absent from an older server. */
+  dueAt?: string | null
   turn: CalendarPerson[]
 }
 
@@ -273,7 +275,9 @@ export function isLate(
 }
 
 /** The deadlines still to come on a loaded calendar (epoch ms), for the screen's clock. */
-export function calendarDeadlines(calendar: Pick<CalendarDTO, "days"> | null) {
+export function calendarDeadlines(
+  calendar: (Pick<CalendarDTO, "days"> & Partial<Pick<CalendarDTO, "undated">>) | null,
+) {
   if (!calendar) return []
   const deadlines = new Set<number>()
   for (const day of calendar.days) {
@@ -282,6 +286,10 @@ export function calendarDeadlines(calendar: Pick<CalendarDTO, "days"> | null) {
       const at = Date.parse(item.dueAt)
       if (!Number.isNaN(at)) deadlines.add(at)
     }
+  }
+  for (const { dueAt } of calendar.undated ?? []) {
+    const at = dueAt ? Date.parse(dueAt) : Number.NaN
+    if (!Number.isNaN(at)) deadlines.add(at)
   }
   return [...deadlines].sort((a, b) => a - b)
 }
@@ -348,8 +356,14 @@ export function dayDots(items: CalendarItem[], members: CalendarMember[], max = 
   return { dots: dots.slice(0, max), more: Math.max(0, dots.length - max) }
 }
 
-/** "Anyone · needs doing", "Sam's turn", "No deadline". */
-export function undatedSubtitle(item: CalendarUndated) {
+/** Asked for with "Needs doing", and the time that gave has passed. */
+export function isUndatedLate(item: CalendarUndated, now: number = Date.now()) {
+  return Boolean(item.dueAt) && Date.parse(item.dueAt!) < now
+}
+
+/** "Overdue", "Anyone · needs doing", "Sam's turn", "No deadline". */
+export function undatedSubtitle(item: CalendarUndated, now: number = Date.now()) {
+  if (isUndatedLate(item, now)) return "Overdue"
   if (item.flagged) return "Anyone · needs doing"
   if (item.turn.length > 0) return `${firstName(item.turn[0].displayName)}'s turn`
   return "No deadline"

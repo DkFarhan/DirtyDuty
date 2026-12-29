@@ -13,7 +13,7 @@ import { cardRequestView, type CardRequestView } from "./requests"
 import type { AssignmentDTO } from "./chores"
 import { describeChoreSchedule, shortRepeatLabel } from "./recurrence"
 import { awayNote } from "./away"
-import { isNeedsDoingDue } from "./needs-doing"
+import { isNeedsDoingDue, isPastDeadline } from "./needs-doing"
 
 /**
  * "When needed" chores ("household jobs"): what a card says about whose turn it is, when it was
@@ -37,8 +37,8 @@ export type HouseholdJobViewModel = {
   /** "Last done 2 days ago by Sam", or "Not done yet". */
   lastDoneLabel: string
   /**
-   * "Due by 8:00 PM today", "Due Sun, Nov 16 by 8:00 PM", "Needs doing" once asked for, or null
-   * without a deadline.
+   * "Due by 8:00 PM today", "Due Sun, Nov 16 by 8:00 PM", "Needs doing" once asked for
+   * and until that deadline, or null without a deadline.
    */
   deadlineLabel: string | null
   /** "You asked 5 min ago" or "Sam asked 5 min ago", or null. */
@@ -46,9 +46,9 @@ export type HouseholdJobViewModel = {
   flagged: boolean
   /** When the open flag was raised (ISO), or null. */
   flaggedAt: string | null
-  /** Past its deadline, shown in coral ("Was due …"); false once it says "Needs doing". */
+  /** Past its deadline, shown in coral ("Was due …"). */
   overdue: boolean
-  /** Asked for with "Needs doing" (F53): amber "Needs doing" instead of its deadline. */
+  /** Asked for with "Needs doing" (F53) and not late: amber "Needs doing" instead of its deadline. */
   needsDoing: boolean
   /** "I did it" for anyone in the rotation who may complete it, else null. */
   completeLabel: string | null
@@ -74,7 +74,7 @@ export type HouseholdJobViewModel = {
 export const FLAG_REPEAT_WINDOW_MS = 2 * 60 * 60 * 1000
 
 /** How long "Needs doing" gives. Mirrors the backend's OccurrenceService.NEEDS_DOING_TIME. */
-const NEEDS_DOING_TIME_MS = 24 * 60 * 60 * 1000
+const NEEDS_DOING_TIME_MS = 12 * 60 * 60 * 1000
 
 export type JobReminderView =
   | { state: "needs-doing" }
@@ -194,8 +194,8 @@ export function householdJobView(
   const flag = open ? (assignment.flag ?? null) : null
   const lastDone = assignment.lastDone ?? null
   const byName = (userId: string, name: string) => (userId === viewerId ? "you" : firstName(name))
-  const needsDoing = isNeedsDoingDue(assignment)
-  const overdue = open && assignment.overdue && !needsDoing
+  const needsDoing = isNeedsDoingDue(assignment, now)
+  const overdue = isPastDeadline(assignment, now)
   const canFlag = open && Boolean(assignment.actions?.canFlag)
   const turnName = turn ? firstName(turn.displayName) : null
   return {

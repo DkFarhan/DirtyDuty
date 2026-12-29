@@ -328,6 +328,7 @@ class CalendarIntegrationTest {
     CalendarResponse.Undated undated = calendar.undated().getFirst();
     assertThat(undated.choreId()).isEqualTo(chore);
     assertThat(undated.flagged()).isFalse();
+    assertThat(undated.dueAt()).isNull();
     assertThat(undated.turn()).extracting(AssigneeResponse::userId).containsExactly(ana);
     assertThat(calendar.days()).allSatisfy(day -> assertThat(day.items()).isEmpty());
     assertThat(calendar.viewerRole()).isEqualTo("MEMBER");
@@ -336,6 +337,7 @@ class CalendarIntegrationTest {
     occurrenceService.flag(householdId, undated.id(), auth(ben));
     CalendarResponse flagged = calendar(WED, WED, ana);
     assertThat(flagged.undated().getFirst().flagged()).isTrue();
+    assertThat(flagged.undated().getFirst().dueAt()).isNotNull();
     assertThat(day(flagged, WED)).isEmpty();
   }
 

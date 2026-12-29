@@ -182,8 +182,8 @@ describe("My Chores: a job whose deadline came from Needs doing (F53)", () => {
     assignment("bins", {
       kind: "AS_NEEDED",
       turn: ME,
-      dueAt: deadlineFromFlag ? flagAt : "2026-12-04T17:00:00Z",
-      overdue: true,
+      dueAt: deadlineFromFlag ? "2026-12-05T06:30:00Z" : "2026-12-04T17:00:00Z",
+      overdue: !deadlineFromFlag,
       deadlineFromFlag,
       flag: { at: flagAt, byUserId: ME.userId, byDisplayName: ME.displayName },
     })
