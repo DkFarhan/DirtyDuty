@@ -3,9 +3,14 @@ package com.dirtyduty.app.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dirtyduty.app.dto.household.AwayPeriodRequest;
+import com.dirtyduty.app.notification.NotificationScheduler;
 import com.dirtyduty.app.notification.WebPushClient;
+import com.dirtyduty.app.progress.BadgeService;
+import com.dirtyduty.app.progress.OccurrenceCredits;
+import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.support.StatementCounter;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -25,6 +30,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * What opening Home and My Chores costs in a house whose turns are already planned: nothing is
@@ -55,10 +62,17 @@ class PlannedTurnsReadCostIntegrationTest {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private OccurrenceService occurrenceService;
   @Autowired private AwayModeService awayModeService;
+  @Autowired private BadgeService badgeService;
+  @Autowired private BoardListService boardListService;
+  @Autowired private OccurrenceCredits occurrenceCredits;
+  @Autowired private UserRepository users;
+  @Autowired private NotificationScheduler notificationScheduler;
+  @Autowired private PlatformTransactionManager transactionManager;
   @MockitoBean private WebPushClient webPushClient;
 
   private final List<UUID> people = new ArrayList<>();
   private UUID householdId;
+  private final List<UUID> neighbors = new ArrayList<>();
 
   @BeforeEach
   void setUp() {
@@ -96,6 +110,31 @@ class PlannedTurnsReadCostIntegrationTest {
   void cleanFixtures() {
     occurrenceService.useClock(null);
     awayModeService.useClock(null);
+    for (UUID neighborId : neighbors) {
+      jdbc.update(
+          "DELETE FROM notifications WHERE event_id IN"
+              + " (SELECT id FROM notification_events WHERE household_id=?)",
+          neighborId);
+      for (String table :
+          List.of(
+              "notification_events",
+              "board_list_items",
+              "board_lists",
+              "chore_completions",
+              "chore_assignment_assignees",
+              "chore_assignments",
+              "chores",
+              "weekly_results",
+              "household_weeks",
+              "household_memberships")) {
+        jdbc.update("DELETE FROM " + table + " WHERE household_id=?", neighborId);
+      }
+      jdbc.update("DELETE FROM households WHERE id=?", neighborId);
+    }
+    jdbc.update(
+        "DELETE FROM badge_awards WHERE user_id IN"
+            + " (SELECT user_id FROM household_memberships WHERE household_id=?)",
+        householdId);
     jdbc.update(
         "DELETE FROM notifications WHERE recipient_user_id IN"
             + " (SELECT user_id FROM household_memberships WHERE household_id=?)",
@@ -119,6 +158,7 @@ class PlannedTurnsReadCostIntegrationTest {
     }
     jdbc.update("DELETE FROM households WHERE id=?", householdId);
     people.forEach(id -> jdbc.update("DELETE FROM users WHERE id=?", id));
+    jdbc.update("DELETE FROM users WHERE email LIKE 'crowd-%@example.test'");
   }
 
   @Test
@@ -162,6 +202,199 @@ class PlannedTurnsReadCostIntegrationTest {
     // Every turn there was is untouched (same row, people and time written), and new ones follow.
     assertThat(after).containsAll(before).hasSizeGreaterThan(before.size());
     assertSettled(LIMIT);
+  }
+
+  @Test
+  void anotherHomesHistoryIsNeverRead() {
+    chores(8);
+    occurrenceService.generateHousehold(householdId);
+    neighborWithALongHistory();
+    UUID viewer = people.getFirst();
+    assertThat(
+            rowsScanned(() -> occurrenceService.dashboard(householdId, auth(viewer)))
+                + rowsScanned(
+                    () -> occurrenceService.myChores(householdId, "UPCOMING", auth(viewer)))
+                + rowsScanned(
+                    () -> occurrenceService.myChores(householdId, "COMPLETED", auth(viewer)))
+                + rowsScanned(() -> badgeService.sync(viewer))
+                + rowsScanned(() -> boardListService.shoppingSummary(householdId, ZoneOffset.UTC))
+                + rowsScanned(() -> users.findByEmailIgnoreCase(viewer + "@example.test")))
+        .isZero();
+  }
+
+  @Test
+  void aWeekIsReadWithoutTheHomesOlderHistory() {
+    neighborWithALongHistory();
+    assertThat(
+            counted(
+                """
+                    SELECT COALESCE(SUM(idx_scan), 0) FROM pg_stat_xact_user_tables
+                    WHERE relname='chore_completions'
+                    """,
+                () ->
+                    assertThat(
+                            occurrenceCredits.loadWeek(
+                                neighbors.getFirst(),
+                                ZoneOffset.UTC,
+                                LocalDate.of(2026, 10, 19),
+                                Instant.parse("2026-10-26T12:00:00Z")))
+                        .hasSize(140)))
+        .isLessThan(300);
+  }
+
+  /** Rows read by walking through a whole table with every home's history in it. */
+  private long rowsScanned(Runnable screen) {
+    return counted(
+        """
+            SELECT COALESCE(SUM(seq_tup_read), 0) FROM pg_stat_xact_user_tables
+            WHERE relname IN ('chore_assignments', 'weekly_results', 'chore_completions',
+                              'board_list_items', 'users')
+            """,
+        screen);
+  }
+
+  /** How much PostgreSQL's own {@code counter} goes up while {@code work} runs. */
+  private long counted(String counter, Runnable work) {
+    return new TransactionTemplate(transactionManager)
+        .execute(
+            status -> {
+              long before = jdbc.queryForObject(counter, Long.class);
+              work.run();
+              return jdbc.queryForObject(counter, Long.class) - before;
+            });
+  }
+
+  @Test
+  void aMinuteWithNothingDueCostsTheNotificationJobTheSameHoweverManyHomesThereAre() {
+    neighborWithAPlannedTurn();
+    long one = statementsOfAQuietRun();
+    for (int i = 0; i < 3; i++) {
+      neighborWithAPlannedTurn();
+    }
+    assertThat(statementsOfAQuietRun()).isEqualTo(one);
+  }
+
+  /** The run after the one that planned every reminder. */
+  private long statementsOfAQuietRun() {
+    notificationScheduler.run();
+    for (UUID home : neighbors) {
+      assertThat(
+              jdbc.queryForObject(
+                  """
+                      SELECT COUNT(*) FROM notifications n
+                      JOIN notification_events e ON e.id=n.event_id
+                      WHERE e.household_id=? AND n.status='PENDING'
+                      """,
+                  Integer.class,
+                  home))
+          .isPositive();
+    }
+    StatementCounter.reset();
+    notificationScheduler.run();
+    return StatementCounter.statements().size();
+  }
+
+  private void neighborWithAPlannedTurn() {
+    UUID choreId = neighbor();
+    jdbc.update(
+        """
+            INSERT INTO chore_assignments
+                (household_id, chore_id, assigned_to_user_id, scheduled_for, planned_for, due_at,
+                 status, title_snapshot, priority_snapshot, difficulty_snapshot)
+            VALUES (?, ?, ?, CURRENT_DATE + 5, CURRENT_DATE + 5, NOW() + INTERVAL '5 days',
+                    'PENDING', 'Later', 'NORMAL', 1)
+            """,
+        neighbors.getLast(),
+        choreId,
+        people.get(3));
+  }
+
+  /** Another home with one chore, whose id is returned. */
+  private UUID neighbor() {
+    UUID neighborId = UUID.randomUUID();
+    neighbors.add(neighborId);
+    UUID choreId = UUID.randomUUID();
+    UUID neighbor = people.get(3);
+    jdbc.update(
+        "INSERT INTO households (id, name, timezone, created_by_user_id) VALUES (?, 'Next', 'UTC', ?)",
+        neighborId,
+        neighbor);
+    jdbc.update(
+        "INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)"
+            + " VALUES (?, ?, 'OWNER', 'ACTIVE', NOW())",
+        neighborId,
+        neighbor);
+    jdbc.update(
+        "INSERT INTO chores (id, household_id, title, created_by_user_id) VALUES (?, ?, 'Old', ?)",
+        choreId,
+        neighborId,
+        neighbor);
+    return choreId;
+  }
+
+  private void neighborWithALongHistory() {
+    UUID choreId = neighbor();
+    UUID neighborId = neighbors.getLast();
+    UUID neighbor = people.get(3);
+    jdbc.update(
+        """
+            INSERT INTO chore_assignments
+                (household_id, chore_id, scheduled_for, planned_for, status, title_snapshot,
+                 priority_snapshot, difficulty_snapshot)
+            SELECT ?, ?, DATE '2026-01-01' + n % 300, DATE '2026-01-01' + n % 300, 'COMPLETED',
+                   'Old', 'NORMAL', 1
+            FROM generate_series(1, 6000) n
+            """,
+        neighborId, choreId);
+    jdbc.update(
+        """
+            INSERT INTO household_weeks
+                (household_id, week_start, closes_at, due_count, done_count, on_time_count, perfect,
+                 outcome, house_streak_after, active_members)
+            SELECT ?, week, week + INTERVAL '8 days', 1, 1, 1, TRUE, 'MET', 0, 1
+            FROM (SELECT DATE '2026-01-05' - n * 7 AS week FROM generate_series(1, 3000) n) weeks
+            """,
+        neighborId);
+    jdbc.update(
+        """
+            INSERT INTO weekly_results
+                (household_id, user_id, week_start, counted, done, on_time, unfinished, outcome,
+                 points, rank, streak_after, shields_after)
+            SELECT household_id, ?, week_start, 1, 1, 1, 0, 'CLEAN', 10, 1, 0, 0
+            FROM household_weeks WHERE household_id=?
+            """,
+        neighbor,
+        neighborId);
+    jdbc.update(
+        """
+            INSERT INTO chore_completions
+                (household_id, assignment_id, completed_by_user_id, completed_at, effort_points)
+            SELECT household_id, id, ?, scheduled_for + INTERVAL '15 hours', 1
+            FROM chore_assignments WHERE household_id=?
+            """,
+        neighbor,
+        neighborId);
+    UUID listId = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO board_lists (id, household_id, name, is_default) VALUES (?, ?, 'Shop', TRUE)",
+        listId,
+        neighborId);
+    jdbc.update(
+        """
+            INSERT INTO board_list_items (list_id, household_id, name, bought_at, bought_on)
+            SELECT ?, ?, 'Item ' || n, NOW(), CURRENT_DATE FROM generate_series(1, 2000) n
+            """,
+        listId,
+        neighborId);
+    jdbc.update(
+        """
+            INSERT INTO users (email, password_hash, display_name)
+            SELECT 'crowd-' || n || '@example.test', gen_random_uuid()::text, 'Crowd'
+            FROM generate_series(1, 2000) n
+            """);
+    jdbc.execute(
+        "ANALYZE chore_assignments, chore_completions, weekly_results, household_weeks,"
+            + " board_lists, board_list_items, users");
   }
 
   private void assertSettled(int limit) {

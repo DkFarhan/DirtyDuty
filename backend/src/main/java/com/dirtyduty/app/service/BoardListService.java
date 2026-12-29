@@ -134,9 +134,10 @@ public class BoardListService {
     return jdbc.query(
         """
             SELECT l.id,
-                   COUNT(i.id) FILTER (WHERE i.bought_at IS NULL) open_count,
-                   COUNT(i.id) FILTER (WHERE i.bought_at IS NULL AND i.needed_today_on=?) today_count
-            FROM board_lists l LEFT JOIN board_list_items i ON i.list_id=l.id
+                   COUNT(i.id) open_count,
+                   COUNT(i.id) FILTER (WHERE i.needed_today_on=?) today_count
+            FROM board_lists l
+            LEFT JOIN board_list_items i ON i.list_id=l.id AND i.bought_at IS NULL
             WHERE l.household_id=? AND l.is_default
             GROUP BY l.id
             """,
@@ -836,9 +837,10 @@ public class BoardListService {
     return jdbc.query(
         """
             SELECT l.id, l.name, l.is_default, l.created_at,
-                   COUNT(i.id) FILTER (WHERE i.bought_at IS NULL) open_count,
-                   COUNT(i.id) FILTER (WHERE i.bought_at IS NULL AND i.needed_today_on=?) today_count
-            FROM board_lists l LEFT JOIN board_list_items i ON i.list_id=l.id
+                   COUNT(i.id) open_count,
+                   COUNT(i.id) FILTER (WHERE i.needed_today_on=?) today_count
+            FROM board_lists l
+            LEFT JOIN board_list_items i ON i.list_id=l.id AND i.bought_at IS NULL
             WHERE l.household_id=? AND l.archived_at IS NULL
             GROUP BY l.id
             ORDER BY l.is_default DESC, l.created_at, l.id
@@ -852,10 +854,11 @@ public class BoardListService {
     return jdbc.query(
             """
                 SELECT l.id, l.name, l.is_default, l.created_at,
-                       COUNT(i.id) FILTER (WHERE i.bought_at IS NULL) open_count,
-                       COUNT(i.id) FILTER (WHERE i.bought_at IS NULL AND i.needed_today_on=?)
+                       COUNT(i.id) open_count,
+                       COUNT(i.id) FILTER (WHERE i.needed_today_on=?)
                            today_count
-                FROM board_lists l LEFT JOIN board_list_items i ON i.list_id=l.id
+                FROM board_lists l
+                LEFT JOIN board_list_items i ON i.list_id=l.id AND i.bought_at IS NULL
                 WHERE l.id=? AND l.household_id=?
                 GROUP BY l.id
                 """,
