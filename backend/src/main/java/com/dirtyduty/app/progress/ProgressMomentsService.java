@@ -21,7 +21,9 @@ import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Progress moments (quest-done toasts, streak orb unlocks, medal unlocks, level-ups, rank-ups),
@@ -54,6 +56,7 @@ public class ProgressMomentsService {
   private final ProgressService progressService;
   private final BadgeService badgeService;
   private final QuestService questService;
+  private final TransactionTemplate transaction;
   private final Clock clock;
 
   public ProgressMomentsService(
@@ -61,25 +64,33 @@ public class ProgressMomentsService {
       ProgressService progressService,
       BadgeService badgeService,
       QuestService questService,
+      PlatformTransactionManager transactionManager,
       Clock clock) {
     this.jdbc = jdbc;
     this.progressService = progressService;
     this.badgeService = badgeService;
     this.questService = questService;
+    this.transaction = new TransactionTemplate(transactionManager);
     this.clock = clock;
   }
 
-  @Transactional
   public ProgressMomentsResponse moments(UUID householdId, Authentication authentication) {
     UUID userId = progressService.requireActiveMember(householdId, authentication);
     ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
     LocalDate weekStart = ProgressWeeks.openWeek(clock.instant(), zone);
 
     // Settle quests and award whatever the user has reached first (each in its own transaction),
-    // so a quest toast or a medal shows on the next refresh even if a listener failed. Then the
-    // same lock order as ack.
+    // so a quest toast or a medal shows on the next refresh even if a listener failed. Only then
+    // this request's own transaction, so it never holds one connection while it waits for another.
     questService.settleQuietly(householdId, userId);
     boolean synced = badgeService.syncQuietly(userId);
+    return transaction.execute(
+        status -> unseenMoments(householdId, userId, zone, weekStart, synced));
+  }
+
+  /** The moments past the member's seen marks, in the same lock order as ack. */
+  private ProgressMomentsResponse unseenMoments(
+      UUID householdId, UUID userId, ZoneId zone, LocalDate weekStart, boolean synced) {
     LevelUp level = levelMoment(householdId, userId, weekStart);
     List<MedalUnlocked> medals = medalMoments(userId, synced);
     OrbUnlocked orb = orbMoment(householdId, userId, weekStart);

@@ -1,5 +1,6 @@
 package com.dirtyduty.app.progress;
 
+import com.dirtyduty.app.config.AfterRelease;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -46,13 +47,20 @@ public class ProgressCompletionListener {
    */
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onCompletionUndone(CompletionUndo.Undone event) {
-    for (java.util.UUID user : event.userIds()) {
-      badgeService.reconcileQuietly(user, event.householdId());
-    }
+    AfterRelease.run(
+        () -> {
+          for (java.util.UUID user : event.userIds()) {
+            badgeService.reconcileQuietly(user, event.householdId());
+          }
+        });
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onChoreCompleted(ChoreCompletedEvent event) {
+    AfterRelease.run(() -> score(event));
+  }
+
+  private void score(ChoreCompletedEvent event) {
     try {
       newTransaction.executeWithoutResult(
           status -> scoringService.scoreCompletion(event.completionId()));

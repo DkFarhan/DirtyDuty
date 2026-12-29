@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.config.AfterRelease;
 import com.dirtyduty.app.ops.OpsSignals;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -371,8 +372,9 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
 
   /**
    * Runs push sends once the caller's transaction has committed (its household, person and row
-   * locks released), or straight away when there is none. A failure is logged, never thrown: the
-   * caller's work is already saved, and the lease turns an unrecorded push into a retry.
+   * locks released, its connection given back), or straight away when there is none. A failure is
+   * logged, never thrown: the caller's work is already saved, and the lease turns an unrecorded
+   * push into a retry.
    */
   private void afterCommit(Runnable work) {
     Runnable guarded =
@@ -389,7 +391,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
           new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-              guarded.run();
+              AfterRelease.run(guarded);
             }
           });
     } else {

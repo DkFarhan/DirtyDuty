@@ -11,6 +11,7 @@ import java.sql.Statement;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
@@ -22,6 +23,8 @@ import org.springframework.jdbc.datasource.DelegatingDataSource;
 public final class StatementCounter implements BeanPostProcessor {
   private static final List<String> STATEMENTS = new CopyOnWriteArrayList<>();
   private static volatile Thread counted;
+  private static volatile int held;
+  private static volatile int mostHeld;
 
   @Override
   public Object postProcessAfterInitialization(Object bean, String name) {
@@ -33,6 +36,13 @@ public final class StatementCounter implements BeanPostProcessor {
   public static void reset() {
     counted = Thread.currentThread();
     STATEMENTS.clear();
+    held = 0;
+    mostHeld = 0;
+  }
+
+  /** The most connections the counted thread had open at the same moment. */
+  public static int mostConnectionsHeld() {
+    return mostHeld;
   }
 
   public static List<String> statements() {
@@ -54,10 +64,19 @@ public final class StatementCounter implements BeanPostProcessor {
     @Override
     public Connection getConnection() throws SQLException {
       Connection target = super.getConnection();
+      boolean own = Thread.currentThread() == counted;
+      if (own) {
+        held++;
+        mostHeld = Math.max(mostHeld, held);
+      }
+      AtomicBoolean open = new AtomicBoolean(own);
       return proxy(
           Connection.class,
           target,
           (method, args, result) -> {
+            if (method.getName().equals("close") && open.compareAndSet(true, false)) {
+              held--;
+            }
             if (result instanceof PreparedStatement statement) {
               return counting(PreparedStatement.class, statement, (String) args[0]);
             }

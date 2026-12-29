@@ -7,6 +7,9 @@ import com.dirtyduty.app.notification.NotificationScheduler;
 import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.BadgeService;
 import com.dirtyduty.app.progress.OccurrenceCredits;
+import com.dirtyduty.app.progress.ProgressMomentsService;
+import com.dirtyduty.app.progress.ProgressStoriesService;
+import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.support.StatementCounter;
 import java.time.Clock;
@@ -14,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +70,8 @@ class PlannedTurnsReadCostIntegrationTest {
   @Autowired private BoardListService boardListService;
   @Autowired private OccurrenceCredits occurrenceCredits;
   @Autowired private UserRepository users;
+  @Autowired private ProgressMomentsService momentsService;
+  @Autowired private ProgressStoriesService storiesService;
   @Autowired private NotificationScheduler notificationScheduler;
   @Autowired private PlatformTransactionManager transactionManager;
   @MockitoBean private WebPushClient webPushClient;
@@ -145,6 +151,9 @@ class PlannedTurnsReadCostIntegrationTest {
             "activity_events",
             "member_away_periods",
             "board_posts",
+            "weekly_results",
+            "household_weeks",
+            "chore_completions",
             "chore_assignment_assignees",
             "chore_assignments")) {
       jdbc.update("DELETE FROM " + table + " WHERE household_id=?", householdId);
@@ -242,6 +251,36 @@ class PlannedTurnsReadCostIntegrationTest {
         .isLessThan(300);
   }
 
+  @Test
+  void noRequestHoldsOneConnectionWhileItWaitsForAnother() {
+    chores(1);
+    occurrenceService.generateHousehold(householdId);
+    UUID turn =
+        jdbc.queryForObject(
+            "SELECT id FROM chore_assignments WHERE household_id=?"
+                + " ORDER BY scheduled_for, id LIMIT 1",
+            UUID.class,
+            householdId);
+    UUID person =
+        jdbc.queryForObject(
+            "SELECT assigned_to_user_id FROM chore_assignments WHERE id=?", UUID.class, turn);
+    Authentication doer = auth(person);
+    // A closed week with a result, so there is a recap to show.
+    LocalDate week = ProgressWeeks.latestClosedWeek(Instant.now(), ZoneId.of("America/Halifax"));
+    closedWeeks(householdId, person, week, 1);
+    StatementCounter.reset();
+    occurrenceService.complete(householdId, turn, null, doer);
+    long scored =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM progress_events WHERE household_id=?", Long.class, householdId);
+    momentsService.moments(householdId, doer);
+    assertThat(storiesService.recap(householdId, doer).recap()).isNotNull();
+    occurrenceService.uncomplete(householdId, turn, doer);
+    // Points and medals follow the commit, each in a transaction of its own, before the answer.
+    assertThat(scored).isPositive();
+    assertThat(StatementCounter.mostConnectionsHeld()).isEqualTo(1);
+  }
+
   /** Rows read by walking through a whole table with every home's history in it. */
   private long rowsScanned(Runnable screen) {
     return counted(
@@ -332,6 +371,31 @@ class PlannedTurnsReadCostIntegrationTest {
     return choreId;
   }
 
+  /** {@code count} closed weeks up to {@code last}, with a result for {@code person} in each. */
+  private void closedWeeks(UUID household, UUID person, LocalDate last, int count) {
+    jdbc.update(
+        """
+            INSERT INTO household_weeks
+                (household_id, week_start, closes_at, due_count, done_count, on_time_count, perfect,
+                 outcome, house_streak_after, active_members)
+            SELECT ?, week, week + INTERVAL '7 days 12 hours', 1, 1, 1, TRUE, 'MET', 0, 1
+            FROM (SELECT CAST(? AS date) - n * 7 AS week FROM generate_series(0, ? - 1) n) weeks
+            """,
+        household,
+        last,
+        count);
+    jdbc.update(
+        """
+            INSERT INTO weekly_results
+                (household_id, user_id, week_start, counted, done, on_time, unfinished, outcome,
+                 points, rank, streak_after, shields_after)
+            SELECT household_id, ?, week_start, 1, 1, 1, 0, 'CLEAN', 10, 1, 0, 0
+            FROM household_weeks WHERE household_id=?
+            """,
+        person,
+        household);
+  }
+
   private void neighborWithALongHistory() {
     UUID choreId = neighbor();
     UUID neighborId = neighbors.getLast();
@@ -346,25 +410,7 @@ class PlannedTurnsReadCostIntegrationTest {
             FROM generate_series(1, 6000) n
             """,
         neighborId, choreId);
-    jdbc.update(
-        """
-            INSERT INTO household_weeks
-                (household_id, week_start, closes_at, due_count, done_count, on_time_count, perfect,
-                 outcome, house_streak_after, active_members)
-            SELECT ?, week, week + INTERVAL '8 days', 1, 1, 1, TRUE, 'MET', 0, 1
-            FROM (SELECT DATE '2026-01-05' - n * 7 AS week FROM generate_series(1, 3000) n) weeks
-            """,
-        neighborId);
-    jdbc.update(
-        """
-            INSERT INTO weekly_results
-                (household_id, user_id, week_start, counted, done, on_time, unfinished, outcome,
-                 points, rank, streak_after, shields_after)
-            SELECT household_id, ?, week_start, 1, 1, 1, 0, 'CLEAN', 10, 1, 0, 0
-            FROM household_weeks WHERE household_id=?
-            """,
-        neighbor,
-        neighborId);
+    closedWeeks(neighborId, neighbor, LocalDate.of(2026, 1, 5), 3000);
     jdbc.update(
         """
             INSERT INTO chore_completions

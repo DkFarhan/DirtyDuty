@@ -1,5 +1,6 @@
 package com.dirtyduty.app.analytics;
 
+import com.dirtyduty.app.config.AfterRelease;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -407,7 +408,7 @@ public class ProductEvents {
           new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-              run(name, work);
+              AfterRelease.run(() -> run(name, work));
             }
           });
     } else {

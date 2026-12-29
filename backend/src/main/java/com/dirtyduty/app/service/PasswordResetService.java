@@ -25,7 +25,6 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -85,7 +84,7 @@ public class PasswordResetService {
     this.readOnly.setReadOnly(true);
   }
 
-  @Transactional
+  /** The limiter counts in transactions of its own, before this one takes a connection. */
   public String request(String submittedEmail, String sourceIp) {
     if (!enabled) return GENERIC_RESPONSE;
     String email = submittedEmail == null ? "" : submittedEmail.trim().toLowerCase(Locale.ROOT);
@@ -94,12 +93,16 @@ public class PasswordResetService {
     if (!ipAllowed || !emailAllowed || email.isBlank()) {
       return GENERIC_RESPONSE;
     }
+    transaction.executeWithoutResult(status -> issueToken(email));
+    return GENERIC_RESPONSE;
+  }
 
+  private void issueToken(String email) {
     User user = userRepository.findByEmailIgnoreCaseForUpdate(email).orElse(null);
     if (user == null
         || user.getAccountStatus() != AccountStatus.ACTIVE
         || (emailVerificationEnabled && user.getEmailVerifiedAt() == null)) {
-      return GENERIC_RESPONSE;
+      return;
     }
 
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
@@ -122,7 +125,6 @@ public class PasswordResetService {
 
     events.publishEvent(
         new PasswordResetEmailRequestedEvent(user.getEmail(), token, ttl, tokenHash(token)));
-    return GENERIC_RESPONSE;
   }
 
   /**
