@@ -911,6 +911,19 @@ public class NotificationScheduler {
     jdbc.update(
         NOTIFICATION_SCOPE_CTE
             + """
+                UPDATE notification_deliveries d SET status='CANCELLED'
+                FROM notifications n
+                WHERE d.notification_id=n.id AND d.status IN ('PENDING', 'FAILED')
+                  AND n.expires_at IS NOT NULL AND n.expires_at<=NOW()
+                  AND n.id IN (
+                      SELECT s.id FROM notification_scope s WHERE %s
+                  )
+                """
+                .formatted(scope.predicate()),
+        scope.args().toArray());
+    jdbc.update(
+        NOTIFICATION_SCOPE_CTE
+            + """
                 UPDATE notification_push_delivery_targets t
                 SET status='CANCELLED', next_attempt_at=NULL, updated_at=NOW()
                 WHERE t.status IN ('PENDING', 'FAILED')
@@ -919,19 +932,6 @@ public class NotificationScheduler {
                       JOIN notifications n ON n.id=s.id
                       WHERE n.expires_at IS NOT NULL AND n.expires_at<=NOW()
                         AND %s
-                  )
-                """
-                .formatted(scope.predicate()),
-        scope.args().toArray());
-    jdbc.update(
-        NOTIFICATION_SCOPE_CTE
-            + """
-                UPDATE notification_deliveries d SET status='CANCELLED'
-                FROM notifications n
-                WHERE d.notification_id=n.id AND d.status IN ('PENDING', 'FAILED')
-                  AND n.expires_at IS NOT NULL AND n.expires_at<=NOW()
-                  AND n.id IN (
-                      SELECT s.id FROM notification_scope s WHERE %s
                   )
                 """
                 .formatted(scope.predicate()),

@@ -2,6 +2,7 @@ package com.dirtyduty.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dirtyduty.app.config.AfterRelease;
 import com.dirtyduty.app.dto.household.AwayPeriodRequest;
 import com.dirtyduty.app.notification.NotificationScheduler;
 import com.dirtyduty.app.notification.WebPushClient;
@@ -36,6 +37,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -345,6 +348,26 @@ class PlannedTurnsReadCostIntegrationTest {
     // Points and medals follow the commit, each in a transaction of its own, before the answer.
     assertThat(scored).isPositive();
     assertThat(StatementCounter.mostConnectionsHeld()).isEqualTo(1);
+  }
+
+  @Test
+  void aFailureAfterACommitStopsNeitherTheCallerNorTheOtherWork() {
+    List<String> done = new ArrayList<>();
+    new TransactionTemplate(transactionManager)
+        .executeWithoutResult(
+            status ->
+                TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                      @Override
+                      public void afterCommit() {
+                        AfterRelease.run(
+                            () -> {
+                              throw new IllegalStateException("planned failure");
+                            });
+                        AfterRelease.run(() -> done.add("other work"));
+                      }
+                    }));
+    assertThat(done).containsExactly("other work");
   }
 
   /** Rows read by walking through a whole table with every home's history in it. */

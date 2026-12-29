@@ -66,4 +66,30 @@ class NotificationJobsTest {
     }
     verify(notifications, never()).cleanupOldNotifications();
   }
+
+  @Test
+  void stoppingInterruptsAPassAndNeverWaitsForTheNextCleanup() throws Exception {
+    NotificationScheduler notifications = mock(NotificationScheduler.class);
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch interrupted = new CountDownLatch(1);
+    doAnswer(
+            call -> {
+              started.countDown();
+              try {
+                Thread.sleep(60_000);
+              } catch (InterruptedException stop) {
+                interrupted.countDown();
+              }
+              return null;
+            })
+        .when(notifications)
+        .run();
+    NotificationJobs jobs = new NotificationJobs(notifications, "60000", "0", "0 10 3 1 1 *");
+    jobs.start();
+    assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+    long before = System.nanoTime();
+    jobs.stop();
+    assertThat(interrupted.await(1, TimeUnit.SECONDS)).isTrue();
+    assertThat(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - before)).isLessThan(4);
+  }
 }

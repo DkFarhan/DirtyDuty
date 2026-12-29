@@ -321,6 +321,13 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
     }
     records.executeWithoutResult(
         status -> {
+          // The delivery before its targets, as everything that cancels them does: the other way
+          // round, a push result and a cancel at the same moment would wait for each other.
+          jdbc.query(
+              "SELECT 1 FROM notification_deliveries WHERE notification_id=? AND channel='WEB_PUSH'"
+                  + " FOR UPDATE",
+              rs -> {},
+              notificationId);
           for (TargetResult result : results) {
             if (result.status() == null) {
               jdbc.update(

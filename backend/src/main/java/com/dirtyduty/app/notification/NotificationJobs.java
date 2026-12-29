@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 class NotificationJobs implements SmartLifecycle {
   static final String THREAD_PREFIX = "notifications-";
 
-  /** How long a shutdown waits for a pass that is under way. */
+  /** How long a shutdown waits for a pass to end once it is interrupted. */
   private static final int STOP_WAIT_SECONDS = 5;
 
   private final NotificationScheduler notifications;
@@ -50,7 +50,6 @@ class NotificationJobs implements SmartLifecycle {
     scheduler.setThreadNamePrefix(THREAD_PREFIX);
     // Never keeps the process alive past the wait below.
     scheduler.setDaemon(true);
-    scheduler.setWaitForTasksToCompleteOnShutdown(true);
     scheduler.setAwaitTerminationSeconds(STOP_WAIT_SECONDS);
     scheduler.initialize();
     scheduler.scheduleWithFixedDelay(notifications::run, Instant.now().plus(initialDelay), delay);

@@ -1012,22 +1012,22 @@ public class ChoreService {
     String timed = "('CHORE_DUE_SOON','CHORE_DUE_NOW','CHORE_OVERDUE')";
     jdbc.update(
         """
+            UPDATE notification_deliveries d SET status='CANCELLED'
+            FROM notifications n
+            WHERE d.notification_id=n.id AND n.status='PENDING'
+              AND n.reference_type='CHORE_ASSIGNMENT' AND n.type IN %s
+              AND n.reference_id IN (%s) AND d.status IN ('PENDING','FAILED')
+            """
+            .formatted(timed, open),
+        choreId);
+    jdbc.update(
+        """
             UPDATE notification_push_delivery_targets t
             SET status='CANCELLED', next_attempt_at=NULL, updated_at=NOW()
             FROM notifications n
             WHERE t.notification_id=n.id AND n.status='PENDING'
               AND n.reference_type='CHORE_ASSIGNMENT' AND n.type IN %s
               AND n.reference_id IN (%s) AND t.status IN ('PENDING','FAILED')
-            """
-            .formatted(timed, open),
-        choreId);
-    jdbc.update(
-        """
-            UPDATE notification_deliveries d SET status='CANCELLED'
-            FROM notifications n
-            WHERE d.notification_id=n.id AND n.status='PENDING'
-              AND n.reference_type='CHORE_ASSIGNMENT' AND n.type IN %s
-              AND n.reference_id IN (%s) AND d.status IN ('PENDING','FAILED')
             """
             .formatted(timed, open),
         choreId);

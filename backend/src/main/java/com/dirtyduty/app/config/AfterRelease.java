@@ -3,6 +3,8 @@ package com.dirtyduty.app.config;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.transaction.autoconfigure.TransactionManagerCustomizers;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Configuration
 public class AfterRelease {
+  private static final Logger log = LoggerFactory.getLogger(AfterRelease.class);
   private static final ThreadLocal<List<Runnable>> WAITING = new ThreadLocal<>();
 
   /**
@@ -60,7 +63,16 @@ public class AfterRelease {
       List<Runnable> waiting = WAITING.get();
       if (waiting != null) {
         WAITING.remove();
-        waiting.forEach(Runnable::run);
+        waiting.forEach(ReleasingTransactionManager::runSafely);
+      }
+    }
+
+    /** The work before it is committed and an outer transaction may be waiting to go on. */
+    private static void runSafely(Runnable work) {
+      try {
+        work.run();
+      } catch (Throwable failure) {
+        log.error("Work after a commit failed.", failure);
       }
     }
   }
