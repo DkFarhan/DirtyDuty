@@ -18,10 +18,10 @@ import org.springframework.stereotype.Component;
  * and 1st-of-the-month noon are caught soon after, whatever its time zone) and once after startup.
  * The first runs close each household's history. At most {@code max-weeks} household weeks and
  * {@code max-months} household months per run so a large backfill is spread over runs and doesn't
- * hold up reminders on the shared scheduler thread. One session advisory lock covers both, so two
- * instances never run them at once and a month never closes while its last week is closing. After
- * the lock, the same run sends Progress's opt-in pushes (the Monday recap, Saturday's streak at
- * risk: {@link ProgressPushService}).
+ * hold up the other jobs on the shared scheduler thread. One session advisory lock covers both, so
+ * two instances never run them at once and a month never closes while its last week is closing.
+ * After the lock, the same run sends Progress's opt-in pushes (the Monday recap, Saturday's streak
+ * at risk: {@link ProgressPushService}).
  */
 @Component
 public class WeekCloseScheduler {

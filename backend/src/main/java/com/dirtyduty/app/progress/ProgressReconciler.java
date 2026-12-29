@@ -33,8 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * that keeps failing can't stall the rest; it is retried on the next run. Each batch commits per
  * household (one short transaction each, household row locked first), so a large backfill never
  * holds locks across households or blocks a household delete for long. A pass stops after {@code
- * max-batches} batches so the backfill doesn't hold up reminders on the shared scheduler thread;
- * the next hourly run continues. A session advisory lock keeps two instances from running at once.
+ * max-batches} batches so the backfill doesn't hold up the other jobs on the shared scheduler
+ * thread; the next hourly run continues. A session advisory lock keeps two instances from running
+ * at once.
  */
 @Component
 public class ProgressReconciler {

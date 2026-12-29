@@ -27,7 +27,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -139,9 +138,6 @@ public class NotificationScheduler {
    * releases its locks, and only then is the push sent, its results recorded in a separate short
    * transaction (WebPushNotificationProvider). A slow push service never holds a household lock.
    */
-  @Scheduled(
-      fixedDelayString = "${app.notifications.scheduler-delay:60000}",
-      initialDelayString = "${app.notifications.scheduler-initial-delay:0}")
   public void run() {
     OpsSignals.shared().track(OpsSignals.Job.NOTIFICATIONS, this::runOnce);
   }
@@ -1286,7 +1282,6 @@ public class NotificationScheduler {
     return reusable.size() + 1;
   }
 
-  @Scheduled(cron = "${app.notifications.retention-cron:0 10 3 * * *}")
   public void cleanupOldNotifications() {
     // In transactions of its own making, so a failing commit counts as a failed job too.
     OpsSignals.shared()

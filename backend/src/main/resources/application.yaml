@@ -81,7 +81,7 @@ app:
       cron: ${PROGRESS_RECONCILE_CRON:0 23 * * * *}
       # Delay in milliseconds before the one-off run after startup.
       startup-delay: ${PROGRESS_RECONCILE_STARTUP_DELAY:60000}
-      # Batches of 500 per pass; it shares the scheduler thread with reminders, so a large
+      # Batches of 500 per pass; it shares the scheduler thread with other jobs, so a large
       # backfill is spread over several hourly runs instead of one long one.
       max-batches: ${PROGRESS_RECONCILE_MAX_BATCHES:20}
     week-close:
