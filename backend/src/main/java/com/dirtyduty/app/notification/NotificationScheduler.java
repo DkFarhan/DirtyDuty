@@ -11,9 +11,11 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -79,6 +81,7 @@ public class NotificationScheduler {
   private final ThanksPushService thanksPush;
   private final ProgressPushService progressPushes;
   private final NotificationRetention notificationRetention;
+  private final PushSender pushSender;
 
   /** Unlocked reads (finding work, planning reminders). */
   private final TransactionTemplate reads;
@@ -102,6 +105,7 @@ public class NotificationScheduler {
       ThanksPushService thanksPush,
       ProgressPushService progressPushes,
       NotificationRetention notificationRetention,
+      PushSender pushSender,
       PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
     this.eventService = eventService;
@@ -118,6 +122,7 @@ public class NotificationScheduler {
     this.thanksPush = thanksPush;
     this.progressPushes = progressPushes;
     this.notificationRetention = notificationRetention;
+    this.pushSender = pushSender;
     this.reads = new TransactionTemplate(transactionManager);
     this.reads.setReadOnly(true);
     this.writes = new TransactionTemplate(transactionManager);
@@ -137,9 +142,12 @@ public class NotificationScheduler {
    * short lease) and writes the notification and delivery rows, the transaction commits and
    * releases its locks, and only then is the push sent, its results recorded in a separate short
    * transaction (WebPushNotificationProvider). A slow push service never holds a household lock.
+   * Several pushes are on their way at once ({@link PushSender}); this thread records them all, and
+   * writes for a person only once their earlier pushes are recorded.
    */
   public void run() {
-    OpsSignals.shared().track(OpsSignals.Job.NOTIFICATIONS, this::runOnce);
+    OpsSignals.shared()
+        .track(OpsSignals.Job.NOTIFICATIONS, () -> pushSender.sideBySide(this::runOnce));
   }
 
   private void runOnce() {
@@ -167,7 +175,10 @@ public class NotificationScheduler {
     Map<String, List<ReminderSchedulePlanner.ReminderRule>> rulesByMode = new HashMap<>();
     long longestLock = 0;
     int written = 0;
-    for (UUID householdId : householdIds) {
+    Deque<UUID> households = new ArrayDeque<>(householdIds);
+    Set<UUID> putOff = new HashSet<>();
+    while (!households.isEmpty() && !Thread.currentThread().isInterrupted()) {
+      UUID householdId = households.remove();
       try {
         List<ReminderCandidate> plan =
             missingReminders.contains(householdId)
@@ -177,6 +188,15 @@ public class NotificationScheduler {
         if (plan.isEmpty() && scope.isEmpty()) {
           continue;
         }
+        Set<UUID> recipients = new HashSet<>();
+        scope.forEach(notification -> recipients.add(notification.recipientId()));
+        plan.forEach(candidate -> recipients.add(candidate.recipientId()));
+        // Someone here has a push on its way for another household: the others go first.
+        if (pushSender.isBusy(recipients) && putOff.add(householdId)) {
+          households.add(householdId);
+          continue;
+        }
+        pushSender.settle(recipients);
         long lockStarted = System.nanoTime();
         writes.executeWithoutResult(status -> processHousehold(householdId, plan, scope));
         longestLock = Math.max(longestLock, millisSince(lockStarted));
@@ -187,8 +207,16 @@ public class NotificationScheduler {
       }
     }
     List<UUID> people = reads.execute(status -> peopleWithAccountLevelWork(live));
-    for (UUID userId : people) {
+    Deque<UUID> peopleLeft = new ArrayDeque<>(people);
+    putOff.clear();
+    while (!peopleLeft.isEmpty() && !Thread.currentThread().isInterrupted()) {
+      UUID userId = peopleLeft.remove();
       try {
+        if (pushSender.isBusy(List.of(userId)) && putOff.add(userId)) {
+          peopleLeft.add(userId);
+          continue;
+        }
+        pushSender.settle(List.of(userId));
         List<UUID> accountLevel = live.accountLevelByUser().getOrDefault(userId, List.of());
         long lockStarted = System.nanoTime();
         writes.executeWithoutResult(status -> processPerson(userId, accountLevel));
@@ -1294,10 +1322,17 @@ public class NotificationScheduler {
   }
 
   private void boardCleanUp() {
+    // All the households of both, locked once and in the usual order: a second round of locks could
+    // wait for someone who waits for the first.
+    List<UUID> posts = boardPostService.retentionHouseholds();
+    List<UUID> lists = boardListService.retentionHouseholds();
+    Set<UUID> either = new HashSet<>(posts);
+    either.addAll(lists);
+    List<UUID> locked = membershipExitCleanupService.lockExistingHouseholds(either);
     // Board posts move to Past when their time is up and are deleted 30 days later.
-    boardPostService.runRetention();
+    boardPostService.runRetention(locked.stream().filter(Set.copyOf(posts)::contains).toList());
     // List items go a day after they're bought; Today flags clear when the day ends.
-    boardListService.runRetention();
+    boardListService.runRetention(locked.stream().filter(Set.copyOf(lists)::contains).toList());
   }
 
   private record Assignment(

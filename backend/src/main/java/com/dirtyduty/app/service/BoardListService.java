@@ -32,6 +32,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,7 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>"Need it today" is the only list action that notifies: one push to every other member, at most
  * one per list per {@link #TODAY_PUSH_WINDOW}. Flags set inside the window wait (in-app only) and
  * are carried by the next push. A flag is for one household day and stops counting when the day
- * ends; bought items show under "bought today" for the rest of that day. {@link #runRetention()}
+ * ends; bought items show under "bought today" for the rest of that day. {@link #runRetention}
  * clears stale flags and deletes items bought more than {@link #BOUGHT_RETENTION} ago.
  *
  * <p>Lock order: the household row (FOR UPDATE for writes, FOR SHARE for reads), then the list row,
@@ -541,30 +542,14 @@ public class BoardListService {
   /**
    * Nightly: deletes items bought more than {@link #BOUGHT_RETENTION} ago, clears Today flags whose
    * household day has ended, and keeps the most recent {@value #KEPT_NAMES_PER_HOUSEHOLD} names per
-   * household. Households are locked in id order first, like every other household writer.
+   * household. For the {@link #retentionHouseholds()} the caller has locked.
    */
   @Transactional
-  public int runRetention() {
+  public int runRetention(Collection<UUID> lockedHouseholds) {
     OffsetDateTime now = now();
     OffsetDateTime purgeBefore = now.minus(BOUGHT_RETENTION);
-    List<UUID> householdIds =
-        jdbc.query(
-            """
-                SELECT DISTINCT i.household_id FROM board_list_items i
-                JOIN households h ON h.id=i.household_id
-                WHERE i.bought_at < ?
-                   OR i.needed_today_on < (?::timestamptz AT TIME ZONE h.timezone)::date
-                UNION
-                SELECT household_id FROM board_list_item_names
-                GROUP BY household_id HAVING COUNT(*) > ?
-                ORDER BY 1
-                """,
-            (rs, row) -> rs.getObject(1, UUID.class),
-            purgeBefore,
-            now,
-            KEPT_NAMES_PER_HOUSEHOLD);
     int purged = 0;
-    for (UUID householdId : membershipLocks.lockExistingHouseholds(householdIds)) {
+    for (UUID householdId : lockedHouseholds) {
       purged +=
           jdbc.update(
               "DELETE FROM board_list_items WHERE household_id=? AND bought_at < ?",
@@ -592,6 +577,27 @@ public class BoardListService {
           KEPT_NAMES_PER_HOUSEHOLD);
     }
     return purged;
+  }
+
+  /** The households {@link #runRetention} has work in. */
+  @Transactional(readOnly = true)
+  public List<UUID> retentionHouseholds() {
+    OffsetDateTime now = now();
+    return jdbc.query(
+        """
+                SELECT DISTINCT i.household_id FROM board_list_items i
+                JOIN households h ON h.id=i.household_id
+                WHERE i.bought_at < ?
+                   OR i.needed_today_on < (?::timestamptz AT TIME ZONE h.timezone)::date
+                UNION
+                SELECT household_id FROM board_list_item_names
+                GROUP BY household_id HAVING COUNT(*) > ?
+                ORDER BY 1
+                """,
+        (rs, row) -> rs.getObject(1, UUID.class),
+        now.minus(BOUGHT_RETENTION),
+        now,
+        KEPT_NAMES_PER_HOUSEHOLD);
   }
 
   // ---- Needed today push -----------------------------------------------------------------------

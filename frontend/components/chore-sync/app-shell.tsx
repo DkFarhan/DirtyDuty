@@ -16,50 +16,54 @@ import {
 } from "@/lib/data-sync/data-sync-context"
 import { notificationApi } from "@/lib/notifications/api"
 import { getHouseholdRedirect, mayOpen } from "@/lib/household/routing"
-import { LoginScreen } from "./screens/login-screen"
-import { RegisterScreen } from "./screens/register-screen"
-import { WelcomeScreen } from "./screens/welcome-screen"
-import { CreateHouseholdScreen } from "./screens/create-household-screen"
-import { JoinHouseholdScreen } from "./screens/join-household-screen"
-import { JoinLinkScreen } from "./screens/join-link-screen"
 import { WelcomeToast } from "./welcome-toast"
 import { JoinLinkProvider, useJoinLink } from "@/lib/household/join-link-context"
 import { DashboardScreen } from "./screens/dashboard-screen"
-import { MyChoresScreen } from "./screens/my-chores-screen"
-import { HouseholdScreen } from "./screens/household-screen"
-import { ActivityScreen } from "./screens/activity-screen"
-import { ChoreHistoryScreen } from "./screens/chore-history-screen"
-import { AdminScreen } from "./screens/admin-screen"
-import { ChoreFormScreen } from "./screens/chore-form-screen"
-import { ProfileScreen } from "./screens/profile-screen"
-import { HouseholdSettingsScreen } from "./screens/household-settings-screen"
-import { NotificationsScreen } from "./screens/notifications-screen"
-import { NotificationPreferencesScreen } from "./screens/notification-preferences-screen"
-import { EditProfileScreen } from "./screens/edit-profile-screen"
-import { PrivacySecurityScreen } from "./screens/privacy-security-screen"
-import { HelpSupportScreen } from "./screens/help-support-screen"
-import { ForgotPasswordScreen } from "./screens/forgot-password-screen"
-import { ResetPasswordScreen } from "./screens/reset-password-screen"
-import { LegalAcceptanceScreen } from "./screens/legal-acceptance-screen"
-import { AppearanceScreen } from "./screens/appearance-screen"
-import { InsightsScreen } from "./screens/insights-screen"
-import { EmailVerificationScreen } from "./screens/email-verification-screen"
-import { DisplayNamePersonalizationScreen } from "./screens/display-name-personalization-screen"
+import {
+  ActivityScreen,
+  AdminScreen,
+  AppearanceScreen,
+  AwayModeScreen,
+  BoardPastScreen,
+  BoardPostFormScreen,
+  BoardPostScreen,
+  BoardScreen,
+  CalendarScreen,
+  ChoreFormScreen,
+  ChoreHistoryScreen,
+  CreateHouseholdScreen,
+  DisplayNamePersonalizationScreen,
+  EditProfileScreen,
+  EmailVerificationScreen,
+  ForgotPasswordScreen,
+  HallOfFameScreen,
+  HelpSupportScreen,
+  HouseholdScreen,
+  HouseholdSettingsScreen,
+  InsightsScreen,
+  JoinHouseholdScreen,
+  JoinLinkScreen,
+  LegalAcceptanceScreen,
+  LoginScreen,
+  MyChoresScreen,
+  NotificationPreferencesScreen,
+  NotificationsScreen,
+  PrivacySecurityScreen,
+  ProfileScreen,
+  ProgressScreen,
+  RegisterScreen,
+  ResetPasswordScreen,
+  TrophyCaseScreen,
+  WelcomeScreen,
+} from "./screen-files"
+import type { LazyScreen } from "./lazy-screen"
+import { ScreenSlot } from "./screen-slot"
 import { AppLaunchGate } from "./launch-experience"
 import { AppShellError, AppShellLoading } from "./app-shell-status"
 import styles from "./app-shell.module.css"
 import profileStyles from "./screens/profile-screen-view.module.css"
 import { PushSubscriptionHealthProvider } from "@/lib/notifications/push-health"
 import { BoardUnseenProvider } from "./board/board-unseen-provider"
-import { BoardScreen } from "./screens/board-screen"
-import { BoardPostScreen } from "./screens/board-post-screen"
-import { BoardPostFormScreen } from "./screens/board-post-form-screen"
-import { BoardPastScreen } from "./screens/board-past-screen"
-import { AwayModeScreen } from "./screens/away-mode-screen"
-import { CalendarScreen } from "./screens/calendar-screen"
-import { ProgressScreen } from "./screens/progress-screen"
-import { HallOfFameScreen } from "./screens/hall-of-fame-screen"
-import { TrophyCaseScreen } from "./screens/trophy-case-screen"
 import { ProgressMomentsProvider } from "@/lib/progress/moments-context"
 import { rememberTappedAlert, takeTappedAlert } from "@/lib/notifications/tapped-alert"
 import { ProgressProvider } from "@/lib/progress/progress-context"
@@ -85,7 +89,31 @@ const screenTargets = new Map<string, Screen>([
   ["help-support", "help-support"],
 ])
 
-function ScreenRouter() {
+/** Screens a start can open on besides Home (an address, a reload, a tapped alert). */
+const startScreens: Partial<Record<Screen, LazyScreen<never>>> = {
+  login: LoginScreen,
+  register: RegisterScreen,
+  "forgot-password": ForgotPasswordScreen,
+  "reset-password": ResetPasswordScreen,
+  "join-link": JoinLinkScreen,
+  "my-chores": MyChoresScreen,
+  board: BoardScreen,
+  household: HouseholdScreen,
+  progress: ProgressScreen,
+  notifications: NotificationsScreen,
+}
+
+/** The file this start will need, fetched beside the sign-in check instead of after it. */
+function startScreen(screen: Screen) {
+  const asked = new URLSearchParams(window.location.search).get("screen")
+  const target = (asked && screenTargets.get(asked)) || screen
+  // "/" starts on sign-in too, on the way Home.
+  if (target === "login" && window.location.pathname !== "/login") return undefined
+  return startScreens[target]
+}
+
+/** The screen to show now. Which one is decided at once; {@link ScreenSlot} waits for its file. */
+function useCurrentScreen(): React.ReactElement {
   const {
     screen,
     adminTab,
@@ -112,17 +140,27 @@ function ScreenRouter() {
   const { pending: pendingLink } = useJoinLink()
   const { invalidate: refreshNotificationCounts } = useDataSync(notificationResource)
 
+  useEffect(() => {
+    // If this fails, the screen's own turn tries again and says so.
+    if (isLoading)
+      startScreen(screen)
+        ?.load()
+        .catch(() => undefined)
+  }, [isLoading, screen])
+
   // Before the query navigation below: the store tags every history entry with the signed-in
   // user, and an entry written before it knows them could not be restored by Back (effects run
   // in declaration order).
   useEffect(() => {
     if (user) {
-      setCurrentUser({
+      const returned = setCurrentUser({
         id: user.userId,
         name: user.displayName,
         avatar: user.displayName.slice(0, 1).toUpperCase(),
         isAdmin: false,
       })
+      // The guard below still sees the screen before it; it checks this one next time.
+      if (returned) skipNextRouteGuard.current = true
     }
   }, [setCurrentUser, user])
 
@@ -384,6 +422,10 @@ function ScreenRouter() {
     default:
       return <LoginScreen />
   }
+}
+
+function ScreenRouter() {
+  return <ScreenSlot>{useCurrentScreen()}</ScreenSlot>
 }
 
 function useHouseholdRefreshNoticeVisible() {

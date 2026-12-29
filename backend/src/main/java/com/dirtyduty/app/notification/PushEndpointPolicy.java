@@ -41,6 +41,16 @@ public final class PushEndpointPolicy {
     return allowedHost(endpoint) != null;
   }
 
+  /**
+   * The push service behind an endpoint: its host, or the suffix that a service's many hosts share.
+   * All that aren't allowed are one, unnamed.
+   */
+  static String serviceOf(String endpoint) {
+    String host = allowedHost(endpoint);
+    if (host == null) return "";
+    return HOST_SUFFIXES.stream().filter(host::endsWith).findFirst().orElse(host);
+  }
+
   /** Allowed URL whose host resolves only to public addresses. */
   public static boolean allowsDelivery(String endpoint, Resolver resolver) {
     String host = allowedHost(endpoint);

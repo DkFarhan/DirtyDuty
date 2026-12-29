@@ -11,7 +11,7 @@ import {
   timeAgo,
   type JobReminderView,
 } from "@/lib/household/household-jobs"
-import { isNeedsDoingDue, isNeedsDoingLate, isPastDeadline } from "@/lib/household/needs-doing"
+import { isNeedsDoingDue, isPastDeadline } from "@/lib/household/needs-doing"
 import type { RequestItemView } from "@/lib/household/requests"
 import type { ThanksSummary } from "@/lib/progress/thanks"
 import { assignmentDate, assignmentTime } from "../chore-card"
@@ -95,7 +95,7 @@ export interface HomeHouseRow {
   whoLine: string
   /** "needs": a job asked for with "Needs doing" (F53), amber until its deadline. */
   state: "due" | "overdue" | "needs" | "done"
-  /** "7:00 PM", "Overdue 2h", "Waiting 2d"; empty for done rows (the Thank pill goes there). */
+  /** "7:00 PM", "Overdue 2h"; empty for done rows (the Thank pill goes there). */
   meta: string
   thanks: ThanksSummary | null
   thanksDetail: string
@@ -505,16 +505,14 @@ function jobWaiting(assignment: AssignmentDTO, now: number) {
 }
 
 /**
- * The jobs list's right side: "Overdue 1h" once the time "Needs doing" gave has passed, "Asked 1h"
- * when someone asked, how long it has waited once past its
- * backstop, else "When needed".
+ * The jobs list's right side: "Overdue 1h" once it's late, whoever asked and whenever, "Asked 1h"
+ * when someone asked in time, else "When needed".
  */
 function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow {
   const { viewerId, now } = input
   const turn = jobTurn(assignment)
   const yourTurn = turn?.userId === viewerId
   const flag = assignment.flag ?? null
-  const since = flag?.at ?? assignment.lastDone?.at ?? null
   const overdue = isPastDeadline(assignment, now)
   return {
     id: assignment.id,
@@ -527,15 +525,13 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
         ? "Your turn"
         : `${firstName(turn.displayName)}'s turn`,
     state: isNeedsDoingDue(assignment, now) ? "needs" : overdue ? "overdue" : "due",
-    meta: isNeedsDoingLate(assignment, now)
-      ? `Overdue ${shortSince(assignment.dueAt!, now)}`
+    meta: overdue
+      ? assignment.dueAt
+        ? `Overdue ${shortSince(assignment.dueAt, now)}`
+        : "Overdue"
       : flag
         ? `Asked ${shortSince(flag.at, now)}`
-        : !overdue
-          ? "When needed"
-          : since
-            ? `Waiting ${shortSince(since, now)}`
-            : "Waiting",
+        : "When needed",
     thanks: null,
     thanksDetail: assignment.title,
     canUndo: false,

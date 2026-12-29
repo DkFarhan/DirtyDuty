@@ -18,6 +18,7 @@ class NotificationJobsTest {
   void passesRunOnTheirOwnThreadAndNeverTwoAtOnce() throws Exception {
     NotificationScheduler notifications = mock(NotificationScheduler.class);
     CountDownLatch passes = new CountDownLatch(5);
+    CountDownLatch cleanups = new CountDownLatch(1);
     AtomicInteger running = new AtomicInteger();
     AtomicInteger most = new AtomicInteger();
     AtomicReference<String> thread = new AtomicReference<>();
@@ -38,6 +39,7 @@ class NotificationJobsTest {
               most.accumulateAndGet(running.incrementAndGet(), Math::max);
               Thread.sleep(5);
               running.decrementAndGet();
+              cleanups.countDown();
               return null;
             })
         .when(notifications)
@@ -46,6 +48,7 @@ class NotificationJobsTest {
     jobs.start();
     try {
       assertThat(passes.await(10, TimeUnit.SECONDS)).isTrue();
+      assertThat(cleanups.await(10, TimeUnit.SECONDS)).isTrue();
     } finally {
       jobs.stop();
     }

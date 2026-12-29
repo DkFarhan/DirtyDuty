@@ -1,9 +1,11 @@
-"""Runs the production Caddyfile in front of an echo server and checks what the backend is told.
+"""Runs the production Caddyfile in front of an echo server and checks what the backend is told and
+which answers are compressed.
 
 Needs Caddy: CADDY_TEST_IMAGE (a Docker image, on Linux, as in CI) or CADDY_TEST_BINARY (a local
 caddy). Skipped when neither is set. Only host names, ports, TLS and the trusted range are adapted.
 """
 
+import gzip
 import http.client
 import json
 import os
@@ -32,7 +34,10 @@ class Echo(BaseHTTPRequestHandler):
     def do_GET(self):
         body = json.dumps([[name.lower(), value] for name, value in self.headers.items()]).encode()
         self.send_response(200)
+        self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "public, max-age=14400")
+        self.send_header("Set-Cookie", "first=1; Path=/; HttpOnly")
+        self.send_header("Set-Cookie", "second=2; Path=/; HttpOnly")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -181,12 +186,48 @@ class ClientAddressChecks:
                         "X-Forwarded-Proto": "http",
                         "X-Forwarded-Host": "evil.example",
                         "Forwarded": f"for={FAKE};host=evil.example;proto=http",
+                        "X-Forwarded-Port": "81",
+                        "X-Forwarded-Prefix": "/evil",
+                        "X-Forwarded-Ssl": "off",
                     },
                 )
                 self.assertEqual(seen["x-forwarded-for"], [visitor])
                 self.assertEqual(seen["x-forwarded-proto"], ["https"])
                 self.assertEqual(seen["x-forwarded-host"], ["dirtyduty.app"])
-                self.assertNotIn("forwarded", seen)
+                for name in ("forwarded", "x-forwarded-port", "x-forwarded-prefix",
+                             "x-forwarded-ssl"):
+                    self.assertNotIn(name, seen)
+
+    def test_api_answers_are_compressed(self):
+        # Long enough to be worth compressing.
+        long = {"X-Long": "word " * 400}
+        for path in ("/api/households/1/dashboard", "/api/households", "/api/notifications/page",
+                     "/api/households/1/members"):
+            with self.subTest(path=path):
+                plain, body = self.get(self.direct, path, long)
+                self.assertIsNone(plain.headers["Content-Encoding"])
+                packed, small = self.get(self.direct, path, {"Accept-Encoding": "gzip", **long})
+                self.assertEqual(packed.headers["Content-Encoding"], "gzip")
+                self.assertLess(len(small), len(body))
+                self.assertIn(b"word word", gzip.decompress(small))
+                self.assertIn("Accept-Encoding", packed.headers["Vary"])
+                # Everything else stays as it is.
+                changed = {"content-encoding", "content-length", "vary", "date"}
+                self.assertEqual(*(
+                    sorted((name.lower(), value) for name, value in answer.headers.items()
+                           if name.lower() not in changed)
+                    for answer in (plain, packed)
+                ))
+
+    def test_secrets_and_pages_are_not_compressed(self):
+        long = {"Accept-Encoding": "zstd, gzip", "X-Long": "word " * 400}
+        for path in ("/api/auth/me", "/api/auth/csrf", "/api/household-links/preview",
+                     "/api/households/1/invite-link", "/api/households/1/invite-link/reset",
+                     "/api/notifications/push/public-key", "/api/notifications/push-subscriptions",
+                     "/api/notifications/push-subscriptions/confirm", "/", "/service-worker.js"):
+            with self.subTest(path=path):
+                answer, _ = self.get(self.direct, path, long)
+                self.assertIsNone(answer.headers["Content-Encoding"])
 
     def test_the_rest_is_the_same_with_and_without_the_proxy(self):
         for address in (self.direct, self.proxy):

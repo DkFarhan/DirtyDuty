@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -40,6 +39,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
   private final JdbcTemplate jdbc;
   private final NotificationCooldownService cooldownService;
   private final WebPushClient webPushClient;
+  private final PushSender pushSender;
   private final QuietHoursService quietHours;
   private final ObjectMapper objectMapper;
   private final String publicKey;
@@ -51,6 +51,9 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
 
   private static final java.time.Duration SEND_LEASE_DURATION = java.time.Duration.ofMinutes(10);
 
+  /** A grouped morning push that keeps going back unsent is dropped after this long. */
+  private static final java.time.Duration DIGEST_RETRY_FOR = java.time.Duration.ofHours(2);
+
   /** Records send results in a short transaction of their own, after the caller's has ended. */
   private final TransactionTemplate records;
 
@@ -58,6 +61,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
       JdbcTemplate jdbc,
       NotificationCooldownService cooldownService,
       WebPushClient webPushClient,
+      PushSender pushSender,
       QuietHoursService quietHours,
       @Value("${app.notifications.web-push.public-key:}") String publicKey,
       @Value("${app.notifications.web-push.private-key:}") String privateKey,
@@ -66,6 +70,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
     this.jdbc = jdbc;
     this.cooldownService = cooldownService;
     this.webPushClient = webPushClient;
+    this.pushSender = pushSender;
     this.quietHours = quietHours;
     this.objectMapper = new ObjectMapper();
     this.publicKey = publicKey;
@@ -267,58 +272,75 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
       afterCommit(
           () ->
               sendAndRecord(
+                  deliveryState.recipientUserId(),
                   notificationId,
                   subscriptions,
                   serialize(currentWording(assigned, notificationId), notificationId)));
       return;
     }
-    afterCommit(() -> sendAndRecord(notificationId, subscriptions, payload));
+    afterCommit(
+        () ->
+            sendAndRecord(deliveryState.recipientUserId(), notificationId, subscriptions, payload));
   }
 
   /**
    * Sends a claimed push to its subscriptions with no transaction (and so no lock) open, then
-   * records every result in one short transaction of its own.
+   * records every result in one short transaction of its own ({@link PushSender}: in the
+   * notification job's pass, once they are all back).
    */
   private void sendAndRecord(
-      UUID notificationId, List<Subscription> subscriptions, String payload) {
-    List<TargetResult> results = new ArrayList<>();
-    for (Subscription subscription : subscriptions) {
-      if (Thread.currentThread().isInterrupted()) {
-        results.add(TargetResult.released(subscription.id()));
-        continue;
+      UUID recipientUserId, UUID notificationId, List<Subscription> subscriptions, String payload) {
+    pushSender.send(
+        recipientUserId,
+        sends(subscriptions, payload),
+        results -> recordResults(notificationId, results));
+  }
+
+  private List<PushSender.Send> sends(List<Subscription> subscriptions, String payload) {
+    return subscriptions.stream()
+        .map(
+            subscription ->
+                new PushSender.Send(
+                    subscription.id(),
+                    PushEndpointPolicy.serviceOf(subscription.endpoint()),
+                    () -> attempt(subscription, payload)))
+        .toList();
+  }
+
+  /** One send, and how it went. It may run beside others: no database here. */
+  private PushResult attempt(Subscription subscription, String payload) {
+    try {
+      int status = send(subscription, payload);
+      if (status >= 200 && status < 300) {
+        OpsSignals.shared().count(OpsSignals.Event.PUSH_SENT);
+        return PushResult.sent(subscription.id());
       }
-      try {
-        int status = send(subscription, payload);
-        if (status >= 200 && status < 300) {
-          results.add(new TargetResult(subscription.id(), "SENT", null, true, false));
-          OpsSignals.shared().count(OpsSignals.Event.PUSH_SENT);
-        } else if (status == 404 || status == 410) {
-          results.add(new TargetResult(subscription.id(), "CANCELLED", "GONE", false, true));
-        } else {
-          results.add(
-              new TargetResult(subscription.id(), "FAILED", "PROVIDER_REJECTED", false, false));
-          logger.warn("Web Push target delivery was rejected (HTTP {}).", status);
-          OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
-        }
-      } catch (IOException
-          | GeneralSecurityException
-          | JoseException
-          | ExecutionException exception) {
-        results.add(new TargetResult(subscription.id(), "FAILED", "PROVIDER_ERROR", false, false));
-        logger.warn("Web Push target delivery failed (provider error).");
-        OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
-      } catch (InterruptedException exception) {
-        Thread.currentThread().interrupt();
-        results.add(new TargetResult(subscription.id(), "FAILED", "INTERRUPTED", false, false));
-        logger.warn("Web Push target delivery was interrupted.");
-      } catch (IllegalArgumentException exception) {
-        // A stored subscription whose keys can't be decoded will never work: drop it, and never
-        // let it fail the request that triggered the push (e.g. creating a post).
-        results.add(
-            new TargetResult(subscription.id(), "CANCELLED", "INVALID_SUBSCRIPTION", false, true));
-        logger.warn("Web Push target has an invalid subscription key; it was deactivated.");
+      if (status == 404 || status == 410) {
+        return PushResult.gone(subscription.id(), "GONE");
       }
+      logger.warn("Web Push target delivery was rejected (HTTP {}).", status);
+      OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
+      return PushResult.failed(subscription.id(), "PROVIDER_REJECTED");
+    } catch (IOException
+        | GeneralSecurityException
+        | JoseException
+        | ExecutionException exception) {
+      logger.warn("Web Push target delivery failed (provider error).");
+      OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
+      return PushResult.failed(subscription.id(), "PROVIDER_ERROR");
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      logger.warn("Web Push target delivery was interrupted.");
+      return PushResult.failed(subscription.id(), "INTERRUPTED");
+    } catch (IllegalArgumentException exception) {
+      // A stored subscription whose keys can't be decoded will never work: drop it, and never
+      // let it fail the request that triggered the push (e.g. creating a post).
+      logger.warn("Web Push target has an invalid subscription key; it was deactivated.");
+      return PushResult.gone(subscription.id(), "INVALID_SUBSCRIPTION");
     }
+  }
+
+  private void recordResults(UUID notificationId, List<PushResult> results) {
     records.executeWithoutResult(
         status -> {
           // The delivery before its targets, as everything that cancels them does: the other way
@@ -328,8 +350,8 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
                   + " FOR UPDATE",
               rs -> {},
               notificationId);
-          for (TargetResult result : results) {
-            if (result.status() == null) {
+          for (PushResult result : results) {
+            if (result.isReleased()) {
               jdbc.update(
                   """
                       UPDATE notification_push_delivery_targets
@@ -357,7 +379,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
             }
           }
           updateAggregateDeliveryStatus(
-              notificationId, results.stream().anyMatch(TargetResult::accepted));
+              notificationId, results.stream().anyMatch(PushResult::accepted));
         });
   }
 
@@ -414,8 +436,9 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
    * Sends one grouped morning push (push only: there is no notification row behind it) to every
    * active subscription of the person, after the caller's transaction commits, and records the
    * digest's outcome: SENT when any subscription accepted it, CANCELLED when push is off or there
-   * is nowhere to send it, FAILED otherwise. Until then the digest is leased (its send time moved
-   * ahead) so no other run sends it too; the original send time is put back with the outcome.
+   * is nowhere to send it, FAILED otherwise (or still PENDING if it never went out). Until then the
+   * digest is leased (its send time moved ahead) so no other run sends it too; the original send
+   * time is put back with the outcome.
    */
   public void sendDigest(
       UUID digestId,
@@ -440,51 +463,33 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
         quietHours.now().plus(SEND_LEASE_DURATION),
         digestId);
     afterCommit(
-        () -> {
-          boolean accepted = false;
-          List<UUID> used = new ArrayList<>();
-          List<UUID> gone = new ArrayList<>();
-          for (Subscription subscription : subscriptions) {
-            try {
-              int status = send(subscription, payload);
-              if (status >= 200 && status < 300) {
-                accepted = true;
-                used.add(subscription.id());
-                OpsSignals.shared().count(OpsSignals.Event.PUSH_SENT);
-              } else if (status == 404 || status == 410) {
-                gone.add(subscription.id());
-              } else {
-                logger.warn("Grouped Web Push was rejected (HTTP {}).", status);
-                OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
-              }
-            } catch (IOException
-                | GeneralSecurityException
-                | JoseException
-                | ExecutionException exception) {
-              logger.warn("Grouped Web Push failed (provider error).");
-              OpsSignals.shared().count(OpsSignals.Event.PUSH_FAILED);
-            } catch (InterruptedException exception) {
-              Thread.currentThread().interrupt();
-              logger.warn("Grouped Web Push was interrupted.");
-              break;
-            } catch (IllegalArgumentException exception) {
-              gone.add(subscription.id());
-              logger.warn(
-                  "Grouped Web Push skipped a subscription with an invalid key; it was"
-                      + " deactivated.");
+        () ->
+            pushSender.send(
+                recipientUserId,
+                sends(subscriptions, payload),
+                results -> recordDigestResults(digestId, sendAt, results)));
+  }
+
+  private void recordDigestResults(UUID digestId, OffsetDateTime sendAt, List<PushResult> results) {
+    // Nobody got it and some of it never went out: still due, for the next run, while it's morning.
+    boolean stillDue = quietHours.now().isBefore(sendAt.plus(DIGEST_RETRY_FOR));
+    String outcome =
+        results.stream().anyMatch(PushResult::accepted)
+            ? "SENT"
+            : results.stream().anyMatch(PushResult::isReleased) && stillDue ? "PENDING" : "FAILED";
+    records.executeWithoutResult(
+        status -> {
+          for (PushResult result : results) {
+            if (result.accepted()) {
+              jdbc.update(
+                  "UPDATE push_subscriptions SET last_used_at=NOW() WHERE id=?",
+                  result.subscriptionId());
+            } else if (result.deactivate()) {
+              jdbc.update(
+                  "UPDATE push_subscriptions SET active=FALSE WHERE id=?", result.subscriptionId());
             }
           }
-          String outcome = accepted ? "SENT" : "FAILED";
-          records.executeWithoutResult(
-              status -> {
-                used.forEach(
-                    id ->
-                        jdbc.update(
-                            "UPDATE push_subscriptions SET last_used_at=NOW() WHERE id=?", id));
-                gone.forEach(
-                    id -> jdbc.update("UPDATE push_subscriptions SET active=FALSE WHERE id=?", id));
-                recordDigest(digestId, sendAt, outcome);
-              });
+          recordDigest(digestId, sendAt, outcome);
         });
   }
 
@@ -610,8 +615,13 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
             """
                 SELECT COUNT(*) FILTER (
                            WHERE status IN ('PENDING', 'FAILED') AND attempts<3) AS outstanding,
-                       MIN(next_attempt_at) FILTER (
-                           WHERE status IN ('PENDING', 'FAILED') AND attempts<3) AS next_attempt_at,
+                       -- Now, if one that went back unsent waits for nothing; each keeps its own time.
+                       CASE WHEN COUNT(*) FILTER (
+                                WHERE status IN ('PENDING', 'FAILED') AND attempts<3
+                                  AND next_attempt_at IS NULL)=0
+                            THEN MIN(next_attempt_at) FILTER (
+                                WHERE status IN ('PENDING', 'FAILED') AND attempts<3)
+                       END AS next_attempt_at,
                        COUNT(*) FILTER (WHERE status='SENT') AS accepted,
                        COUNT(*) FILTER (WHERE status='FAILED') AS failed
                 FROM notification_push_delivery_targets
@@ -737,14 +747,6 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
   private record PushPayload(String title, String body, String targetPath) {}
 
   private record Subscription(UUID id, String endpoint, String publicKey, String authSecret) {}
-
-  /** One target's send result; a null status releases the claim without an attempt. */
-  private record TargetResult(
-      UUID subscriptionId, String status, String error, boolean accepted, boolean deactivate) {
-    static TargetResult released(UUID subscriptionId) {
-      return new TargetResult(subscriptionId, null, null, false, false);
-    }
-  }
 
   /** The message with the row's title and body as they are now (a group may have reworded it). */
   private NotificationMessage currentWording(NotificationMessage message, UUID notificationId) {

@@ -274,7 +274,7 @@ class BoardListIntegrationTest {
     pinClock(Instant.parse("2030-03-14T00:01:00Z"));
     assertThat(lists.items(householdId, shopping, auth(owner)).items())
         .noneMatch(BoardListItemResponse::neededToday);
-    assertThat(lists.runRetention()).isZero();
+    assertThat(lists.runRetention(lists.retentionHouseholds())).isZero();
     assertThat(
             count(
                 "SELECT COUNT(*) FROM board_list_items WHERE list_id=? AND needed_today_on IS NOT NULL",
@@ -434,10 +434,10 @@ class BoardListIntegrationTest {
     // The next household day: hidden; 24 hours after buying: deleted by the nightly job.
     pinClock(Instant.parse("2030-03-14T08:00:00Z"));
     assertThat(lists.items(householdId, shopping, auth(ben)).boughtToday()).isEmpty();
-    assertThat(lists.runRetention()).isZero();
+    assertThat(lists.runRetention(lists.retentionHouseholds())).isZero();
     assertThat(count("SELECT COUNT(*) FROM board_list_items WHERE id=?", towels)).isEqualTo(1);
     pinClock(Instant.parse("2030-03-14T12:01:00Z"));
-    assertThat(lists.runRetention()).isEqualTo(1);
+    assertThat(lists.runRetention(lists.retentionHouseholds())).isEqualTo(1);
     assertThat(count("SELECT COUNT(*) FROM board_list_items WHERE id=?", towels)).isZero();
     // The names stay for suggestions.
     assertThat(lists.recentNames(householdId, auth(ben))).contains("Rice", "Paper towels");

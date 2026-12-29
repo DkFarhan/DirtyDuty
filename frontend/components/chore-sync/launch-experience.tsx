@@ -6,6 +6,9 @@ import { useAuth } from "@/lib/auth/auth-context"
 import { useHouseholds } from "@/lib/household/household-context"
 import styles from "./launch-experience.module.css"
 import { launchTiming } from "./launch-timing"
+import { appScreens, entryScreens } from "./screen-files"
+import { isWaitingForScreen, useWaitingForScreen } from "./screen-slot"
+import { useLoadScreensQuietly } from "./use-load-screens-quietly"
 
 /**
  * An ink-coloured splash layer: the dark ink on the light canvas, the dark logo's pale ink on the
@@ -77,6 +80,8 @@ export function LaunchExperience({
 
   useEffect(() => {
     if (!isReady || !minimumDurationElapsed || isExiting || isComplete) return
+    // Asked now: whether the screen's file is still on its way came up in this same render.
+    if (isWaitingForScreen()) return
     setIsExiting(true)
   }, [isComplete, isExiting, isReady, minimumDurationElapsed])
 
@@ -105,12 +110,16 @@ export function AppLaunchGate({ children }: { children: React.ReactNode }) {
   const { status } = useHouseholds()
   // The review screen comes before any household is asked for.
   const householdStatus = user?.legalAcceptanceRequired ? "empty" : status
-  const isReady = !isLoading && (!isAuthenticated || householdStatus !== "loading")
+  const waitingForScreen = useWaitingForScreen()
+  const signInKnown = !isLoading && (!isAuthenticated || householdStatus !== "loading")
+  const isReady = signInKnown && !waitingForScreen
   // Usage analytics: a signed-out visitor reached the app (at most once a day, fire-and-forget).
   const signedOutVisit = !isLoading && !isAuthenticated
   useEffect(() => {
     if (signedOutVisit) trackVisit()
   }, [signedOutVisit])
+
+  useLoadScreensQuietly(isAuthenticated ? appScreens : entryScreens, isReady)
 
   return <LaunchExperience isReady={isReady}>{children}</LaunchExperience>
 }

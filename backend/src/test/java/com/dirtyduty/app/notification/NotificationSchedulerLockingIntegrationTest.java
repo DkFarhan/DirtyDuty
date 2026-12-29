@@ -240,6 +240,196 @@ class NotificationSchedulerLockingIntegrationTest {
         .send(any(), any(), any(), eq(endpoint), any(), any(), any());
   }
 
+  @Test
+  void remindersFromTwoHomesInOneRunAreStillOnePushAnHour() throws Exception {
+    Fixture home = createHousehold("two-homes-a");
+    Fixture other = createHousehold("two-homes-b");
+    String endpoint = "https://push.example.test/two-homes-" + UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO notification_preferences (user_id, push_enabled) VALUES (?, TRUE)",
+        home.ownerId());
+    jdbc.update(
+        "INSERT INTO push_subscriptions (user_id, endpoint, public_key, auth_secret)"
+            + " VALUES (?, ?, gen_random_uuid()::text, gen_random_uuid()::text)",
+        home.ownerId(),
+        endpoint);
+    jdbc.update(
+        """
+            INSERT INTO household_memberships (household_id, user_id, role, status, joined_at)
+            VALUES (?, ?, 'MEMBER', 'ACTIVE', NOW())
+            """,
+        other.householdId(),
+        home.ownerId());
+    for (Fixture where : List.of(home, other)) {
+      jdbc.update(
+          """
+              INSERT INTO notifications
+                  (id, recipient_user_id, type, category, title, message, status, reference_type,
+                   reference_id, scheduled_at, expires_at, deduplication_key)
+              VALUES (?, ?, 'CHORE_DUE_NOW', 'CHORE_REMINDER', 'Title', 'Body', 'PENDING',
+                      'HOUSEHOLD', ?, NOW() - INTERVAL '1 minute', NOW() + INTERVAL '1 hour', ?)
+              """,
+          UUID.randomUUID(),
+          home.ownerId(),
+          where.householdId(),
+          "two-homes-" + where.householdId());
+    }
+    // Still on its way when the run gets to the other home.
+    doAnswer(
+            invocation -> {
+              Thread.sleep(200);
+              return 201;
+            })
+        .when(webPushClient)
+        .send(any(), any(), any(), eq(endpoint), any(), any(), any());
+
+    notificationScheduler.run();
+
+    org.mockito.Mockito.verify(webPushClient, org.mockito.Mockito.times(1))
+        .send(any(), any(), any(), eq(endpoint), any(), any(), any());
+    assertThat(
+            jdbc.queryForList(
+                "SELECT status FROM notifications WHERE recipient_user_id=?",
+                String.class,
+                home.ownerId()))
+        .containsExactlyInAnyOrder("SENT", "PENDING");
+  }
+
+  @Test
+  void aDeviceThatWentBackUnsentDoesNotWaitForAnotherOnesRetry() throws Exception {
+    Fixture home = createHousehold("unsent-device");
+    jdbc.update(
+        "INSERT INTO notification_preferences (user_id, push_enabled) VALUES (?, TRUE)",
+        home.ownerId());
+    for (int device = 0; device < 2; device++) {
+      jdbc.update(
+          "INSERT INTO push_subscriptions (user_id, endpoint, public_key, auth_secret)"
+              + " VALUES (?, ?, gen_random_uuid()::text, gen_random_uuid()::text)",
+          home.ownerId(),
+          "https://push.example.test/unsent-" + UUID.randomUUID());
+    }
+    UUID notificationId = UUID.randomUUID();
+    jdbc.update(
+        """
+            INSERT INTO notifications
+                (id, recipient_user_id, type, category, title, message, status, reference_type,
+                 reference_id, scheduled_at, expires_at, deduplication_key)
+            VALUES (?, ?, 'HOUSEHOLD_JOINED', 'GENERAL', 'Title', 'Body', 'PENDING', 'HOUSEHOLD',
+                    ?, NOW() - INTERVAL '1 minute', NOW() + INTERVAL '1 hour', ?)
+            """,
+        notificationId,
+        home.ownerId(),
+        home.householdId(),
+        "unsent-" + notificationId);
+    // The app stops while the first device's push is on its way: the second one's goes back.
+    Thread job = Thread.currentThread();
+    doAnswer(
+            invocation -> {
+              job.interrupt();
+              return 500;
+            })
+        .when(webPushClient)
+        .send(any(), any(), any(), any(), any(), any(), any());
+    try {
+      notificationScheduler.run();
+    } finally {
+      Thread.interrupted();
+    }
+
+    assertThat(
+            jdbc.queryForList(
+                "SELECT status || ' ' || (next_attempt_at IS NULL)"
+                    + " FROM notification_push_delivery_targets WHERE notification_id=?",
+                String.class,
+                notificationId))
+        .containsExactlyInAnyOrder("FAILED false", "PENDING true");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT next_attempt_at IS NULL FROM notification_deliveries"
+                    + " WHERE notification_id=? AND channel='WEB_PUSH'",
+                Boolean.class,
+                notificationId))
+        .isTrue();
+  }
+
+  @Test
+  void theNightlyBoardCleanUpLocksEveryHomeOnceInTheUsualOrder() throws Exception {
+    List<Fixture> homes =
+        java.util.stream.Stream.of(createHousehold("board-a"), createHousehold("board-b"))
+            .sorted(java.util.Comparator.comparing(home -> home.householdId().toString()))
+            .toList();
+    Fixture first = homes.getFirst();
+    Fixture second = homes.getLast();
+    // The posts' round came first and has only the second home; the lists' has only the first.
+    UUID list = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO board_lists (id, household_id, name, is_default) VALUES (?, ?, 'Shop', TRUE)",
+        list,
+        first.householdId());
+    jdbc.update(
+        """
+            INSERT INTO board_list_items (list_id, household_id, name, bought_at, bought_on)
+            VALUES (?, ?, 'Milk', NOW() - INTERVAL '9 days', CURRENT_DATE - 9)
+            """,
+        list,
+        first.householdId());
+    jdbc.update(
+        """
+            INSERT INTO board_posts (household_id, author_user_id, type, title, past_at)
+            VALUES (?, ?, 'HEADS_UP', 'Old news', NOW() - INTERVAL '40 days')
+            """,
+        second.householdId(),
+        second.ownerId());
+    TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> cleanUp =
+          transaction.execute(
+              status -> {
+                membershipExitCleanupService.lockHousehold(first.householdId());
+                Future<?> started =
+                    executor.submit(() -> notificationScheduler.cleanupOldNotifications());
+                waitUntilSomeoneWaitsForALock();
+                // It waits for the first home and holds nothing after it.
+                assertThat(
+                        jdbc.queryForList(
+                            "SELECT id FROM households WHERE id=? FOR UPDATE NOWAIT",
+                            UUID.class,
+                            second.householdId()))
+                    .hasSize(1);
+                return started;
+              });
+      cleanUp.get(20, TimeUnit.SECONDS);
+    } finally {
+      executor.shutdownNow();
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT (SELECT COUNT(*) FROM board_posts WHERE household_id=?)"
+                    + " + (SELECT COUNT(*) FROM board_list_items WHERE household_id=?)",
+                Integer.class,
+                second.householdId(),
+                first.householdId()))
+        .isZero();
+  }
+
+  private void waitUntilSomeoneWaitsForALock() {
+    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (System.nanoTime() < end) {
+      // Or a transaction keeps seeing the sessions of its first look.
+      jdbc.execute("SELECT pg_stat_clear_snapshot()");
+      if (jdbc.queryForObject(
+              "SELECT COUNT(*) FROM pg_stat_activity"
+                  + " WHERE datname=current_database() AND wait_event_type='Lock'",
+              Integer.class)
+          > 0) {
+        return;
+      }
+      java.util.concurrent.locks.LockSupport.parkNanos(20_000_000);
+    }
+    throw new AssertionError("The clean-up never waited for the first home.");
+  }
+
   private String pushTargetStatus(UUID notificationId) {
     return jdbc.queryForObject(
         "SELECT status FROM notification_push_delivery_targets WHERE notification_id=?",

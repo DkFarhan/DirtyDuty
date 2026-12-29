@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import "@/test/every-screen"
 import { AppShell } from "./app-shell"
 import statusStyles from "./app-shell-status.module.css"
 import authStyles from "./screens/auth-screens.module.css"
@@ -299,6 +300,24 @@ describe("authentication screens", () => {
       user.displayName,
     )
     expect(screen.queryByRole("button", { name: "Create a Household" })).toBeNull()
+  })
+
+  it("comes back to Create household after a reload for its missing file", async () => {
+    window.sessionStorage.setItem(
+      "dirtyduty-reload-visit",
+      JSON.stringify({ screen: "create-household", view: {}, uid: user.userId }),
+    )
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).endsWith("/api/auth/me")) return jsonResponse(user)
+      if (String(input).endsWith("/api/households")) return jsonResponse([])
+      return jsonResponse({}, 404)
+    })
+
+    render(<AppShell />)
+
+    expect(
+      await screen.findByRole("heading", { name: "Create household" }, { timeout: 3_000 }),
+    ).toBeTruthy()
   })
 
   it("shows the splash and not Login until /me restores the session", async () => {
