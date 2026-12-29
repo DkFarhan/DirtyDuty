@@ -276,7 +276,7 @@ export const helpAnswers: HelpAnswer[] = [
     topic: "chores",
     question: "Can we skip a chore this time?",
     answer:
-      "Yes. An owner or admin can skip one day. Nobody loses points or a streak. If you take turns, it still counts as that person’s turn.",
+      "Yes. An owner or admin can skip one day. Nobody loses points or a streak. If a chore on set days takes turns, it still counts as that person’s turn.",
     steps: [
       { text: "Tap the three dots on your chore.", picture: "skip-a-chore-1" },
       { text: "Tap Skip this day.", picture: "skip-a-chore-2" },

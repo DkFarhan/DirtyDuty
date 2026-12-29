@@ -86,5 +86,10 @@ describe("ProgressProvider", () => {
     await act(async () => screen.getByText("refresh").click())
     expect(progressApi.me).toHaveBeenCalledTimes(3)
     expect(screen.getByText("revision:2")).toBeTruthy()
+
+    // The week turned while a tab was opening: what it loaded was for the old one.
+    mine.thisWeek = { ...mine.thisWeek, weekStart: "2099-01-05" }
+    await act(async () => screen.getByText("home").click())
+    expect(screen.getByText("revision:3")).toBeTruthy()
   })
 })

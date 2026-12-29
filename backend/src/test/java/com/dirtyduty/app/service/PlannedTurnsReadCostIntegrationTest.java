@@ -31,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -58,12 +59,20 @@ class PlannedTurnsReadCostIntegrationTest {
   private static final int LIMIT = 120;
 
   private static final LocalDate TODAY = LocalDate.of(2027, 3, 3);
+  private static final Instant NOW = TODAY.atTime(15, 0).toInstant(ZoneOffset.UTC);
 
   @TestConfiguration
   static class Counting {
     @Bean
     static StatementCounter statementCounter() {
       return new StatementCounter();
+    }
+
+    /** Points, weeks and recaps on the day the turns are planned for, whenever the test runs. */
+    @Bean
+    @Primary
+    Clock fixedClock() {
+      return Clock.fixed(NOW, ZoneOffset.UTC);
     }
   }
 
@@ -335,7 +344,7 @@ class PlannedTurnsReadCostIntegrationTest {
             "SELECT assigned_to_user_id FROM chore_assignments WHERE id=?", UUID.class, turn);
     Authentication doer = auth(person);
     // A closed week with a result, so there is a recap to show.
-    LocalDate week = ProgressWeeks.latestClosedWeek(Instant.now(), ZoneId.of("America/Halifax"));
+    LocalDate week = ProgressWeeks.latestClosedWeek(NOW, ZoneId.of("America/Halifax"));
     closedWeeks(householdId, person, week, 1);
     StatementCounter.reset();
     occurrenceService.complete(householdId, turn, null, doer);

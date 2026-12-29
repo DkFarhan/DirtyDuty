@@ -163,8 +163,16 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       .then((me) => {
         if (!live || request !== sequence.current) return
         setLoaded((previous) => {
-          const known = previous?.key === key ? previous.dataRevision : 0
-          return { key, status: "enabled", me, dataRevision: byTab ? known : known + 1 }
+          const known = previous?.key === key ? previous : null
+          // The week may have turned while the tab opened: its data was asked for the old one.
+          const sameWeek = known?.me?.thisWeek.weekStart === me.thisWeek.weekStart
+          const revision = known?.dataRevision ?? 0
+          return {
+            key,
+            status: "enabled",
+            me,
+            dataRevision: byTab && sameWeek ? revision : revision + 1,
+          }
         })
       })
       .catch((cause: unknown) => {

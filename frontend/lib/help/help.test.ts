@@ -71,9 +71,10 @@ describe("help answers", () => {
   })
 
   it("say what skipping a day really does", () => {
-    // Balanced and Mix it up don't count turns, so the last sentence is about taking turns only.
+    // Balanced and Mix it up don't count turns, and "After it’s done" counts
+    // finished times only: the last sentence is about taking turns on set days.
     expect(helpAnswer("skip-a-chore")?.answer).toBe(
-      "Yes. An owner or admin can skip one day. Nobody loses points or a streak. If you take turns, it still counts as that person’s turn.",
+      "Yes. An owner or admin can skip one day. Nobody loses points or a streak. If a chore on set days takes turns, it still counts as that person’s turn.",
     )
   })
 

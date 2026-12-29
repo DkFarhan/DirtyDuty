@@ -78,6 +78,20 @@ describe("the calendar's clock", () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it("doesn't miss a deadline that passes while the screen is being drawn", () => {
+    const slowOnce = vi.fn().mockImplementationOnce(() => void vi.setSystemTime(START + 103))
+    function Slow() {
+      const now = useDeadlineClock([START + 100])
+      slowOnce()
+      return <p>{now > START + 100 ? "Overdue" : "Due"}</p>
+    }
+    render(<Slow />)
+    expect(screen.getByText("Due")).toBeTruthy()
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.getByText("Overdue")).toBeTruthy()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it("stops in the background and catches up when the app comes back", () => {
     const visibility = vi.spyOn(document, "visibilityState", "get")
     const turn = (state: DocumentVisibilityState) => {

@@ -24,12 +24,17 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 2
 
 /**
  * How long to wait from {@link now}: to the next deadline or household midnight, whichever is
- * first; null when there is neither. A deadline at exactly {@link now} counts (it fires straight
- * away, plus the caller's 1 ms).
+ * first; null when there is neither. A deadline the screen doesn't show as passed yet counts, even
+ * if it passed since {@link rendered}: it fires straight away, plus the caller's 1 ms.
  */
-function nextTickDelay(now: number, deadlines: readonly number[], timeZone?: string) {
+function nextTickDelay(
+  now: number,
+  rendered: number,
+  deadlines: readonly number[],
+  timeZone?: string,
+) {
   const next = Math.min(
-    ...deadlines.filter((at) => at >= now),
+    ...deadlines.filter((at) => at >= rendered),
     timeZone ? nextMidnight(now, timeZone) : Number.POSITIVE_INFINITY,
   )
   if (next === Number.POSITIVE_INFINITY) return null
@@ -64,7 +69,7 @@ export function useDeadlineClock(deadlines: readonly number[], timeZone?: string
     const wait = () => {
       clearTimeout(timer)
       if (document.visibilityState === "hidden") return
-      const delay = nextTickDelay(Date.now(), list, timeZone)
+      const delay = nextTickDelay(Date.now(), now, list, timeZone)
       // Just past the instant, so the deadline reads as passed when it renders.
       if (delay !== null) timer = setTimeout(() => setNow(Date.now()), delay + 1)
     }
