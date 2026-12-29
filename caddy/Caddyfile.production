@@ -56,7 +56,16 @@ dirtyduty.app {
   @serviceWorker path /service-worker.js
   header @serviceWorker >Cache-Control "no-cache"
 
+  # Compressed on the way out, except answers that carry a secret (sign-in, tokens, codes, invite
+  # links): the size of a compressed answer can give away what is in it. A new endpoint that
+  # answers with a secret belongs in this list.
+  @compressedApi {
+    path /api/*
+    not path /api/auth/* /api/household-links/* /api/households/*/invite-link /api/households/*/invite-link/* /api/notifications/push/* /api/notifications/push-subscriptions /api/notifications/push-subscriptions/*
+  }
+
   handle @api {
+    encode @compressedApi zstd gzip
     reverse_proxy backend:8080 {
       # The visitor's address: CF-Connecting-IP from Cloudflare, else whoever connected.
       header_up X-Forwarded-For {client_ip}

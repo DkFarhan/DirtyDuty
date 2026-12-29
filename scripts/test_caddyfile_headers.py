@@ -71,6 +71,17 @@ class CaddyfileHeadersTest(unittest.TestCase):
                 self.assertTrue(network.is_global)
                 self.assertGreaterEqual(network.prefixlen, 12 if network.version == 4 else 28)
 
+    def test_only_the_api_is_compressed_and_never_a_secret(self):
+        # The web server compresses its own pages and files.
+        self.assertEqual(re.findall(r"\n\s*encode [^\n]*", self.text),
+                         ["\n    encode @compressedApi zstd gzip"])
+        matcher = self.text.split("@compressedApi {", 1)[1].split("}", 1)[0]
+        left_out = re.search(r"not path ([^\n]*)", matcher)[1].split()
+        for path in ("/api/auth/*", "/api/household-links/*", "/api/households/*/invite-link",
+                     "/api/households/*/invite-link/*"):
+            with self.subTest(path=path):
+                self.assertIn(path, left_out)
+
     def test_service_worker_is_always_revalidated(self):
         self.assertIn("@serviceWorker path /service-worker.js\n", self.text)
         self.assertIn('header @serviceWorker >Cache-Control "no-cache"\n', self.text)
