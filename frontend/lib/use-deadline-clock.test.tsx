@@ -64,6 +64,37 @@ describe("the calendar's clock", () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it("without a time zone, waits only for the next deadline: no other timer", () => {
+    function Deadlines({ at }: { at: number[] }) {
+      return <p>{useDeadlineClock(at) > at[0] ? "Overdue" : "Due"}</p>
+    }
+    render(<Deadlines at={[START + 5 * 60 * 60_000]} />)
+    const timers = vi.spyOn(globalThis, "setTimeout")
+    act(() => vi.advanceTimersByTime(5 * 60 * 60_000))
+    expect(timers).not.toHaveBeenCalled()
+    expect(screen.getByText("Due")).toBeTruthy()
+    act(() => vi.advanceTimersByTime(5))
+    expect(screen.getByText("Overdue")).toBeTruthy()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("stops in the background and catches up when the app comes back", () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get")
+    const turn = (state: DocumentVisibilityState) => {
+      visibility.mockReturnValue(state)
+      act(() => void document.dispatchEvent(new Event("visibilitychange")))
+    }
+    render(<Probe />)
+    turn("hidden")
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => vi.advanceTimersByTime(2 * 60_000))
+    expect(screen.getByText("Due · 2026-12-14")).toBeTruthy()
+    turn("visible")
+    expect(screen.getByText("Overdue · 2026-12-14")).toBeTruthy()
+    expect(vi.getTimerCount()).toBe(1)
+    visibility.mockRestore()
+  })
+
   it("finds household midnight across a daylight-saving change", () => {
     // Sat Mar 7 2026, noon in Los Angeles; clocks spring forward that night.
     expect(new Date(nextMidnight(Date.parse("2026-03-07T20:00:00Z"), ZONE)).toISOString()).toBe(

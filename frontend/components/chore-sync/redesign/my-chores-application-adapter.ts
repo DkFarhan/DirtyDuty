@@ -10,6 +10,7 @@ import {
 import { doneByLine } from "@/lib/household/credits"
 import { categoryWithRepeat, isHouseholdJob, isViewersTurn } from "@/lib/household/household-jobs"
 import type { CardSurface } from "@/lib/household/card-feedback"
+import { markOverdue } from "@/lib/household/needs-doing"
 import { movedFromLabel } from "@/lib/household/occurrence-actions"
 import { weekChip } from "@/lib/household/week-by-week"
 import { stepsChip } from "@/lib/household/steps"
@@ -299,9 +300,11 @@ export function createMyChoresApplicationViewModel(
   input: MyChoresApplicationViewModelInput,
 ): MyChoresViewModel {
   const now = input.now ?? Date.now()
+  // Late by the clock, not only when the list loaded.
+  const open = markOverdue(input.upcoming, now)
   // "When needed" jobs have their own list: only those on the viewer's turn (the rest wait on
   // someone else, on Home), flagged and overdue ones first.
-  const jobAssignments = input.upcoming
+  const jobAssignments = open
     .filter(
       (assignment) =>
         isHouseholdJob(assignment) &&
@@ -314,7 +317,7 @@ export function createMyChoresApplicationViewModel(
     )
   const jobs = jobAssignments.map((assignment) => cardEntry(assignment, input, "job", now))
   // My Chores lists what is still to do; a skipped day is not.
-  const toDo = input.upcoming.filter(
+  const toDo = open.filter(
     (assignment) => assignment.status !== "SKIPPED" && !isHouseholdJob(assignment),
   )
   const overdue = toDo.filter((assignment) => assignment.status === "PENDING" && assignment.overdue)

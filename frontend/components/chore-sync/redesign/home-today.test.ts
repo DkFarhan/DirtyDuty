@@ -447,11 +447,16 @@ describe("a job whose deadline came from Needs doing (F53)", () => {
       tone: "needs",
       statusText: "Needs doing · Kazi asked 30 min ago",
     })
-    // Asked for when it was already late: the asked line as before.
-    expect(yoursToday(input({ jobs: [flagged(KAZI, false)] })).items[0]).toMatchObject({
-      tone: "asked",
-      statusText: "Kazi asked 30 min ago",
-    })
+  })
+
+  it("is Overdue when it was already late as someone asked, on Home and in the sheet", () => {
+    const job = flagged(KAZI, false)
+    const card = yoursToday(input({ jobs: [job] })).items[0]
+    expect(card).toMatchObject({ tone: "overdue" })
+    expect(card.kind === "chore" && card.statusText).toMatch(/^Overdue · was due/)
+    const sheet = housemateSheetView(job, SAM.userId, "UTC", NOW, (item) => item.title)
+    expect(sheet.tone).toBe("overdue")
+    expect(sheet.statusText).toMatch(/^Overdue · was due/)
   })
 
   it("is Overdue everywhere once that deadline has passed, whoever asked", () => {

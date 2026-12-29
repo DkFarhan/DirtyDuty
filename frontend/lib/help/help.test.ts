@@ -70,6 +70,13 @@ describe("help answers", () => {
     }
   })
 
+  it("say what skipping a day really does", () => {
+    // Balanced and Mix it up don't count turns, so the last sentence is about taking turns only.
+    expect(helpAnswer("skip-a-chore")?.answer).toBe(
+      "Yes. An owner or admin can skip one day. Nobody loses points or a streak. If you take turns, it still counts as that person’s turn.",
+    )
+  })
+
   it("are found by what people type, best first", () => {
     expect(searchHelp("how do I swap?")[0].id).toBe("swap-a-turn")
     expect(searchHelp("streaks")[0].topic).toBe("progress")

@@ -24,7 +24,10 @@ import {
   notificationResource,
   useDataSync,
 } from "@/lib/data-sync/data-sync-context"
+import { openDeadlines } from "@/lib/household/needs-doing"
+import { useDeadlineClock } from "@/lib/use-deadline-clock"
 import {
+  allDashboardAssignments,
   findDashboardAssignment,
   optimisticallyCompleteDashboardAssignment,
   replaceDashboardOccurrence,
@@ -573,6 +576,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     household && dashboardHouseholdId !== household.id && status !== "error" ? "loading" : status
   const currentDashboard = household && dashboardHouseholdId === household.id ? dashboard : null
   const basics = useStartWithBasics("dashboard")
+  // A chore turns Overdue the moment its deadline passes, while Home stays open.
+  useDeadlineClock(openDeadlines(allDashboardAssignments(currentDashboard)))
   const viewModel = createHomeApplicationViewModel({
     dashboard: currentDashboard,
     householdId: household?.id ?? null,

@@ -19,22 +19,31 @@ export function nextMidnight(now: number, timeZone: string) {
   return at
 }
 
+/** The longest wait setTimeout can hold (about 24 days); after it the clock just waits again. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 2
+
 /**
  * How long to wait from {@link now}: to the next deadline or household midnight, whichever is
- * first. A deadline at exactly {@link now} counts (it fires straight away, plus the caller's 1 ms).
+ * first; null when there is neither. A deadline at exactly {@link now} counts (it fires straight
+ * away, plus the caller's 1 ms).
  */
-function nextTickDelay(now: number, deadlines: readonly number[], timeZone: string) {
-  const next = Math.min(nextMidnight(now, timeZone), ...deadlines.filter((at) => at >= now))
-  return Math.min(Math.max(0, next - now), MAX_WAIT_MS)
+function nextTickDelay(now: number, deadlines: readonly number[], timeZone?: string) {
+  const next = Math.min(
+    ...deadlines.filter((at) => at >= now),
+    timeZone ? nextMidnight(now, timeZone) : Number.POSITIVE_INFINITY,
+  )
+  if (next === Number.POSITIVE_INFINITY) return null
+  return Math.min(Math.max(0, next - now), timeZone ? MAX_WAIT_MS : MAX_TIMEOUT_MS)
 }
 
 /**
  * "Now" for a screen that shows deadlines: re-renders when the next of {@link deadlines} (epoch
- * ms) passes and when the day rolls over at household midnight, so an "Overdue" marker or today's
- * column changes while the screen is open, with no click. One timeout at a time, cleared on
- * unmount.
+ * ms) passes and, given a {@link timeZone}, when the day rolls over at household midnight, so an
+ * "Overdue" marker or today's column changes while the screen is open, with no click. One timeout
+ * at a time, none while the app is in the background (the clock is read again when it comes back),
+ * cleared on unmount.
  */
-export function useDeadlineClock(deadlines: readonly number[], timeZone: string) {
+export function useDeadlineClock(deadlines: readonly number[], timeZone?: string) {
   const [now, setNow] = useState(() => Date.now())
   const key = deadlines.join(",")
   const scheduledFor = useRef(key)
@@ -51,12 +60,24 @@ export function useDeadlineClock(deadlines: readonly number[], timeZone: string)
       }
     }
     const list = key ? key.split(",").map(Number) : []
-    // Just past the instant, so the deadline reads as passed when it renders.
-    const timer = setTimeout(
-      () => setNow(Date.now()),
-      nextTickDelay(Date.now(), list, timeZone) + 1,
-    )
-    return () => clearTimeout(timer)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const wait = () => {
+      clearTimeout(timer)
+      if (document.visibilityState === "hidden") return
+      const delay = nextTickDelay(Date.now(), list, timeZone)
+      // Just past the instant, so the deadline reads as passed when it renders.
+      if (delay !== null) timer = setTimeout(() => setNow(Date.now()), delay + 1)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState !== "hidden") setNow(Date.now())
+      wait()
+    }
+    wait()
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [key, now, timeZone])
 
   return now

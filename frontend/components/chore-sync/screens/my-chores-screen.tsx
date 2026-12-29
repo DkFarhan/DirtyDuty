@@ -18,6 +18,8 @@ import {
   type CardFeedback,
   type CardSurface,
 } from "@/lib/household/card-feedback"
+import { openDeadlines } from "@/lib/household/needs-doing"
+import { useDeadlineClock } from "@/lib/use-deadline-clock"
 import { isHouseholdJob } from "@/lib/household/household-jobs"
 import { undoToastMessage } from "@/lib/household/credits"
 import {
@@ -559,6 +561,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     })
   }, [displayed, targetAssignmentId, visibleStatus])
 
+  // A chore turns Overdue the moment its deadline passes, while the screen stays open.
+  useDeadlineClock(openDeadlines(upcoming))
   const viewModel = createMyChoresApplicationViewModel({
     hasChores,
     weekDone,
