@@ -359,6 +359,8 @@ describe("server-backed chore data", () => {
       id: `personal-assignment-${index}`,
       status: index < 4 ? ("COMPLETED" as const) : ("PENDING" as const),
       overdue: index === 5,
+      // Only the overdue one is past its deadline: the screen reads that by the clock too.
+      dueAt: index === 5 ? pendingAssignment.dueAt : null,
     }))
     await startAtDashboard({
       weekSummary: { completedCount: 1, totalCount: 2, completionPercentage: 50 },

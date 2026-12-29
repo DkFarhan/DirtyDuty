@@ -1,5 +1,6 @@
 package com.dirtyduty.app.notification;
 
+import com.dirtyduty.app.config.AfterRelease;
 import com.dirtyduty.app.ops.OpsSignals;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -320,6 +321,13 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
     }
     records.executeWithoutResult(
         status -> {
+          // The delivery before its targets, as everything that cancels them does: the other way
+          // round, a push result and a cancel at the same moment would wait for each other.
+          jdbc.query(
+              "SELECT 1 FROM notification_deliveries WHERE notification_id=? AND channel='WEB_PUSH'"
+                  + " FOR UPDATE",
+              rs -> {},
+              notificationId);
           for (TargetResult result : results) {
             if (result.status() == null) {
               jdbc.update(
@@ -371,8 +379,9 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
 
   /**
    * Runs push sends once the caller's transaction has committed (its household, person and row
-   * locks released), or straight away when there is none. A failure is logged, never thrown: the
-   * caller's work is already saved, and the lease turns an unrecorded push into a retry.
+   * locks released, its connection given back), or straight away when there is none. A failure is
+   * logged, never thrown: the caller's work is already saved, and the lease turns an unrecorded
+   * push into a retry.
    */
   private void afterCommit(Runnable work) {
     Runnable guarded =
@@ -389,7 +398,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
           new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-              guarded.run();
+              AfterRelease.run(guarded);
             }
           });
     } else {

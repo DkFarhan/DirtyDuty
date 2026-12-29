@@ -116,6 +116,20 @@ public class ChoreStepService {
         choreId);
   }
 
+  /** The same for several chores at once; a chore without steps isn't in the map. */
+  Map<UUID, List<ChoreResponse.Step>> stepsOf(List<UUID> choreIds) {
+    Map<UUID, List<ChoreResponse.Step>> steps = new HashMap<>();
+    jdbc.query(
+        "SELECT chore_id, id, text FROM chore_steps WHERE chore_id = ANY (?) ORDER BY position",
+        rs -> {
+          steps
+              .computeIfAbsent(rs.getObject("chore_id", UUID.class), id -> new ArrayList<>())
+              .add(new ChoreResponse.Step(rs.getObject("id", UUID.class), rs.getString("text")));
+        },
+        (Object) choreIds.toArray(UUID[]::new));
+    return steps;
+  }
+
   /** The steps of these occurrences' chores, in order, with each occurrence's ticks. */
   Map<UUID, List<AssignmentResponse.StepItem>> itemsFor(List<UUID> occurrenceIds) {
     Map<UUID, List<AssignmentResponse.StepItem>> items = new HashMap<>();

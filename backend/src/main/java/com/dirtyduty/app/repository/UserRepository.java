@@ -12,7 +12,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
-  Optional<User> findByEmailIgnoreCase(String email);
+  // lower() on both sides, like the unique index on the email. Spring Data's own IgnoreCase query
+  // says upper(), which no index serves, and every signed-in request makes this read.
+  @Query("select user from User user where lower(user.email) = lower(:email)")
+  Optional<User> findByEmailIgnoreCase(@Param("email") String email);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select user from User user where lower(user.email) = lower(:email)")
@@ -22,7 +25,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
   @Query("select user from User user where user.id = :id")
   Optional<User> findByIdForUpdate(@Param("id") UUID id);
 
-  boolean existsByEmailIgnoreCase(String email);
+  @Query("select count(user) > 0 from User user where lower(user.email) = lower(:email)")
+  boolean existsByEmailIgnoreCase(@Param("email") String email);
 
   /**
    * Call in the transaction that sets or clears the password: signs out every session. Atomic, so

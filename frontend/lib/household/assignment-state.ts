@@ -27,11 +27,12 @@ export function updateDashboardAssignment(
 }
 
 /** Every occurrence on the dashboard, household jobs included. */
-function allDashboardAssignments(dashboard: HouseholdDashboard) {
+export function allDashboardAssignments(dashboard: HouseholdDashboard | null) {
+  if (!dashboard) return []
   return [
-    dashboard.today,
-    dashboard.thisWeek,
-    dashboard.overdue,
+    dashboard.today ?? [],
+    dashboard.thisWeek ?? [],
+    dashboard.overdue ?? [],
     dashboard.householdJobs ?? [],
     dashboard.jobsDoneToday ?? [],
     dashboard.houseOverdue ?? [],

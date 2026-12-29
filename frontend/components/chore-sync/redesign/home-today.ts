@@ -255,8 +255,8 @@ export function yoursChore(
   let tone: HomeStatusTone = "due"
   let statusText: string
   const needsDoing = isNeedsDoingDue(assignment, now)
-  if (asked && !isNeedsDoingLate(assignment, now)) {
-    // Someone else asked: amber and first. With "Needs doing" it reads as the housemate sheet
+  if (asked && !(job && overdue)) {
+    // Someone else asked: amber and first, unless it's a job that is late: that reads Overdue. With "Needs doing" it reads as the housemate sheet
     // does: "Needs doing · Kazi asked 5 min ago" (F53).
     tone = "asked"
     statusText = needsDoing

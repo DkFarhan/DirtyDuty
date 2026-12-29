@@ -2769,11 +2769,13 @@ public class OccurrenceService {
     // they can do it when it is someone else's turn). Completed lists what the viewer is credited
     // with, whatever the kind (completion_credits), and the viewer's own chores
     // someone else did for them (to thank them).
+    // How the status is asked matters, here and in the lists below: with IN (or = 'COMPLETED')
+    // PostgreSQL also reads the index of every home's open (or done) occurrences.
     String predicate =
         switch (status == null ? "UPCOMING" : status) {
           case "UPCOMING" ->
               """
-              a.status IN ('PENDING','SUBMITTED')
+              (a.status='PENDING' OR a.status='SUBMITTED')
               AND (EXISTS (SELECT 1 FROM chore_assignment_assignees aa
                            WHERE aa.assignment_id=a.id AND aa.user_id=?)
                    OR (a.kind_snapshot='AS_NEEDED' AND EXISTS (
@@ -2783,10 +2785,10 @@ public class OccurrenceService {
               """;
           case "COMPLETED" ->
               """
-              a.status='COMPLETED'
+              (a.status='COMPLETED') IS TRUE
               AND (EXISTS (SELECT 1 FROM chore_completions c
                            JOIN completion_credits cr ON cr.completion_id=c.id
-                           WHERE c.assignment_id=a.id AND cr.user_id=?::uuid)
+                           WHERE c.assignment_id=a.id AND cr.household_id=? AND cr.user_id=?::uuid)
                    OR EXISTS (SELECT 1 FROM chore_assignment_assignees aa
                               WHERE aa.assignment_id=a.id AND aa.user_id=?::uuid))
               """;
@@ -2803,7 +2805,7 @@ public class OccurrenceService {
                 .formatted(predicate),
             (rs, row) -> rs.getObject("id", UUID.class),
             "COMPLETED".equals(status)
-                ? new Object[] {householdId, viewerId.toString(), viewerId.toString()}
+                ? new Object[] {householdId, householdId, viewerId.toString(), viewerId.toString()}
                 : new Object[] {householdId, viewerId, viewerId.toString()});
     return withThanks(householdId, viewerId, assignmentLists(viewerId, List.of(ids))).getFirst();
   }
@@ -2913,7 +2915,7 @@ public class OccurrenceService {
         """
                 SELECT a.id FROM chore_assignments a
                 WHERE a.household_id=? AND a.kind_snapshot<>'AS_NEEDED'
-                  AND a.status IN ('PENDING','SUBMITTED')
+                  AND (a.status='PENDING' OR a.status='SUBMITTED')
                   AND a.due_at IS NOT NULL AND a.due_at<?
                   AND EXISTS (SELECT 1 FROM chore_assignment_assignees aa WHERE aa.assignment_id=a.id)
                   AND NOT EXISTS (SELECT 1 FROM chore_assignment_assignees aa
@@ -2936,7 +2938,8 @@ public class OccurrenceService {
                 SELECT a.id FROM chore_assignments a
                 JOIN chore_completions c ON c.assignment_id=a.id
                 JOIN completion_credits cr ON cr.completion_id=c.id
-                WHERE a.household_id=? AND a.kind_snapshot='AS_NEEDED' AND a.status='COMPLETED'
+                WHERE a.household_id=? AND a.kind_snapshot='AS_NEEDED'
+                  AND (a.status='COMPLETED') IS TRUE
                   AND cr.user_id=? AND c.completed_at>=? AND c.completed_at<?
                 ORDER BY c.completed_at, a.id
                 """,
@@ -3073,8 +3076,8 @@ public class OccurrenceService {
         """
                 SELECT a.id FROM chore_assignments a
                 JOIN chore_schedules s ON s.id=a.schedule_id AND s.kind='AS_NEEDED' AND s.is_active
-                WHERE a.household_id=? AND a.kind_snapshot='AS_NEEDED'
-                  AND a.status IN ('PENDING','SUBMITTED')
+                WHERE a.household_id=? AND (a.kind_snapshot='AS_NEEDED') IS TRUE
+                  AND (a.status='PENDING' OR a.status='SUBMITTED')
                 ORDER BY a.flagged_at IS NULL, a.due_at NULLS LAST, LOWER(a.title_snapshot), a.id
                 """,
         UUID.class,
@@ -4993,7 +4996,7 @@ public class OccurrenceService {
                 SELECT a.id FROM chore_assignments a
                 JOIN chore_assignment_assignees aa ON aa.assignment_id=a.id
                 WHERE a.household_id=? AND aa.user_id=?
-                  AND a.status IN ('PENDING','SUBMITTED')
+                  AND (a.status='PENDING' OR a.status='SUBMITTED')
                   AND a.due_at IS NOT NULL AND a.due_at<?
                 ORDER BY a.due_at, a.scheduled_for, a.id
                 """,
@@ -5067,7 +5070,7 @@ public class OccurrenceService {
                        a.title_snapshot, a.priority_snapshot, a.difficulty_snapshot,
                        a.estimated_minutes_snapshot, c.name category_name, c.icon_key category_icon,
                        cc.completed_at,
-                       CASE WHEN cu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=cu.id AND fm.status='ACTIVE') THEN cu.display_name ELSE 'Former member' END completed_by,
+                       CASE WHEN cu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=cu.id AND fm.status='ACTIVE' OFFSET 0) THEN cu.display_name ELSE 'Former member' END completed_by,
                        cc.completed_by_user_id completed_by_id, cc.id completion_id,
                        (cc.completed_at AT TIME ZONE h.timezone)::date completed_on,
                        a.schedule_id, a.metadata->>'nextCopyId' next_copy_id, h.timezone,
@@ -5081,7 +5084,7 @@ public class OccurrenceService {
                        vm.role viewer_role,
                        a.kind_snapshot, a.flagged_at, a.flagged_by_user_id,
                        a.metadata->>'flagDueAt' flag_due_at,
-                       CASE WHEN fu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=fu.id AND fm.status='ACTIVE') THEN fu.display_name ELSE 'Former member' END flagged_by,
+                       CASE WHEN fu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=fu.id AND fm.status='ACTIVE' OFFSET 0) THEN fu.display_name ELSE 'Former member' END flagged_by,
                        s.interval_count, s.interval_unit,
                        s.backstop_days, s.due_time schedule_due_time,
                        COALESCE(jsonb_exists(s.strategy_config->'participantUserIds', ?::text), FALSE)
@@ -5089,15 +5092,20 @@ public class OccurrenceService {
                        ld.completed_at last_done_at, ld.completed_by_user_id last_done_by_id,
                        ld.display_name last_done_by, ld.completion_id last_done_completion_id,
                        a.away_from_user_id,
-                       CASE WHEN au.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=au.id AND fm.status='ACTIVE') THEN au.display_name ELSE 'Former member' END away_from_name,
+                       CASE WHEN au.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=au.id AND fm.status='ACTIVE' OFFSET 0) THEN au.display_name ELSE 'Former member' END away_from_name,
                        a.metadata->'requestNote'->>'type' request_note_type,
                        a.metadata->'requestNote'->>'userId' request_note_user,
                        s.strategy_config->>'rotationWeeks' rotation_weeks,
                        s.strategy_config->>'rotationStartsOn' rotation_starts_on,
                        COALESCE(a.away_from_user_id, a.assigned_to_user_id) week_owner_id,
-                       CASE WHEN wo.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=wo.id AND fm.status='ACTIVE') THEN wo.display_name ELSE 'Former member' END week_owner_name,
+                       CASE WHEN wo.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=wo.id AND fm.status='ACTIVE' OFFSET 0) THEN wo.display_name ELSE 'Former member' END week_owner_name,
                        a.steps_total, a.steps_ticked, ch.reminder_mode
-                FROM chore_assignments a
+                -- OFFSET 0 in the name checks: without it PostgreSQL first reads every home's
+                -- memberships into memory, to look up the handful of people here.
+                -- The picked ids come first. PostgreSQL only reorders the first 8 tables of a join, so
+                -- with the ids in the WHERE it read every household's occurrences to find these.
+                FROM unnest(CAST(? AS uuid[])) picked(id)
+                JOIN chore_assignments a ON a.id=picked.id
                 LEFT JOIN users au ON au.id=a.away_from_user_id
                 LEFT JOIN users wo ON wo.id=COALESCE(a.away_from_user_id, a.assigned_to_user_id)
                 JOIN chores ch ON ch.id=a.chore_id
@@ -5114,18 +5122,20 @@ public class OccurrenceService {
                 LEFT JOIN users fu ON fu.id=a.flagged_by_user_id
                 LEFT JOIN LATERAL (
                     SELECT c2.completed_at, c2.completed_by_user_id,
-                           CASE WHEN u2.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u2.id AND fm.status='ACTIVE') THEN u2.display_name ELSE 'Former member' END display_name,
+                           CASE WHEN u2.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u2.id AND fm.status='ACTIVE' OFFSET 0) THEN u2.display_name ELSE 'Former member' END display_name,
                            c2.id completion_id
                     FROM chore_assignments a2
                     JOIN chore_completions c2 ON c2.assignment_id=a2.id
                     JOIN users u2 ON u2.id=c2.completed_by_user_id
-                    WHERE a2.schedule_id=a.schedule_id AND a2.status='COMPLETED' AND a2.id<>a.id
+                    -- The kind here too, not only in ON: PostgreSQL would first read the whole
+                    -- history of every scheduled chore and then drop it.
+                    WHERE a.kind_snapshot<>'CALENDAR'
+                      AND a2.schedule_id=a.schedule_id AND a2.status='COMPLETED' AND a2.id<>a.id
                       -- Before this one when it is done; any time while it is open (no NOW():
                       -- completion times come from the app's clock, not the database's).
                       AND (cc.completed_at IS NULL OR c2.completed_at <= cc.completed_at)
                     ORDER BY c2.completed_at DESC LIMIT 1) ld
                     ON a.kind_snapshot<>'CALENDAR' AND a.schedule_id IS NOT NULL
-                WHERE a.id IN (SELECT unnest(CAST(? AS uuid[])))
                 """,
         rs -> {
           if (batch[0] == null) {
@@ -5144,8 +5154,8 @@ public class OccurrenceService {
         },
         OffsetDateTime.now(clock),
         viewerId.toString(),
-        viewerId,
-        PlannedTurns.array(ids));
+        PlannedTurns.array(ids),
+        viewerId);
     return responses;
   }
 
@@ -5153,7 +5163,7 @@ public class OccurrenceService {
     Map<UUID, List<AssigneeResponse>> assignees = new java.util.HashMap<>();
     jdbc.query(
         """
-            SELECT aa.assignment_id, aa.user_id, CASE WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=aa.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END display_name
+            SELECT aa.assignment_id, aa.user_id, CASE WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=aa.household_id AND fm.user_id=u.id AND fm.status='ACTIVE' OFFSET 0) THEN u.display_name ELSE 'Former member' END display_name
             FROM chore_assignment_assignees aa
             JOIN users u ON u.id=aa.user_id
             WHERE aa.assignment_id IN (SELECT unnest(CAST(? AS uuid[])))
@@ -5372,7 +5382,7 @@ public class OccurrenceService {
             SELECT cr.completion_id, cr.user_id,
                    CASE WHEN EXISTS (SELECT 1 FROM household_memberships fm
                                      WHERE fm.household_id=cr.household_id AND fm.user_id=u.id
-                                       AND fm.status='ACTIVE')
+                                       AND fm.status='ACTIVE' OFFSET 0)
                         THEN u.display_name ELSE 'Former member' END display_name
             FROM completion_credits cr
             JOIN chore_completions c ON c.id=cr.completion_id

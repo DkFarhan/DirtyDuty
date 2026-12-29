@@ -84,6 +84,10 @@ public class OccurrenceCredits {
         """
             WHERE a.household_id=?
               AND a.status NOT IN ('SKIPPED', 'CANCELLED')
+              -- The days alone first, from the row itself: the exact rule below also looks at the
+              -- completion, so PostgreSQL would look that up for the household's whole history.
+              AND ((a.due_at >= ? AND a.due_at < ?)
+                   OR (a.due_at IS NULL AND a.scheduled_for BETWEEN ? AND ?))
               AND ((a.due_at IS NOT NULL AND a.due_at >= ? AND a.due_at < ?)
                    OR (a.due_at IS NULL AND NOT %1$s AND a.scheduled_for BETWEEN ? AND ?)
                    OR (%1$s AND a.scheduled_for BETWEEN ? AND ? AND first.completed_at >= ?))
@@ -94,11 +98,14 @@ public class OccurrenceCredits {
         householdId,
         utc(ProgressWeeks.opensAt(weekStart, zone)),
         utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
+        weekStart.minusDays(1),
+        weekStart.plusDays(8),
+        utc(ProgressWeeks.opensAt(weekStart, zone)),
+        utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
         weekStart,
         weekStart.plusDays(6),
         // A copy is dated the day it was done, so one done in this week's open stretch (Monday
         // noon to Monday noon) is dated within it, give or take a day for the schedule's zone.
-        // Bounding on the row itself keeps the completion lookup off the household's history.
         weekStart.minusDays(1),
         weekStart.plusDays(8),
         // The previous week's close: from then on this is the open week (until its own close,

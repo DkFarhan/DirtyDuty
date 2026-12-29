@@ -223,7 +223,7 @@ public class ProgressWallsService {
     return jdbc.query(
         """
             SELECT a.month, a.award_key, a.user_id,
-                   CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END display_name, u.avatar_url, a.points,
+                   CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=u.id AND fm.status='ACTIVE' OFFSET 0) THEN u.display_name ELSE 'Former member' END display_name, u.avatar_url, a.points,
                    a.on_time_rate, a.helps, a.counted, a.done, a.unfinished, a.joke_title_key
             FROM monthly_awards a
             LEFT JOIN users u ON u.id=a.user_id

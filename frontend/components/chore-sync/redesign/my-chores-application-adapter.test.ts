@@ -51,6 +51,23 @@ function viewModel(upcoming: AssignmentDTO[], completed: AssignmentDTO[] = []) {
 }
 
 describe("My Chores application adapter", () => {
+  it("shows a job that was late before someone asked for it as Overdue", () => {
+    const job = assignment("bins", {
+      kind: "AS_NEEDED",
+      turn: ME,
+      dueAt: "2026-12-04T17:00:00Z",
+      overdue: true,
+      flag: { at: "2026-12-04T18:30:00Z", byUserId: SAM.userId, byDisplayName: SAM.displayName },
+    })
+    expect(viewModel([job]).householdJobs?.[0]).toMatchObject({ tone: "overdue" })
+  })
+
+  it("counts a chore as overdue once its deadline has passed, before the server says so", () => {
+    const model = viewModel([assignment("late", { dueAt: new Date(NOW - 1).toISOString() })])
+    expect(model.attentionChore).toMatchObject({ id: "late", tone: "overdue" })
+    expect(model.attentionCount).toBe(1)
+  })
+
   it("draws every Upcoming item as the Home chore card: due now, later days and cancelled", () => {
     const overdue = assignment("overdue", {
       scheduledFor: "2026-12-02",

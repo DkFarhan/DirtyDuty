@@ -740,14 +740,14 @@ public class MembershipExitCleanupService {
           AND n.type IN ('CHORE_DUE_SOON','CHORE_DUE_NOW','CHORE_OVERDUE')
         """;
     jdbc.update(
-        "UPDATE notification_push_delivery_targets SET status='CANCELLED', next_attempt_at=NULL,"
-            + " updated_at=NOW() WHERE status IN ('PENDING','FAILED') AND notification_id IN ("
+        "UPDATE notification_deliveries SET status='CANCELLED'"
+            + " WHERE status IN ('PENDING','FAILED') AND notification_id IN ("
             + reminders
             + ")",
         turnIds);
     jdbc.update(
-        "UPDATE notification_deliveries SET status='CANCELLED'"
-            + " WHERE status IN ('PENDING','FAILED') AND notification_id IN ("
+        "UPDATE notification_push_delivery_targets SET status='CANCELLED', next_attempt_at=NULL,"
+            + " updated_at=NOW() WHERE status IN ('PENDING','FAILED') AND notification_id IN ("
             + reminders
             + ")",
         turnIds);

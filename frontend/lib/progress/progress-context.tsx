@@ -26,6 +26,12 @@ type ProgressContextValue = {
   /** True only while status is "enabled". */
   enabled: boolean
   me: ProgressMe | null
+  /**
+   * Goes up when a screen that is already open should read its Progress data again: after a
+   * completion, a focus or refresh(). Not for the /me that opening a tab asks for, as the opened
+   * screen has just loaded its own data at that same moment.
+   */
+  dataRevision: number
   householdId: string | null
   householdName: string
   /** The active household (its role decides who may invite); null without one. */
@@ -46,6 +52,7 @@ const DISABLED: ProgressContextValue = {
   status: "disabled",
   enabled: false,
   me: null,
+  dataRevision: 0,
   householdId: null,
   householdName: "",
   household: null,
@@ -107,6 +114,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   const [loaded, setLoaded] = useState<Keyed<{
     status: ProgressStatus
     me: ProgressMe | null
+    dataRevision: number
   }> | null>(null)
   const [colors, setColors] = useState<Keyed<{
     byUser: Map<string, string>
@@ -116,11 +124,19 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   const sequence = useRef(0)
   const refresh = useCallback(() => setRefreshTick((tick) => tick + 1), [])
 
-  // Main tabs refetch when they open, so the ring and the tab are current.
+  // Main tabs refetch when they open, so the ring and the tab are current. Not while the first
+  // load below is still on its way (the app opening on Home): that one is just as current.
   const onMainTab = (MAIN_TABS as readonly string[]).includes(screen)
+  const shownScreen = useRef(screen)
+  const askedByTab = useRef(false)
+  const answered = loaded !== null && loaded.key === key
   useEffect(() => {
-    if (onMainTab) refresh()
-  }, [onMainTab, screen, refresh])
+    if (shownScreen.current === screen) return
+    shownScreen.current = screen
+    if (!onMainTab || !answered) return
+    askedByTab.current = true
+    refresh()
+  }, [answered, onMainTab, screen, refresh])
 
   useEffect(() => {
     const onFocus = () => refresh()
@@ -139,21 +155,34 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!householdId || !key) return
     const request = ++sequence.current
+    const byTab = askedByTab.current
+    askedByTab.current = false
     let live = true
     progressApi
       .me(householdId)
       .then((me) => {
         if (!live || request !== sequence.current) return
-        setLoaded({ key, status: "enabled", me })
+        setLoaded((previous) => {
+          const known = previous?.key === key ? previous : null
+          // The week may have turned while the tab opened: its data was asked for the old one.
+          const sameWeek = known?.me?.thisWeek.weekStart === me.thisWeek.weekStart
+          const revision = known?.dataRevision ?? 0
+          return {
+            key,
+            status: "enabled",
+            me,
+            dataRevision: byTab && sameWeek ? revision : revision + 1,
+          }
+        })
       })
       .catch((cause: unknown) => {
         if (!live || request !== sequence.current) return
         const notEnabled = cause instanceof ApiError && cause.status === 404
         setLoaded((previous) => {
-          if (notEnabled) return { key, status: "disabled", me: null }
+          if (notEnabled) return { key, status: "disabled", me: null, dataRevision: 0 }
           // A failed refresh keeps what we knew for this user and household.
           if (previous?.key === key && previous.status === "enabled") return previous
-          return { key, status: "error", me: null }
+          return { key, status: "error", me: null, dataRevision: 0 }
         })
       })
     return () => {
@@ -193,6 +222,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       status,
       enabled: status === "enabled",
       me: current?.me ?? null,
+      dataRevision: current?.dataRevision ?? 0,
       householdId,
       householdName: activeHousehold?.name ?? "",
       household: activeHousehold ?? null,

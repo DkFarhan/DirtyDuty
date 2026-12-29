@@ -19,9 +19,10 @@ import org.springframework.stereotype.Component;
  * Keeps every household's rolling occurrence horizon filled even when nobody opens Home or My
  * Chores, so reminders are planned for those dates. On-read generation remains as a safety net.
  *
- * <p>Runs on Spring's single scheduler thread, shared with {@code NotificationScheduler}, so a
- * generation pass and a notification pass never overlap. Each household is generated in its own
- * short transaction through the {@link OccurrenceService} proxy.
+ * <p>Runs on Spring's single scheduler thread, so it never overlaps another job there. A
+ * notification pass has its own thread and can run beside it, as it can beside a request: both take
+ * the household's row first. Each household is generated in its own short transaction through the
+ * {@link OccurrenceService} proxy.
  */
 @Component
 public class OccurrenceGenerationScheduler {

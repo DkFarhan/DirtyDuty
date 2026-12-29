@@ -35,6 +35,38 @@ function assignment(
 const pushHealth = { status: "disabled", reason: null, message: null } as const
 
 describe("Home application adapter", () => {
+  it("counts a chore as overdue, not due today, from the moment its deadline passes", () => {
+    const chore = assignment("trash", "2026-10-28")
+    const counts = (now: string) => {
+      const { personalWeek, yoursToday } = createHomeApplicationViewModel({
+        dashboard: {
+          weekSummary: { completedCount: 0, totalCount: 1, completionPercentage: 0 },
+          today: [chore],
+          thisWeek: [chore],
+          overdue: [],
+        },
+        householdId: "household-1",
+        householdName: "The Common Room",
+        householdTimezone: "UTC",
+        currentUserId: userId,
+        displayName: "Alex",
+        notificationCount: 0,
+        status: "loaded",
+        errorMessage: null,
+        refreshError: null,
+        actionError: null,
+        notificationCountError: null,
+        completingIds: new Set(),
+        pushHealth,
+        now: new Date(now),
+      })
+      const card = yoursToday.items[0]
+      return [personalWeek.dueTodayCount, personalWeek.overdueCount, "tone" in card && card.tone]
+    }
+    expect(counts("2026-10-28T18:00:00Z")).toEqual([1, 0, "due"])
+    expect(counts("2026-10-28T18:00:00.001Z")).toEqual([0, 1, "overdue"])
+  })
+
   it("maps real summaries, every overdue item, today statuses, and grouped future assignments", () => {
     const today = assignment("today", "2026-10-28T18:00:00Z")
     const completed = assignment("done", "2026-10-26T18:00:00Z", {

@@ -18,8 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class HelpVotes {
   public static final int WINDOW_DAYS = 90;
 
-  /** Different rows a day can have, so invented answer names can't fill the table. */
-  static final int MAX_ROWS_PER_DAY = 300;
+  /**
+   * Different rows a day can have, so invented answer names can't fill the table. Above what the
+   * real answers need: each has {@link #VOTES} rows at most.
+   */
+  static final int MAX_ROWS_PER_DAY = 500;
 
   private static final Set<String> VOTES = Set.of("YES", "NO", "UNCLEAR", "WRONG", "NOT_IT");
   private static final Pattern ANSWER = Pattern.compile("^[a-z0-9-]{1,60}$");

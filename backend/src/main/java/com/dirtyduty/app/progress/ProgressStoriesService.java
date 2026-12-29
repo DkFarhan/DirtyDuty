@@ -19,7 +19,9 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Progress stories: the one-time Welcome (with the medal reveal), the Monday recap and the
@@ -38,6 +40,7 @@ public class ProgressStoriesService {
   private final ProgressMomentsService momentsService;
   private final WeekSnapshotReader weekSnapshots;
   private final QuestService questService;
+  private final TransactionTemplate readOnly;
   private final Clock clock;
 
   public ProgressStoriesService(
@@ -47,6 +50,7 @@ public class ProgressStoriesService {
       ProgressMomentsService momentsService,
       WeekSnapshotReader weekSnapshots,
       QuestService questService,
+      PlatformTransactionManager transactionManager,
       Clock clock) {
     this.jdbc = jdbc;
     this.progressService = progressService;
@@ -54,6 +58,8 @@ public class ProgressStoriesService {
     this.momentsService = momentsService;
     this.weekSnapshots = weekSnapshots;
     this.questService = questService;
+    this.readOnly = new TransactionTemplate(transactionManager);
+    this.readOnly.setReadOnly(true);
     this.clock = clock;
   }
 
@@ -169,7 +175,6 @@ public class ProgressStoriesService {
    * The recap of the household's latest closed week, when the viewer has a result for it (they were
    * a member that week) and hasn't seen it. A week whose close is late shows once it closes.
    */
-  @Transactional(readOnly = true)
   public ProgressRecapResponse recap(UUID householdId, Authentication authentication) {
     UUID userId = progressService.requireActiveMember(householdId, authentication);
     ZoneId zone = ProgressScoringService.zone(progressService.requireEnabled(householdId));
@@ -188,7 +193,7 @@ public class ProgressStoriesService {
     List<Map<String, Object>> results =
         jdbc.queryForList(
             """
-                SELECT r.user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=r.household_id AND fm.user_id=u.id AND fm.status='ACTIVE') THEN u.display_name ELSE 'Former member' END display_name,
+                SELECT r.user_id, CASE WHEN u.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=r.household_id AND fm.user_id=u.id AND fm.status='ACTIVE' OFFSET 0) THEN u.display_name ELSE 'Former member' END display_name,
                        r.counted, r.done, r.on_time, r.unfinished,
                        r.outcome, r.points, r.rank, r.on_time_rate, r.streak_after
                 FROM weekly_results r JOIN users u ON u.id=r.user_id
@@ -203,10 +208,21 @@ public class ProgressStoriesService {
       return new ProgressRecapResponse(null);
     }
     // Last week's quests settled (a missed close hook) and the new week's generated, for the quests
-    // panel and "N new quests"; each in its own transaction, failures only logged.
+    // panel and "N new quests"; each in its own transaction, failures only logged. None is open
+    // around them, so this request never holds one connection while it waits for another.
     questService.settleQuietly(householdId, userId);
     questService.ensureQuietly(householdId, userId);
+    return readOnly.execute(status -> recapOf(householdId, userId, zone, now, week, results, mine));
+  }
 
+  private ProgressRecapResponse recapOf(
+      UUID householdId,
+      UUID userId,
+      ZoneId zone,
+      Instant now,
+      LocalDate week,
+      List<Map<String, Object>> results,
+      Map<String, Object> mine) {
     int streakAfter = number(mine.get("streak_after"));
     String outcome = (String) mine.get("outcome");
     ProgressRecapResponse.YourWeek yourWeek =

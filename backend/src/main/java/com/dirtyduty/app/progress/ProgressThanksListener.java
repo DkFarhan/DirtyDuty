@@ -1,5 +1,6 @@
 package com.dirtyduty.app.progress;
 
+import com.dirtyduty.app.config.AfterRelease;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -41,6 +42,10 @@ public class ProgressThanksListener {
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onThanksSent(ThanksService.ThanksSentEvent event) {
+    AfterRelease.run(() -> followUp(event));
+  }
+
+  private void followUp(ThanksService.ThanksSentEvent event) {
     badgeService.syncQuietly(event.senderId());
     badgeService.syncQuietly(event.recipientId());
     // The sender's Spread the thanks quest (own transaction; failure only logged).

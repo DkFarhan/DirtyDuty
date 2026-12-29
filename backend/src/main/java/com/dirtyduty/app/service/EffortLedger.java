@@ -51,7 +51,10 @@ public class EffortLedger {
                           FROM chore_completions c WHERE c.assignment_id=a.id
                           ORDER BY c.completed_at DESC, c.attempt_number DESC LIMIT 1) last ON TRUE
             JOIN completion_credits cr ON cr.completion_id=last.id
-            WHERE a.household_id=? AND a.status='COMPLETED'
+            -- Only what was done in this time, not the home's whole history.
+            WHERE a.id IN (SELECT w.assignment_id FROM chore_completions w
+                           WHERE w.household_id=? AND w.completed_at>=? AND w.completed_at<=?)
+              AND a.status='COMPLETED'
               AND last.completed_at>=? AND last.completed_at<=?
             GROUP BY cr.user_id
             """,
@@ -59,6 +62,8 @@ public class EffortLedger {
           effort.put(rs.getObject(1, UUID.class), rs.getInt(2));
         },
         householdId,
+        from,
+        to,
         from,
         to);
     return effort;

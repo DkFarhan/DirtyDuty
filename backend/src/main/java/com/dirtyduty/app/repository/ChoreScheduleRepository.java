@@ -14,6 +14,12 @@ public interface ChoreScheduleRepository extends JpaRepository<ChoreSchedule, UU
 
   Optional<ChoreSchedule> findByChore_IdAndHousehold_Id(UUID choreId, UUID householdId);
 
+  @Query(
+      "select s from ChoreSchedule s "
+          + "where s.household.id = :householdId and s.chore.id in :choreIds")
+  List<ChoreSchedule> findOfChores(
+      @Param("householdId") UUID householdId, @Param("choreIds") List<UUID> choreIds);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select s from ChoreSchedule s where s.id = :scheduleId")
   Optional<ChoreSchedule> findByIdForUpdate(@Param("scheduleId") UUID scheduleId);

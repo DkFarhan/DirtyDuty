@@ -94,7 +94,9 @@ class HelpVotesHttpTest {
   }
 
   @Test
-  void aDayTakesThreeHundredDifferentRowsButKnownOnesKeepCounting() throws Exception {
+  void aDayTakesFiveHundredDifferentRowsButKnownOnesKeepCounting() throws Exception {
+    // Every answer with every vote fits: 67 answers x 5 votes when this was set.
+    assertThat(HelpVotes.MAX_ROWS_PER_DAY).isEqualTo(500);
     fill(HelpVotes.MAX_ROWS_PER_DAY);
 
     vote("one-more", "YES");

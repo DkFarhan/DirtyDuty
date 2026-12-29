@@ -6,6 +6,10 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/dirtyduty}
     username: ${DB_USERNAME:dirtyduty_user}
     password: ${DB_PASSWORD:dirtyduty_dev_password}
+    hikari:
+      # Connections kept to the database, and how long a request waits for a free one (ms).
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: ${DB_POOL_WAIT:30000}
 
   jpa:
     hibernate:
@@ -81,7 +85,7 @@ app:
       cron: ${PROGRESS_RECONCILE_CRON:0 23 * * * *}
       # Delay in milliseconds before the one-off run after startup.
       startup-delay: ${PROGRESS_RECONCILE_STARTUP_DELAY:60000}
-      # Batches of 500 per pass; it shares the scheduler thread with reminders, so a large
+      # Batches of 500 per pass; it shares the scheduler thread with other jobs, so a large
       # backfill is spread over several hourly runs instead of one long one.
       max-batches: ${PROGRESS_RECONCILE_MAX_BATCHES:20}
     week-close:
@@ -135,6 +139,10 @@ app:
       subject: ${WEB_PUSH_SUBJECT:mailto:support@dirtyduty.app}
 
 server:
+  tomcat:
+    threads:
+      # Requests worked on at the same time.
+      max: ${SERVER_THREADS:200}
   port: 8080
   # No stack traces, exception names or messages in error responses.
   error:

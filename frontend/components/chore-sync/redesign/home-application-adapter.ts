@@ -15,6 +15,7 @@ import {
   isHouseholdJob,
   isViewersTurn,
 } from "@/lib/household/household-jobs"
+import { markOverdue } from "@/lib/household/needs-doing"
 import type { RequestItemView } from "@/lib/household/requests"
 import { houseToday, jobsSummary, upcomingOwner, yoursToday } from "./home-today"
 import { movedFromLabel } from "@/lib/household/occurrence-actions"
@@ -152,10 +153,36 @@ export function thanksDetailFor(assignment: AssignmentDTO, timeZone: string, now
   return finishedLine(assignment.title, assignment.completedAt, timeZone, late, now)
 }
 
+/**
+ * The dashboard as the server would send it at {@link now}: a chore whose deadline has passed since
+ * it loaded is overdue in every list, and the viewer's own joins their overdue ones.
+ */
+function dashboardAt(dashboard: HouseholdDashboard, viewerId: string, now: number) {
+  const today = markOverdue(dashboard.today ?? [], now)
+  const overdue = markOverdue(dashboard.overdue ?? [], now)
+  const listed = new Set(overdue.map(({ id }) => id))
+  const justLate = today.filter(
+    (assignment) =>
+      assignment.overdue &&
+      assignment.status === "PENDING" &&
+      !listed.has(assignment.id) &&
+      assignment.assignees.some((assignee) => assignee.userId === viewerId),
+  )
+  return {
+    ...dashboard,
+    today,
+    overdue: [...overdue, ...justLate],
+    thisWeek: markOverdue(dashboard.thisWeek ?? [], now),
+    householdJobs: dashboard.householdJobs && markOverdue(dashboard.householdJobs, now),
+  }
+}
+
 export function createHomeApplicationViewModel(
   input: HomeApplicationViewModelInput,
 ): HomeScreenViewModel {
   const dashboard = input.dashboard
+    ? dashboardAt(input.dashboard, input.currentUserId, (input.now ?? new Date()).getTime())
+    : null
   const summary = dashboard?.weekSummary
   const date = input.now ?? new Date()
   const dateKey = getLocalDateKey(date, input.householdTimezone)
