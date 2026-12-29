@@ -17,12 +17,6 @@ public class NotificationTemplateResolver {
 
   private final JdbcTemplate jdbc;
 
-  /**
-   * Optional event variable naming the templates to word it with (an {@code event_type} in
-   * notification_templates), instead of the event's own type. The notification keeps its type.
-   */
-  public static final String TEMPLATE_EVENT_TYPE = "template_event_type";
-
   public NotificationTemplateResolver(JdbcTemplate jdbc) {
     this.jdbc = jdbc;
   }
@@ -55,11 +49,7 @@ public class NotificationTemplateResolver {
       return null;
     }
 
-    // A reminder may ask for another set of wording (F53: an overdue reminder for a job whose
-    // deadline came from "Needs doing"); without enabled rows for it, the event's own is used.
-    String wording = event.variables() == null ? null : event.variables().get(TEMPLATE_EVENT_TYPE);
-    Template override = wording == null ? null : template(wording, context.style());
-    Template template = override != null ? override : template(event.type(), context.style());
+    Template template = template(event.type(), context.style());
     if (template == null) {
       logger.debug(
           "No enabled notification template for event type {} and style {}",
@@ -93,20 +83,6 @@ public class NotificationTemplateResolver {
     String title = event.variables() == null ? null : event.variables().get("notification_title");
     String message =
         event.variables() == null ? null : event.variables().get("notification_message");
-    if (override != null) {
-      try {
-        return new ResolvedTemplate(
-            title == null ? render(override.title(), variables) : title,
-            message == null ? render(override.message(), variables) : message);
-      } catch (IllegalStateException e) {
-        // A wording row that can't be filled in never costs the reminder: use the event's own.
-        logger.warn("Notification wording {} failed to render; using {}", wording, event.type());
-        template = template(event.type(), context.style());
-        if (template == null) {
-          return null;
-        }
-      }
-    }
     return new ResolvedTemplate(
         title == null ? render(template.title(), variables) : title,
         message == null ? render(template.message(), variables) : message);

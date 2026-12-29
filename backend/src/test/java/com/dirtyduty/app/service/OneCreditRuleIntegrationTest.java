@@ -280,21 +280,21 @@ class OneCreditRuleIntegrationTest {
   // ---- Needs doing across the end of a week ----------------------------------------------------
 
   @Test
-  void needsDoingShortlyBeforeMondayNoonGivesADayAndCountsOnceInTheWeekOfItsNewDeadline() {
+  void needsDoingShortlyBeforeMondayNoonCountsOnceInTheWeekOfItsNewDeadline() {
     UUID beforeNoon = occurrence("AS_NEEDED", MON.plusDays(4).atTime(18, 0), 2, kazi);
-    UUID nextDay = occurrence("AS_NEEDED", MON.plusDays(4).atTime(18, 0), 2, kazi);
+    UUID evening = occurrence("AS_NEEDED", MON.plusDays(4).atTime(18, 0), 2, kazi);
     UUID left = occurrence("AS_NEEDED", MON.plusDays(4).atTime(18, 0), 2, mo);
     at(MON.atTime(11, 30)); // last week is open until noon
-    for (UUID asked : List.of(beforeNoon, nextDay, left)) {
+    for (UUID asked : List.of(beforeNoon, evening, left)) {
       occurrenceService.flag(householdId, asked, auth(farhan));
-      assertThat(dueAt(asked)).isEqualTo(MON.plusDays(1).atTime(11, 30).atOffset(ZoneOffset.UTC));
+      assertThat(dueAt(asked)).isEqualTo(MON.atTime(23, 30).atOffset(ZoneOffset.UTC));
     }
 
     at(MON.atTime(11, 45));
     occurrenceService.complete(householdId, beforeNoon, auth(kazi));
-    at(MON.plusDays(1).atTime(11, 0));
-    occurrenceService.complete(householdId, nextDay, auth(kazi));
-    for (UUID done : List.of(beforeNoon, nextDay)) {
+    at(MON.atTime(23, 0));
+    occurrenceService.complete(householdId, evening, auth(kazi));
+    for (UUID done : List.of(beforeNoon, evening)) {
       UUID completion =
           jdbc.queryForObject(
               "SELECT id FROM chore_completions WHERE assignment_id=?", UUID.class, done);
@@ -304,7 +304,7 @@ class OneCreditRuleIntegrationTest {
     }
 
     // Both are this week's, on time, and neither is last week's too. The one nobody did is late
-    // only now that its day has passed.
+    // only now that its deadline has passed.
     at(MON.plusDays(1).atTime(12, 0));
     WeekSnapshotReader.Snapshot week = liveWeek();
     assertMember(week, kazi, 2, 2, 2);

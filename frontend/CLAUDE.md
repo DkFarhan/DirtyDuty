@@ -9,3 +9,8 @@ through the guides in `e2e/help-guides/guides.ts` and writes `public/help/*.webp
 screen a guide shows, or with guide ids for only those (`pnpm help:pictures add-a-chore`), then look
 at the pictures that changed. If a button is gone it stops, says which guide and step, and changes
 nothing.
+
+The pictures get an iPhone's status bar (`webp.ts`). The iPhone's own screens (`public/help/ios-*.webp`,
+rings in `lib/help/ios-pictures.json`) were made by hand; the script leaves them alone. The words are
+in `lib/help/answers.ts`, for `/help` and for Help & support in the app: an answer lights up only if
+every step names a picture.

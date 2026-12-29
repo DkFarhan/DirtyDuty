@@ -70,9 +70,12 @@ export default function TermsPage() {
           <div className={styles.sections}>
             <LegalSection id="terms-1" title="1. About these terms">
               <p>
-                These terms are an agreement between you and Farhan Habib, who operates DirtyDuty in
-                Nova Scotia, Canada (“DirtyDuty”, “we”, “us”). They cover the DirtyDuty website and
-                app (the “Service”).
+                {/* data-nosnippet: search results don't quote the operator's name. */}
+                <span data-nosnippet>
+                  These terms are an agreement between you and Farhan Habib, who operates DirtyDuty
+                  in Nova Scotia, Canada (“DirtyDuty”, “we”, “us”).
+                </span>{" "}
+                They cover the DirtyDuty website and app (the “Service”).
               </p>
               <p>
                 You accept them when you create an account. If you don’t agree, please don’t use the

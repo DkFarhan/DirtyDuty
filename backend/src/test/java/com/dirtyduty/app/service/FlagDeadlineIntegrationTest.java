@@ -33,8 +33,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * F53: a When needed job whose deadline came from "Needs doing" says so ({@code deadlineFromFlag})
- * and its overdue reminders read as still needing doing. It gives 24 hours, or less when the job's
- * own deadline is sooner, and nothing after that moves the deadline later.
+ * until that deadline and is late like any other chore after it. It gives 12 hours, or less when
+ * the job's own deadline is sooner, and nothing after that moves the deadline later.
  */
 @SpringBootTest(
     properties = {
@@ -122,20 +122,20 @@ class FlagDeadlineIntegrationTest {
   }
 
   @Test
-  void needsDoingGivesADayAndReadsNeedsDoingFromTheTapOnEveryRead() {
+  void needsDoingGivesTwelveHoursAndSaysSoOnEveryRead() {
     UUID chore = whenNeeded("Garbage", 2);
     UUID open = openOf(chore);
     assertThat(view(open, ana).deadlineFromFlag()).isFalse(); // not flagged
 
     AssignmentResponse flagged = occurrenceService.flag(householdId, open, auth(ben));
 
-    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(12));
     assertThat(flagged.scheduledFor()).isEqualTo(now.toLocalDate());
     assertThat(flagged.deadlineFromFlag()).isTrue();
     assertThat(flagged.overdue()).isFalse();
     assertVisitWritesNothing(open);
-    // Past that day it is late for every rule; only the label stays.
-    at(now.plusHours(24).plusMinutes(5));
+    // Past that it is late for every rule; the marker only says where the deadline came from.
+    at(now.plusHours(12).plusMinutes(5));
     AssignmentResponse later = view(open, owner);
     assertThat(later.deadlineFromFlag()).isTrue();
     assertThat(later.overdue()).isTrue();
@@ -162,7 +162,7 @@ class FlagDeadlineIntegrationTest {
 
     AssignmentResponse again = occurrenceService.flag(householdId, open, auth(ana));
 
-    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(12));
     assertThat(again.flag().at()).isAtSameInstantAs(now.plusHours(2).plusMinutes(30));
     assertThat(again.overdue()).isFalse();
     assertThat(again.deadlineFromFlag()).isTrue();
@@ -188,11 +188,11 @@ class FlagDeadlineIntegrationTest {
     at(now.plusHours(3));
 
     edit(chore, "Garbage out", 3);
-    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(12));
     edit(chore, "Garbage out", 14);
-    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(12));
     edit(chore, "Garbage out", null);
-    assertThat(dueAt(open)).isEqualTo(now.plusHours(24));
+    assertThat(dueAt(open)).isEqualTo(now.plusHours(12));
     AssignmentResponse edited = view(open, owner);
     assertThat(edited.deadlineFromFlag()).isTrue();
     assertThat(edited.scheduledFor()).isEqualTo(now.toLocalDate());
@@ -235,7 +235,7 @@ class FlagDeadlineIntegrationTest {
     notificationScheduler.run();
     assertThat(reminders(open, owner))
         .isNotEmpty()
-        .allSatisfy(row -> assertThat(row.get("title")).isEqualTo("Garbage still needs doing"));
+        .allSatisfy(row -> assertThat(row.get("title")).isEqualTo("Chore overdue"));
   }
 
   @Test
@@ -288,7 +288,7 @@ class FlagDeadlineIntegrationTest {
   }
 
   @Test
-  void overdueRemindersForAFlagDueJobReadAsStillNeedingDoing() {
+  void overdueRemindersForAFlagDueJobReadLikeAnyLateChore() {
     UUID open = openOf(whenNeeded("Garbage", 2));
     assertThat(assignees(open)).containsExactly(owner);
 
@@ -305,28 +305,14 @@ class FlagDeadlineIntegrationTest {
                     """,
                 Integer.class,
                 open,
-                now.plusHours(24)))
+                now.plusHours(12)))
         .isZero();
     assertThat(overdue)
         .allSatisfy(
             row -> {
-              assertThat(row.get("title")).isEqualTo("Garbage still needs doing");
-              assertThat((String) row.get("message"))
-                  .contains("Ben asked")
-                  .doesNotContain("overdue");
+              assertThat(row.get("title")).isEqualTo("Chore overdue");
+              assertThat((String) row.get("message")).contains("Garbage").doesNotContain("asked");
             });
-  }
-
-  @Test
-  void overdueRemindersKeepTheirWordingWhenTheDeadlineWasNotFromTheFlag() {
-    UUID open = openOf(whenNeeded("Garbage", 2));
-    jdbc.update("UPDATE chore_assignments SET due_at=? WHERE id=?", now.minusMinutes(30), open);
-    occurrenceService.flag(householdId, open, auth(ben));
-    notificationScheduler.run();
-
-    List<Map<String, Object>> overdue = reminders(open, owner);
-    assertThat(overdue).isNotEmpty();
-    assertThat(overdue).allSatisfy(row -> assertThat(row.get("title")).isEqualTo("Chore overdue"));
   }
 
   private void at(OffsetDateTime instant) {

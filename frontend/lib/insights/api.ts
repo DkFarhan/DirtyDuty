@@ -46,7 +46,20 @@ export type CspSummary = {
   violations: CspViolation[]
 }
 
+/** Votes on one help answer; a No's reason, if given, is counted next to it. */
+export type HelpAnswerVotes = {
+  answer: string
+  yes: number
+  no: number
+  unclear: number
+  wrong: number
+  notIt: number
+}
+
+export type HelpVotes = { days: number; answers: HelpAnswerVotes[] }
+
 export const insightsApi = {
+  help: () => api.get<HelpVotes>("/api/insights/help"),
   csp: () => api.get<CspSummary>("/api/insights/csp"),
   funnel: (days: InsightsWindow, method: InsightsMethod, path: InsightsPath) =>
     api.get<InsightsFunnel>(`/api/insights/funnel?days=${days}&method=${method}&path=${path}`),

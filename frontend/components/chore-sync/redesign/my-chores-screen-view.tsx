@@ -47,6 +47,7 @@ export interface MyChoresCompletedGroup {
 }
 
 export interface MyChoresViewModel {
+  householdName: string
   status: MyChoresViewStatus
   errorMessage?: string
   refreshError?: string
@@ -270,7 +271,9 @@ export function MyChoresScreenView({
                 <CalendarDays aria-hidden="true" size={21} strokeWidth={1.8} />
               </button>
             )}
-            <p className={styles.eyebrow}>YOUR ROUTINE&nbsp; / &nbsp;THE COMMON ROOM</p>
+            <p className={styles.eyebrow}>
+              YOUR ROUTINE&nbsp; / &nbsp;{viewModel.householdName.toUpperCase()}
+            </p>
             <h1>My chores.</h1>
             <p className={styles.subtitle}>A little more room to breathe.</p>
             <div aria-label="Chore totals" className={styles.counters}>

@@ -18,6 +18,7 @@ import {
   filterUndated,
   initial,
   isLate,
+  isUndatedLate,
   itemTime,
   itemsByDay,
   memberColor,
@@ -519,7 +520,9 @@ function Undated(props: BodyProps) {
               </span>
               <span className={styles.undatedText}>
                 <strong>{item.title}</strong>
-                <small>{undatedSubtitle(item)}</small>
+                <small data-late={isUndatedLate(item, props.now) || undefined}>
+                  {undatedSubtitle(item, props.now)}
+                </small>
               </span>
             </button>
           </li>

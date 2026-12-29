@@ -5,13 +5,12 @@ import java.time.OffsetDateTime;
 /**
  * F53: whether an open "When needed" job is waiting on a "Needs doing".
  *
- * <p>Pressing it gives the job 24 hours, or less when its own deadline is sooner (see {@code
+ * <p>Pressing it gives the job 12 hours, or less when its own deadline is sooner (see {@code
  * OccurrenceService.flag} and {@code replanOpenCopy}), and notes the resulting deadline as {@code
- * flagDueAt}. Scoring, hand-offs and reminder timing follow the deadline as for any chore; only the
- * wording changes: such a job reads "Needs doing" from the tap on, also past that deadline, rather
- * than "Overdue". One that was already late when it was asked for stays "Overdue". This is the one
- * rule for that, used by every assignment response ({@code deadlineFromFlag}) and by the overdue
- * reminders.
+ * flagDueAt}. Everything follows that deadline as for any chore: scoring, hand-offs, reminders and,
+ * once it has passed, "Overdue". Until then the job reads "Needs doing". This is the one rule for
+ * where a deadline came from, used by every assignment response ({@code deadlineFromFlag}) and by
+ * later taps and edits, which never give more time.
  */
 public final class FlagDeadline {
 

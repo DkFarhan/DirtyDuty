@@ -21,6 +21,7 @@ POST /api/auth/register
 GET /api/auth/session
 POST /api/auth/sign-out-others
 POST /api/events
+POST /api/help-votes
 POST /api/household-links/join
 POST /api/household-links/preview
 GET /api/households
@@ -130,6 +131,7 @@ PUT /api/households/{householdId}/settings/wall-of-shame
 POST /api/households/{householdId}/thanks
 POST /api/households/{householdId}/transfer-ownership
 GET /api/insights/funnel
+GET /api/insights/help
 GET /api/notifications
 PUT /api/notifications/households/{householdId}/style
 GET /api/notifications/page

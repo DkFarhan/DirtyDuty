@@ -294,6 +294,13 @@
   padding-right: 52px;
 }
 
+/* A long home name ends in "…" instead of a second line. */
+.header > .eyebrow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .eyebrow,
 .completedEyebrow {
   margin: 0;

@@ -65,8 +65,11 @@ export default function PrivacyPage() {
           <div className={styles.sections}>
             <LegalSection id="privacy-1" title="1. Who we are">
               <p>
-                DirtyDuty is operated by Farhan Habib in Nova Scotia, Canada (“DirtyDuty”, “we”,
-                “us”). Farhan Habib is also the person responsible for privacy.
+                {/* data-nosnippet: search results don't quote the operator's name. */}
+                <span data-nosnippet>
+                  DirtyDuty is operated by Farhan Habib in Nova Scotia, Canada (“DirtyDuty”, “we”,
+                  “us”). Farhan Habib is also the person responsible for privacy.
+                </span>
               </p>
               <p>
                 Privacy contact: <LegalContact />

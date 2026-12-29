@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { ChoreSyncProvider } from "@/lib/chore-sync/store"
+import { helpAnswer, helpTopics } from "@/lib/help/answers"
 import { HelpSupportScreen } from "./screens/help-support-screen"
-import { faqCategories } from "./help-support-faq"
 
 const clipboardWriteText = vi.fn<(text: string) => Promise<void>>()
 
@@ -41,101 +41,61 @@ describe("help and support screen", () => {
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
     window.localStorage.clear()
+    window.sessionStorage.clear()
     document.cookie = "SESSION=; Max-Age=0; path=/"
     window.history.replaceState({}, "", "/")
   })
 
-  // Long: renders and opens every help category; past 5 s on a loaded CI runner.
-  it(
-    "renders collapsed categories and exposes only the selected category and FAQ answer",
-    { timeout: 15_000 },
-    () => {
-      renderScreen()
+  it("shows the help center's topics, one open at a time, with a whole answer in it", () => {
+    renderScreen()
+    const topic = (name: RegExp) => screen.getByRole("button", { name })
+    for (const { name } of helpTopics) {
+      expect(topic(new RegExp(`^${name}`)).getAttribute("aria-expanded")).toBe("false")
+    }
 
-      expect(screen.getByRole("searchbox", { name: "Search help articles" })).toBeTruthy()
-      expect(faqCategories).toHaveLength(6)
-      expect(faqCategories.reduce((total, category) => total + category.items.length, 0)).toBe(30)
-      const gettingStarted = screen.getByRole("button", { name: /^Getting Started/ })
-      const membersRoles = screen.getByRole("button", { name: /^Members & Roles/ })
-      const chores = screen.getByRole("button", { name: /^Chores & Assignments/ })
-      const notifications = screen.getByRole("button", { name: /^Notifications/ })
-      const accountSecurity = screen.getByRole("button", { name: /^Account & Security/ })
-      const householdData = screen.getByRole("button", { name: /^Household Data/ })
-      const categoryButtons = [
-        gettingStarted,
-        membersRoles,
-        chores,
-        notifications,
-        accountSecurity,
-        householdData,
-      ]
-      for (const categoryButton of categoryButtons) {
-        expect(categoryButton.getAttribute("aria-expanded")).toBe("false")
-        expect(categoryButton.getAttribute("aria-controls")).toBeTruthy()
-      }
-      expect(
-        screen.queryByRole("button", { name: "How do I join an existing household?" }),
-      ).toBeNull()
+    fireEvent.click(topic(/^Chores/))
+    const question = screen.getByRole("button", { name: helpAnswer("add-a-chore")!.question })
+    fireEvent.click(question)
+    expect(question.getAttribute("aria-expanded")).toBe("true")
+    const answer = document.getElementById("answer-add-a-chore")!
+    expect(
+      within(answer)
+        .getAllByRole("listitem")
+        .map((step) => step.textContent),
+    ).toEqual(expect.arrayContaining(helpAnswer("add-a-chore")!.steps!.map((step) => step.text)))
+    expect(within(answer).getByRole("link", { name: "Show me" }).getAttribute("href")).toBe(
+      "/help/add-a-chore",
+    )
 
-      fireEvent.click(gettingStarted)
-      expect(gettingStarted.getAttribute("aria-expanded")).toBe("true")
-      const gettingStartedQuestions = screen.getByRole("button", {
-        name: "How do I join an existing household?",
-      })
-      fireEvent.click(gettingStartedQuestions)
-      expect(gettingStartedQuestions.getAttribute("aria-expanded")).toBe("true")
-      expect(screen.getByText(/invite link and open it/)).toBeTruthy()
+    fireEvent.click(topic(/^Swaps/))
+    expect(topic(/^Chores/).getAttribute("aria-expanded")).toBe("false")
+    expect(screen.queryByRole("button", { name: helpAnswer("add-a-chore")!.question })).toBeNull()
+  })
 
-      fireEvent.click(membersRoles)
-      expect(membersRoles.getAttribute("aria-expanded")).toBe("true")
-      expect(gettingStarted.getAttribute("aria-expanded")).toBe("false")
-      expect(
-        screen.queryByRole("button", { name: "How do I join an existing household?" }),
-      ).toBeNull()
-      expect(
-        screen.getByRole("button", { name: "How do I invite someone to my household?" }),
-      ).toBeTruthy()
-    },
-  )
+  it("comes back from Show me with the same answer open", () => {
+    window.sessionStorage.setItem("dd.help.shown", "add-a-chore")
+    renderScreen()
+    expect(
+      screen
+        .getByRole("button", { name: helpAnswer("add-a-chore")!.question })
+        .getAttribute("aria-expanded"),
+    ).toBe("true")
+    expect(window.sessionStorage.getItem("dd.help.shown")).toBeNull()
+  })
 
-  it("automatically opens matching categories during search, hides others, and resets when cleared", () => {
+  it("searches all answers, best match first, and goes back to the topics", () => {
     renderScreen()
     const search = screen.getByRole("searchbox", { name: "Search help articles" })
-
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search help articles" }), {
-      target: { value: "password" },
-    })
+    fireEvent.change(search, { target: { value: "password" } })
     expect(
-      screen.getByRole("button", { name: /^Account & Security/ }).getAttribute("aria-expanded"),
-    ).toBe("true")
-    expect(screen.getByRole("button", { name: "How do I change my password?" })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /^Getting Started/ })).toBeNull()
-    expect(screen.queryByRole("button", { name: /^Notifications/ })).toBeNull()
-
-    fireEvent.change(search, {
-      target: { value: "ROUND-ROBIN" },
-    })
-    expect(
-      screen.getByRole("button", { name: "How does round-robin assignment work?" }),
+      screen.getByRole("button", { name: helpAnswer("forgot-password")!.question }),
     ).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /^Account & Security/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Chores/ })).toBeNull()
 
     fireEvent.change(search, { target: { value: "" } })
-    for (const categoryButton of [
-      screen.getByRole("button", { name: /^Getting Started/ }),
-      screen.getByRole("button", { name: /^Members & Roles/ }),
-      screen.getByRole("button", { name: /^Chores & Assignments/ }),
-      screen.getByRole("button", { name: /^Notifications/ }),
-      screen.getByRole("button", { name: /^Account & Security/ }),
-      screen.getByRole("button", { name: /^Household Data/ }),
-    ]) {
-      expect(categoryButton.getAttribute("aria-expanded")).toBe("false")
-    }
-    expect(screen.queryByRole("button", { name: "How do I change my password?" })).toBeNull()
+    expect(screen.getByRole("button", { name: /^Chores/ })).toBeTruthy()
 
-    fireEvent.change(search, {
-      target: { value: "nothing matches this" },
-    })
+    fireEvent.change(search, { target: { value: "xylophone" } })
     expect(screen.getByText("No help articles match that search.")).toBeTruthy()
   })
 
@@ -182,14 +142,6 @@ describe("help and support screen", () => {
     expect(
       feedback.querySelector('img[src="/profile-redesign/icons/help-chevron-down-dark.svg"]'),
     ).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("button", { name: /^Getting Started/ }))
-    const question = screen.getByRole("button", {
-      name: "How do I join an existing household?",
-    })
-    fireEvent.click(question)
-    expect(question.getAttribute("aria-expanded")).toBe("true")
-    expect(screen.getByText(/invite link and open it/).className).not.toBe("")
   })
 
   it("validates problem fields and prepares a safe diagnostic email and copy message", async () => {

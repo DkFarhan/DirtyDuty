@@ -285,7 +285,7 @@ public class CalendarService {
     return jdbc.query(
         """
             SELECT a.id, a.chore_id, a.title_snapshot, a.kind_snapshot,
-                   a.flagged_at IS NOT NULL flagged
+                   a.flagged_at IS NOT NULL flagged, a.due_at
             FROM chore_assignments a
             LEFT JOIN chore_schedules s ON s.id=a.schedule_id
             WHERE %s
@@ -300,6 +300,7 @@ public class CalendarService {
               rs.getString("title_snapshot"),
               rs.getString("kind_snapshot"),
               rs.getBoolean("flagged"),
+              rs.getObject("due_at", OffsetDateTime.class),
               List.copyOf(turns.getOrDefault(id, List.of())));
         },
         householdId);

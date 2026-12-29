@@ -434,7 +434,7 @@ class OpenCopyChoreKindsIntegrationTest {
     assertThat(reminderTypes(open, home.owner())).isEmpty();
 
     occurrenceService.flag(home.householdId(), open, auth(home.ben()));
-    assertThat(dueAt(open)).isCloseTo(OffsetDateTime.now(ZoneOffset.UTC).plusHours(24), within());
+    assertThat(dueAt(open)).isCloseTo(OffsetDateTime.now(ZoneOffset.UTC).plusHours(12), within());
     assertThat(notices(open, home.owner(), "CHORE_NEEDS_DOING")).hasSize(1);
     notificationScheduler.run();
     assertThat(reminderTypes(open, home.owner()))
@@ -527,7 +527,7 @@ class OpenCopyChoreKindsIntegrationTest {
     // The flag brings the day forward; that is not a move.
     assertThat(flagged.originalDate()).isNull();
     assertThat(flagged.moved()).isFalse();
-    assertThat(dueAt(open)).isCloseTo(OffsetDateTime.now(ZoneOffset.UTC).plusHours(24), within());
+    assertThat(dueAt(open)).isCloseTo(OffsetDateTime.now(ZoneOffset.UTC).plusHours(12), within());
     assertThat(column(open, "scheduled_for", LocalDate.class)).isEqualTo(today);
     assertThat(notices(open, home.owner(), "CHORE_NEEDS_DOING"))
         .containsExactly("Garbage needs doing. It's your turn.");
@@ -681,7 +681,7 @@ class OpenCopyChoreKindsIntegrationTest {
     assertThat(occurrenceService.myChores(home.householdId(), "UPCOMING", auth(home.ben())))
         .isEmpty();
 
-    // Asked for: still a job for whoever's turn it is, and in the attention area once the day
+    // Asked for: still a job for whoever's turn it is, and in the attention area once the time
     // they got has passed.
     occurrenceService.flag(home.householdId(), open, auth(home.ben()));
     DashboardResponse asked = occurrenceService.dashboard(home.householdId(), auth(home.owner()));
@@ -691,7 +691,7 @@ class OpenCopyChoreKindsIntegrationTest {
         .satisfies(job -> assertThat(job.deadlineFromFlag()).isTrue());
     occurrenceService.useClock(
         java.time.Clock.offset(
-            java.time.Clock.systemUTC(), java.time.Duration.ofHours(24).plusMinutes(1)));
+            java.time.Clock.systemUTC(), java.time.Duration.ofHours(12).plusMinutes(1)));
     assertThat(occurrenceService.dashboard(home.householdId(), auth(home.owner())).overdue())
         .extracting(AssignmentResponse::id)
         .containsExactly(open);

@@ -1722,7 +1722,7 @@ public class OccurrenceService {
   static final java.time.Duration FLAG_REPEAT_WINDOW = java.time.Duration.ofHours(2);
 
   /** How long someone has to do a When needed chore after "Needs doing". */
-  static final java.time.Duration NEEDS_DOING_TIME = java.time.Duration.ofHours(24);
+  static final java.time.Duration NEEDS_DOING_TIME = java.time.Duration.ofHours(12);
 
   /** Deadline of an open-copy occurrence planned for {@code day}. */
   static OffsetDateTime openCopyDeadline(LocalDate day, java.time.LocalTime dueTime, ZoneId zone) {
@@ -2024,7 +2024,7 @@ public class OccurrenceService {
    * Keeps the open copy's deadline in step with the settings (interval, backstop, due time),
    * counted from the same last completion. A move and a "Needs doing" flag are kept: a When needed
    * chore someone asked for keeps its deadline, late or not, unless the edit gives it an earlier
-   * one that is still ahead. So no edit gives more than the tap's 24 hours, or makes it late at
+   * one that is still ahead. So no edit gives more than the tap's 12 hours, or makes it late at
    * once. On a scheduled chore the stored flag is a reminder ("Remind Sam") and only its cooldown,
    * so it never moves the deadline.
    */
@@ -2083,7 +2083,7 @@ public class OccurrenceService {
             open.flaggedAt(),
             open.flagDueAt(),
             open.dueAt())) {
-      // Asked for, and now due sooner: it still reads "Needs doing".
+      // Asked for, and now due sooner: still the deadline "Needs doing" gave.
       jdbc.update(
           "UPDATE chore_assignments SET metadata=metadata"
               + " || jsonb_build_object('flagDueAt', ?::timestamptz) WHERE id=?",

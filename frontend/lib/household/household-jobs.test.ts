@@ -130,11 +130,11 @@ describe("household job cards", () => {
     expect(timeAgo("2026-11-13T15:00:00Z", now)).toBe("yesterday")
   })
 
-  it("gives 24 hours in the optimistic flag, but never moves the deadline later", () => {
+  it("gives 12 hours in the optimistic flag, but never moves the deadline later", () => {
     const ben = { userId: "ben", displayName: "Ben" }
     const flagged = optimisticFlag(job({ dueAt: "2026-11-20T08:00:00Z" }), ben, now)
     expect(flagged.flag?.byUserId).toBe("ben")
-    expect(flagged.dueAt).toBe(new Date(now + 24 * 60 * 60 * 1000).toISOString())
+    expect(flagged.dueAt).toBe(new Date(now + 12 * 60 * 60 * 1000).toISOString())
     expect(optimisticFlag(job({ dueAt: null }), ben, now).dueAt).toBe(flagged.dueAt)
     const sooner = "2026-11-14T20:00:00Z"
     expect(optimisticFlag(job({ dueAt: sooner }), ben, now)).toMatchObject({
@@ -150,6 +150,9 @@ describe("household job cards", () => {
       now,
     )
     expect(early.dueAt).toBe("2026-11-14T08:00:00Z")
+    // Asked for before, with more time than a tap gives now: it keeps that deadline.
+    const waiting = job({ dueAt: "2026-11-15T12:00:00Z", deadlineFromFlag: true })
+    expect(optimisticFlag(waiting, ben, now).dueAt).toBe("2026-11-15T12:00:00Z")
   })
 })
 
@@ -216,14 +219,15 @@ describe("householdJobView: a deadline set by Needs doing (F53)", () => {
   const flagAt = "2026-11-14T14:00:00Z"
   const flag = { at: flagAt, byUserId: "kazi", byDisplayName: "Kazi" }
 
-  it("says Needs doing in amber instead of Was due in coral", () => {
-    const view = householdJobView(
-      job({ dueAt: flagAt, overdue: true, deadlineFromFlag: true, flag }),
-      "alex",
-      "UTC",
-      now,
-    )
-    expect(view).toMatchObject({ needsDoing: true, overdue: false, deadlineLabel: "Needs doing" })
+  it("says Needs doing in amber until that deadline, then Was due in coral", () => {
+    const asked = job({ dueAt: "2026-11-15T02:00:00Z", deadlineFromFlag: true, flag })
+    expect(householdJobView(asked, "alex", "UTC", now)).toMatchObject({
+      needsDoing: true,
+      overdue: false,
+      deadlineLabel: "Needs doing",
+    })
+    const late = householdJobView(asked, "alex", "UTC", Date.parse("2026-11-15T03:00:00Z"))
+    expect(late).toMatchObject({ needsDoing: false, overdue: true, deadlineLabel: "Was due today" })
   })
 
   it("keeps Was due when the planned deadline was earlier", () => {

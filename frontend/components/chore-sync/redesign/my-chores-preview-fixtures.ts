@@ -189,6 +189,7 @@ export const myChoresPreviewFixture: MyChoresViewModel = createMyChoresApplicati
   completed,
   currentUserId: PREVIEW_VIEWER.userId,
   currentUserName: PREVIEW_VIEWER.displayName,
+  householdName: "The Common Room",
   householdTimezone: PREVIEW_TIME_ZONE,
   householdId: "preview",
   completingIds: new Set(),

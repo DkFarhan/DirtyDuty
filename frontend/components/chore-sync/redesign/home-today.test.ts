@@ -394,16 +394,18 @@ describe("the housemate sheet", () => {
 })
 
 describe("a job whose deadline came from Needs doing (F53)", () => {
-  // Flagged 30 minutes ago; the flag set its deadline, so it is past due but not late.
+  // Asked for 30 minutes ago, so its deadline is still ahead.
   const flagAt = "2026-12-04T18:30:00Z"
+  const flagDue = "2026-12-05T06:30:00Z"
+  const afterwards = Date.parse("2026-12-05T08:45:00Z")
   function flagged(byUser: { userId: string; displayName: string }, deadlineFromFlag: boolean) {
     return a("bins", {
       kind: "AS_NEEDED",
       title: "Bins",
       assignees: [ME],
       turn: ME,
-      dueAt: deadlineFromFlag ? flagAt : "2026-12-04T17:00:00Z",
-      overdue: true,
+      dueAt: deadlineFromFlag ? flagDue : "2026-12-04T17:00:00Z",
+      overdue: !deadlineFromFlag,
       deadlineFromFlag,
       flag: { at: flagAt, byUserId: byUser.userId, byDisplayName: byUser.displayName },
     })
@@ -445,30 +447,28 @@ describe("a job whose deadline came from Needs doing (F53)", () => {
       tone: "needs",
       statusText: "Needs doing · Kazi asked 30 min ago",
     })
-    // The same from the tap on, before the day it gives has passed.
-    const ahead = { ...job, overdue: false, dueAt: "2026-12-05T18:30:00Z" }
-    expect(yoursToday(input({ jobs: [ahead] })).items[0]).toMatchObject({
-      tone: "asked",
-      statusText: "Needs doing · Kazi asked 30 min ago",
-    })
-    expect(
-      housemateSheetView(
-        { ...theirs, ...{ dueAt: ahead.dueAt, overdue: false } },
-        ME.userId,
-        "UTC",
-        NOW,
-        (item) => item.title,
-      ),
-    ).toMatchObject({ tone: "needs", statusText: "Needs doing · Kazi asked 30 min ago" })
-    expect(
-      jobsSummary(input({ jobs: [{ ...theirs, dueAt: ahead.dueAt, overdue: false }] }))?.rows[0]
-        .state,
-    ).toBe("needs")
     // Asked for when it was already late: the asked line as before.
     expect(yoursToday(input({ jobs: [flagged(KAZI, false)] })).items[0]).toMatchObject({
       tone: "asked",
       statusText: "Kazi asked 30 min ago",
     })
+  })
+
+  it("is Overdue everywhere once that deadline has passed, whoever asked", () => {
+    for (const by of [ME, KAZI]) {
+      const late = { now: afterwards, jobs: [flagged(by, true)] }
+      const card = yoursToday(input(late)).items[0]
+      expect(card).toMatchObject({ tone: "overdue" })
+      expect(card.kind === "chore" && card.statusText).toMatch(/^Overdue · was due/)
+      const theirs = { ...late.jobs[0], assignees: [SAM], turn: SAM }
+      expect(jobsSummary(input({ ...late, jobs: [theirs] }))?.rows[0]).toMatchObject({
+        state: "overdue",
+        meta: "Overdue 2h",
+      })
+      const sheet = housemateSheetView(theirs, ME.userId, "UTC", afterwards, (item) => item.title)
+      expect(sheet.tone).toBe("overdue")
+      expect(sheet.statusText).toMatch(/^Overdue · was due/)
+    }
   })
 
   it("keeps Overdue when the planned deadline was earlier than the flag", () => {

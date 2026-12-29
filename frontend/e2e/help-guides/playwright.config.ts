@@ -1,8 +1,11 @@
+import path from "node:path"
 import { defineConfig, devices } from "@playwright/test"
 import { STORY_ZONE } from "./story"
 
 // The households and browsers of this run all use the story's zone (see ../support/time-zone.ts).
 process.env.E2E_TIME_ZONE = STORY_ZONE
+
+const US_ENGLISH = path.join(__dirname, "us-english.sh")
 
 /** `pnpm help:pictures`: takes the help center's pictures. Not part of the browser tests. */
 export default defineConfig({
@@ -23,6 +26,8 @@ export default defineConfig({
     locale: "en-US",
     colorScheme: "dark",
     trace: "off",
-    screenshot: "only-on-failure",
+    launchOptions: {
+      args: process.platform === "darwin" ? [`--renderer-cmd-prefix=${US_ENGLISH}`] : [],
+    },
   },
 })

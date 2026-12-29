@@ -307,6 +307,7 @@ describe("done-together labels", () => {
       completed: [done([ME, BEN])],
       currentUserId: BEN.userId,
       currentUserName: BEN.displayName,
+      householdName: "The Common Room",
       householdTimezone: ZONE,
       householdId: "home-1",
       completingIds: new Set(),

@@ -30,6 +30,7 @@ export interface MyChoresApplicationViewModelInput {
   upcoming: AssignmentDTO[]
   completed: AssignmentDTO[]
   currentUserId: string
+  householdName: string
   householdTimezone: string
   householdId: string | null
   completingIds: ReadonlySet<string>
@@ -325,6 +326,7 @@ export function createMyChoresApplicationViewModel(
     .map((key) => key.slice(`${input.householdId}:`.length))
 
   return {
+    householdName: input.householdName,
     status: input.status,
     errorMessage: input.errorMessage ?? undefined,
     refreshError: input.refreshError ?? undefined,

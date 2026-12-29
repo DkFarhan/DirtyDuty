@@ -164,6 +164,20 @@
   opacity: 0.55;
 }
 
+.helpCounts {
+  flex: 0 0 auto;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.helpEmpty {
+  margin: 10px 0 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

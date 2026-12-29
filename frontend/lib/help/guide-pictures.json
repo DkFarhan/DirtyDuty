@@ -5,7 +5,7 @@
       "file": "start-a-home-1.webp",
       "ring": {
         "x": 50,
-        "y": 77.9,
+        "y": 81.3,
         "width": 51.9,
         "height": 7.7
       }
@@ -15,7 +15,7 @@
       "file": "start-a-home-2.webp",
       "ring": {
         "x": 50,
-        "y": 50.3,
+        "y": 57.2,
         "width": 84.7,
         "height": 7.5
       }
@@ -35,7 +35,7 @@
       "file": "start-a-home-4.webp",
       "ring": {
         "x": 50,
-        "y": 54.6,
+        "y": 60,
         "width": 83.2,
         "height": 9.4
       }
@@ -45,7 +45,7 @@
       "file": "start-a-home-5.webp",
       "ring": {
         "x": 50,
-        "y": 66.8,
+        "y": 72.2,
         "width": 83.2,
         "height": 7
       }
@@ -55,7 +55,7 @@
       "file": "start-a-home-6.webp",
       "ring": {
         "x": 50,
-        "y": 48.6,
+        "y": 55.5,
         "width": 93.9,
         "height": 18.5
       }
@@ -65,7 +65,7 @@
       "file": "start-a-home-7.webp",
       "ring": {
         "x": 50,
-        "y": 48.2,
+        "y": 55.1,
         "width": 83.2,
         "height": 7.5
       }
@@ -75,7 +75,7 @@
       "file": "start-a-home-8.webp",
       "ring": {
         "x": 50,
-        "y": 85.7,
+        "y": 87.7,
         "width": 83.2,
         "height": 7
       }
@@ -107,7 +107,7 @@
       "file": "add-a-chore-3.webp",
       "ring": {
         "x": 90.6,
-        "y": 5.9,
+        "y": 12.8,
         "width": 14.2,
         "height": 6.6
       }
@@ -117,7 +117,7 @@
       "file": "add-a-chore-4.webp",
       "ring": {
         "x": 50,
-        "y": 44.2,
+        "y": 51.1,
         "width": 85.8,
         "height": 8
       }
@@ -127,7 +127,7 @@
       "file": "add-a-chore-5.webp",
       "ring": {
         "x": 50,
-        "y": 65.5,
+        "y": 72.5,
         "width": 87.8,
         "height": 8.5
       }
@@ -157,7 +157,7 @@
       "file": "add-a-chore-8.webp",
       "ring": {
         "x": 50,
-        "y": 72.7,
+        "y": 79.6,
         "width": 87.8,
         "height": 8.5
       }
@@ -187,7 +187,7 @@
       "file": "add-a-chore-11.webp",
       "ring": {
         "x": 50,
-        "y": 53.4,
+        "y": 60.4,
         "width": 85.8,
         "height": 9.6
       }
@@ -209,7 +209,7 @@
       "file": "no-fixed-day-1.webp",
       "ring": {
         "x": 50,
-        "y": 65.5,
+        "y": 72.5,
         "width": 87.8,
         "height": 8.5
       }
@@ -281,7 +281,7 @@
       "file": "undo-a-chore-1.webp",
       "ring": {
         "x": 50,
-        "y": 80.8,
+        "y": 50,
         "width": 83.2,
         "height": 7
       }
@@ -459,7 +459,7 @@
       "file": "going-away-1.webp",
       "ring": {
         "x": 88.8,
-        "y": 5.6,
+        "y": 12.6,
         "width": 15.3,
         "height": 7
       }
@@ -469,7 +469,7 @@
       "file": "going-away-2.webp",
       "ring": {
         "x": 50,
-        "y": 34.8,
+        "y": 41.7,
         "width": 93.4,
         "height": 9
       }
@@ -479,7 +479,7 @@
       "file": "going-away-3.webp",
       "ring": {
         "x": 50.4,
-        "y": 57,
+        "y": 63.9,
         "width": 21.6,
         "height": 6.6
       }
@@ -489,9 +489,9 @@
       "file": "going-away-4.webp",
       "ring": {
         "x": 50,
-        "y": 50,
+        "y": 29,
         "width": 95.4,
-        "height": 68
+        "height": 26
       }
     },
     {
@@ -521,7 +521,7 @@
       "file": "shopping-list-2.webp",
       "ring": {
         "x": 72.3,
-        "y": 28.9,
+        "y": 35.9,
         "width": 47.3,
         "height": 6.7
       }
@@ -531,7 +531,7 @@
       "file": "shopping-list-3.webp",
       "ring": {
         "x": 45.2,
-        "y": 45.6,
+        "y": 52.5,
         "width": 72,
         "height": 4
       }
@@ -541,7 +541,7 @@
       "file": "shopping-list-4.webp",
       "ring": {
         "x": 86.3,
-        "y": 45.6,
+        "y": 52.5,
         "width": 12.2,
         "height": 5.6
       }
@@ -551,7 +551,7 @@
       "file": "shopping-list-5.webp",
       "ring": {
         "x": 74.2,
-        "y": 63.3,
+        "y": 70.2,
         "width": 21.7,
         "height": 5.6
       }
@@ -561,7 +561,7 @@
       "file": "shopping-list-6.webp",
       "ring": {
         "x": 10.9,
-        "y": 63.3,
+        "y": 70.2,
         "width": 9.2,
         "height": 4.2
       }
@@ -583,7 +583,7 @@
       "file": "repeat-a-post-2.webp",
       "ring": {
         "x": 50,
-        "y": 38.1,
+        "y": 45.1,
         "width": 94.9,
         "height": 8
       }
@@ -593,7 +593,7 @@
       "file": "repeat-a-post-3.webp",
       "ring": {
         "x": 50,
-        "y": 44.2,
+        "y": 51.1,
         "width": 85.8,
         "height": 8
       }
@@ -603,7 +603,7 @@
       "file": "repeat-a-post-4.webp",
       "ring": {
         "x": 50,
-        "y": 55.4,
+        "y": 62.4,
         "width": 87.8,
         "height": 8.5
       }
@@ -623,7 +623,7 @@
       "file": "repeat-a-post-6.webp",
       "ring": {
         "x": 50,
-        "y": 77.3,
+        "y": 50,
         "width": 87.8,
         "height": 8.5
       }
@@ -665,7 +665,7 @@
       "file": "no-notifications-1.webp",
       "ring": {
         "x": 75.2,
-        "y": 5.6,
+        "y": 12.6,
         "width": 14,
         "height": 6.5
       }
@@ -675,7 +675,7 @@
       "file": "no-notifications-2.webp",
       "ring": {
         "x": 89.8,
-        "y": 6.7,
+        "y": 13.7,
         "width": 14.2,
         "height": 6.6
       }
@@ -685,9 +685,19 @@
       "file": "no-notifications-3.webp",
       "ring": {
         "x": 86,
-        "y": 24.4,
+        "y": 31.3,
         "width": 13.7,
         "height": 4.5
+      }
+    },
+    {
+      "text": "Tap Save preferences, and tap Allow when your phone asks.",
+      "file": "no-notifications-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 90.8,
+        "width": 94.4,
+        "height": 7.5
       }
     }
   ],
@@ -789,7 +799,7 @@
       "file": "quiet-hours-1.webp",
       "ring": {
         "x": 75.2,
-        "y": 5.6,
+        "y": 12.6,
         "width": 14,
         "height": 6.5
       }
@@ -799,7 +809,7 @@
       "file": "quiet-hours-2.webp",
       "ring": {
         "x": 89.8,
-        "y": 6.7,
+        "y": 13.7,
         "width": 14.2,
         "height": 6.6
       }
@@ -809,7 +819,7 @@
       "file": "quiet-hours-3.webp",
       "ring": {
         "x": 86,
-        "y": 32.3,
+        "y": 39.3,
         "width": 13.7,
         "height": 4.5
       }
@@ -819,7 +829,7 @@
       "file": "quiet-hours-4.webp",
       "ring": {
         "x": 28.7,
-        "y": 39.7,
+        "y": 46.7,
         "width": 42.6,
         "height": 8.1
       }
@@ -829,7 +839,7 @@
       "file": "quiet-hours-5.webp",
       "ring": {
         "x": 71.3,
-        "y": 39.7,
+        "y": 46.7,
         "width": 42.6,
         "height": 8.1
       }
@@ -851,7 +861,7 @@
       "file": "change-the-tone-1.webp",
       "ring": {
         "x": 75.2,
-        "y": 5.6,
+        "y": 12.6,
         "width": 14,
         "height": 6.5
       }
@@ -861,7 +871,7 @@
       "file": "change-the-tone-2.webp",
       "ring": {
         "x": 89.8,
-        "y": 6.7,
+        "y": 13.7,
         "width": 14.2,
         "height": 6.6
       }
@@ -933,7 +943,7 @@
       "file": "invite-housemates-4.webp",
       "ring": {
         "x": 50,
-        "y": 56.1,
+        "y": 63,
         "width": 93.9,
         "height": 7
       }
@@ -987,7 +997,7 @@
       "file": "remove-a-member-2.webp",
       "ring": {
         "x": 88.3,
-        "y": 66,
+        "y": 72.9,
         "width": 14.2,
         "height": 6.6
       }
@@ -1019,7 +1029,7 @@
       "file": "change-password-1.webp",
       "ring": {
         "x": 88.8,
-        "y": 5.6,
+        "y": 12.6,
         "width": 15.3,
         "height": 7
       }
@@ -1029,7 +1039,7 @@
       "file": "change-password-2.webp",
       "ring": {
         "x": 50,
-        "y": 50.1,
+        "y": 57,
         "width": 93.4,
         "height": 9
       }
@@ -1081,7 +1091,7 @@
       "file": "delete-account-1.webp",
       "ring": {
         "x": 88.8,
-        "y": 5.6,
+        "y": 12.6,
         "width": 15.3,
         "height": 7
       }
@@ -1091,7 +1101,7 @@
       "file": "delete-account-2.webp",
       "ring": {
         "x": 50,
-        "y": 50.1,
+        "y": 57,
         "width": 93.4,
         "height": 9
       }
@@ -1157,6 +1167,842 @@
       }
     }
   ],
+  "after-its-done": [
+    {
+      "text": "In a new chore, tap How often.",
+      "file": "after-its-done-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 72.5,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Every few days, after it's done.",
+      "file": "after-its-done-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 62.4,
+        "width": 88.3,
+        "height": 8
+      }
+    },
+    {
+      "text": "Tap Done.",
+      "file": "after-its-done-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.7,
+        "width": 88.8,
+        "height": 7.5
+      }
+    }
+  ],
+  "move-a-chore": [
+    {
+      "text": "Tap the three dots on your chore.",
+      "file": "move-a-chore-1.webp",
+      "ring": {
+        "x": 86.3,
+        "y": 50,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Move to another day.",
+      "file": "move-a-chore-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 67.3,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Pick the day.",
+      "file": "move-a-chore-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 76.8,
+        "width": 88.8,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Move.",
+      "file": "move-a-chore-4.webp",
+      "ring": {
+        "x": 71.9,
+        "y": 94.4,
+        "width": 44.9,
+        "height": 7
+      }
+    }
+  ],
+  "skip-a-chore": [
+    {
+      "text": "Tap the three dots on your chore.",
+      "file": "skip-a-chore-1.webp",
+      "ring": {
+        "x": 86.3,
+        "y": 50,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Skip this day.",
+      "file": "skip-a-chore-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 81.4,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Skip this day again.",
+      "file": "skip-a-chore-3.webp",
+      "ring": {
+        "x": 71.9,
+        "y": 94.4,
+        "width": 44.9,
+        "height": 7
+      }
+    }
+  ],
+  "chore-history": [
+    {
+      "text": "Tap the three dots on your chore.",
+      "file": "chore-history-1.webp",
+      "ring": {
+        "x": 86.3,
+        "y": 50,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap History.",
+      "file": "chore-history-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 88.4,
+        "width": 88.8,
+        "height": 7.5
+      }
+    }
+  ],
+  "change-a-chore": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "change-a-chore-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Manage chores.",
+      "file": "change-a-chore-2.webp",
+      "ring": {
+        "x": 26.5,
+        "y": 50,
+        "width": 47.5,
+        "height": 18.2
+      }
+    },
+    {
+      "text": "Tap the three dots on the chore.",
+      "file": "change-a-chore-3.webp",
+      "ring": {
+        "x": 89.3,
+        "y": 74.1,
+        "width": 11.2,
+        "height": 5.2
+      }
+    },
+    {
+      "text": "Tap Pause.",
+      "file": "change-a-chore-4.webp",
+      "ring": {
+        "x": 70,
+        "y": 57.7,
+        "width": 44.3,
+        "height": 6.6
+      }
+    }
+  ],
+  "checklist": [
+    {
+      "text": "In a new chore, tap More options.",
+      "file": "checklist-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 82.8,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Type a step.",
+      "file": "checklist-2.webp",
+      "ring": {
+        "x": 39.3,
+        "y": 82,
+        "width": 64.3,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Add.",
+      "file": "checklist-3.webp",
+      "ring": {
+        "x": 81.7,
+        "y": 82,
+        "width": 22.4,
+        "height": 6.6
+      }
+    }
+  ],
+  "coming-up": [
+    {
+      "text": "Tap My Chores at the bottom.",
+      "file": "coming-up-1.webp",
+      "ring": {
+        "x": 31.7,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap the calendar icon.",
+      "file": "coming-up-2.webp",
+      "ring": {
+        "x": 74,
+        "y": 12.6,
+        "width": 14.2,
+        "height": 6.6
+      }
+    }
+  ],
+  "back-early": [
+    {
+      "text": "Tap your picture at the top.",
+      "file": "back-early-1.webp",
+      "ring": {
+        "x": 88.8,
+        "y": 12.6,
+        "width": 15.3,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Away mode.",
+      "file": "back-early-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 41.7,
+        "width": 93.4,
+        "height": 9
+      }
+    },
+    {
+      "text": "Tap I'm back now.",
+      "file": "back-early-3.webp",
+      "ring": {
+        "x": 66.2,
+        "y": 95.5,
+        "width": 62.6,
+        "height": 7.5
+      }
+    }
+  ],
+  "set-someone-away": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "set-someone-away-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap the three dots next to their name.",
+      "file": "set-someone-away-2.webp",
+      "ring": {
+        "x": 88.3,
+        "y": 72.9,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Set as away.",
+      "file": "set-someone-away-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 73,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Pick the dates, or a quick pick.",
+      "file": "set-someone-away-4.webp",
+      "ring": {
+        "x": 50.4,
+        "y": 63.9,
+        "width": 21.6,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Set away.",
+      "file": "set-someone-away-5.webp",
+      "ring": {
+        "x": 66.2,
+        "y": 95.5,
+        "width": 62.6,
+        "height": 7.5
+      }
+    }
+  ],
+  "say-thanks": [
+    {
+      "text": "Tap Thank on the finished chore.",
+      "file": "say-thanks-1.webp",
+      "ring": {
+        "x": 79.3,
+        "y": 50,
+        "width": 23.1,
+        "height": 4.7
+      }
+    },
+    {
+      "text": "Pick a sticker.",
+      "file": "say-thanks-2.webp",
+      "ring": {
+        "x": 61.5,
+        "y": 76.1,
+        "width": 23.5,
+        "height": 13.6
+      }
+    },
+    {
+      "text": "Tap Send.",
+      "file": "say-thanks-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.1,
+        "width": 92.4,
+        "height": 7.5
+      }
+    }
+  ],
+  "notify-some": [
+    {
+      "text": "In a new post, tap Notify.",
+      "file": "notify-some-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 65.9,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Pick people.",
+      "file": "notify-some-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 70.3,
+        "width": 88.3,
+        "height": 8
+      }
+    },
+    {
+      "text": "Pick who gets a notification.",
+      "file": "notify-some-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 70,
+        "width": 82.2,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Done.",
+      "file": "notify-some-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.7,
+        "width": 88.8,
+        "height": 7.5
+      }
+    }
+  ],
+  "urgent": [
+    {
+      "text": "In a new post, turn on Urgent.",
+      "file": "urgent-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 81.5,
+        "width": 87.8,
+        "height": 11
+      }
+    },
+    {
+      "text": "Tap Post.",
+      "file": "urgent-2.webp",
+      "ring": {
+        "x": 66.2,
+        "y": 95.5,
+        "width": 62.6,
+        "height": 7.5
+      }
+    }
+  ],
+  "choose-notifications": [
+    {
+      "text": "Tap the bell at the top.",
+      "file": "choose-notifications-1.webp",
+      "ring": {
+        "x": 75.2,
+        "y": 12.6,
+        "width": 14,
+        "height": 6.5
+      }
+    },
+    {
+      "text": "Tap the settings icon.",
+      "file": "choose-notifications-2.webp",
+      "ring": {
+        "x": 89.8,
+        "y": 13.7,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Turn off what you don't want to hear about.",
+      "file": "choose-notifications-3.webp",
+      "ring": {
+        "x": 86,
+        "y": 49.9,
+        "width": 13.7,
+        "height": 4.5
+      }
+    },
+    {
+      "text": "Tap Save preferences.",
+      "file": "choose-notifications-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 90.8,
+        "width": 94.4,
+        "height": 7.5
+      }
+    }
+  ],
+  "remind-a-housemate": [
+    {
+      "text": "On Home, tap their overdue chore.",
+      "file": "remind-a-housemate-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 50,
+        "width": 81.7,
+        "height": 8.6
+      }
+    },
+    {
+      "text": "Tap Needs doing to remind them.",
+      "file": "remind-a-housemate-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 89.2,
+        "width": 91.3,
+        "height": 7.3
+      }
+    }
+  ],
+  "link-not-working": [
+    {
+      "text": "To reset it as an owner or admin, tap Household.",
+      "file": "link-not-working-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Invite housemates.",
+      "file": "link-not-working-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 50,
+        "width": 94.4,
+        "height": 13.4
+      }
+    },
+    {
+      "text": "Tap Reset link.",
+      "file": "link-not-working-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.6,
+        "width": 88.8,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Reset link again. The new link is ready to share.",
+      "file": "link-not-working-4.webp",
+      "ring": {
+        "x": 72.1,
+        "y": 94.4,
+        "width": 44.7,
+        "height": 7
+      }
+    }
+  ],
+  "hand-over": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "hand-over-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap the three dots next to their name.",
+      "file": "hand-over-2.webp",
+      "ring": {
+        "x": 88.3,
+        "y": 56.6,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Transfer ownership.",
+      "file": "hand-over-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 87.1,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Type your home's name. The button under it hands the home over.",
+      "file": "hand-over-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 85.6,
+        "width": 88.8,
+        "height": 6.8
+      }
+    }
+  ],
+  "make-someone-admin": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "make-someone-admin-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap the three dots next to their name.",
+      "file": "make-someone-admin-2.webp",
+      "ring": {
+        "x": 88.3,
+        "y": 72.9,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Promote to admin.",
+      "file": "make-someone-admin-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 80,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Make admin.",
+      "file": "make-someone-admin-4.webp",
+      "ring": {
+        "x": 72.1,
+        "y": 94.4,
+        "width": 44.7,
+        "height": 7
+      }
+    }
+  ],
+  "activity": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "activity-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Activity.",
+      "file": "activity-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 63.3,
+        "width": 94.4,
+        "height": 10.6
+      }
+    }
+  ],
+  "change-my-name": [
+    {
+      "text": "Tap your picture at the top.",
+      "file": "change-my-name-1.webp",
+      "ring": {
+        "x": 88.8,
+        "y": 12.6,
+        "width": 15.3,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap the pencil.",
+      "file": "change-my-name-2.webp",
+      "ring": {
+        "x": 89.1,
+        "y": 18.3,
+        "width": 12.7,
+        "height": 5.9
+      }
+    },
+    {
+      "text": "Type the name.",
+      "file": "change-my-name-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 55.1,
+        "width": 89.3,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Save profile.",
+      "file": "change-my-name-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 80.3,
+        "width": 89.3,
+        "height": 7.3
+      }
+    }
+  ],
+  "forgot-password": [
+    {
+      "text": "Tap Sign in.",
+      "file": "forgot-password-1.webp",
+      "ring": {
+        "x": 85.3,
+        "y": 11.2,
+        "width": 24,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Forgot password.",
+      "file": "forgot-password-2.webp",
+      "ring": {
+        "x": 72.7,
+        "y": 71.9,
+        "width": 39.3,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Type your email.",
+      "file": "forgot-password-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 55.1,
+        "width": 84.7,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Send reset instructions, and open the link in the email.",
+      "file": "forgot-password-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 63.1,
+        "width": 84.7,
+        "height": 7
+      }
+    }
+  ],
+  "lost-phone": [
+    {
+      "text": "Tap your picture at the top.",
+      "file": "lost-phone-1.webp",
+      "ring": {
+        "x": 88.8,
+        "y": 12.6,
+        "width": 15.3,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Privacy & security.",
+      "file": "lost-phone-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 57,
+        "width": 93.4,
+        "height": 9
+      }
+    },
+    {
+      "text": "Tap Sign out other devices.",
+      "file": "lost-phone-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 50.7,
+        "width": 86.8,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Sign out others.",
+      "file": "lost-phone-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 87.7,
+        "width": 92.4,
+        "height": 7
+      }
+    }
+  ],
+  "dark-mode": [
+    {
+      "text": "Tap your picture at the top.",
+      "file": "dark-mode-1.webp",
+      "ring": {
+        "x": 88.8,
+        "y": 12.6,
+        "width": 15.3,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Appearance.",
+      "file": "dark-mode-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 64.6,
+        "width": 93.4,
+        "height": 9
+      }
+    },
+    {
+      "text": "Pick Light, Dark or System.",
+      "file": "dark-mode-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 52.4,
+        "width": 92.4,
+        "height": 12.4
+      }
+    }
+  ],
+  "delete-a-home": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "delete-a-home-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Household settings.",
+      "file": "delete-a-home-2.webp",
+      "ring": {
+        "x": 73.5,
+        "y": 50,
+        "width": 47.5,
+        "height": 18.2
+      }
+    },
+    {
+      "text": "Tap Review deletion steps.",
+      "file": "delete-a-home-3.webp",
+      "ring": {
+        "x": 32.9,
+        "y": 84,
+        "width": 52.5,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Continue to deletion.",
+      "file": "delete-a-home-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 55.6,
+        "width": 83.2,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tick all three boxes.",
+      "file": "delete-a-home-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 51.3,
+        "width": 83.2,
+        "height": 12.7
+      }
+    },
+    {
+      "text": "Tap Continue. Last, it asks for the home's name and your password.",
+      "file": "delete-a-home-6.webp",
+      "ring": {
+        "x": 70.4,
+        "y": 62.1,
+        "width": 42.4,
+        "height": 7
+      }
+    }
+  ],
   "how-points-work": [
     {
       "text": "Points on Progress.",
@@ -1189,6 +2035,41 @@
     {
       "text": "The choices under Who.",
       "file": "whose-turn-1.webp",
+      "ring": null
+    }
+  ],
+  "shields": [
+    {
+      "text": "A shield on Progress.",
+      "file": "shields-1.webp",
+      "ring": null
+    }
+  ],
+  "levels": [
+    {
+      "text": "Your level and rank on Progress.",
+      "file": "levels-1.webp",
+      "ring": null
+    }
+  ],
+  "house-streak": [
+    {
+      "text": "The house streak on Progress.",
+      "file": "house-streak-1.webp",
+      "ring": null
+    }
+  ],
+  "wall-of-fame": [
+    {
+      "text": "The Wall of Fame on Progress.",
+      "file": "wall-of-fame-1.webp",
+      "ring": null
+    }
+  ],
+  "seen-by": [
+    {
+      "text": "Who has seen a post.",
+      "file": "seen-by-1.webp",
       "ring": null
     }
   ],

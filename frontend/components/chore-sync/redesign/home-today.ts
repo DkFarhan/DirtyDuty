@@ -11,7 +11,7 @@ import {
   timeAgo,
   type JobReminderView,
 } from "@/lib/household/household-jobs"
-import { isNeedsDoingDue } from "@/lib/household/needs-doing"
+import { isNeedsDoingDue, isNeedsDoingLate, isPastDeadline } from "@/lib/household/needs-doing"
 import type { RequestItemView } from "@/lib/household/requests"
 import type { ThanksSummary } from "@/lib/progress/thanks"
 import { assignmentDate, assignmentTime } from "../chore-card"
@@ -23,7 +23,8 @@ import { assignmentDate, assignmentTime } from "../chore-card"
 
 /**
  * Due now, overdue, asked by someone; on My Chores also a later day, or cancelled. "needs" (F53) is
- * a job the viewer asked for with "Needs doing": amber like "asked", but it sorts as "overdue".
+ * a job the viewer asked for with "Needs doing", until its deadline: amber like "asked", but it sorts
+ * as "overdue".
  */
 export type HomeStatusTone = "due" | "overdue" | "needs" | "asked" | "upcoming" | "cancelled"
 
@@ -92,7 +93,7 @@ export interface HomeHouseRow {
   people: HomeFaces
   /** "Matthew · reminded 1h", "Matthew, Abubakar", "Shared by 5", "Kazi's turn". */
   whoLine: string
-  /** "needs": a job asked for with "Needs doing" (F53), amber instead of overdue's coral. */
+  /** "needs": a job asked for with "Needs doing" (F53), amber until its deadline. */
   state: "due" | "overdue" | "needs" | "done"
   /** "7:00 PM", "Overdue 2h", "Waiting 2d"; empty for done rows (the Thank pill goes there). */
   meta: string
@@ -210,12 +211,6 @@ function needsDoingText(assignment: AssignmentDTO, viewerId: string, now: number
   return `Needs doing · ${who} asked ${timeAgo(flag.at, now)}`
 }
 
-function isOverdue(assignment: AssignmentDTO, now: number) {
-  if (assignment.status !== "PENDING") return false
-  if (assignment.overdue) return true
-  return dueMillis(assignment) < now
-}
-
 function doneLabel(
   assignment: AssignmentDTO,
   byViewer: boolean,
@@ -255,12 +250,12 @@ export function yoursChore(
     ? (assignment.categoryName ?? "Household job")
     : categoryWithRepeat(assignment)
   const asked = askedBySomeoneElse(assignment, viewerId)
-  const overdue = isOverdue(assignment, now)
+  const overdue = isPastDeadline(assignment, now)
   const done = assignment.status === "COMPLETED" || assignment.status === "SKIPPED"
   let tone: HomeStatusTone = "due"
   let statusText: string
-  const needsDoing = isNeedsDoingDue(assignment)
-  if (asked) {
+  const needsDoing = isNeedsDoingDue(assignment, now)
+  if (asked && !isNeedsDoingLate(assignment, now)) {
     // Someone else asked: amber and first. With "Needs doing" it reads as the housemate sheet
     // does: "Needs doing · Kazi asked 5 min ago" (F53).
     tone = "asked"
@@ -436,7 +431,7 @@ export function houseToday(input: HomeTodayInput): HomeHouseToday | null {
     )
     .map((assignment): { row: HomeHouseRow; order: number; due: number; earlier: boolean } => {
       const done = assignment.status === "COMPLETED"
-      const overdue = isOverdue(assignment, now)
+      const overdue = isPastDeadline(assignment, now)
       const flag = assignment.status === "PENDING" ? assignment.flag : null
       const doneBy =
         done && assignment.completedByDisplayName
@@ -506,11 +501,12 @@ export function houseToday(input: HomeTodayInput): HomeHouseToday | null {
  */
 /** Asked for, or past its backstop by the clock (so it turns waiting without a refetch). */
 function jobWaiting(assignment: AssignmentDTO, now: number) {
-  return Boolean(assignment.flag) || isOverdue(assignment, now)
+  return Boolean(assignment.flag) || isPastDeadline(assignment, now)
 }
 
 /**
- * The jobs list's right side: "Asked 1h" when someone asked, how long it has waited once past its
+ * The jobs list's right side: "Overdue 1h" once the time "Needs doing" gave has passed, "Asked 1h"
+ * when someone asked, how long it has waited once past its
  * backstop, else "When needed".
  */
 function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow {
@@ -519,7 +515,7 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
   const yourTurn = turn?.userId === viewerId
   const flag = assignment.flag ?? null
   const since = flag?.at ?? assignment.lastDone?.at ?? null
-  const overdue = isOverdue(assignment, now)
+  const overdue = isPastDeadline(assignment, now)
   return {
     id: assignment.id,
     surface: "job",
@@ -530,14 +526,16 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
       : yourTurn
         ? "Your turn"
         : `${firstName(turn.displayName)}'s turn`,
-    state: isNeedsDoingDue(assignment) ? "needs" : overdue ? "overdue" : "due",
-    meta: flag
-      ? `Asked ${shortSince(flag.at, now)}`
-      : !overdue
-        ? "When needed"
-        : since
-          ? `Waiting ${shortSince(since, now)}`
-          : "Waiting",
+    state: isNeedsDoingDue(assignment, now) ? "needs" : overdue ? "overdue" : "due",
+    meta: isNeedsDoingLate(assignment, now)
+      ? `Overdue ${shortSince(assignment.dueAt!, now)}`
+      : flag
+        ? `Asked ${shortSince(flag.at, now)}`
+        : !overdue
+          ? "When needed"
+          : since
+            ? `Waiting ${shortSince(since, now)}`
+            : "Waiting",
     thanks: null,
     thanksDetail: assignment.title,
     canUndo: false,
@@ -638,8 +636,8 @@ export function housemateSheetView(
       : []
     : assignment.assignees.filter((assignee) => assignee.userId !== viewerId)
   const yours = job ? turn?.userId === viewerId : people.length === 0
-  const overdue = isOverdue(assignment, now)
-  const needsDoing = isNeedsDoingDue(assignment)
+  const overdue = isPastDeadline(assignment, now)
+  const needsDoing = isNeedsDoingDue(assignment, now)
   const due = assignment.dueAt
     ? deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)
     : null

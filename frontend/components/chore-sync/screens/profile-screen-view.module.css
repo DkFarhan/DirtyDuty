@@ -2042,6 +2042,62 @@ svg.privacyActionIcon {
   color: var(--ui-muted);
 }
 
+.helpFaqAnswer > * {
+  margin: 0;
+}
+
+.helpFaqAnswer > * + * {
+  margin-top: 9px;
+}
+
+.helpFaqAnswer ol,
+.helpFaqAnswer ul {
+  padding-left: 17px;
+}
+
+.helpFaqAnswer ol {
+  list-style: decimal;
+}
+
+.helpFaqAnswer ul {
+  list-style: disc;
+}
+
+.helpFaqAnswer li + li,
+.helpFaqAnswer dl > div + div {
+  margin-top: 4px;
+}
+
+.helpFaqAnswer dt,
+.helpFaqAnswer h5 {
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.helpFaqAnswer dd {
+  margin: 0;
+}
+
+.helpShowMe {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 18px;
+  border: 1px solid #31535d;
+  border-radius: 13px;
+  color: #7ae8da;
+  background: #153c47;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.light .helpShowMe {
+  border-color: #b7d2c8;
+  color: var(--ui-accent);
+  background: #dceee6;
+}
+
 .helpNoResults {
   margin: 0;
   padding: 20px 13px;

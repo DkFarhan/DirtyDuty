@@ -1,0 +1,38 @@
+{
+  "ios-safari.webp": {
+    "x": 85.2,
+    "y": 93.2,
+    "width": 14.5,
+    "height": 6.8
+  },
+  "ios-menu.webp": {
+    "x": 61,
+    "y": 61,
+    "width": 58,
+    "height": 5
+  },
+  "ios-share.webp": {
+    "x": 83,
+    "y": 89.4,
+    "width": 21,
+    "height": 11.8
+  },
+  "ios-more.webp": {
+    "x": 50,
+    "y": 63.2,
+    "width": 90,
+    "height": 6.4
+  },
+  "ios-add.webp": {
+    "x": 87.8,
+    "y": 12.6,
+    "width": 18.5,
+    "height": 6.6
+  },
+  "ios-allow.webp": {
+    "x": 84.3,
+    "y": 18.7,
+    "width": 19,
+    "height": 5.2
+  }
+}
