@@ -1,0 +1,1202 @@
+{
+  "start-a-home": [
+    {
+      "text": "Tap Get started free.",
+      "file": "start-a-home-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 77.9,
+        "width": 51.9,
+        "height": 7.7
+      }
+    },
+    {
+      "text": "Type your name, email and a password.",
+      "file": "start-a-home-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 50.3,
+        "width": 84.7,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Create account.",
+      "file": "start-a-home-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 82.2,
+        "width": 84.7,
+        "height": 7
+      }
+    },
+    {
+      "text": "Type the code from the email.",
+      "file": "start-a-home-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 54.6,
+        "width": 83.2,
+        "height": 9.4
+      }
+    },
+    {
+      "text": "Tap Verify email.",
+      "file": "start-a-home-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 66.8,
+        "width": 83.2,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Create a household.",
+      "file": "start-a-home-6.webp",
+      "ring": {
+        "x": 50,
+        "y": 48.6,
+        "width": 93.9,
+        "height": 18.5
+      }
+    },
+    {
+      "text": "Name your home.",
+      "file": "start-a-home-7.webp",
+      "ring": {
+        "x": 50,
+        "y": 48.2,
+        "width": 83.2,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Create household.",
+      "file": "start-a-home-8.webp",
+      "ring": {
+        "x": 50,
+        "y": 85.7,
+        "width": 83.2,
+        "height": 7
+      }
+    }
+  ],
+  "add-a-chore": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "add-a-chore-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Manage chores.",
+      "file": "add-a-chore-2.webp",
+      "ring": {
+        "x": 26.5,
+        "y": 50,
+        "width": 47.5,
+        "height": 18.2
+      }
+    },
+    {
+      "text": "Tap the plus.",
+      "file": "add-a-chore-3.webp",
+      "ring": {
+        "x": 90.6,
+        "y": 5.9,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Type the chore.",
+      "file": "add-a-chore-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 44.2,
+        "width": 85.8,
+        "height": 8
+      }
+    },
+    {
+      "text": "Tap How often.",
+      "file": "add-a-chore-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 65.5,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Pick how often it comes up.",
+      "file": "add-a-chore-6.webp",
+      "ring": {
+        "x": 50,
+        "y": 47.8,
+        "width": 88.3,
+        "height": 8
+      }
+    },
+    {
+      "text": "Tap Done.",
+      "file": "add-a-chore-7.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.7,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Who.",
+      "file": "add-a-chore-8.webp",
+      "ring": {
+        "x": 50,
+        "y": 72.7,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Pick who does it.",
+      "file": "add-a-chore-9.webp",
+      "ring": {
+        "x": 50,
+        "y": 37.6,
+        "width": 88.3,
+        "height": 8
+      }
+    },
+    {
+      "text": "Tap Done.",
+      "file": "add-a-chore-10.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.7,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Read what will happen.",
+      "file": "add-a-chore-11.webp",
+      "ring": {
+        "x": 50,
+        "y": 53.4,
+        "width": 85.8,
+        "height": 9.6
+      }
+    },
+    {
+      "text": "Tap Create chore.",
+      "file": "add-a-chore-12.webp",
+      "ring": {
+        "x": 66.2,
+        "y": 95.5,
+        "width": 62.6,
+        "height": 7.5
+      }
+    }
+  ],
+  "no-fixed-day": [
+    {
+      "text": "In a new chore, tap How often.",
+      "file": "no-fixed-day-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 65.5,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap When it's needed.",
+      "file": "no-fixed-day-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 69.6,
+        "width": 88.3,
+        "height": 8
+      }
+    },
+    {
+      "text": "Tap Done.",
+      "file": "no-fixed-day-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.7,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Create chore.",
+      "file": "no-fixed-day-4.webp",
+      "ring": {
+        "x": 66.2,
+        "y": 95.5,
+        "width": 62.6,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Later, tap Household jobs on Home.",
+      "file": "no-fixed-day-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 50,
+        "width": 90.3,
+        "height": 9.2
+      }
+    },
+    {
+      "text": "Tap the chore.",
+      "file": "no-fixed-day-6.webp",
+      "ring": {
+        "x": 50,
+        "y": 67.2,
+        "width": 81.7,
+        "height": 8.6
+      }
+    },
+    {
+      "text": "Tap Needs doing.",
+      "file": "no-fixed-day-7.webp",
+      "ring": {
+        "x": 72.6,
+        "y": 89.2,
+        "width": 46.2,
+        "height": 7.3
+      }
+    }
+  ],
+  "undo-a-chore": [
+    {
+      "text": "You tapped I did it.",
+      "file": "undo-a-chore-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 80.8,
+        "width": 83.2,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Undo in the message.",
+      "file": "undo-a-chore-2.webp",
+      "ring": {
+        "x": 84.4,
+        "y": 84.4,
+        "width": 14.4,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Later that day, tap Undo on the chore on Home.",
+      "file": "undo-a-chore-3.webp",
+      "ring": {
+        "x": 66.8,
+        "y": 41.2,
+        "width": 19.6,
+        "height": 6.6
+      }
+    }
+  ],
+  "did-someone-elses": [
+    {
+      "text": "On Home, tap Household jobs.",
+      "file": "did-someone-elses-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 50,
+        "width": 90.3,
+        "height": 9.2
+      }
+    },
+    {
+      "text": "Tap the chore you did.",
+      "file": "did-someone-elses-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 59.9,
+        "width": 81.7,
+        "height": 8.6
+      }
+    },
+    {
+      "text": "Tap I did it.",
+      "file": "did-someone-elses-3.webp",
+      "ring": {
+        "x": 27.2,
+        "y": 89.2,
+        "width": 45.7,
+        "height": 7.3
+      }
+    },
+    {
+      "text": "For a shared chore, tap I did it too.",
+      "file": "did-someone-elses-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 50,
+        "width": 80.7,
+        "height": 7
+      }
+    },
+    {
+      "text": "Say who did it.",
+      "file": "did-someone-elses-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 81.8,
+        "width": 91.3,
+        "height": 7.5
+      }
+    }
+  ],
+  "swap-a-turn": [
+    {
+      "text": "Tap the three dots on your chore.",
+      "file": "swap-a-turn-1.webp",
+      "ring": {
+        "x": 86.3,
+        "y": 50,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Swap with someone.",
+      "file": "swap-a-turn-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 60,
+        "width": 88.8,
+        "height": 8
+      }
+    },
+    {
+      "text": "Pick one of their chores.",
+      "file": "swap-a-turn-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 55.9,
+        "width": 88.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Ask to swap.",
+      "file": "swap-a-turn-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.1,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Sam sees this, and taps Swap.",
+      "file": "swap-a-turn-5.webp",
+      "ring": {
+        "x": 30,
+        "y": 50,
+        "width": 40.6,
+        "height": 7
+      }
+    }
+  ],
+  "give-a-turn-away": [
+    {
+      "text": "Tap the three dots on your chore.",
+      "file": "give-a-turn-away-1.webp",
+      "ring": {
+        "x": 86.3,
+        "y": 50,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Ask someone to take it.",
+      "file": "give-a-turn-away-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 52.5,
+        "width": 88.8,
+        "height": 8
+      }
+    },
+    {
+      "text": "Pick Anyone in the house, or one person.",
+      "file": "give-a-turn-away-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 54,
+        "width": 88.8,
+        "height": 10.2
+      }
+    },
+    {
+      "text": "Tap Send request.",
+      "file": "give-a-turn-away-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.1,
+        "width": 88.8,
+        "height": 7.5
+      }
+    }
+  ],
+  "going-away": [
+    {
+      "text": "Tap your picture at the top.",
+      "file": "going-away-1.webp",
+      "ring": {
+        "x": 88.8,
+        "y": 5.6,
+        "width": 15.3,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Away mode.",
+      "file": "going-away-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 34.8,
+        "width": 93.4,
+        "height": 9
+      }
+    },
+    {
+      "text": "Pick your dates, or a quick pick.",
+      "file": "going-away-3.webp",
+      "ring": {
+        "x": 50.4,
+        "y": 57,
+        "width": 21.6,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "See what happens to your chores.",
+      "file": "going-away-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 50,
+        "width": 95.4,
+        "height": 68
+      }
+    },
+    {
+      "text": "Tap Set away.",
+      "file": "going-away-5.webp",
+      "ring": {
+        "x": 66.2,
+        "y": 95.5,
+        "width": 62.6,
+        "height": 7.5
+      }
+    }
+  ],
+  "shopping-list": [
+    {
+      "text": "Tap Board at the bottom.",
+      "file": "shopping-list-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Lists.",
+      "file": "shopping-list-2.webp",
+      "ring": {
+        "x": 72.3,
+        "y": 28.9,
+        "width": 47.3,
+        "height": 6.7
+      }
+    },
+    {
+      "text": "Type what you need.",
+      "file": "shopping-list-3.webp",
+      "ring": {
+        "x": 45.2,
+        "y": 45.6,
+        "width": 72,
+        "height": 4
+      }
+    },
+    {
+      "text": "Tap the plus.",
+      "file": "shopping-list-4.webp",
+      "ring": {
+        "x": 86.3,
+        "y": 45.6,
+        "width": 12.2,
+        "height": 5.6
+      }
+    },
+    {
+      "text": "Going to the store? Tap I'll get it.",
+      "file": "shopping-list-5.webp",
+      "ring": {
+        "x": 74.2,
+        "y": 63.3,
+        "width": 21.7,
+        "height": 5.6
+      }
+    },
+    {
+      "text": "Bought it? Tick it off.",
+      "file": "shopping-list-6.webp",
+      "ring": {
+        "x": 10.9,
+        "y": 63.3,
+        "width": 9.2,
+        "height": 4.2
+      }
+    }
+  ],
+  "repeat-a-post": [
+    {
+      "text": "Tap Board at the bottom.",
+      "file": "repeat-a-post-1.webp",
+      "ring": {
+        "x": 50,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Tell the house something.",
+      "file": "repeat-a-post-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 38.1,
+        "width": 94.9,
+        "height": 8
+      }
+    },
+    {
+      "text": "Type what's happening.",
+      "file": "repeat-a-post-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 44.2,
+        "width": 85.8,
+        "height": 8
+      }
+    },
+    {
+      "text": "Tap Type.",
+      "file": "repeat-a-post-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 55.4,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Event.",
+      "file": "repeat-a-post-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 79.2,
+        "width": 88.3,
+        "height": 8
+      }
+    },
+    {
+      "text": "Tap When.",
+      "file": "repeat-a-post-6.webp",
+      "ring": {
+        "x": 50,
+        "y": 77.3,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Pick how it repeats.",
+      "file": "repeat-a-post-7.webp",
+      "ring": {
+        "x": 50,
+        "y": 55.1,
+        "width": 88.3,
+        "height": 8
+      }
+    },
+    {
+      "text": "Tap Done.",
+      "file": "repeat-a-post-8.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.7,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Post.",
+      "file": "repeat-a-post-9.webp",
+      "ring": {
+        "x": 66.2,
+        "y": 95.5,
+        "width": 62.6,
+        "height": 7.5
+      }
+    }
+  ],
+  "no-notifications": [
+    {
+      "text": "Tap the bell at the top.",
+      "file": "no-notifications-1.webp",
+      "ring": {
+        "x": 75.2,
+        "y": 5.6,
+        "width": 14,
+        "height": 6.5
+      }
+    },
+    {
+      "text": "Tap the settings icon.",
+      "file": "no-notifications-2.webp",
+      "ring": {
+        "x": 89.8,
+        "y": 6.7,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Turn on Push notifications.",
+      "file": "no-notifications-3.webp",
+      "ring": {
+        "x": 86,
+        "y": 24.4,
+        "width": 13.7,
+        "height": 4.5
+      }
+    }
+  ],
+  "fewer-reminders": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "fewer-reminders-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Manage chores.",
+      "file": "fewer-reminders-2.webp",
+      "ring": {
+        "x": 26.5,
+        "y": 50,
+        "width": 47.5,
+        "height": 18.2
+      }
+    },
+    {
+      "text": "Tap the three dots on a chore.",
+      "file": "fewer-reminders-3.webp",
+      "ring": {
+        "x": 89.3,
+        "y": 74.1,
+        "width": 11.2,
+        "height": 5.2
+      }
+    },
+    {
+      "text": "Tap Edit.",
+      "file": "fewer-reminders-4.webp",
+      "ring": {
+        "x": 70,
+        "y": 47.4,
+        "width": 44.3,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap More options.",
+      "file": "fewer-reminders-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 71.7,
+        "width": 87.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Reminders.",
+      "file": "fewer-reminders-6.webp",
+      "ring": {
+        "x": 50,
+        "y": 54.6,
+        "width": 85.8,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Light.",
+      "file": "fewer-reminders-7.webp",
+      "ring": {
+        "x": 50,
+        "y": 53.1,
+        "width": 88.3,
+        "height": 9.8
+      }
+    },
+    {
+      "text": "Tap Done.",
+      "file": "fewer-reminders-8.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.7,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Save changes.",
+      "file": "fewer-reminders-9.webp",
+      "ring": {
+        "x": 66.2,
+        "y": 95.5,
+        "width": 62.6,
+        "height": 7.5
+      }
+    }
+  ],
+  "quiet-hours": [
+    {
+      "text": "Tap the bell at the top.",
+      "file": "quiet-hours-1.webp",
+      "ring": {
+        "x": 75.2,
+        "y": 5.6,
+        "width": 14,
+        "height": 6.5
+      }
+    },
+    {
+      "text": "Tap the settings icon.",
+      "file": "quiet-hours-2.webp",
+      "ring": {
+        "x": 89.8,
+        "y": 6.7,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Turn on Quiet hours.",
+      "file": "quiet-hours-3.webp",
+      "ring": {
+        "x": 86,
+        "y": 32.3,
+        "width": 13.7,
+        "height": 4.5
+      }
+    },
+    {
+      "text": "Pick when they start.",
+      "file": "quiet-hours-4.webp",
+      "ring": {
+        "x": 28.7,
+        "y": 39.7,
+        "width": 42.6,
+        "height": 8.1
+      }
+    },
+    {
+      "text": "Pick when they end.",
+      "file": "quiet-hours-5.webp",
+      "ring": {
+        "x": 71.3,
+        "y": 39.7,
+        "width": 42.6,
+        "height": 8.1
+      }
+    },
+    {
+      "text": "Tap Save preferences.",
+      "file": "quiet-hours-6.webp",
+      "ring": {
+        "x": 50,
+        "y": 90.8,
+        "width": 94.4,
+        "height": 7.5
+      }
+    }
+  ],
+  "change-the-tone": [
+    {
+      "text": "Tap the bell at the top.",
+      "file": "change-the-tone-1.webp",
+      "ring": {
+        "x": 75.2,
+        "y": 5.6,
+        "width": 14,
+        "height": 6.5
+      }
+    },
+    {
+      "text": "Tap the settings icon.",
+      "file": "change-the-tone-2.webp",
+      "ring": {
+        "x": 89.8,
+        "y": 6.7,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Notification style.",
+      "file": "change-the-tone-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 81.5,
+        "width": 85.8,
+        "height": 7.4
+      }
+    },
+    {
+      "text": "Tap Funny.",
+      "file": "change-the-tone-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 74.8,
+        "width": 88.3,
+        "height": 7.4
+      }
+    },
+    {
+      "text": "Tap Save preferences.",
+      "file": "change-the-tone-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 90.8,
+        "width": 94.4,
+        "height": 7.5
+      }
+    }
+  ],
+  "invite-housemates": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "invite-housemates-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Invite housemates.",
+      "file": "invite-housemates-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 50,
+        "width": 94.4,
+        "height": 13.4
+      }
+    },
+    {
+      "text": "Copy the link, or tap Share link.",
+      "file": "invite-housemates-3.webp",
+      "ring": {
+        "x": 80,
+        "y": 68.2,
+        "width": 23.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Your housemate opens it and taps Create account to join.",
+      "file": "invite-housemates-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 56.1,
+        "width": 93.9,
+        "height": 7
+      }
+    }
+  ],
+  "leave-a-home": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "leave-a-home-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap Leave household.",
+      "file": "leave-a-home-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 82.2,
+        "width": 90.8,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Leave household again.",
+      "file": "leave-a-home-3.webp",
+      "ring": {
+        "x": 72.1,
+        "y": 94.4,
+        "width": 44.7,
+        "height": 7
+      }
+    }
+  ],
+  "remove-a-member": [
+    {
+      "text": "Tap Household at the bottom.",
+      "file": "remove-a-member-1.webp",
+      "ring": {
+        "x": 68.3,
+        "y": 95.1,
+        "width": 21.4,
+        "height": 8.5
+      }
+    },
+    {
+      "text": "Tap the three dots next to them.",
+      "file": "remove-a-member-2.webp",
+      "ring": {
+        "x": 88.3,
+        "y": 66,
+        "width": 14.2,
+        "height": 6.6
+      }
+    },
+    {
+      "text": "Tap Remove from household.",
+      "file": "remove-a-member-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 94.1,
+        "width": 88.8,
+        "height": 7.5
+      }
+    },
+    {
+      "text": "Tap Remove.",
+      "file": "remove-a-member-4.webp",
+      "ring": {
+        "x": 72.1,
+        "y": 94.4,
+        "width": 44.7,
+        "height": 7
+      }
+    }
+  ],
+  "change-password": [
+    {
+      "text": "Tap your picture at the top.",
+      "file": "change-password-1.webp",
+      "ring": {
+        "x": 88.8,
+        "y": 5.6,
+        "width": 15.3,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Privacy & security.",
+      "file": "change-password-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 50.1,
+        "width": 93.4,
+        "height": 9
+      }
+    },
+    {
+      "text": "Type your current password.",
+      "file": "change-password-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 50,
+        "width": 86.8,
+        "height": 7.6
+      }
+    },
+    {
+      "text": "Type the new one.",
+      "file": "change-password-4.webp",
+      "ring": {
+        "x": 50,
+        "y": 60.4,
+        "width": 86.8,
+        "height": 7.6
+      }
+    },
+    {
+      "text": "Type the new one again.",
+      "file": "change-password-5.webp",
+      "ring": {
+        "x": 50,
+        "y": 70.8,
+        "width": 86.8,
+        "height": 7.6
+      }
+    },
+    {
+      "text": "Tap Change password.",
+      "file": "change-password-6.webp",
+      "ring": {
+        "x": 50,
+        "y": 78.6,
+        "width": 86.8,
+        "height": 7
+      }
+    }
+  ],
+  "delete-account": [
+    {
+      "text": "Tap your picture at the top.",
+      "file": "delete-account-1.webp",
+      "ring": {
+        "x": 88.8,
+        "y": 5.6,
+        "width": 15.3,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Privacy & security.",
+      "file": "delete-account-2.webp",
+      "ring": {
+        "x": 50,
+        "y": 50.1,
+        "width": 93.4,
+        "height": 9
+      }
+    },
+    {
+      "text": "Tap Delete account.",
+      "file": "delete-account-3.webp",
+      "ring": {
+        "x": 50,
+        "y": 87.1,
+        "width": 93.9,
+        "height": 12.1
+      }
+    },
+    {
+      "text": "Tick that you understand it's permanent.",
+      "file": "delete-account-4.webp",
+      "ring": {
+        "x": 15.5,
+        "y": 77.1,
+        "width": 8.1,
+        "height": 3.8
+      }
+    },
+    {
+      "text": "Tap Continue.",
+      "file": "delete-account-5.webp",
+      "ring": {
+        "x": 69,
+        "y": 85.7,
+        "width": 39.1,
+        "height": 7
+      }
+    },
+    {
+      "text": "Type your email.",
+      "file": "delete-account-6.webp",
+      "ring": {
+        "x": 50,
+        "y": 78.8,
+        "width": 77.1,
+        "height": 7
+      }
+    },
+    {
+      "text": "Type your password.",
+      "file": "delete-account-7.webp",
+      "ring": {
+        "x": 50,
+        "y": 77.8,
+        "width": 77.1,
+        "height": 7
+      }
+    },
+    {
+      "text": "Tap Review account deletion.",
+      "file": "delete-account-8.webp",
+      "ring": {
+        "x": 69,
+        "y": 85.5,
+        "width": 39.1,
+        "height": 7.6
+      }
+    }
+  ],
+  "how-points-work": [
+    {
+      "text": "Points on Progress.",
+      "file": "how-points-work-1.webp",
+      "ring": null
+    }
+  ],
+  "how-streaks-work": [
+    {
+      "text": "Your streak on Progress.",
+      "file": "how-streaks-work-1.webp",
+      "ring": null
+    }
+  ],
+  "what-are-quests": [
+    {
+      "text": "Quests on Progress.",
+      "file": "what-are-quests-1.webp",
+      "ring": null
+    }
+  ],
+  "what-is-the-board": [
+    {
+      "text": "The Board.",
+      "file": "what-is-the-board-1.webp",
+      "ring": null
+    }
+  ],
+  "whose-turn": [
+    {
+      "text": "The choices under Who.",
+      "file": "whose-turn-1.webp",
+      "ring": null
+    }
+  ],
+  "roles": [
+    {
+      "text": "Everyone's role on Household.",
+      "file": "roles-1.webp",
+      "ring": null
+    }
+  ]
+}
