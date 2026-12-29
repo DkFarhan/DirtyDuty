@@ -6,9 +6,6 @@
   --line: #cfdfdc;
   --link: #27474c;
   --deep: linear-gradient(#061923, #0b3a44);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
   background: var(--paper);
   font-size: 17px;
   line-height: 1.55;
@@ -66,7 +63,8 @@
   clip-path: inset(50%);
 }
 .help .wrap,
-.help .top {
+.help .top,
+.column {
   width: min(
     1180px,
     100% - max(24px, env(safe-area-inset-left)) - max(24px, env(safe-area-inset-right))
@@ -74,7 +72,7 @@
   margin-inline: auto;
 }
 
-/* ---- Header, search, footer ---- */
+/* ---- Header, search, "Still stuck?" ---- */
 .help .top {
   position: relative;
   z-index: 30;
@@ -101,6 +99,7 @@
   height: 24px;
 }
 .help .pill {
+  flex: none;
   display: flex;
   align-items: center;
   height: 48px;
@@ -213,48 +212,29 @@
   left: 16px;
   width: 20px;
 }
-.help .footer {
-  margin-top: auto;
-  padding: 56px 0 calc(72px + env(safe-area-inset-bottom));
+/* Reaches under the round corners of the footer (components/site-footer/), which is not in here. */
+.help .stuck {
+  margin-bottom: -48px;
+  padding: 52px 0 100px;
   border-radius: 48px 48px 0 0;
-  background: var(--night);
-  color: #dcebea;
+  background: var(--lime);
 }
-.help .footerRow {
+.help .stuckRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 34px;
+  gap: 18px 60px;
 }
-.help .footer h2 {
-  color: #fff;
-  font-size: clamp(40px, 5vw, 64px);
+.help .stuck h2 {
+  font-size: clamp(44px, 5.4vw, 76px);
 }
-.help .footer p {
-  margin: 10px 0 16px;
-}
-.help .footer .mail {
-  color: var(--lime);
+.help .mail {
+  display: inline-block;
+  padding: 7px 0;
   font-weight: 700;
   font-size: 20px;
-  text-decoration: underline;
   overflow-wrap: anywhere;
-}
-.help .footerLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 26px;
-}
-.help .footerLinks a {
-  display: block;
-  padding: 8px 0;
-  color: #b5cbce;
-  font-size: 15.5px;
-  text-decoration: none;
-}
-.help .footerLinks a:hover {
-  color: var(--lime);
 }
 
 /* ---- The front page ---- */
@@ -924,7 +904,8 @@
 
 @media (max-width: 600px) {
   .help .wrap,
-  .help .top {
+  .help .top,
+  .column {
     width: calc(100% - 36px);
   }
   .help .top {
@@ -943,7 +924,8 @@
   .help .hit {
     flex-direction: column;
   }
-  .help .footer {
+  .help .stuck {
+    padding: 38px 0 84px;
     border-radius: 32px 32px 0 0;
   }
   .help .lime {
@@ -975,7 +957,7 @@
   .help .logo,
   .help .pill,
   .help .top .search input {
-    height: 42px;
+    height: 44px;
   }
   .help .lime {
     padding-bottom: 30px;
@@ -1049,9 +1031,12 @@
   .help .topics > div:first-child .topic:last-child {
     border-bottom: 1.5px solid var(--line);
   }
-  .help .footer {
-    padding: 34px 0 calc(40px + env(safe-area-inset-bottom));
+  .help .stuck {
+    padding: 24px 0 70px;
     border-radius: 30px 30px 0 0;
+  }
+  .help .stuck h2 {
+    font-size: 40px;
   }
   .help .band {
     padding-bottom: 22px;

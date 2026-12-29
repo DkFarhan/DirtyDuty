@@ -2,40 +2,37 @@
 import type { ReactNode } from "react"
 import { getSupportEmail } from "@/components/chore-sync/support-message"
 import { LogoMark } from "@/components/landing/v8/logo"
+import { SiteFooter } from "@/components/site-footer/site-footer"
 import { helpText } from "@/lib/help/answers"
 import styles from "./help.module.css"
 import { HelpSearch } from "./help-search"
 
 /**
- * The frame of every help page. Links between pages are plain: each page is complete by itself, and
- * the landing page and the app have root layouts of their own.
+ * The frame of every help page at {@link address}. Links between pages are plain: each page is
+ * complete by itself, and the landing page and the app have root layouts of their own.
  */
-export function HelpPage({ children }: { children: ReactNode }) {
+export function HelpPage({ address, children }: { address: string; children: ReactNode }) {
   const email = getSupportEmail()
   return (
-    <div className={styles.help}>
-      {children}
-      <footer className={styles.footer}>
-        <div className={`${styles.wrap} ${styles.footerRow}`}>
-          <div>
-            <h2>Still stuck?</h2>
-            {email && (
-              <>
+    <>
+      <div className={styles.help}>
+        {children}
+        {email && (
+          <section aria-labelledby="still-stuck" className={styles.stuck}>
+            <div className={`${styles.wrap} ${styles.stuckRow}`}>
+              <h2 id="still-stuck">Still stuck?</h2>
+              <div>
                 <p>Write to us and a person will read it.</p>
                 <a className={styles.mail} href={`mailto:${email}`}>
                   {email}
                 </a>
-              </>
-            )}
-          </div>
-          <nav aria-label="DirtyDuty" className={styles.footerLinks}>
-            <a href="/">DirtyDuty</a>
-            <a href="/privacy">Privacy Policy</a>
-            <a href="/terms">Terms of Service</a>
-          </nav>
-        </div>
-      </footer>
-    </div>
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+      <SiteFooter address={address} column={styles.column} />
+    </>
   )
 }
 

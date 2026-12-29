@@ -27,7 +27,7 @@ const COLUMNS: HelpTopicId[][] = [
 
 export default function HelpFrontPage() {
   return (
-    <HelpPage>
+    <HelpPage address="/help">
       <HelpFront />
       <div className={styles.lime}>
         <HelpHeader />
