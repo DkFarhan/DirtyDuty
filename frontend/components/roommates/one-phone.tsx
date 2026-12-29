@@ -122,6 +122,10 @@ export function OnePhone() {
             />
           </div>
         ))}
+        {/* A tap on the phone does it; this is for the keyboard, where only one point shows. */}
+        <button className={styles.next} type="button">
+          Next point
+        </button>
         <button
           aria-label={playing ? "Pause" : "Play"}
           className={styles.halt}

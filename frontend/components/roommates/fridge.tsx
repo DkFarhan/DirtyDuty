@@ -58,6 +58,8 @@ export function Fridge({ children }: { children: ReactNode }) {
       const target = notes.current[next] ?? clear.current
       target?.focus({ preventScroll: !note.matches(":focus-visible") })
     }
+    // While it falls, too: focus on it would be lost when it is gone.
+    note.inert = true
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       note.hidden = true
       return
@@ -98,6 +100,7 @@ export function Fridge({ children }: { children: ReactNode }) {
     for (const note of notes.current) {
       if (!note) continue
       note.hidden = false
+      note.inert = false
       note.style.transform = ""
     }
   }

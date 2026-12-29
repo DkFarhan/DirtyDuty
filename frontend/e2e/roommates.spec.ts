@@ -46,7 +46,12 @@ test("a visitor opens the roommates page, throws every note and puts them back",
 test("the keyboard throws the notes and never loses its place", async ({ page }) => {
   await page.goto("/roommates")
   await note(page, /whose PAN/).focus()
-  for (const next of [/tower game/, /HAIR/, /not mad/, /pls vacuum/]) {
+  await page.keyboard.press("Enter")
+  // The falling note takes no focus any more: Shift+Tab goes past it.
+  await page.keyboard.press("Shift+Tab")
+  await expect(note(page, /whose PAN/)).not.toBeFocused()
+  await note(page, /tower game/).focus()
+  for (const next of [/HAIR/, /not mad/, /pls vacuum/]) {
     await page.keyboard.press("Enter")
     await expect(note(page, next)).toBeFocused()
   }
@@ -78,6 +83,10 @@ test("with reduced motion the phone stays still, and a note goes at once", async
   await page.getByRole("button", { name: "Play" }).scrollIntoViewIfNeeded()
   await page.waitForTimeout(5_000)
   await expect(point(page, /Know whose turn/)).toHaveAttribute("aria-pressed", "true")
+  // The keyboard goes on to the next point.
+  await page.getByRole("button", { name: "Next point" }).press("Enter")
+  await expect(point(page, /Show who does/)).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible()
 })
 
 test("a footer link opens the landing page at its scene, and Back returns", async ({ page }) => {
