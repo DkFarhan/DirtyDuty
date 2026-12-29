@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { holdUnsavedForm } from "@/lib/unsaved-text"
 
 /**
  * While {@link dirty}, the browser asks before a reload or closing the tab would drop the form's
@@ -16,6 +17,10 @@ export function useUnsavedChangesWarning(dirty: boolean) {
       event.returnValue = ""
     }
     window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
+    const release = holdUnsavedForm()
+    return () => {
+      window.removeEventListener("beforeunload", warn)
+      release()
+    }
   }, [dirty])
 }

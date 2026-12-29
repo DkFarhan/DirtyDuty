@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
+import "@/test/every-screen"
 import { AppShell } from "./app-shell"
 import { clearCsrfToken } from "@/lib/auth/api"
 import type { AssignmentDTO, HouseholdDashboard } from "@/lib/household/chores"

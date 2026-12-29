@@ -25,6 +25,7 @@ import type { ActivityVisit } from "@/lib/activity/visit"
 import type { AppState, Chore, Member, Screen } from "./types"
 import { initialState } from "./mock-data"
 import { createVisitViews, type VisitViews } from "./visit-views"
+import { keepForReload, takeReloadVisit, type ReloadVisit } from "./reload-visit"
 
 const validReturnScreens = new Set<Screen>([
   "dashboard",
@@ -269,6 +270,11 @@ interface ChoreSyncContextValue {
   openTrophyCase: (tab?: "medals" | "titles") => void
   /** The main tab the user was last on (default Home). */
   lastMainTab: MainTab
+  /**
+   * Reloads the app for a screen whose file is gone (a deploy) and comes back to that screen, with
+   * the record it shows. False, and nothing happens, if that was already tried for this screen.
+   */
+  reloadHere: () => boolean
   /** A screen the person chose: a new browser history entry, so Back returns here. */
   navigate: (screen: Screen, adminTab?: "members" | "chores") => void
   /** A screen the app moved to by itself (sign-in, guards): replaces the history entry. */
@@ -294,6 +300,17 @@ interface ChoreSyncContextValue {
 }
 
 const ChoreSyncContext = createContext<ChoreSyncContextValue | null>(null)
+
+/** Everything below reads {@link value}, e.g. a screen kept on show as it was. */
+export function ChoreSyncScope({
+  children,
+  value,
+}: {
+  children: React.ReactNode
+  value: ChoreSyncContextValue
+}) {
+  return <ChoreSyncContext.Provider value={value}>{children}</ChoreSyncContext.Provider>
+}
 
 export function ChoreSyncProvider({
   children,
@@ -373,6 +390,8 @@ export function ChoreSyncProvider({
   )
 
   const activityVisit = useRef<ActivityVisit | null>(null)
+  /** What {@link reloadHere} kept, until the signed-in user is known. */
+  const reloadVisit = useRef<ReloadVisit<View> | null>(null)
 
   const show = useCallback(
     (next: Screen, mode: HistoryMode = "push", patch?: Partial<View>) => {
@@ -437,6 +456,7 @@ export function ChoreSyncProvider({
   // A reload keeps the screen it was on where it can (the route's own screen otherwise), in the
   // same entry: no entry is added. The auth guard then moves on from it if it isn't allowed.
   useLayoutEffect(() => {
+    reloadVisit.current ??= takeReloadVisit<View>()
     const start = reloadScreen(historyScreen(window.history.state), initialScreen)
     // A reload with a sheet open leaves that sheet's marker here; the sheet is gone, so drop it.
     window.history.replaceState(
@@ -591,9 +611,26 @@ export function ChoreSyncProvider({
   // Cleared as the form closes: its entry keeps the draft, so Back reopens the same form.
   const clearChoreDraft = useCallback(() => patchView({ choreDraft: null }, false), [patchView])
 
-  const setCurrentUser = useCallback((user: Member) => {
-    userIdRef.current = user.id
-    setState((s) => ({ ...s, currentUser: user }))
+  const setCurrentUser = useCallback(
+    (user: Member) => {
+      userIdRef.current = user.id
+      setState((s) => ({ ...s, currentUser: user }))
+      const visit = reloadVisit.current
+      reloadVisit.current = null
+      // Only for the same person; anyone else stays where an ordinary reload starts.
+      if (visit?.uid === user.id) show(visit.screen, "replace", visit.view)
+    },
+    [show],
+  )
+
+  const reloadHere = useCallback(() => {
+    const kept = keepForReload<View>({
+      screen: screenRef.current,
+      view: viewRef.current,
+      uid: userIdRef.current,
+    })
+    if (kept) window.location.reload()
+    return kept
   }, [])
 
   const resetUserData = useCallback(() => {
@@ -653,6 +690,7 @@ export function ChoreSyncProvider({
       lastMainTab,
       trophyTab: view.trophyTab,
       openTrophyCase,
+      reloadHere,
       navigate,
       redirect,
       beginAccountDeletion,
@@ -682,6 +720,7 @@ export function ChoreSyncProvider({
       keptActivity,
       lastMainTab,
       openTrophyCase,
+      reloadHere,
       navigate,
       redirect,
       beginAccountDeletion,

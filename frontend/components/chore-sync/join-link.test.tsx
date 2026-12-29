@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import "@/test/every-screen"
 import { AppShell } from "./app-shell"
 import { clearCsrfToken } from "../../lib/auth/api"
 import { readPendingLink, savePendingLink } from "../../lib/household/pending-link"

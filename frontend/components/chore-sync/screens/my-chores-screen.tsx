@@ -36,7 +36,7 @@ import { MyChoresScreenView, type MyChoresTab } from "../redesign/my-chores-scre
 import { createMyChoresApplicationViewModel } from "../redesign/my-chores-application-adapter"
 import type { HomeNavigationDestination, HomeVisualTheme } from "../redesign/home-screen-view"
 
-export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } = {}) {
+export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme }) {
   const { state, navigate, openChoreHistory } = useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const progressMoments = useProgressMoments()

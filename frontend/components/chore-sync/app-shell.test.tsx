@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import "@/test/every-screen"
 import { AppShell } from "./app-shell"
 import statusStyles from "./app-shell-status.module.css"
 import authStyles from "./screens/auth-screens.module.css"
