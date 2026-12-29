@@ -83,14 +83,24 @@ public class TitleService {
   /** The title the member wears here: their chosen one while it is unlocked, else the suggested. */
   @Transactional(readOnly = true)
   public Worn worn(UUID householdId, UUID userId) {
-    return resolve(state(userId), chosenKey(householdId, userId));
+    return worn(householdId, List.of(userId)).get(userId);
+  }
+
+  /** The title each of these members wears here, read once for all of them. */
+  @Transactional(readOnly = true)
+  public Map<UUID, Worn> worn(UUID householdId, List<UUID> userIds) {
+    Map<UUID, State> states = states(userIds);
+    Map<UUID, String> chosen = chosenKeys(householdId, userIds);
+    Map<UUID, Worn> worn = new HashMap<>();
+    userIds.forEach(userId -> worn.put(userId, resolve(states.get(userId), chosen.get(userId))));
+    return worn;
   }
 
   /** The title picker. */
   @Transactional(readOnly = true)
   public ProgressTitlesResponse titles(UUID householdId, UUID userId) {
     State state = state(userId);
-    String chosen = chosenKey(householdId, userId);
+    String chosen = chosenKeys(householdId, List.of(userId)).get(userId);
     Worn worn = resolve(state, chosen);
     Set<String> unlocked = state.unlocked();
 
@@ -226,27 +236,65 @@ public class TitleService {
   }
 
   State state(UUID userId) {
-    Map<String, long[]> counts = new HashMap<>();
+    return states(List.of(userId)).get(userId);
+  }
+
+  private Map<UUID, State> states(List<UUID> userIds) {
+    if (userIds.isEmpty()) {
+      return Map.of();
+    }
+    UUID[] ids = userIds.toArray(UUID[]::new);
+    Map<UUID, Map<String, long[]>> counts = new HashMap<>();
     OffsetDateTime since = clock.instant().minus(SUGGESTION_WINDOW).atOffset(ZoneOffset.UTC);
     jdbc.query(
         """
-            SELECT a.title_snapshot AS chore, cat.name AS category,
-                   COUNT(*) AS total, COUNT(*) FILTER (WHERE e.occurred_at >= ?) AS recent
-            FROM progress_events e
-            LEFT JOIN chore_assignments a ON a.id = (e.details->>'assignmentId')::uuid
-            LEFT JOIN chores c ON c.id = a.chore_id
-            LEFT JOIN chore_categories cat ON cat.id = c.category_id
-            WHERE e.user_id=? AND e.event_type='CHORE_COMPLETED'
-            GROUP BY a.title_snapshot, cat.name
+            -- Counted per chore first, so its category is looked up once and not per completion. A
+            -- lookup and not a join, which PostgreSQL would answer by reading every home's chores.
+            SELECT t.user_id, t.chore, t.total, t.recent,
+                   (SELECT cat.name FROM chores c
+                    JOIN chore_categories cat ON cat.id = c.category_id
+                    WHERE c.id = t.chore_id) AS category
+            FROM (SELECT e.user_id, a.title_snapshot AS chore, a.chore_id,
+                         COUNT(*) AS total, COUNT(*) FILTER (WHERE e.occurred_at >= ?) AS recent
+                  FROM progress_events e
+                  LEFT JOIN chore_assignments a ON a.id = (e.details->>'assignmentId')::uuid
+                  WHERE e.user_id = ANY (?) AND e.event_type='CHORE_COMPLETED'
+                  GROUP BY e.user_id, a.title_snapshot, a.chore_id) t
             """,
         rs -> {
           String key = SpecialityCatalog.match(rs.getString("chore"), rs.getString("category"));
-          long[] sums = counts.computeIfAbsent(key, k -> new long[2]);
+          long[] sums =
+              counts
+                  .computeIfAbsent(rs.getObject("user_id", UUID.class), id -> new HashMap<>())
+                  .computeIfAbsent(key, k -> new long[2]);
           sums[0] += rs.getLong("total");
           sums[1] += rs.getLong("recent");
         },
         since,
-        userId);
+        ids);
+    Map<UUID, List<BadgeService.Award>> awards = badgeService.awards(userIds);
+    Map<UUID, Long> points = new HashMap<>();
+    jdbc.query(
+        "SELECT user_id, SUM(points) AS total FROM progress_events WHERE user_id = ANY (?)"
+            + " GROUP BY user_id",
+        rs -> {
+          points.put(rs.getObject("user_id", UUID.class), rs.getLong("total"));
+        },
+        (Object) ids);
+    Map<UUID, State> states = new HashMap<>();
+    for (UUID userId : userIds) {
+      states.put(
+          userId,
+          state(
+              counts.getOrDefault(userId, Map.of()),
+              awards.getOrDefault(userId, List.of()),
+              points.getOrDefault(userId, 0L)));
+    }
+    return states;
+  }
+
+  private static State state(
+      Map<String, long[]> counts, List<BadgeService.Award> earned, long points) {
     List<SpecialityCount> specialities = new ArrayList<>();
     for (SpecialityCatalog.Speciality speciality : SpecialityCatalog.SPECIALITIES) {
       long[] sums = counts.get(speciality.key());
@@ -256,18 +304,13 @@ public class TitleService {
     }
 
     Map<String, BadgeService.Award> awards = new HashMap<>();
-    for (BadgeService.Award award : badgeService.awards(userId)) {
+    for (BadgeService.Award award : earned) {
       if (BadgeCatalog.family(award.key()).award()) {
         awards.putIfAbsent(award.key(), award);
       }
     }
 
-    Long total =
-        jdbc.queryForObject(
-            "SELECT COALESCE(SUM(points), 0) FROM progress_events WHERE user_id=?",
-            Long.class,
-            userId);
-    int level = ProgressLevels.levelFor(total == null ? 0 : total);
+    int level = ProgressLevels.levelFor(points);
 
     // The top speciality of the last 30 days with an unlocked tier; ties go to the larger total,
     // then catalog order (the list is in catalog order and the sort is stable).
@@ -298,14 +341,19 @@ public class TitleService {
     return new State(specialities, awards, level, suggested, reason);
   }
 
-  private String chosenKey(UUID householdId, UUID userId) {
-    List<String> chosen =
-        jdbc.queryForList(
-            "SELECT chosen_title FROM member_progress WHERE household_id=? AND user_id=?",
-            String.class,
-            householdId,
-            userId);
-    return chosen.isEmpty() ? null : chosen.getFirst();
+  private Map<UUID, String> chosenKeys(UUID householdId, List<UUID> userIds) {
+    Map<UUID, String> chosen = new HashMap<>();
+    jdbc.query(
+        """
+            SELECT user_id, chosen_title FROM member_progress
+            WHERE household_id=? AND user_id = ANY (?)
+            """,
+        rs -> {
+          chosen.put(rs.getObject("user_id", UUID.class), rs.getString("chosen_title"));
+        },
+        householdId,
+        userIds.toArray(UUID[]::new));
+    return chosen;
   }
 
   /** The name and kind for a well-formed key, or null. */

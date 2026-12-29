@@ -394,25 +394,33 @@ public class BadgeService {
   /** Every tier the user has been awarded, oldest first. Unknown keys are skipped. */
   @Transactional(readOnly = true)
   public List<Award> awards(UUID userId) {
-    return jdbc
-        .query(
-            """
-                SELECT badge_key, tier, earned_at FROM badge_awards
-                WHERE user_id=? ORDER BY earned_at, badge_key, tier
-                """,
-            (rs, row) ->
-                new Award(
-                    rs.getString("badge_key"),
-                    rs.getInt("tier"),
-                    rs.getObject("earned_at", OffsetDateTime.class)),
-            userId)
-        .stream()
-        .filter(
-            award -> {
-              BadgeCatalog.Family family = BadgeCatalog.family(award.key());
-              return family != null && award.tier() <= family.maxTier();
-            })
-        .toList();
+    return awards(List.of(userId)).getOrDefault(userId, List.of());
+  }
+
+  /** The same for several users at once; a user without any isn't in the map. */
+  @Transactional(readOnly = true)
+  public Map<UUID, List<Award>> awards(List<UUID> userIds) {
+    Map<UUID, List<Award>> awards = new HashMap<>();
+    jdbc.query(
+        """
+            SELECT user_id, badge_key, tier, earned_at FROM badge_awards
+            WHERE user_id = ANY (?) ORDER BY earned_at, badge_key, tier
+            """,
+        rs -> {
+          Award award =
+              new Award(
+                  rs.getString("badge_key"),
+                  rs.getInt("tier"),
+                  rs.getObject("earned_at", OffsetDateTime.class));
+          BadgeCatalog.Family family = BadgeCatalog.family(award.key());
+          if (family != null && award.tier() <= family.maxTier()) {
+            awards
+                .computeIfAbsent(rs.getObject("user_id", UUID.class), id -> new ArrayList<>())
+                .add(award);
+          }
+        },
+        (Object) userIds.toArray(UUID[]::new));
+    return awards;
   }
 
   /**

@@ -10,6 +10,7 @@ import com.dirtyduty.app.progress.OccurrenceCredits;
 import com.dirtyduty.app.progress.ProgressMomentsService;
 import com.dirtyduty.app.progress.ProgressStoriesService;
 import com.dirtyduty.app.progress.ProgressWeeks;
+import com.dirtyduty.app.progress.TitleService;
 import com.dirtyduty.app.repository.UserRepository;
 import com.dirtyduty.app.support.StatementCounter;
 import java.time.Clock;
@@ -67,6 +68,8 @@ class PlannedTurnsReadCostIntegrationTest {
   @Autowired private OccurrenceService occurrenceService;
   @Autowired private AwayModeService awayModeService;
   @Autowired private BadgeService badgeService;
+  @Autowired private TitleService titleService;
+  @Autowired private ChoreService choreService;
   @Autowired private BoardListService boardListService;
   @Autowired private OccurrenceCredits occurrenceCredits;
   @Autowired private UserRepository users;
@@ -196,6 +199,32 @@ class PlannedTurnsReadCostIntegrationTest {
                 householdId))
         .isGreaterThan(50);
     assertSettled(LIMIT + 60);
+  }
+
+  @Test
+  void theChoresListCostsTheSameHoweverManyChoresThereAre() {
+    chores(2);
+    long few = statementsOf(() -> choreService.listChores(householdId, false, auth(owner())));
+    chores(20);
+    assertThat(statementsOf(() -> choreService.listChores(householdId, false, auth(owner()))))
+        .isEqualTo(few);
+  }
+
+  @Test
+  void titlesCostTheSameHoweverManyPeopleThereAre() {
+    assertThat(statementsOf(() -> titleService.worn(householdId, people)))
+        .isEqualTo(statementsOf(() -> titleService.worn(householdId, people.getFirst())));
+    assertThat(titleService.worn(householdId, people)).containsOnlyKeys(people);
+  }
+
+  private UUID owner() {
+    return people.getFirst();
+  }
+
+  private static long statementsOf(Runnable read) {
+    StatementCounter.reset();
+    read.run();
+    return StatementCounter.statements().size();
   }
 
   @Test

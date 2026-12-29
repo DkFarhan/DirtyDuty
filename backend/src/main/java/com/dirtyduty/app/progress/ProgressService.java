@@ -119,7 +119,7 @@ public class ProgressService {
         streak,
         history(householdId, userId),
         records(householdId, userId, streak.best()),
-        wornTitle(householdId, userId),
+        wornTitle(titleService.worn(householdId, userId)),
         risk(householdId, userId, zone, now, weekStart, viewerWeek));
   }
 
@@ -302,7 +302,8 @@ public class ProgressService {
                             member.points(),
                             WeekRules.rate(member.onTime(), member.done())))
                 .toList());
-    // One title read per member: households are small (the ranking is a handful of rows).
+    Map<UUID, TitleService.Worn> titles =
+        titleService.worn(householdId, ranked.stream().map(WeekRules.RankEntry::userId).toList());
     List<ProgressHouseholdResponse.RankingEntry> ranking = new ArrayList<>();
     for (int i = 0; i < ranked.size(); i++) {
       WeekRules.RankEntry entry = ranked.get(i);
@@ -313,7 +314,7 @@ public class ProgressService {
               entry.points(),
               entry.onTimeRate(),
               i + 1,
-              wornTitle(householdId, entry.userId())));
+              wornTitle(titles.get(entry.userId()))));
     }
 
     return new ProgressHouseholdResponse(house, thisWeek, ranking, lastWeek(householdId, viewerId));
@@ -353,8 +354,7 @@ public class ProgressService {
         you.isEmpty() ? null : you.getFirst());
   }
 
-  private ProgressTitlesResponse.WornTitle wornTitle(UUID householdId, UUID userId) {
-    TitleService.Worn worn = titleService.worn(householdId, userId);
+  private static ProgressTitlesResponse.WornTitle wornTitle(TitleService.Worn worn) {
     return new ProgressTitlesResponse.WornTitle(worn.key(), worn.name(), worn.kind());
   }
 
