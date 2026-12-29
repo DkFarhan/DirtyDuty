@@ -591,6 +591,7 @@ function End() {
             </nav>
             <nav aria-label="Help">
               <h3>Help</h3>
+              <a href="/help">Help</a>
               <a data-open="0" href="#qs">
                 Questions
               </a>

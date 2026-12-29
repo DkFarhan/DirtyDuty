@@ -10,7 +10,7 @@ export function LegalContact() {
 export function LegalContactBlock({ name }: { name: string }) {
   return (
     <p>
-      {name}
+      <span data-nosnippet>{name}</span>
       {getSupportEmail() && (
         <>
           <br />

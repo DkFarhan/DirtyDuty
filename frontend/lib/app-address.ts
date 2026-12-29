@@ -1,4 +1,4 @@
-import { DEFAULT_TITLE, SIGN_IN_TITLE } from "@/lib/app-title"
+import { DEFAULT_TITLE, SIGN_IN_TITLE, SIGN_UP_TITLE } from "@/lib/app-title"
 import type { Screen } from "@/lib/chore-sync/types"
 
 /** The addresses app/(app)/page.tsx serves, and the request header that tells it which one. */
@@ -52,6 +52,7 @@ export function addressFor(
 export function syncTitle() {
   const { pathname } = window.location
   if (APP_PAGES.has(pathname)) {
-    document.title = pathname === "/login" ? SIGN_IN_TITLE : DEFAULT_TITLE
+    document.title =
+      pathname === "/login" ? SIGN_IN_TITLE : pathname === "/join" ? SIGN_UP_TITLE : DEFAULT_TITLE
   }
 }
