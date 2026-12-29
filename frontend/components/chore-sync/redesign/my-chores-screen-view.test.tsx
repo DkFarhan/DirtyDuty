@@ -427,6 +427,7 @@ describe("Needs doing instead of Overdue (F53)", () => {
       completed: [],
       currentUserId: ME.userId,
       currentUserName: ME.displayName,
+      householdName: "The Common Room",
       householdTimezone: "UTC",
       householdId: "household-1",
       completingIds: new Set(),

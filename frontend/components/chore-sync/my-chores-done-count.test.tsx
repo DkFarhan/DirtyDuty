@@ -263,8 +263,11 @@ describe("My Chores DONE counter", () => {
     await screen.findByRole("button", { name: "Try again" })
 
     server.listsFail = false
-    fireEvent(window, new Event("online"))
-    await screen.findByText("Kitchen clean-up")
+    // The screen may not listen yet when "Try again" shows, so the connection returns until it does.
+    await waitFor(() => {
+      fireEvent(window, new Event("online"))
+      expect(screen.getByText("Kitchen clean-up")).toBeTruthy()
+    })
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
   })
 
@@ -285,7 +288,9 @@ describe("My Chores DONE counter", () => {
     await waitFor(() => expect(doneCounter()).toContain("—DONE"))
 
     server.status = async () => statusOf(6)
-    fireEvent(window, new Event("online"))
-    await waitFor(() => expect(doneCounter()).toContain("6DONE"))
+    await waitFor(() => {
+      fireEvent(window, new Event("online"))
+      expect(doneCounter()).toContain("6DONE")
+    })
   })
 })

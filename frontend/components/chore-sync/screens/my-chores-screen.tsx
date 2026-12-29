@@ -567,6 +567,7 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme } =
     upcoming,
     completed,
     currentUserId: state.currentUser.id,
+    householdName: household?.name ?? "Your household",
     householdTimezone: household?.timezone ?? "UTC",
     householdId: household?.id ?? null,
     completingIds,
