@@ -332,7 +332,6 @@ export function ProfileScreenView({
         </div>
 
         <footer className={styles.footer}>
-          <p>Developed by Farhan Habib</p>
           <p>© 2026 DirtyDuty</p>
         </footer>
       </main>
