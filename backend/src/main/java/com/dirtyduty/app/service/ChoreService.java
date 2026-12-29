@@ -46,7 +46,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
@@ -259,7 +261,22 @@ public class ChoreService {
             ? choreRepository.findByHousehold_IdOrderByCreatedAtDesc(householdId)
             : choreRepository.findByHousehold_IdAndArchivedAtIsNullOrderByCreatedAtDesc(
                 householdId);
-    return chores.stream().map(this::toResponse).toList();
+    // Read once for all of them, not once per chore.
+    List<UUID> ids = chores.stream().map(Chore::getId).toList();
+    Map<UUID, ChoreSchedule> schedules =
+        ids.isEmpty()
+            ? Map.of()
+            : choreScheduleRepository.findOfChores(householdId, ids).stream()
+                .collect(Collectors.toMap(s -> s.getChore().getId(), s -> s));
+    Map<UUID, List<ChoreResponse.Step>> steps = choreSteps.stepsOf(ids);
+    return chores.stream()
+        .map(
+            chore ->
+                toResponse(
+                    chore,
+                    Optional.ofNullable(schedules.get(chore.getId())),
+                    steps.getOrDefault(chore.getId(), List.of())))
+        .toList();
   }
 
   @Transactional
@@ -1074,9 +1091,15 @@ public class ChoreService {
   }
 
   private ChoreResponse toResponse(Chore chore) {
-    java.util.Optional<ChoreSchedule> stored =
+    return toResponse(
+        chore,
         choreScheduleRepository.findByChore_IdAndHousehold_Id(
-            chore.getId(), chore.getHousehold().getId());
+            chore.getId(), chore.getHousehold().getId()),
+        choreSteps.stepsOf(chore.getId()));
+  }
+
+  private ChoreResponse toResponse(
+      Chore chore, Optional<ChoreSchedule> stored, List<ChoreResponse.Step> steps) {
     ChoreScheduleResponse scheduleResponse =
         stored
             .map(
@@ -1117,7 +1140,7 @@ public class ChoreService {
         chore.getCreatedAt(),
         chore.getUpdatedAt(),
         scheduleResponse,
-        choreSteps.stepsOf(chore.getId()),
+        steps,
         chore.getReminderMode(),
         chore.getVersion());
   }
