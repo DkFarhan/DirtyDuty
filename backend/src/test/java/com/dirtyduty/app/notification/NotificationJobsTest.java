@@ -3,6 +3,9 @@ package com.dirtyduty.app.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -39,7 +42,7 @@ class NotificationJobsTest {
             })
         .when(notifications)
         .cleanupOldNotifications();
-    NotificationJobs jobs = new NotificationJobs(notifications, 1, 0, "* * * * * *");
+    NotificationJobs jobs = new NotificationJobs(notifications, "1", "0", "* * * * * *");
     jobs.start();
     try {
       assertThat(passes.await(10, TimeUnit.SECONDS)).isTrue();
@@ -49,5 +52,18 @@ class NotificationJobsTest {
     assertThat(thread.get()).startsWith(NotificationJobs.THREAD_PREFIX);
     assertThat(most.get()).isEqualTo(1);
     assertThat(jobs.isRunning()).isFalse();
+  }
+
+  @Test
+  void acceptsTheSettingsAScheduledMethodAccepts() {
+    NotificationScheduler notifications = mock(NotificationScheduler.class);
+    NotificationJobs jobs = new NotificationJobs(notifications, "PT0.01S", "5ms", "-");
+    jobs.start();
+    try {
+      verify(notifications, timeout(10_000).atLeast(2)).run();
+    } finally {
+      jobs.stop();
+    }
+    verify(notifications, never()).cleanupOldNotifications();
   }
 }

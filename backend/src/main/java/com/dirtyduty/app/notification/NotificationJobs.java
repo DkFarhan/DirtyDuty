@@ -4,6 +4,9 @@ import java.time.Duration;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.format.annotation.DurationFormat;
+import org.springframework.format.datetime.standard.DurationFormatterUtils;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.stereotype.Component;
@@ -30,12 +33,12 @@ class NotificationJobs implements SmartLifecycle {
 
   NotificationJobs(
       NotificationScheduler notifications,
-      @Value("${app.notifications.scheduler-delay:60000}") long delayMillis,
-      @Value("${app.notifications.scheduler-initial-delay:0}") long initialDelayMillis,
+      @Value("${app.notifications.scheduler-delay:60000}") String delay,
+      @Value("${app.notifications.scheduler-initial-delay:0}") String initialDelay,
       @Value("${app.notifications.retention-cron:0 10 3 * * *}") String cleanupCron) {
     this.notifications = notifications;
-    this.delay = Duration.ofMillis(delayMillis);
-    this.initialDelay = Duration.ofMillis(initialDelayMillis);
+    this.delay = duration(delay);
+    this.initialDelay = duration(initialDelay);
     this.cleanupCron = cleanupCron;
   }
 
@@ -51,7 +54,14 @@ class NotificationJobs implements SmartLifecycle {
     scheduler.setAwaitTerminationSeconds(STOP_WAIT_SECONDS);
     scheduler.initialize();
     scheduler.scheduleWithFixedDelay(notifications::run, Instant.now().plus(initialDelay), delay);
-    scheduler.schedule(notifications::cleanupOldNotifications, new CronTrigger(cleanupCron));
+    if (!Scheduled.CRON_DISABLED.equals(cleanupCron)) {
+      scheduler.schedule(notifications::cleanupOldNotifications, new CronTrigger(cleanupCron));
+    }
+  }
+
+  /** As {@link Scheduled} reads its delays: milliseconds, "60s" or "PT1M". */
+  private static Duration duration(String value) {
+    return DurationFormatterUtils.detectAndParse(value, DurationFormat.Unit.MILLIS);
   }
 
   /** Before the beans it uses (the database) are closed. */
