@@ -66,4 +66,21 @@ describe("loading the other screens quietly", () => {
     await wait(10_000)
     expect(fetched).toEqual(["board", "board", "progress"])
   })
+  it("goes on when the connection came back during a load that then fails", async () => {
+    let fail: (error: Error) => void = () => {}
+    const board = lazyScreen(() => {
+      fetched.push("board")
+      if (fetched.length > 1) return Promise.resolve(() => null)
+      return new Promise<never>((_, reject) => (fail = reject))
+    })
+    const screens = [board, fileOf("progress", fetched)]
+    renderHook(() => useLoadScreensQuietly(screens, true))
+    await wait(3000)
+    expect(fetched).toEqual(["board"])
+
+    window.dispatchEvent(new Event("online"))
+    fail(new Error("gone"))
+    await wait(10_000)
+    expect(fetched).toEqual(["board", "board", "progress"])
+  })
 })

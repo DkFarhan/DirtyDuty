@@ -7,6 +7,7 @@ import { ChoreSyncProvider, useChoreSync } from "@/lib/chore-sync/store"
 import type { NotificationPreferences } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 import { StaticProgressProvider } from "@/lib/progress/progress-context"
+import { resetSheetHistory, sheetHistorySettled } from "@/lib/sheet-history"
 import { NotificationPreferencesScreen } from "./screens/notification-preferences-screen"
 
 const pushHealthMocks = vi.hoisted(() => ({
@@ -131,8 +132,14 @@ describe("notification preferences", () => {
     window.history.replaceState(null, "", "/")
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     cleanup()
+    // Leaving with changes makes the app take a step back in history, which can land after the test.
+    // With no screen listening it would never be ticked off, and the next test's Back be taken for it.
+    if (!sheetHistorySettled()) {
+      await new Promise((landed) => window.addEventListener("popstate", landed, { once: true }))
+    }
+    resetSheetHistory()
     vi.unstubAllGlobals()
     clearCsrfToken()
     householdMock.timezone = null
