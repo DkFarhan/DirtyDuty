@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { headers } from "next/headers"
-import { MEDIA, QUESTIONS } from "@/components/landing/v8/content"
+import { MEDIA, QUESTIONS, SHARE_IMAGE } from "@/components/landing/v8/content"
 import { LandingPage } from "@/components/landing/v8/landing-page"
 import { SITE_URL } from "@/lib/site"
 
@@ -9,13 +9,6 @@ const description =
   "Share chores fairly with roommates or your partner. Take turns, get reminders with personality, and see who did what. Free, no app store needed."
 /** For link previews; search engines get the longer one. */
 const shareDescription = "Free chore app for roommates and couples. No app store needed."
-// share.png stays in the folder: previews made earlier still use it.
-const image = {
-  url: `${MEDIA}/share-2.png`,
-  width: 1200,
-  height: 630,
-  alt: "Whose turn is it? A phone shows a DirtyDuty reminder: Wash the dishes has been waiting so long it now has seniority.",
-}
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -28,13 +21,13 @@ export const metadata: Metadata = {
     url: "/",
     title,
     description: shareDescription,
-    images: [image],
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title,
     description: shareDescription,
-    images: [image],
+    images: [SHARE_IMAGE],
   },
 }
 

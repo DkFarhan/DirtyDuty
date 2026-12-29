@@ -5,6 +5,15 @@
 
 export const MEDIA = "/landing/v8"
 
+/** The picture of every link preview, also the help pages'. */
+// share.png stays in the folder: previews made earlier still use it.
+export const SHARE_IMAGE = {
+  url: `${MEDIA}/share-2.png`,
+  width: 1200,
+  height: 630,
+  alt: "Whose turn is it? A phone shows a DirtyDuty reminder: Wash the dishes has been waiting so long it now has seniority.",
+}
+
 /** The internal route behind "/" for visitors (see proxy.ts); its own address redirects to "/". */
 export const LANDING_ROUTE = "/landing-v8"
 

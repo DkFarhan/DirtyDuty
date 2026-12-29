@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { LANDING_ROUTE } from "@/components/landing/v8/content"
 import { APP_PAGE_HEADER, APP_PAGES } from "@/lib/app-address"
+import { helpAnswer } from "@/lib/help/answers"
 import { homePageFor } from "@/lib/home-page"
 
 /**
@@ -47,6 +48,10 @@ export async function proxy(request: NextRequest) {
   // The landing page's only address is "/".
   if (pathname === LANDING_ROUTE) return NextResponse.redirect(new URL("/", request.url))
 
+  // An answer that doesn't exist gets the app's own "Page not found" (app/(app)/[...missing]).
+  const answer = /^\/help\/([^/]+)$/.exec(pathname)?.[1]
+  const missing = answer !== undefined && !helpAnswer(answer)
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64")
   const policy = contentSecurityPolicy(nonce)
 
@@ -66,7 +71,9 @@ export async function proxy(request: NextRequest) {
       ? NextResponse.rewrite(new URL(LANDING_ROUTE, request.url), init)
       : APP_PAGES.has(pathname)
         ? NextResponse.rewrite(new URL("/", request.url), init)
-        : NextResponse.next(init)
+        : missing
+          ? NextResponse.rewrite(new URL("/not-found", request.url), init)
+          : NextResponse.next(init)
   if (home) {
     // One address, two pages: no shared cache may keep either.
     response.headers.set("Cache-Control", "private, no-store")
@@ -87,7 +94,7 @@ export const config = {
       // Pages only: not static files, images, the service worker or the API (Caddy sends /api/*
       // to the backend before it reaches Next.js anyway).
       source:
-        "/((?!api/|_next/static|_next/image|favicon.ico|service-worker.js|manifest|robots.txt|sitemap.xml|.well-known/|brand/|landing/|progress/|profile-redesign/|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|webmanifest)$).*)",
+        "/((?!api/|_next/static|_next/image|favicon.ico|service-worker.js|manifest|robots.txt|sitemap.xml|.well-known/|brand/|help/.*\\.webp$|landing/|progress/|profile-redesign/|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|webmanifest)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

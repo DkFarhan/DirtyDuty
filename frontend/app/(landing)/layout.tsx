@@ -5,8 +5,8 @@ import { metadata as appMetadata } from "../metadata"
 import "./landing.css"
 
 /**
- * Its own root layout: none of the app's fonts, theme or base styles reach the landing page, and
- * none of its styles reach the app.
+ * The landing page's and the help center's own root layout: none of the app's fonts, theme or base
+ * styles reach these pages, and none of their styles reach the app.
  */
 
 // Only the first screen's fonts load ahead; the others when their scene is near.
@@ -72,10 +72,11 @@ export default async function LandingLayout({ children }: { children: React.Reac
     <html className={fonts} lang="en" suppressHydrationWarning>
       <head>
         {/* An icon added to a home screen before the app had its own address still opens "/":
-            go on to sign-in before anything shows. */}
+            go on to sign-in before anything shows. The app links to /help, so that stays, and only
+            says that there is no browser around it (help.module.css). */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches){document.documentElement.hidden=true;location.replace("/login")}`,
+            __html: `if(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches){var d=document.documentElement;if(/^\\/help(\\/|$)/.test(location.pathname))d.dataset.standalone="";else{d.hidden=true;location.replace("/login")}}`,
           }}
           nonce={nonce}
         />
