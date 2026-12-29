@@ -54,6 +54,9 @@ class CaddyfileHeadersTest(unittest.TestCase):
             "      header_up X-Forwarded-Proto {scheme}\n"
             "      header_up X-Forwarded-Host {host}\n"
             "      header_up -Forwarded\n"
+            "      header_up -X-Forwarded-Port\n"
+            "      header_up -X-Forwarded-Prefix\n"
+            "      header_up -X-Forwarded-Ssl\n"
             "    }\n",
             re.sub(r"\n\s*#[^\n]*", "", self.text),
         )

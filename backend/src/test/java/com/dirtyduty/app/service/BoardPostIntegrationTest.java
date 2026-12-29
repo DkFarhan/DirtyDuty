@@ -219,18 +219,18 @@ class BoardPostIntegrationTest {
 
     // Nobody reads the board: the nightly job still moves both to Past on time...
     pinClock(START.plus(Duration.ofDays(11)));
-    board.runRetention();
+    board.runRetention(board.retentionHouseholds());
     assertThat(pastAt(old)).isEqualTo(START.plus(Duration.ofDays(7)).atOffset(ZoneOffset.UTC));
     assertThat(pastAt(newer)).isEqualTo(START.plus(Duration.ofDays(10)).atOffset(ZoneOffset.UTC));
 
     // ...and deletes each one (with its reads) 30 days after it became Past.
     pinClock(START.plus(Duration.ofDays(37)).plusSeconds(1));
-    board.runRetention();
+    board.runRetention(board.retentionHouseholds());
     assertThat(exists(old)).isFalse();
     assertThat(exists(newer)).isTrue();
     assertThat(count("SELECT COUNT(*) FROM board_post_reads WHERE post_id=?", old)).isZero();
     pinClock(START.plus(Duration.ofDays(40)).plusSeconds(1));
-    board.runRetention();
+    board.runRetention(board.retentionHouseholds());
     assertThat(exists(newer)).isFalse();
   }
 

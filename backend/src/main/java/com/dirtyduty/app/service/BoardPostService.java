@@ -56,9 +56,9 @@ import org.springframework.transaction.annotation.Transactional;
  * has ended in the household's time zone, heads-ups after 7 days, problems when marked fixed; a
  * pinned post never does, and unpinning one that would already be Past moves it there at that
  * moment. {@code past_at} is set lazily whenever the household's board is read, and by {@link
- * #runRetention()} from the nightly retention job, which also hard-deletes posts that have been
- * Past for 30 days. Away mode's heads-up stays until its {@code active_until} day has ended instead
- * of for 7 days.
+ * #runRetention} from the nightly retention job, which also hard-deletes posts that have been Past
+ * for 30 days. Away mode's heads-up stays until its {@code active_until} day has ended instead of
+ * for 7 days.
  *
  * <p>Repeating events (C1). A series ({@code board_post_series}) holds what its dates look like;
  * only its next date exists as a post. When a series has no post that isn't Past (its post went
@@ -1150,32 +1150,15 @@ public class BoardPostService {
 
   /**
    * Nightly: moves posts whose time is up to Past and hard-deletes posts that have been Past for 30
-   * days. Runs inside the existing notification retention job's transaction; households are locked
-   * in id order first, like every other household writer.
+   * days. Runs inside the existing notification retention job's transaction, for the {@link
+   * #retentionHouseholds()} it has locked.
    */
   @Transactional
-  public int runRetention() {
+  public int runRetention(Collection<UUID> lockedHouseholds) {
     OffsetDateTime now = now();
     OffsetDateTime purgeBefore = now.minus(PAST_RETENTION);
-    // Households with posts to expire or purge, or a stopped series with no posts left (one that
-    // "Delete this and all future" emptied). Repeating events get their next date from the hourly
-    // series job (seriesHouseholdsDue, advanceHousehold), each household on its own.
-    List<UUID> householdIds =
-        jdbc.query(
-            "SELECT p.household_id FROM board_posts p JOIN households h"
-                + " ON h.id=p.household_id WHERE ("
-                + EXPIRED_PREDICATE
-                + ") OR p.past_at < ?"
-                + " UNION SELECT s.household_id FROM board_post_series s"
-                + " WHERE s.stopped_at IS NOT NULL"
-                + " AND NOT EXISTS (SELECT 1 FROM board_posts p WHERE p.series_id=s.id)"
-                + " ORDER BY 1",
-            (rs, row) -> rs.getObject("household_id", UUID.class),
-            now,
-            now,
-            purgeBefore);
     int purged = 0;
-    for (UUID householdId : membershipLocks.lockExistingHouseholds(householdIds)) {
+    for (UUID householdId : lockedHouseholds) {
       expire(householdId);
       purged +=
           jdbc.update(
@@ -1191,6 +1174,28 @@ public class BoardPostService {
           householdId);
     }
     return purged;
+  }
+
+  /** The households {@link #runRetention} has work in. */
+  @Transactional(readOnly = true)
+  public List<UUID> retentionHouseholds() {
+    OffsetDateTime now = now();
+    // Households with posts to expire or purge, or a stopped series with no posts left (one that
+    // "Delete this and all future" emptied). Repeating events get their next date from the hourly
+    // series job (seriesHouseholdsDue, advanceHousehold), each household on its own.
+    return jdbc.query(
+        "SELECT p.household_id FROM board_posts p JOIN households h"
+            + " ON h.id=p.household_id WHERE ("
+            + EXPIRED_PREDICATE
+            + ") OR p.past_at < ?"
+            + " UNION SELECT s.household_id FROM board_post_series s"
+            + " WHERE s.stopped_at IS NOT NULL"
+            + " AND NOT EXISTS (SELECT 1 FROM board_posts p WHERE p.series_id=s.id)"
+            + " ORDER BY 1",
+        (rs, row) -> rs.getObject("household_id", UUID.class),
+        now,
+        now,
+        now.minus(PAST_RETENTION));
   }
 
   /**

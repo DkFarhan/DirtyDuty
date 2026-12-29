@@ -9,6 +9,7 @@ import jakarta.validation.ConstraintViolationException;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +21,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
@@ -295,12 +297,32 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiErrorResponse> handleGeneralException(
       Exception ex, HttpServletRequest request) {
+    if (isClosedConnection(ex)) {
+      // The browser went away while its answer was being written: nobody is left to tell.
+      log.debug(
+          "{} {}: the client closed the connection", request.getMethod(), request.getRequestURI());
+      return null;
+    }
     log.error("Unhandled exception for {} {}", request.getMethod(), request.getRequestURI(), ex);
     return buildResponse(
         HttpStatus.INTERNAL_SERVER_ERROR,
         "Internal Server Error",
         "An unexpected error occurred.",
         request.getRequestURI());
+  }
+
+  /**
+   * By the types that only the browser's own connection raises, so a broken connection to the
+   * database or the mail server stays an error.
+   */
+  private static boolean isClosedConnection(Throwable failure) {
+    for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+      if (cause instanceof AsyncRequestNotUsableException
+          || cause instanceof ClientAbortException) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private ResponseEntity<ApiErrorResponse> buildResponse(

@@ -295,6 +295,84 @@ class NotificationSchedulerLockingIntegrationTest {
         .containsExactlyInAnyOrder("SENT", "PENDING");
   }
 
+  @Test
+  void theNightlyBoardCleanUpLocksEveryHomeOnceInTheUsualOrder() throws Exception {
+    List<Fixture> homes =
+        java.util.stream.Stream.of(createHousehold("board-a"), createHousehold("board-b"))
+            .sorted(java.util.Comparator.comparing(home -> home.householdId().toString()))
+            .toList();
+    Fixture first = homes.getFirst();
+    Fixture second = homes.getLast();
+    // The posts' round came first and has only the second home; the lists' has only the first.
+    UUID list = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO board_lists (id, household_id, name, is_default) VALUES (?, ?, 'Shop', TRUE)",
+        list,
+        first.householdId());
+    jdbc.update(
+        """
+            INSERT INTO board_list_items (list_id, household_id, name, bought_at, bought_on)
+            VALUES (?, ?, 'Milk', NOW() - INTERVAL '9 days', CURRENT_DATE - 9)
+            """,
+        list,
+        first.householdId());
+    jdbc.update(
+        """
+            INSERT INTO board_posts (household_id, author_user_id, type, title, past_at)
+            VALUES (?, ?, 'HEADS_UP', 'Old news', NOW() - INTERVAL '40 days')
+            """,
+        second.householdId(),
+        second.ownerId());
+    TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> cleanUp =
+          transaction.execute(
+              status -> {
+                membershipExitCleanupService.lockHousehold(first.householdId());
+                Future<?> started =
+                    executor.submit(() -> notificationScheduler.cleanupOldNotifications());
+                waitUntilSomeoneWaitsForALock();
+                // It waits for the first home and holds nothing after it.
+                assertThat(
+                        jdbc.queryForList(
+                            "SELECT id FROM households WHERE id=? FOR UPDATE NOWAIT",
+                            UUID.class,
+                            second.householdId()))
+                    .hasSize(1);
+                return started;
+              });
+      cleanUp.get(20, TimeUnit.SECONDS);
+    } finally {
+      executor.shutdownNow();
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT (SELECT COUNT(*) FROM board_posts WHERE household_id=?)"
+                    + " + (SELECT COUNT(*) FROM board_list_items WHERE household_id=?)",
+                Integer.class,
+                second.householdId(),
+                first.householdId()))
+        .isZero();
+  }
+
+  private void waitUntilSomeoneWaitsForALock() {
+    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (System.nanoTime() < end) {
+      // Or a transaction keeps seeing the sessions of its first look.
+      jdbc.execute("SELECT pg_stat_clear_snapshot()");
+      if (jdbc.queryForObject(
+              "SELECT COUNT(*) FROM pg_stat_activity"
+                  + " WHERE datname=current_database() AND wait_event_type='Lock'",
+              Integer.class)
+          > 0) {
+        return;
+      }
+      java.util.concurrent.locks.LockSupport.parkNanos(20_000_000);
+    }
+    throw new AssertionError("The clean-up never waited for the first home.");
+  }
+
   private String pushTargetStatus(UUID notificationId) {
     return jdbc.queryForObject(
         "SELECT status FROM notification_push_delivery_targets WHERE notification_id=?",

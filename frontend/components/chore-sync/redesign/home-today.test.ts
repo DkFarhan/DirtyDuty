@@ -457,6 +457,14 @@ describe("a job whose deadline came from Needs doing (F53)", () => {
     const sheet = housemateSheetView(job, SAM.userId, "UTC", NOW, (item) => item.title)
     expect(sheet.tone).toBe("overdue")
     expect(sheet.statusText).toMatch(/^Overdue · was due/)
+    // And in the opened "Household jobs", whether or not anyone asked.
+    const theirs = { ...job, assignees: [SAM], turn: SAM }
+    for (const flag of [job.flag, null]) {
+      expect(jobsSummary(input({ jobs: [{ ...theirs, flag }] }))?.rows[0]).toMatchObject({
+        state: "overdue",
+        meta: "Overdue 2h",
+      })
+    }
   })
 
   it("is Overdue everywhere once that deadline has passed, whoever asked", () => {

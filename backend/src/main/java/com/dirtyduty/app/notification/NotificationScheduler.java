@@ -1322,10 +1322,17 @@ public class NotificationScheduler {
   }
 
   private void boardCleanUp() {
+    // All the households of both, locked once and in the usual order: a second round of locks could
+    // wait for someone who waits for the first.
+    List<UUID> posts = boardPostService.retentionHouseholds();
+    List<UUID> lists = boardListService.retentionHouseholds();
+    Set<UUID> either = new HashSet<>(posts);
+    either.addAll(lists);
+    List<UUID> locked = membershipExitCleanupService.lockExistingHouseholds(either);
     // Board posts move to Past when their time is up and are deleted 30 days later.
-    boardPostService.runRetention();
+    boardPostService.runRetention(locked.stream().filter(Set.copyOf(posts)::contains).toList());
     // List items go a day after they're bought; Today flags clear when the day ends.
-    boardListService.runRetention();
+    boardListService.runRetention(locked.stream().filter(Set.copyOf(lists)::contains).toList());
   }
 
   private record Assignment(

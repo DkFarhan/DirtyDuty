@@ -44,11 +44,3 @@ export function isNeedsDoingDue(
     !isPastDeadline(assignment, now)
   )
 }
-
-/** Asked for in time, but the deadline that gave has passed. */
-export function isNeedsDoingLate(
-  assignment: Deadline & Pick<AssignmentDTO, "deadlineFromFlag">,
-  now: number = Date.now(),
-) {
-  return assignment.deadlineFromFlag === true && isPastDeadline(assignment, now)
-}

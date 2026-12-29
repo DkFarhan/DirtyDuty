@@ -186,12 +186,17 @@ class ClientAddressChecks:
                         "X-Forwarded-Proto": "http",
                         "X-Forwarded-Host": "evil.example",
                         "Forwarded": f"for={FAKE};host=evil.example;proto=http",
+                        "X-Forwarded-Port": "81",
+                        "X-Forwarded-Prefix": "/evil",
+                        "X-Forwarded-Ssl": "off",
                     },
                 )
                 self.assertEqual(seen["x-forwarded-for"], [visitor])
                 self.assertEqual(seen["x-forwarded-proto"], ["https"])
                 self.assertEqual(seen["x-forwarded-host"], ["dirtyduty.app"])
-                self.assertNotIn("forwarded", seen)
+                for name in ("forwarded", "x-forwarded-port", "x-forwarded-prefix",
+                             "x-forwarded-ssl"):
+                    self.assertNotIn(name, seen)
 
     def test_api_answers_are_compressed(self):
         # Long enough to be worth compressing.

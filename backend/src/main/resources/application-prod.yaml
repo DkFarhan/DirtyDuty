@@ -79,8 +79,8 @@ app:
 
 server:
   port: 8080
-  forward-headers:
-    strategy: framework
+  # The visitor's address is the one the proxy names (caddy/ sets it and drops what they sent).
+  forward-headers-strategy: framework
   servlet:
     session:
       cookie:
