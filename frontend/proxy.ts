@@ -43,6 +43,15 @@ export function contentSecurityPolicy(nonce: string, dev = process.env.NODE_ENV 
   ].join("; ")
 }
 
+/** An address part as the page will read it; one that can't be decoded stays as it is. */
+function decoded(part: string) {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl
   // The landing page's only address is "/".
@@ -50,7 +59,7 @@ export async function proxy(request: NextRequest) {
 
   // An answer that doesn't exist gets the app's own "Page not found" (app/(app)/[...missing]).
   const answer = /^\/help\/([^/]+)$/.exec(pathname)?.[1]
-  const missing = answer !== undefined && !helpAnswer(answer)
+  const missing = answer !== undefined && !helpAnswer(decoded(answer))
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64")
   const policy = contentSecurityPolicy(nonce)

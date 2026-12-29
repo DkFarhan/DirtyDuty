@@ -244,14 +244,18 @@ export function optimisticFlag(
 ): AssignmentDTO {
   const at = new Date(now).toISOString()
   // Only a "When needed" job gets a deadline, never a later one than it had, and one already late
-  // stays late. A reminder leaves a scheduled chore's alone.
+  // stays late. One asked for before keeps the deadline that gave. A reminder leaves a scheduled
+  // chore's alone.
   const due = assignment.dueAt ? new Date(assignment.dueAt).getTime() : Number.POSITIVE_INFINITY
   const asked = assignment.kind === "AS_NEEDED" && due > now
   const limit = now + NEEDS_DOING_TIME_MS
   return {
     ...assignment,
     flag: { at, byUserId: viewer.userId, byDisplayName: viewer.displayName },
-    dueAt: asked && limit < due ? new Date(limit).toISOString() : assignment.dueAt,
+    dueAt:
+      asked && !assignment.deadlineFromFlag && limit < due
+        ? new Date(limit).toISOString()
+        : assignment.dueAt,
     // It reads "Needs doing" at once, as the server will say (F53).
     deadlineFromFlag: asked || assignment.deadlineFromFlag,
   }

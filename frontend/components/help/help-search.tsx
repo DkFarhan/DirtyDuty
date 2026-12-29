@@ -49,8 +49,9 @@ export function HelpSearch({ hint, email }: { hint: string; email: string | null
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape" && shown) {
       event.preventDefault()
-      setOpen(false)
+      // Closed after the focus, which opens it.
       input.current?.focus()
+      setOpen(false)
     }
     if (!shown || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
     const rows = [...form.current!.querySelectorAll<HTMLElement>("[data-hit]")]

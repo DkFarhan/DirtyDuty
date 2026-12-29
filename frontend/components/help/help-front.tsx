@@ -13,7 +13,8 @@ const behavior = () => (calm() ? "auto" : "smooth")
 export function HelpFront() {
   useEffect(() => {
     const topicInAddress = () => {
-      const topic = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+      // Every topic's id is plain letters and hyphens: nothing to decode.
+      const topic = document.getElementById(location.hash.slice(1))
       if (!(topic instanceof HTMLDetailsElement)) return
       topic.open = true
       topic.scrollIntoView({ block: "start" })

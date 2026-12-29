@@ -150,6 +150,9 @@ describe("household job cards", () => {
       now,
     )
     expect(early.dueAt).toBe("2026-11-14T08:00:00Z")
+    // Asked for before, with more time than a tap gives now: it keeps that deadline.
+    const waiting = job({ dueAt: "2026-11-15T12:00:00Z", deadlineFromFlag: true })
+    expect(optimisticFlag(waiting, ben, now).dueAt).toBe("2026-11-15T12:00:00Z")
   })
 })
 

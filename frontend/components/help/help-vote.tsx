@@ -1,7 +1,7 @@
 "use client"
 
-import { useRef, useState } from "react"
-import { voteOnAnswer, type HelpReason } from "@/lib/help/vote"
+import { useRef, useState, useSyncExternalStore } from "react"
+import { votedOn, voteOnAnswer, type HelpReason } from "@/lib/help/vote"
 import styles from "./help.module.css"
 
 const REASONS: { vote: HelpReason; label: string }[] = [
@@ -10,13 +10,22 @@ const REASONS: { vote: HelpReason; label: string }[] = [
   { vote: "NOT_IT", label: "Not what I was looking for" },
 ]
 
+const never = () => () => undefined
+
 /** "Was this helpful?": a No counts at once, and its reason is counted on top. */
 export function HelpVote({ answer, email }: { answer: string; email: string | null }) {
-  const [state, setState] = useState<"ask" | "yes" | "why" | "no">("ask")
+  const [tapped, setTapped] = useState<"yes" | "why" | "no" | null>(null)
+  // Someone who comes back to an answer goes on where they were, and can't vote twice.
+  const before = useSyncExternalStore(
+    never,
+    () => votedOn(answer),
+    () => null,
+  )
+  const state = tapped ?? before ?? "ask"
   const line = useRef<HTMLParagraphElement>(null)
 
   const go = (next: "yes" | "why" | "no") => {
-    setState(next)
+    setTapped(next)
     // The button just tapped is gone: go on from the line that answers it.
     requestAnimationFrame(() => line.current?.focus())
   }
