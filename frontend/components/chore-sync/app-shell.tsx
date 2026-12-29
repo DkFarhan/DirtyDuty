@@ -82,6 +82,7 @@ const screenTargets = new Map<string, Screen>([
   ["privacy-security", "privacy-security"],
   ["legal-acceptance", "legal-acceptance"],
   ["away-mode", "away-mode"],
+  ["help-support", "help-support"],
 ])
 
 function ScreenRouter() {

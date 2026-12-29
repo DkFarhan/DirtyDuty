@@ -3,7 +3,16 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import { CircleAlert, Lightbulb, Search } from "lucide-react"
 import { useChoreSync } from "@/lib/chore-sync/store"
-import { faqCategories, type FaqCategory } from "../help-support-faq"
+import {
+  helpAnswer,
+  helpAnswers,
+  helpText,
+  helpTopics,
+  lightsUp,
+  type HelpAnswer,
+  type HelpTopicId,
+} from "@/lib/help/answers"
+import { searchHelp } from "@/lib/help/search"
 import {
   createMailtoHref,
   formatFeedbackMessage,
@@ -35,19 +44,8 @@ const initialFeedback: FeedbackReport = {
   improvement: "",
 }
 
-function filterFaqCategories(categories: FaqCategory[], query: string): FaqCategory[] {
-  const normalizedQuery = query.trim().toLowerCase()
-  if (!normalizedQuery) return categories
-
-  return categories
-    .map((category) => ({
-      ...category,
-      items: category.items.filter(({ question, answer }) =>
-        `${question} ${answer}`.toLowerCase().includes(normalizedQuery),
-      ),
-    }))
-    .filter((category) => category.items.length > 0)
-}
+/** The answer "Show me" was tapped on, so coming back from its page finds it open again. */
+const SHOWN_KEY = "dd.help.shown"
 
 function FormField({
   id,
@@ -84,10 +82,100 @@ function MessagePreview({ children }: { children: string }) {
   )
 }
 
+function Chevron({ expanded, theme }: { expanded: boolean; theme: "light" | "dark" }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      alt=""
+      aria-hidden="true"
+      className={`${profileStyles.helpFaqChevron} ${expanded ? profileStyles.expanded : ""}`}
+      src={`/profile-redesign/icons/help-chevron-down-${theme}.svg`}
+    />
+  )
+}
+
+function Question({
+  answer,
+  expanded,
+  onToggle,
+  supportEmail,
+  theme,
+}: {
+  answer: HelpAnswer
+  expanded: boolean
+  onToggle: () => void
+  supportEmail: string | null
+  theme: "light" | "dark"
+}) {
+  const answerId = `answer-${answer.id}`
+  return (
+    <article className={profileStyles.helpFaqQuestion}>
+      <h4>
+        <button
+          aria-controls={answerId}
+          aria-expanded={expanded}
+          className={profileStyles.helpQuestionToggle}
+          id={`question-${answer.id}`}
+          onClick={onToggle}
+          type="button"
+        >
+          <span>{answer.question}</span>
+          <Chevron expanded={expanded} theme={theme} />
+        </button>
+      </h4>
+      <div className={profileStyles.helpFaqAnswer} hidden={!expanded} id={answerId}>
+        <p>{helpText(answer.answer, supportEmail)}</p>
+        {answer.steps && (
+          <ol>
+            {answer.steps.map((step, at) => (
+              <li key={at}>{step.text}</li>
+            ))}
+          </ol>
+        )}
+        {answer.list && (
+          <dl>
+            {answer.list.map((row) => (
+              <div key={row.term}>
+                <dt>{row.term}</dt>
+                <dd>{row.text}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {answer.goodToKnow && (
+          <>
+            <h5>Good to know</h5>
+            <ul>
+              {answer.goodToKnow.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {lightsUp(answer) && (
+          <a
+            className={profileStyles.helpShowMe}
+            href={`/help/${answer.id}`}
+            onClick={() => {
+              try {
+                sessionStorage.setItem(SHOWN_KEY, answer.id)
+              } catch {
+                // Then the list is simply closed when they come back.
+              }
+            }}
+          >
+            Show me
+          </a>
+        )}
+      </div>
+    </article>
+  )
+}
+
 export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
   const { navigate } = useChoreSync()
   const [searchQuery, setSearchQuery] = useState("")
-  const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null)
+  const [expandedCategoryId, setExpandedCategoryId] = useState<HelpTopicId | null>(null)
   const [expandedFaqId, setExpandedFaqId] = useState<string | null>(null)
   const [problem, setProblem] = useState(initialProblem)
   const [feedback, setFeedback] = useState(initialFeedback)
@@ -96,14 +184,35 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
 
   useEffect(() => {
     setDiagnostics(getSafeDiagnostics())
+    let shown: HelpAnswer | undefined
+    try {
+      shown = helpAnswer(sessionStorage.getItem(SHOWN_KEY) ?? "")
+      sessionStorage.removeItem(SHOWN_KEY)
+    } catch {
+      // No storage.
+    }
+    if (!shown) return
+    const { id, topic } = shown
+    setExpandedCategoryId(topic)
+    setExpandedFaqId(id)
+    requestAnimationFrame(() =>
+      document.getElementById(`question-${id}`)?.scrollIntoView?.({ block: "center" }),
+    )
   }, [])
 
   const supportEmail = getSupportEmail()
-  const filteredCategories = useMemo(
-    () => filterFaqCategories(faqCategories, searchQuery),
-    [searchQuery],
-  )
   const isSearching = searchQuery.trim().length > 0
+  const found = useMemo(() => searchHelp(searchQuery, Infinity), [searchQuery])
+  const question = (answer: HelpAnswer) => (
+    <Question
+      answer={answer}
+      expanded={expandedFaqId === answer.id}
+      key={answer.id}
+      onToggle={() => setExpandedFaqId((current) => (current === answer.id ? null : answer.id))}
+      supportEmail={supportEmail}
+      theme={theme}
+    />
+  )
   const problemMessage = diagnostics ? formatProblemMessage(problem, diagnostics) : ""
   const feedbackMessage = formatFeedbackMessage(feedback)
   const problemReady = Boolean(problem.summary.trim() && problem.details.trim() && diagnostics)
@@ -215,93 +324,46 @@ export function HelpSupportScreen({ theme = "light" }: { theme?: Exclude<Theme, 
           </div>
 
           <div className={profileStyles.helpCategories}>
-            {filteredCategories.length > 0 ? (
-              filteredCategories.map((category) => (
-                <section
-                  aria-labelledby={`category-${category.id}`}
-                  className={profileStyles.helpFaqCategory}
-                  key={category.id}
-                >
-                  <h3 id={`category-${category.id}`}>
-                    <button
-                      aria-controls={`category-content-${category.id}`}
-                      aria-expanded={isSearching || expandedCategoryId === category.id}
-                      className={profileStyles.helpCategoryToggle}
-                      onClick={() => {
-                        if (isSearching) return
-                        setExpandedCategoryId((current) =>
-                          current === category.id ? null : category.id,
-                        )
-                        setExpandedFaqId(null)
-                      }}
-                      type="button"
+            {isSearching
+              ? found.map(question)
+              : helpTopics.map((topic) => {
+                  const answers = helpAnswers.filter((answer) => answer.topic === topic.id)
+                  const expanded = expandedCategoryId === topic.id
+                  return (
+                    <section
+                      aria-labelledby={`category-${topic.id}`}
+                      className={profileStyles.helpFaqCategory}
+                      key={topic.id}
                     >
-                      <span>{category.title}</span>
-                      <span className={profileStyles.helpCategoryCount}>
-                        {category.items.length}
-                      </span>
-                      {
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          aria-hidden="true"
-                          className={`${profileStyles.helpFaqChevron} ${isSearching || expandedCategoryId === category.id ? profileStyles.expanded : ""}`}
-                          src={`/profile-redesign/icons/help-chevron-down-${theme}.svg`}
-                        />
-                      }
-                    </button>
-                  </h3>
-                  <div
-                    hidden={!isSearching && expandedCategoryId !== category.id}
-                    id={`category-content-${category.id}`}
-                  >
-                    {category.items.map((item) => {
-                      const isExpanded = expandedFaqId === item.id
-                      const answerId = `answer-${item.id}`
-                      return (
-                        <article className={profileStyles.helpFaqQuestion} key={item.id}>
-                          <h4>
-                            <button
-                              aria-controls={answerId}
-                              aria-expanded={isExpanded}
-                              className={profileStyles.helpQuestionToggle}
-                              onClick={() =>
-                                setExpandedFaqId((current) =>
-                                  current === item.id ? null : item.id,
-                                )
-                              }
-                              type="button"
-                            >
-                              <span>{item.question}</span>
-                              {
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  aria-hidden="true"
-                                  className={`${profileStyles.helpFaqChevron} ${isExpanded ? profileStyles.expanded : ""}`}
-                                  src={`/profile-redesign/icons/help-chevron-down-${theme}.svg`}
-                                />
-                              }
-                            </button>
-                          </h4>
-                          <div
-                            className={profileStyles.helpFaqAnswer}
-                            hidden={!isExpanded}
-                            id={answerId}
-                          >
-                            {item.answer}
-                          </div>
-                        </article>
-                      )
-                    })}
-                  </div>
-                </section>
-              ))
-            ) : (
+                      <h3 id={`category-${topic.id}`}>
+                        <button
+                          aria-controls={`category-content-${topic.id}`}
+                          aria-expanded={expanded}
+                          className={profileStyles.helpCategoryToggle}
+                          onClick={() => {
+                            setExpandedCategoryId(expanded ? null : topic.id)
+                            setExpandedFaqId(null)
+                          }}
+                          type="button"
+                        >
+                          <span>{topic.name}</span>
+                          <span className={profileStyles.helpCategoryCount}>{answers.length}</span>
+                          <Chevron expanded={expanded} theme={theme} />
+                        </button>
+                      </h3>
+                      <div hidden={!expanded} id={`category-content-${topic.id}`}>
+                        {expanded && answers.map(question)}
+                      </div>
+                    </section>
+                  )
+                })}
+            {isSearching && found.length === 0 && (
               <p className={profileStyles.helpNoResults}>No help articles match that search.</p>
             )}
           </div>
           {
             <p className={profileStyles.helpFaqHint}>
-              Select a category or search questions and answers.
+              Pick a topic, or search questions and answers.
             </p>
           }
         </section>
