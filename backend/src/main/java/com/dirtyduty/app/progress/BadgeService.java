@@ -79,14 +79,17 @@ public class BadgeService {
             AND e.occurred_at <= (e.details->>'dueAt')::timestamptz - INTERVAL '12 hours'
           """),
           // A personal perfect week: something counted, all of it done, nothing late.
+          // Read through their memberships (every result has one): weekly_results has no index that
+          // starts with the person, so by user_id alone every household's weeks are read.
           Map.entry(
               "flawless",
               """
           SELECT w.closes_at AS occurred_at, 'WEEKLY_RESULT' AS source_type, r.id AS source_id,
                  r.household_id
-          FROM weekly_results r
+          FROM household_memberships m
+          JOIN weekly_results r ON r.household_id=m.household_id AND r.user_id=m.user_id
           JOIN household_weeks w ON w.household_id=r.household_id AND w.week_start=r.week_start
-          WHERE r.user_id=? AND r.outcome='CLEAN' AND r.counted > 0 AND r.on_time = r.counted
+          WHERE m.user_id=? AND r.outcome='CLEAN' AND r.counted > 0 AND r.on_time = r.counted
           """),
           // A clean week that brings the streak to 3 after an earlier week broke a running streak.
           Map.entry(
@@ -96,7 +99,9 @@ public class BadgeService {
               SELECT r.id, r.household_id, r.week_start, r.outcome, r.streak_after,
                      LAG(r.streak_after) OVER (PARTITION BY r.household_id ORDER BY r.week_start)
                          AS previous_streak
-              FROM weekly_results r WHERE r.user_id=?)
+              FROM household_memberships m
+              JOIN weekly_results r ON r.household_id=m.household_id AND r.user_id=m.user_id
+              WHERE m.user_id=?)
           SELECT w.closes_at AS occurred_at, 'WEEKLY_RESULT' AS source_type, r.id AS source_id,
                  r.household_id
           FROM results r
