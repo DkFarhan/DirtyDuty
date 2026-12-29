@@ -151,6 +151,7 @@ class GuideWalk implements Walk {
     this.page = page
     await page.goto(address)
     await settle(page)
+    await this.answered()
     return page
   }
 

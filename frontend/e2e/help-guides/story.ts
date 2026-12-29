@@ -86,17 +86,19 @@ const EACH_TABLE = `SELECT tablename FROM pg_tables
 /** "empty" is the app before anyone signed up; "filled" is the sample home. */
 export type Snapshot = "empty" | "filled"
 
-/** Keeps a copy of everything as it is now, inside the same throwaway database. */
+/** Keeps a copy of everything as it is at one moment, inside the same throwaway database. */
 export function saveSnapshot(name: Snapshot) {
   sql(`
-    SET client_min_messages = warning;
+    BEGIN ISOLATION LEVEL REPEATABLE READ;
+    SET LOCAL client_min_messages = warning;
     DROP SCHEMA IF EXISTS ${name} CASCADE;
     CREATE SCHEMA ${name};
     DO $$ DECLARE t text; BEGIN
       FOR t IN ${EACH_TABLE} LOOP
         EXECUTE format('CREATE TABLE ${name}.%I AS TABLE public.%I', t, t);
       END LOOP;
-    END $$;`)
+    END $$;
+    COMMIT;`)
 }
 
 /** Puts a snapshot back, so no guide sees what another one tapped. */

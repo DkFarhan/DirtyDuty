@@ -6,6 +6,8 @@ const QUALITY = 0.82
 /** Two runs differ a little in how gradients and blurs are dithered; that is not a change. */
 const NOTICEABLE = 40
 const PIXELS = 12
+/** A small shift of a whole area is one, though: the average difference per colour value. */
+const AVERAGE = 0.5
 
 const pages = new WeakMap<Browser, Promise<Page>>()
 
@@ -43,7 +45,7 @@ export async function writeIfChanged(browser: Browser, file: string, webp: Buffe
     if (before.equals(webp)) return false
     const page = await workbench(browser)
     const same = await page.evaluate(
-      async ({ sources, noticeable, limit }) => {
+      async ({ sources, noticeable, limit, average }) => {
         const [a, b] = await Promise.all(
           sources.map(async (source) => {
             const image = new Image()
@@ -59,20 +61,21 @@ export async function writeIfChanged(browser: Browser, file: string, webp: Buffe
         )
         if (a.width !== b.width || a.height !== b.height) return false
         let changed = 0
+        let total = 0
         for (let i = 0; i < a.data.length; i += 4) {
-          const delta = Math.max(
-            Math.abs(a.data[i] - b.data[i]),
-            Math.abs(a.data[i + 1] - b.data[i + 1]),
-            Math.abs(a.data[i + 2] - b.data[i + 2]),
-          )
-          if (delta > noticeable && ++changed > limit) return false
+          const red = Math.abs(a.data[i] - b.data[i])
+          const green = Math.abs(a.data[i + 1] - b.data[i + 1])
+          const blue = Math.abs(a.data[i + 2] - b.data[i + 2])
+          total += red + green + blue
+          if (Math.max(red, green, blue) > noticeable && ++changed > limit) return false
         }
-        return true
+        return total / (a.width * a.height * 3) <= average
       },
       {
         sources: [before, webp].map((data) => `data:image/webp;base64,${data.toString("base64")}`),
         noticeable: NOTICEABLE,
         limit: PIXELS,
+        average: AVERAGE,
       },
     )
     if (same) return false

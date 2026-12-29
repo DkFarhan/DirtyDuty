@@ -214,11 +214,12 @@ export const guides: Guide[] = [
       { text: "Tap Done.", tap: inSheet("Done") },
       { text: "Tap Create chore.", tap: button("Create chore") },
       {
+        // As Sam: the first turn is Maya's, and nobody gets Needs doing on their own turn.
         text: "Later, tap Household jobs on Home.",
-        go: home(),
+        go: home("Sam"),
         tap: button(/^Household jobs/),
       },
-      { text: "Tap the chore.", tap: button(/^Take out garbage,/) },
+      { text: "Tap the chore.", tap: button(/^Empty the dishwasher,/) },
       { text: "Tap Needs doing.", tap: inSheet("Needs doing") },
     ],
   },
