@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { keepForReload, screenOpened, takeReloadVisit } from "./reload-visit"
+import { keepForReload, keepVisit, screenOpened, takeReloadVisit } from "./reload-visit"
 
 const visit = { screen: "board-post" as const, view: { boardPostId: "post-1" }, uid: "maya" }
 
@@ -25,6 +25,14 @@ describe("the screen kept across a reload", () => {
     screenOpened("board-post")
     expect(keepForReload(visit)).toBe(true)
     expect(keepForReload({ ...visit, screen: "board" })).toBe(false)
+  })
+
+  it("is kept again for a reload the person asks for", () => {
+    keepForReload(visit)
+    takeReloadVisit()
+    expect(keepForReload(visit)).toBe(false)
+    keepVisit(visit)
+    expect(takeReloadVisit()).toEqual(visit)
   })
 
   it("doesn't reload where that can't be remembered", () => {

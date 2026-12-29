@@ -151,6 +151,22 @@ class PushSenderTest {
   }
 
   @Test
+  void aQuickAnswerIsNotSlowBecauseTheJobLooksLate() {
+    UUID device = UUID.randomUUID();
+    sender.sideBySide(
+        () -> {
+          send(
+              UUID.randomUUID(),
+              "refused",
+              new PushSender.Send(device, FAST, () -> PushResult.failed(device, "PROVIDER_ERROR")));
+          // The job is busy with other households meanwhile.
+          sleep(500);
+          send(UUID.randomUUID(), "next", send(UUID.randomUUID(), FAST, "next", 0));
+        });
+    assertThat(recorded).containsExactly("refused:FAILED", "next:SENT");
+  }
+
+  @Test
   void aPassEndsWhenNothingCanBeStarted() {
     sender.close();
     sender.sideBySide(

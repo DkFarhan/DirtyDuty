@@ -153,12 +153,14 @@ function useCurrentScreen(): React.ReactElement {
   // in declaration order).
   useEffect(() => {
     if (user) {
-      setCurrentUser({
+      const returned = setCurrentUser({
         id: user.userId,
         name: user.displayName,
         avatar: user.displayName.slice(0, 1).toUpperCase(),
         isAdmin: false,
       })
+      // The guard below still sees the screen before it; it checks this one next time.
+      if (returned) skipNextRouteGuard.current = true
     }
   }, [setCurrentUser, user])
 

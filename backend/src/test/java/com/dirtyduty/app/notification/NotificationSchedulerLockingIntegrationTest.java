@@ -296,6 +296,63 @@ class NotificationSchedulerLockingIntegrationTest {
   }
 
   @Test
+  void aDeviceThatWentBackUnsentDoesNotWaitForAnotherOnesRetry() throws Exception {
+    Fixture home = createHousehold("unsent-device");
+    jdbc.update(
+        "INSERT INTO notification_preferences (user_id, push_enabled) VALUES (?, TRUE)",
+        home.ownerId());
+    for (int device = 0; device < 2; device++) {
+      jdbc.update(
+          "INSERT INTO push_subscriptions (user_id, endpoint, public_key, auth_secret)"
+              + " VALUES (?, ?, gen_random_uuid()::text, gen_random_uuid()::text)",
+          home.ownerId(),
+          "https://push.example.test/unsent-" + UUID.randomUUID());
+    }
+    UUID notificationId = UUID.randomUUID();
+    jdbc.update(
+        """
+            INSERT INTO notifications
+                (id, recipient_user_id, type, category, title, message, status, reference_type,
+                 reference_id, scheduled_at, expires_at, deduplication_key)
+            VALUES (?, ?, 'HOUSEHOLD_JOINED', 'GENERAL', 'Title', 'Body', 'PENDING', 'HOUSEHOLD',
+                    ?, NOW() - INTERVAL '1 minute', NOW() + INTERVAL '1 hour', ?)
+            """,
+        notificationId,
+        home.ownerId(),
+        home.householdId(),
+        "unsent-" + notificationId);
+    // The app stops while the first device's push is on its way: the second one's goes back.
+    Thread job = Thread.currentThread();
+    doAnswer(
+            invocation -> {
+              job.interrupt();
+              return 500;
+            })
+        .when(webPushClient)
+        .send(any(), any(), any(), any(), any(), any(), any());
+    try {
+      notificationScheduler.run();
+    } finally {
+      Thread.interrupted();
+    }
+
+    assertThat(
+            jdbc.queryForList(
+                "SELECT status || ' ' || (next_attempt_at IS NULL)"
+                    + " FROM notification_push_delivery_targets WHERE notification_id=?",
+                String.class,
+                notificationId))
+        .containsExactlyInAnyOrder("FAILED false", "PENDING true");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT next_attempt_at IS NULL FROM notification_deliveries"
+                    + " WHERE notification_id=? AND channel='WEB_PUSH'",
+                Boolean.class,
+                notificationId))
+        .isTrue();
+  }
+
+  @Test
   void theNightlyBoardCleanUpLocksEveryHomeOnceInTheUsualOrder() throws Exception {
     List<Fixture> homes =
         java.util.stream.Stream.of(createHousehold("board-a"), createHousehold("board-b"))

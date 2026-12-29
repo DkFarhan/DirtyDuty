@@ -185,7 +185,12 @@ public class PushSender {
   }
 
   /** Every push that was started gets one, even when its send broke or was given up. */
-  private record Answer(Flight flight, PushResult result) {}
+  private record Answer(Flight flight, PushResult result, boolean late) {
+    /** Made as the answer comes: the job's thread may only look at it much later. */
+    static Answer of(Flight flight, PushResult result, Duration slowAfter) {
+      return new Answer(flight, result, flight.longerThan(slowAfter));
+    }
+  }
 
   /** One pass's pushes. Only the job's thread touches it; the senders just add {@link #answers}. */
   private final class Batch {
@@ -264,7 +269,7 @@ public class PushSender {
       Flight flight = answer.flight();
       flights.remove(flight);
       flight.push.onItsWay = false;
-      if (answer.result().accepted() || !flight.longerThan(slowAfter)) {
+      if (answer.result().accepted() || !answer.late()) {
         // It answers after all.
         slowServices.remove(flight.service);
       } else {
@@ -308,7 +313,7 @@ public class PushSender {
     }
 
     private Answer broken(Flight flight) {
-      return new Answer(flight, PushResult.failed(flight.device, "PROVIDER_ERROR"));
+      return Answer.of(flight, PushResult.failed(flight.device, "PROVIDER_ERROR"), slowAfter);
     }
 
     private boolean start(Push push, Send send) {
@@ -323,13 +328,13 @@ public class PushSender {
         flight.task =
             senders.submit(
                 () -> {
-                  Answer answer = broken(flight);
+                  Answer answer = null;
                   try {
-                    answer = new Answer(flight, send.attempt().get());
+                    answer = Answer.of(flight, send.attempt().get(), slowAfter);
                   } catch (RuntimeException failure) {
                     logger.warn("Sending a push broke off.", failure);
                   } finally {
-                    answers.add(answer);
+                    answers.add(answer == null ? broken(flight) : answer);
                   }
                 });
       } catch (RuntimeException | OutOfMemoryError failure) {

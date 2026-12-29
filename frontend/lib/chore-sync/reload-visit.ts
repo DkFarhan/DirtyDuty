@@ -26,10 +26,19 @@ export function keepForReload<View>(visit: ReloadVisit<View>) {
   try {
     window.sessionStorage.setItem(TRIED_KEY, JSON.stringify([...tried(), visit.screen]))
     if (!tried().includes(visit.screen)) return false
-    window.sessionStorage.setItem(VISIT_KEY, JSON.stringify(visit))
+    keepVisit(visit)
     return true
   } catch {
     return false
+  }
+}
+
+/** For a reload the person asked for: as often as they like. */
+export function keepVisit<View>(visit: ReloadVisit<View>) {
+  try {
+    window.sessionStorage.setItem(VISIT_KEY, JSON.stringify(visit))
+  } catch {
+    // The reload starts where an ordinary one does.
   }
 }
 

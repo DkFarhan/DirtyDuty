@@ -156,6 +156,8 @@ describe("the screen slot", () => {
     expect(screen.getByText("Home")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Go back" }))
     expect(app.value.redirect).toHaveBeenCalledWith("dashboard")
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }))
+    expect(app.value.reloadHere).toHaveBeenLastCalledWith(true)
   })
 
   it("never reloads by itself while something typed isn't saved", async () => {

@@ -25,7 +25,7 @@ import type { ActivityVisit } from "@/lib/activity/visit"
 import type { AppState, Chore, Member, Screen } from "./types"
 import { initialState } from "./mock-data"
 import { createVisitViews, type VisitViews } from "./visit-views"
-import { keepForReload, takeReloadVisit, type ReloadVisit } from "./reload-visit"
+import { keepForReload, keepVisit, takeReloadVisit, type ReloadVisit } from "./reload-visit"
 
 const validReturnScreens = new Set<Screen>([
   "dashboard",
@@ -272,9 +272,10 @@ interface ChoreSyncContextValue {
   lastMainTab: MainTab
   /**
    * Reloads the app for a screen whose file is gone (a deploy) and comes back to that screen, with
-   * the record it shows. False, and nothing happens, if that was already tried for this screen.
+   * the record it shows. False, and nothing happens, if that was already tried for this screen,
+   * unless the person asked for it.
    */
-  reloadHere: () => boolean
+  reloadHere: (asked?: boolean) => boolean
   /** A screen the person chose: a new browser history entry, so Back returns here. */
   navigate: (screen: Screen, adminTab?: "members" | "chores") => void
   /** A screen the app moved to by itself (sign-in, guards): replaces the history entry. */
@@ -292,7 +293,8 @@ interface ChoreSyncContextValue {
   openBoardLists: (listId?: string | null, history?: "push" | "replace") => void
   startChoreDraft: (draft: ChoreDraft) => void
   clearChoreDraft: () => void
-  setCurrentUser: (user: Member) => void
+  /** True if this moved to the screen kept by {@link reloadHere}, for this same person. */
+  setCurrentUser: (user: Member) => boolean
   resetUserData: () => void
   markComplete: (choreId: string) => void
   addChore: (chore: Chore) => void
@@ -618,17 +620,22 @@ export function ChoreSyncProvider({
       const visit = reloadVisit.current
       reloadVisit.current = null
       // Only for the same person; anyone else stays where an ordinary reload starts.
-      if (visit?.uid === user.id) show(visit.screen, "replace", visit.view)
+      if (visit?.uid !== user.id) return false
+      const moves = visit.screen !== screenRef.current
+      show(visit.screen, "replace", visit.view)
+      return moves
     },
     [show],
   )
 
-  const reloadHere = useCallback(() => {
-    const kept = keepForReload<View>({
+  const reloadHere = useCallback((asked = false) => {
+    const visit: ReloadVisit<View> = {
       screen: screenRef.current,
       view: viewRef.current,
       uid: userIdRef.current,
-    })
+    }
+    if (asked) keepVisit(visit)
+    const kept = asked || keepForReload(visit)
     if (kept) window.location.reload()
     return kept
   }, [])

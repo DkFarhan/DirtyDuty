@@ -150,7 +150,7 @@ export function ScreenSlot({ children }: { children: ReactElement }) {
   const goBack = () => {
     if (kept) app.redirect(kept.screen)
   }
-  const act = offline ? tryAgain : () => window.location.reload()
+  const act = offline ? tryAgain : () => app.reloadHere(true)
   if (!keeps && (offline || trouble === "updated")) {
     return (
       <AppShellError

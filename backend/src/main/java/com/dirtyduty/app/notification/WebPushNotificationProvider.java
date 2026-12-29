@@ -615,8 +615,13 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
             """
                 SELECT COUNT(*) FILTER (
                            WHERE status IN ('PENDING', 'FAILED') AND attempts<3) AS outstanding,
-                       MIN(next_attempt_at) FILTER (
-                           WHERE status IN ('PENDING', 'FAILED') AND attempts<3) AS next_attempt_at,
+                       -- Now, if one that went back unsent waits for nothing; each keeps its own time.
+                       CASE WHEN COUNT(*) FILTER (
+                                WHERE status IN ('PENDING', 'FAILED') AND attempts<3
+                                  AND next_attempt_at IS NULL)=0
+                            THEN MIN(next_attempt_at) FILTER (
+                                WHERE status IN ('PENDING', 'FAILED') AND attempts<3)
+                       END AS next_attempt_at,
                        COUNT(*) FILTER (WHERE status='SENT') AS accepted,
                        COUNT(*) FILTER (WHERE status='FAILED') AS failed
                 FROM notification_push_delivery_targets
