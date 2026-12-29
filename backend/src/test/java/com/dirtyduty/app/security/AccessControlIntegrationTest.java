@@ -72,6 +72,7 @@ class AccessControlIntegrationTest {
           "POST /api/auth/google/link",
           "POST /api/household-links/preview",
           "POST /api/events",
+          "POST /api/help-votes",
           "POST /api/csp-report",
           // Redirects into Google sign-in; checks its own session state.
           "GET /api/auth/google/reauthenticate");
@@ -261,9 +262,10 @@ class AccessControlIntegrationTest {
           owner);
       List<String> failures = new ArrayList<>();
       for (Endpoint endpoint : endpoints()) {
-        // Signing in and out, accepting and deleting the account; and the two anonymous beacons.
+        // Signing in and out, accepting and deleting the account; and the anonymous beacons.
         if (endpoint.path().startsWith("/api/auth/")
             || endpoint.path().equals("/api/events")
+            || endpoint.path().equals("/api/help-votes")
             || endpoint.path().equals("/api/csp-report")) {
           continue;
         }
@@ -294,7 +296,7 @@ class AccessControlIntegrationTest {
   @Test
   void insightsAreNotFoundForAnyoneOffTheAdminList() throws Exception {
     Session person = login("insights");
-    for (String path : List.of("/api/insights/funnel", "/api/insights/csp")) {
+    for (String path : List.of("/api/insights/funnel", "/api/insights/csp", "/api/insights/help")) {
       assertThat(status(person, get(path))).as(path).isEqualTo(404);
       assertThat(mockMvc.perform(get(path)).andReturn().getResponse().getStatus()).isEqualTo(401);
     }

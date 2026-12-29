@@ -6,6 +6,7 @@ import { formatDateTime } from "@/lib/datetime"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import {
   insightsApi,
+  type HelpVotes,
   type CspSummary,
   type InsightsFunnel,
   type InsightsMethod,
@@ -13,6 +14,7 @@ import {
   type InsightsStep,
   type InsightsWindow,
 } from "@/lib/insights/api"
+import { helpAnswer } from "@/lib/help/answers"
 import type { Theme } from "@/components/theme/theme-provider"
 import { ProfileDestinationHeader, ProfileDestinationView } from "./profile-screen-view"
 import styles from "./insights-screen.module.css"
@@ -168,8 +170,52 @@ export function SecurityCard({ csp }: { csp: CspSummary }) {
   )
 }
 
+/** "Was this helpful?" per answer, most No first (the server's order). */
+export function HelpAnswersCard({ help }: { help: HelpVotes }) {
+  // Anyone can send a name; only real answers are shown.
+  const answers = help.answers.flatMap((votes) => {
+    const answer = helpAnswer(votes.answer)
+    return answer ? [{ ...votes, question: answer.question }] : []
+  })
+  return (
+    <section aria-labelledby="insights-help" className={styles.card}>
+      <h2 className={styles.sectionTitle} id="insights-help">
+        Help answers
+      </h2>
+      <p className={styles.sectionNote}>
+        “Was this helpful?” over the last {help.days} days, most No first.
+      </p>
+      {answers.length === 0 ? (
+        <p className={styles.helpEmpty}>No votes yet.</p>
+      ) : (
+        <ul className={styles.steps}>
+          {answers.map((votes) => {
+            const reasons = [
+              votes.unclear > 0 && `${votes.unclear} unclear`,
+              votes.wrong > 0 && `${votes.wrong} wrong`,
+              votes.notIt > 0 && `${votes.notIt} not what they looked for`,
+            ].filter(Boolean)
+            return (
+              <li className={styles.step} key={votes.answer}>
+                <div className={styles.stepTop}>
+                  <span className={styles.stepLabel}>{votes.question}</span>
+                  <span className={styles.helpCounts}>
+                    {votes.no} No · {votes.yes} Yes
+                  </span>
+                </div>
+                {reasons.length > 0 && <p className={styles.stepMeta}>{reasons.join(" · ")}</p>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 export function InsightsView({
   csp = null,
+  help = null,
   funnel,
   status,
   error,
@@ -192,6 +238,7 @@ export function InsightsView({
   onPath: (value: InsightsPath) => void
   onRetry: () => void
   csp?: CspSummary | null
+  help?: HelpVotes | null
 }) {
   const empty =
     funnel !== null &&
@@ -295,6 +342,7 @@ export function InsightsView({
               </div>
             </dl>
           </section>
+          {help && <HelpAnswersCard help={help} />}
           {csp && <SecurityCard csp={csp} />}
         </div>
       )}
@@ -312,6 +360,7 @@ export function InsightsScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
   const [error, setError] = useState("")
   const sequence = useRef(0)
   const [csp, setCsp] = useState<CspSummary | null>(null)
+  const [help, setHelp] = useState<HelpVotes | null>(null)
 
   useEffect(() => {
     let active = true
@@ -320,6 +369,12 @@ export function InsightsScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
         if (active) setCsp(summary)
       },
       // The card is optional: the funnel's own error state covers an account without access.
+      () => {},
+    )
+    insightsApi.help().then(
+      (votes) => {
+        if (active) setHelp(votes)
+      },
       () => {},
     )
     return () => {
@@ -370,6 +425,7 @@ export function InsightsScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
         days={days}
         error={error}
         funnel={funnel}
+        help={help}
         method={method}
         onDays={setDays}
         onMethod={setMethod}

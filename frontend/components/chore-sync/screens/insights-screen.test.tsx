@@ -3,7 +3,13 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { InsightsFunnel } from "@/lib/insights/api"
-import { formatChange, formatMedian, InsightsView, SecurityCard } from "./insights-screen"
+import {
+  formatChange,
+  formatMedian,
+  HelpAnswersCard,
+  InsightsView,
+  SecurityCard,
+} from "./insights-screen"
 
 const step = (
   key: string,
@@ -132,7 +138,7 @@ describe("Insights", () => {
     vi.resetModules()
     const funnel = vi.fn().mockResolvedValueOnce(sample).mockRejectedValueOnce(new Error("down"))
     const csp = vi.fn().mockRejectedValue(new Error("not found"))
-    vi.doMock("@/lib/insights/api", () => ({ insightsApi: { funnel, csp } }))
+    vi.doMock("@/lib/insights/api", () => ({ insightsApi: { funnel, csp, help: csp } }))
     vi.doMock("@/lib/chore-sync/store", () => ({ useChoreSync: () => ({ navigate: vi.fn() }) }))
     const { InsightsScreen } = await import("./insights-screen")
     render(<InsightsScreen />)
@@ -169,6 +175,31 @@ describe("Insights", () => {
     expect(formatChange(null)).toBeNull()
     expect(formatChange(1)).toBe("No drop from previous")
     expect(formatChange(0.4)).toBe("−60% from previous")
+  })
+
+  it("lists the help answers' votes with their reasons, or says there are none", () => {
+    const votes = { yes: 1, no: 0, unclear: 0, wrong: 0, notIt: 0 }
+    const { rerender } = render(
+      <HelpAnswersCard
+        help={{
+          days: 90,
+          answers: [
+            { ...votes, answer: "swap-a-turn", no: 4, unclear: 2, notIt: 1 },
+            { ...votes, answer: "made-up-by-someone", no: 3 },
+            { ...votes, answer: "add-a-chore" },
+          ],
+        }}
+      />,
+    )
+    const rows = within(screen.getByRole("region", { name: "Help answers" })).getAllByRole(
+      "listitem",
+    )
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "How do I swap a turn with someone?4 No · 1 Yes2 unclear · 1 not what they looked for",
+      "How do I add a chore?0 No · 1 Yes",
+    ])
+    rerender(<HelpAnswersCard help={{ days: 90, answers: [] }} />)
+    expect(screen.getByText("No votes yet.")).toBeTruthy()
   })
 
   it("lists the CSP violations browsers reported, or says there are none", () => {

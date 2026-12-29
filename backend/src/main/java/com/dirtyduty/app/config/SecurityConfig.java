@@ -108,6 +108,9 @@ public class SecurityConfig {
                         // anonymous visitor. It checks the request's Origin instead.
                         PathPatternRequestMatcher.withDefaults()
                             .matcher(HttpMethod.POST, "/api/events"),
+                        // Votes on the public help pages: the same, for the same reason.
+                        PathPatternRequestMatcher.withDefaults()
+                            .matcher(HttpMethod.POST, "/api/help-votes"),
                         // CSP violation reports: browsers send them with no cookie or token. The
                         // collector only bumps in-memory counters (size-capped, rate-limited).
                         PathPatternRequestMatcher.withDefaults()
@@ -166,6 +169,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/household-links/preview")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/events")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/help-votes")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/csp-report")
                     .permitAll()
