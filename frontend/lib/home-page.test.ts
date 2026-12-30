@@ -51,6 +51,13 @@ describe('what "/" shows', () => {
     },
   )
 
+  it("is the landing page for a link into it, signed in or not", async () => {
+    expect((await open("/?see")).page).toBe("landing")
+    expect((await open("/?see", session)).page).toBe("landing")
+    expect((await open("/?see&screen=board", session)).page).toBe("app")
+    expect(backend).not.toHaveBeenCalled()
+  })
+
   it.each([
     [204, "app"],
     [401, "landing"],

@@ -1,6 +1,7 @@
 /**
  * Who sees what at "/": visitors get the landing page, everyone else the app. Decided on the
- * server (proxy.ts), before any HTML is sent, so nobody signed in ever sees the landing page.
+ * server (proxy.ts), before any HTML is sent, so somebody signed in only sees the landing page when
+ * they follow a link into it: "/?see", from the other public pages' footer.
  */
 export type HomePage = {
   page: "landing" | "app"
@@ -28,6 +29,7 @@ export async function homePageFor(
   cookieHeader: string | null,
 ): Promise<HomePage> {
   if (asksForTheApp(query)) return { page: "app", setCookies: [] }
+  if (query.has("see")) return { page: "landing", setCookies: [] }
 
   // As the browser sent it, and no other cookie.
   const session = (cookieHeader ?? "")

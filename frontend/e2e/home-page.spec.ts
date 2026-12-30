@@ -411,3 +411,19 @@ test("two tabs with different invites: a refresh keeps each tab's own", async ({
   await second.reload()
   await expect(second.getByText(/Welcome to Willow House/)).toBeVisible({ timeout: 30_000 })
 })
+
+test("a footer link shows somebody signed in the landing page too, and Back returns", async ({
+  signIn,
+}) => {
+  const user = await signUp("Tessa Lind")
+  await createHousehold(user)
+  const page = await signIn(user)
+  await page.goto("/couples")
+  await page.getByRole("contentinfo").getByRole("link", { name: "Board" }).click()
+  await expect(page.locator("#board")).toBeFocused()
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /^https:[^?]+$/)
+  await page.goBack()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/come between you/)
+  await page.goto("/")
+  await expectHome(page, "Tessa")
+})
