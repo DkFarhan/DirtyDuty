@@ -1,18 +1,13 @@
 "use client"
 /* eslint-disable @next/next/no-img-element -- images are unoptimized here, and these are webp */
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useCalm } from "@/components/public-page/calm"
+import { PlayPause } from "@/components/public-page/parts"
 import { POINTS } from "./content"
 import styles from "./roommates.module.css"
 
 /** How long each point shows, in milliseconds. */
 const TIME = 4200
-
-const CALM = "(prefers-reduced-motion: reduce)"
-const onCalm = (changed: () => void) => {
-  const query = matchMedia(CALM)
-  query.addEventListener("change", changed)
-  return () => query.removeEventListener("change", changed)
-}
 
 /**
  * One phone and three points about it. They play by themselves while the phone is on screen; a tap
@@ -23,11 +18,7 @@ export function OnePhone() {
   const [at, setAt] = useState(0)
   /** What the reader chose; until then it plays, unless they asked for less motion. */
   const [chosen, setChosen] = useState<boolean | null>(null)
-  const calm = useSyncExternalStore(
-    onCalm,
-    () => matchMedia(CALM).matches,
-    () => false,
-  )
+  const calm = useCalm()
   const playing = chosen ?? !calm
   const [visible, setVisible] = useState(false)
   /** From then on the pictures of the other points load too. */
@@ -126,22 +117,7 @@ export function OnePhone() {
         <button className={styles.next} type="button">
           Next point
         </button>
-        <button
-          aria-label={playing ? "Pause" : "Play"}
-          className={styles.halt}
-          onClick={(event) => {
-            event.stopPropagation()
-            setChosen(!playing)
-          }}
-          type="button"
-        >
-          <svg aria-hidden="true" height="14" viewBox="0 0 14 14" width="14">
-            <path
-              d={playing ? "M2 1h4v12H2zM8 1h4v12H8z" : "M3 1l10 6-10 6z"}
-              fill="currentColor"
-            />
-          </svg>
-        </button>
+        <PlayPause className={styles.halt} onClick={() => setChosen(!playing)} playing={playing} />
       </div>
     </div>
   )

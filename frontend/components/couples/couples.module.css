@@ -1,0 +1,1169 @@
+/* The page for couples: the landing page's colours and fonts (app/(landing)/landing.css), one look.
+   Everything but .wrap sits under .page, which also puts it ahead of the landing page's own rules.
+   The header, buttons and questions are in components/public-page/, the phone's screen in
+   lists-tab.module.css, the footer in components/site-footer/.
+
+   --edge is a section's colour behind Safari's bars (bars.tsx). */
+.wrap {
+  width: min(1240px, 100% - 48px);
+  margin-inline: auto;
+}
+.page {
+  background: #fff6f0;
+}
+.page h1,
+.page .title,
+.page h2 {
+  font: 700 1em/0.92 var(--big);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.page h2 {
+  font-size: clamp(46px, 6vw, 92px);
+}
+.page .unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+/* ---- The couch. --p: how much of it is clear, from 0 to 1 ---- */
+.page .couch {
+  --edge-top: color-mix(in srgb, #2a1038 calc(var(--p) * 100%), #ffcfae);
+  --edge: color-mix(in srgb, #4b173f calc(var(--p) * 100%), #ff9d74);
+  position: relative;
+  min-height: 100svh;
+  background: linear-gradient(#ffcfae, #ffb48c 58%, #ff9d74);
+  color: #3a130b;
+  overflow: clip;
+  transition: color 0.6s;
+}
+/* Light words from the moment the evening is darker than the day. */
+.page .dark {
+  color: #fff;
+}
+.page .evening {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(58% 60% at 50% 70%, #ffb35c 0, #c94f3a 34%, transparent 100%),
+    linear-gradient(#2a1038, #4b173f);
+  opacity: var(--p);
+  transition: opacity 0.7s;
+}
+.page .grain {
+  position: absolute;
+  inset: 0;
+  background: url("/landing/v8/grain.png");
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+.page .first {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 24px;
+  justify-items: center;
+  min-height: 100svh;
+  padding: 98px 0 34px;
+  text-align: center;
+}
+.page .say {
+  display: grid;
+  justify-items: center;
+}
+.page .words {
+  display: grid;
+}
+.page .words > div {
+  grid-area: 1 / 1;
+  display: grid;
+  align-content: end;
+  justify-items: center;
+}
+.page .words > [aria-hidden] {
+  visibility: hidden;
+}
+.page h1,
+.page .title {
+  max-width: 9.4em;
+  font-size: clamp(52px, 7vw, 108px);
+}
+.page .lead {
+  max-width: 31em;
+  margin-top: 20px;
+  font-size: clamp(18px, 1.55vw, 22px);
+  line-height: 1.42;
+  text-wrap: pretty;
+}
+.page .start > div {
+  margin-top: 26px;
+}
+.page .say .start > div {
+  justify-content: center;
+}
+.page .say a {
+  background: var(--lime);
+  color: #0b2413;
+}
+.page .scene {
+  position: relative;
+  isolation: isolate;
+  align-self: end;
+  display: grid;
+  grid-template-columns: 100%;
+  justify-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.page .sofa {
+  position: relative;
+  left: 50%;
+  justify-self: start;
+  width: min(1120px, 92vw, 225svh - 1136px);
+  min-width: 560px;
+  aspect-ratio: 1375 / 611;
+  translate: -50%;
+}
+/* Its shadow on the floor. */
+.page .sofa::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -3%;
+  right: -3%;
+  bottom: -4%;
+  height: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(70, 15, 5, 0.5), transparent);
+}
+.page .sofa img {
+  width: 100%;
+  height: auto;
+}
+.page .sofa .pillow {
+  position: absolute;
+  bottom: 33%;
+  width: 23%;
+  filter: drop-shadow(0 10px 8px rgba(70, 15, 5, 0.35));
+  transition:
+    left 0.7s cubic-bezier(0.3, 1.3, 0.5, 1),
+    rotate 0.7s;
+}
+.page .left {
+  left: calc(13% + var(--p) * 16%);
+  rotate: calc(-7deg + var(--p) * 13deg);
+}
+.page .right {
+  left: calc(64% - var(--p) * 15%);
+  rotate: calc(7deg - var(--p) * 13deg);
+}
+.page .sofa .blanket,
+.page .sofa .popcorn {
+  position: absolute;
+  bottom: 31%;
+  opacity: 0;
+  translate: 0 -40px;
+  transition:
+    opacity 0.5s 0.3s,
+    translate 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) 0.3s;
+}
+.page .sofa .blanket {
+  left: 11%;
+  width: 21%;
+}
+.page .sofa .popcorn {
+  left: 72%;
+  width: 13.5%;
+}
+.page .clear .sofa .blanket,
+.page .clear .sofa .popcorn {
+  opacity: 1;
+  translate: none;
+}
+.page .thing {
+  position: absolute;
+  left: var(--x);
+  bottom: var(--y);
+  width: var(--w);
+  padding: 0;
+  border: 0;
+  background: none;
+  filter: drop-shadow(0 14px 10px rgba(60, 10, 0, 0.3));
+  cursor: grab;
+  /* Up and down scrolls the page; sideways takes the thing. */
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  will-change: transform;
+}
+/* The sponge is small on small screens: a tap needs 44 pixels. */
+.page .thing::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: max(100%, 44px);
+  translate: 0 -50%;
+}
+.page .thing:active {
+  cursor: grabbing;
+}
+.page .thing img {
+  pointer-events: none;
+}
+.page .under {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.page .tell {
+  min-height: 26px;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 26px;
+}
+.page .again {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  font-size: 15.5px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---- One phone on the counter. --u: one of the phone's pixels. --k: the size of the things ---- */
+.page .list {
+  --k: 1;
+  padding-top: clamp(70px, 7vw, 104px);
+  background: var(--edge);
+  overflow: clip;
+  transition: background 0.6s;
+}
+.page .shopping {
+  --edge: #ffd84d;
+}
+.page .weekend {
+  --edge: #9fdcff;
+}
+.page .party {
+  --edge: #ffb3cd;
+}
+.page .list h2 {
+  font-size: clamp(46px, 5.8vw, 86px);
+  text-align: center;
+}
+.page .shelf {
+  --u: 0.86px;
+  position: relative;
+  height: clamp(440px, 100svh - 385px, 560px);
+  margin-top: 44px;
+}
+.page .mobile {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(409 * var(--u));
+  padding: calc(8 * var(--u));
+  border-radius: calc(58 * var(--u));
+  background: #02090d;
+  box-shadow:
+    0 0 0 1.5px #56666b,
+    0 34px 60px -24px rgba(60, 40, 0, 0.65);
+  translate: -50%;
+}
+.page .mobile em {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: -17px;
+  padding: 6px 17px;
+  border-radius: 99px;
+  background: #0c5a63;
+  color: #fff;
+  font: 700 15px/1.4 var(--lp-ins);
+  white-space: nowrap;
+  translate: -50%;
+}
+.page .mobile .sam {
+  background: #6d3df0;
+}
+.page .turns {
+  animation: turn 0.55s;
+}
+.page .things {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.page .good {
+  position: absolute;
+  left: var(--x);
+  bottom: 0;
+  height: calc(var(--h) * var(--k));
+  transform-origin: 50% 100%;
+  translate: -50%;
+}
+.page .good img {
+  width: auto;
+  max-width: none;
+  height: 100%;
+  filter: brightness(0) opacity(0.17);
+  transition: filter 0.3s;
+}
+.page .good[data-is="missing"] {
+  opacity: 0;
+}
+.page .good[data-is="wanted"] {
+  animation: rise 0.4s;
+}
+.page .good[data-is="there"] {
+  animation: drop 0.75s cubic-bezier(0.3, 0.6, 0.4, 1);
+}
+.page .good[data-is="there"] img {
+  filter: drop-shadow(0 12px 9px rgba(90, 40, 0, 0.3));
+}
+.page .good b {
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  padding: 6px 15px;
+  border-radius: 99px;
+  background: #6d3df0;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: nowrap;
+  translate: -50% -100%;
+}
+.page .milk {
+  --x: 22%;
+  --h: 290px;
+}
+.page .soap {
+  --x: 8%;
+  --h: 270px;
+}
+.page .eggs {
+  --x: 79%;
+  --h: 196px;
+}
+.page .coffee {
+  --x: 95%;
+  --h: 262px;
+}
+.page .tent {
+  --x: 16%;
+  --h: 310px;
+}
+.page .sunscreen {
+  --x: 75%;
+  --h: 236px;
+}
+.page .speaker {
+  --x: 92%;
+  --h: 250px;
+}
+.page .cake {
+  --x: 17%;
+  --h: 310px;
+}
+.page .balloons {
+  --x: 77%;
+  --h: 390px;
+}
+.page .gift {
+  --x: 93%;
+  --h: 230px;
+}
+.page .finger {
+  position: absolute;
+  z-index: 8;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 3px rgba(13, 42, 47, 0.25);
+  opacity: 0;
+  animation: tap 0.6s;
+  pointer-events: none;
+}
+.page .shelf .halt {
+  top: 0;
+  right: 0;
+  z-index: 9;
+}
+@keyframes turn {
+  from {
+    transform: perspective(1200px) rotateY(-85deg);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes drop {
+  0% {
+    transform: translateY(calc(var(--k) * -190px)) rotate(-9deg);
+  }
+  45% {
+    transform: none;
+  }
+  58% {
+    transform: scale(1.13, 0.86);
+  }
+  76% {
+    transform: scale(0.95, 1.06);
+  }
+}
+@keyframes tap {
+  0% {
+    opacity: 0;
+    scale: 1.7;
+  }
+  45% {
+    opacity: 1;
+    scale: 0.8;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.25;
+  }
+}
+
+/* The three points. --played: how much of the point that shows is over, from 0 to 1. */
+.page .panel {
+  --edge: #fffaf0;
+  position: relative;
+  z-index: 6;
+  padding: 26px 0 clamp(50px, 5vw, 76px);
+  border-radius: 44px 44px 0 0;
+  background: var(--edge);
+}
+.page .points {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 40px;
+}
+.page .points button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 0 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.page .points b {
+  font: 700 clamp(28px, 2.5vw, 38px) / 1 var(--big);
+  letter-spacing: -0.012em;
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+.page .points span {
+  max-width: 26em;
+  margin-top: 7px;
+  line-height: 1.42;
+  opacity: 0.68;
+  transition: opacity 0.3s;
+}
+.page .points [aria-pressed="true"] :is(b, span) {
+  opacity: 1;
+}
+.page .points i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 5px;
+  border-radius: 9px;
+  background: rgba(13, 42, 47, 0.16);
+  overflow: hidden;
+}
+.page .points i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+.page .points [aria-pressed="true"] i::after {
+  transform: scaleX(var(--played, 0));
+}
+
+/* ---- Remind. Trade. Thank. --line: the room for a line, the same for each word ---- */
+.page .three {
+  --line: 2;
+  background: var(--edge);
+  overflow: clip;
+  transition: background 0.5s;
+}
+.page .remind {
+  --edge: #c9b8ff;
+}
+.page .trade {
+  --edge: #76e9de;
+}
+.page .thank {
+  --edge: #ffd84d;
+}
+.page .three > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  gap: 40px;
+  align-items: end;
+  min-height: 720px;
+}
+.page .big {
+  padding: clamp(70px, 7vw, 100px) 0;
+}
+.page .big button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(13, 42, 47, 0.58);
+  text-align: left;
+  transition: color 0.3s;
+}
+.page .big [aria-pressed="true"] {
+  color: var(--ink);
+}
+.page .big b {
+  display: block;
+  font: 700 clamp(92px, 13.5vw, 206px) / 0.88 var(--big);
+  letter-spacing: -0.035em;
+}
+/* It opens from no height to its own. */
+.page .big button > span {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.4s;
+}
+.page .big [aria-pressed="true"] > span {
+  grid-template-rows: 1fr;
+}
+.page .big button > span > span {
+  overflow: hidden;
+}
+.page .big span span span {
+  display: block;
+  box-sizing: content-box;
+  max-width: 26em;
+  min-height: calc(var(--line) * 1.42em);
+  padding: 10px 0 20px 8px;
+  font-size: 21px;
+  line-height: 1.42;
+}
+.page .screens {
+  position: relative;
+  align-self: stretch;
+}
+.page .phone {
+  position: absolute;
+  left: 50%;
+  bottom: -20px;
+  width: min(340px, 100%);
+  padding: 8px;
+  border-radius: 48px;
+  background: #02090d;
+  box-shadow:
+    0 0 0 1.5px #56666b,
+    0 40px 70px -26px rgba(6, 25, 35, 0.6);
+  overflow: hidden;
+  translate: -50% 112%;
+  transition: translate 0.5s cubic-bezier(0.2, 1, 0.4, 1);
+}
+.page .up {
+  translate: -50%;
+  transition-delay: 0.1s;
+}
+.page .phone img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1.7;
+  border-radius: 40px;
+  object-fit: cover;
+}
+
+/* ---- The end: reaches under the round corners of the footer ---- */
+.page .close {
+  --edge: #ff8a6b;
+  margin-bottom: -48px;
+  padding: clamp(76px, 8.6vw, 124px) 0 calc(48px + clamp(76px, 8.6vw, 116px));
+  background: var(--edge);
+}
+.page .close > div {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 44px 70px;
+  align-items: start;
+}
+.page .close [open] > summary::after {
+  content: "–";
+}
+
+/* ---- Wide enough for the headline on one line ---- */
+@media (min-width: 1101px) {
+  .page h1,
+  .page .title {
+    max-width: none;
+    font-size: clamp(58px, 6.1vw, 96px);
+    white-space: nowrap;
+  }
+  .page .lead {
+    max-width: 36em;
+  }
+}
+/* ---- Tablets on their side, small laptops ---- */
+@media (min-width: 861px) and (max-width: 1180px) {
+  .page .list {
+    --k: 0.8;
+  }
+  .page .shelf {
+    --u: 0.78px;
+  }
+}
+/* ---- Low laptop windows ---- */
+@media (min-width: 861px) and (min-height: 501px) and (max-height: 760px) {
+  .page .first {
+    padding-top: 82px;
+  }
+  .page h1,
+  .page .title {
+    font-size: clamp(54px, 6.1vw, 92px);
+  }
+  .page .lead {
+    margin-top: 12px;
+  }
+  .page .say .start > div {
+    margin-top: 16px;
+  }
+  .page .list {
+    --k: 0.78;
+    padding-top: 56px;
+  }
+  .page .list h2 {
+    font-size: 56px;
+  }
+  .page .shelf {
+    --u: 0.62px;
+    height: max(340px, 100svh - 270px);
+    margin-top: 32px;
+  }
+  .page .panel {
+    padding: 16px 0 40px;
+  }
+  .page .points button {
+    padding-top: 16px;
+  }
+  .page .points b {
+    font-size: 28px;
+  }
+  .page .points span {
+    font-size: 16px;
+  }
+  .page .three > div {
+    min-height: 560px;
+  }
+  .page .big {
+    padding: 44px 0;
+  }
+  .page .big b {
+    font-size: 128px;
+  }
+  .page .phone {
+    width: min(300px, 100%);
+  }
+}
+
+/* ---- Upright phones and tablets: one column ---- */
+@media (max-width: 860px) {
+  .wrap {
+    width: calc(100% - 36px);
+  }
+  .page .couch,
+  .page .first {
+    min-height: 0;
+  }
+  .page .first {
+    gap: 22px;
+    padding: 86px 0 30px;
+  }
+  .page h1,
+  .page .title {
+    font-size: min(60px, 14.6vw);
+  }
+  .page .lead {
+    margin-top: 14px;
+    font-size: 18px;
+  }
+  .page .start > div {
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .page .scene {
+    padding-top: 30px;
+  }
+  .page .sofa {
+    width: 150vw;
+    min-width: 0;
+    max-width: 720px;
+  }
+  .page .list {
+    --k: 0.47;
+  }
+  .page .list h2 {
+    font-size: min(46px, 11.4vw);
+    text-align: left;
+  }
+  .page .shelf {
+    --u: 0.62px;
+    height: 470px;
+    margin-top: 36px;
+  }
+  .page .milk {
+    --x: 26%;
+  }
+  .page .eggs {
+    --x: 74%;
+  }
+  .page .coffee {
+    --x: 94%;
+  }
+  .page .tent {
+    --x: 17%;
+  }
+  .page .sunscreen {
+    --x: 71%;
+  }
+  .page .speaker {
+    --x: 90%;
+  }
+  .page .balloons {
+    --x: 75%;
+    --h: 340px;
+  }
+  /* The points lie on top of each other, so the tallest one keeps the height the same. Each is
+     as wide as all three; only its bar takes a tap, and the words that show. */
+  .page .panel {
+    padding: 20px 0 40px;
+    border-radius: 32px 32px 0 0;
+  }
+  .page .points {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page .points button {
+    grid-area: 1 / 1;
+    padding: 0;
+    pointer-events: none;
+  }
+  .page .points i {
+    left: calc(var(--n) * (100% + 6px) / 3);
+    right: auto;
+    width: calc((100% - 12px) / 3);
+  }
+  .page .points button::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--n) * 100% / 3);
+    top: -20px;
+    width: calc(100% / 3);
+    height: 44px;
+    pointer-events: auto;
+  }
+  .page .points button:nth-child(1) {
+    --n: 0;
+  }
+  .page .points button:nth-child(2) {
+    --n: 1;
+  }
+  .page .points button:nth-child(3) {
+    --n: 2;
+  }
+  .page .points b {
+    margin-top: 23px;
+    font-size: 32px;
+  }
+  .page .points :is(b, span) {
+    opacity: 0;
+    transition: none;
+  }
+  .page .points [aria-pressed="true"] :is(b, span) {
+    pointer-events: auto;
+  }
+  .page .points button:focus-visible {
+    outline: none;
+  }
+  .page .points button:focus-visible i {
+    overflow: visible;
+    outline: 3px solid #6a55c9;
+    outline-offset: 5px;
+  }
+  .page .three > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    min-height: 0;
+  }
+  .page .big {
+    padding: 70px 0 0;
+  }
+  .page .big b {
+    font-size: min(29vw, 150px);
+  }
+  .page .big span span span {
+    font-size: 18px;
+  }
+  .page .screens {
+    height: 400px;
+    margin-top: 20px;
+  }
+  .page .phone {
+    bottom: -60px;
+    width: 270px;
+  }
+  .page .close > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Upright, the things stand before the phone: a dark shadow wouldn't show on it, and there is no
+   room for who is on it. */
+@media (max-width: 860px) and (min-height: 501px) {
+  .page .good img {
+    filter: brightness(0) invert(1) opacity(0.55);
+  }
+  .page .good[data-is="there"] img {
+    filter: drop-shadow(0 10px 8px rgba(40, 10, 0, 0.35));
+  }
+  .page .good b {
+    display: none;
+  }
+}
+/* ---- Upright tablets ---- */
+@media (min-width: 601px) and (max-width: 860px) and (min-height: 501px) {
+  .page .list {
+    --k: 0.8;
+  }
+  .page .list h2 {
+    font-size: 64px;
+    text-align: center;
+  }
+  .page .shelf {
+    --u: 0.84px;
+    height: 570px;
+  }
+  /* Beside the phone's list, not over it. */
+  .page .soap {
+    --x: 6%;
+  }
+  .page .milk {
+    --x: 19%;
+  }
+  .page .eggs {
+    --x: 84%;
+  }
+  .page .tent,
+  .page .cake {
+    --h: 270px;
+  }
+  .page .sunscreen {
+    --x: 79%;
+  }
+  .page .speaker {
+    --h: 200px;
+  }
+  .page .balloons {
+    --x: 83%;
+  }
+}
+/* ---- Upright phones ---- */
+@media (max-width: 600px) {
+  .page .start > div,
+  .page .start span {
+    width: 100%;
+  }
+  .page .start span {
+    text-align: center;
+  }
+}
+/* Below the phone's last row. */
+@media (max-width: 600px) and (min-height: 501px) {
+  .page .soap {
+    --h: 220px;
+  }
+  .page .milk {
+    --h: 244px;
+  }
+}
+@media (max-width: 430px) {
+  .page .three {
+    --line: 3;
+  }
+}
+/* Low phones (Safari's bars showing): the phone and its words fit on the screen together. */
+@media (max-width: 559px) and (max-height: 700px) {
+  .page .list {
+    --k: 0.27;
+    padding-top: 44px;
+  }
+  .page .list h2 {
+    font-size: min(38px, 11.4vw);
+  }
+  .page .shelf {
+    --u: 0.5px;
+    height: clamp(290px, 100svh - 262px, 420px);
+    margin-top: 30px;
+  }
+  .page .points b {
+    margin-top: 19px;
+    font-size: 28px;
+  }
+  .page .points span {
+    line-height: 1.36;
+  }
+}
+
+/* Lower still: Maya and Sam have scrolled down a little, so the things don't hide the list. */
+@media (max-width: 559px) and (max-height: 620px) {
+  .page .shelf[data-point] {
+    --scrolled: 136;
+  }
+  .page .shelf[data-point="2"] {
+    --scrolled: 79;
+  }
+}
+
+/* ---- Phones on their side: words left, couch right, everything smaller ---- */
+@media (min-width: 560px) and (max-height: 500px) {
+  .wrap {
+    width: calc(100% - 2 * max(24px, env(safe-area-inset-left), env(safe-area-inset-right)));
+  }
+  .page .first {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    grid-template-rows: auto;
+    gap: 26px;
+    align-content: center;
+    align-items: center;
+    justify-items: stretch;
+    min-height: 100svh;
+    padding: 72px 0 14px;
+    text-align: left;
+  }
+  .page .say,
+  .page .words > div {
+    justify-items: start;
+  }
+  .page h1,
+  .page .title {
+    font-size: clamp(34px, 5.6vw, 50px);
+    white-space: normal;
+  }
+  .page .lead {
+    margin-top: 8px;
+    font-size: 15px;
+  }
+  .page .start > div,
+  .page .say .start > div {
+    justify-content: flex-start;
+    gap: 6px 14px;
+    width: auto;
+    margin-top: 12px;
+  }
+  .page .start a {
+    min-height: 46px;
+    padding: 0 22px;
+    font-size: 16px;
+  }
+  .page .start span {
+    width: auto;
+    font-size: 13.5px;
+  }
+  .page .scene {
+    align-self: center;
+    padding: 0;
+  }
+  .page .sofa {
+    width: 112%;
+    min-width: 0;
+    max-width: none;
+  }
+  .page .tell {
+    min-height: 20px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .page .list {
+    --k: 0.5;
+    padding-top: 26px;
+  }
+  .page .list h2 {
+    font-size: clamp(28px, 4.6vw, 40px);
+    text-align: center;
+  }
+  /* As big as it can be with the whole list on it: Maya and Sam have scrolled down a little. */
+  .page .shelf {
+    --u: max(0.45px, (100svh - 168px) / 424);
+    height: max(190px, 100svh - 168px);
+    margin-top: 22px;
+  }
+  .page .shelf[data-point] {
+    --scrolled: 136;
+  }
+  .page .shelf[data-point="2"] {
+    --scrolled: 79;
+  }
+  .page .mobile em {
+    top: -13px;
+    padding: 3px 12px;
+    font-size: 12px;
+  }
+  .page .milk {
+    --x: 22%;
+  }
+  /* Its "Sam's on it" stays clear of the pause button. */
+  .page .speaker {
+    --x: 84%;
+    --h: 200px;
+  }
+  .page .sunscreen {
+    --x: 70%;
+  }
+  .page .eggs {
+    --x: 78%;
+  }
+  .page .panel {
+    padding: 8px 0 24px;
+    border-radius: 24px 24px 0 0;
+  }
+  .page .points {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 18px;
+  }
+  .page .points button {
+    grid-area: auto;
+    padding-top: 10px;
+    pointer-events: auto;
+  }
+  .page .points button::before {
+    display: none;
+  }
+  .page .points i {
+    left: 0;
+    width: 100%;
+    height: 3px;
+  }
+  .page .points b {
+    margin: 0;
+    font-size: 20px;
+    opacity: 0.6;
+  }
+  .page .points span {
+    margin-top: 2px;
+    font-size: 13px;
+    line-height: 1.3;
+    opacity: 0.68;
+  }
+  .page .three {
+    --line: 2;
+  }
+  .page .three > div {
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 40px;
+    min-height: 310px;
+  }
+  .page .big {
+    padding: 30px 0;
+  }
+  .page .big b {
+    font-size: 62px;
+  }
+  .page .big span span span {
+    font-size: 14.5px;
+  }
+  .page .screens {
+    height: auto;
+    margin: 0;
+  }
+  .page .phone {
+    bottom: -40px;
+    width: 190px;
+    border-radius: 30px;
+  }
+  .page .phone img {
+    border-radius: 23px;
+  }
+  .page .close {
+    padding: 40px 0 90px;
+  }
+  .page .close h2 {
+    font-size: clamp(34px, 5.4vw, 48px);
+  }
+  .page .close > div {
+    grid-template-columns: 0.8fr 1.2fr;
+    gap: 30px;
+  }
+}
+/* Lower still, with Safari's bars showing: the button stays in the first view. */
+@media (min-width: 560px) and (max-height: 340px) {
+  .page .first {
+    padding-top: 66px;
+  }
+  .page h1,
+  .page .title {
+    font-size: 34px;
+  }
+  .page .lead {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .page .say .start > div {
+    margin-top: 9px;
+  }
+  .page .say .start a {
+    min-height: 44px;
+  }
+  .page .sofa {
+    width: 100%;
+  }
+}
+
+/* Without JavaScript nothing comes off and nothing plays: every word shows, and no dead buttons. */
+@media (scripting: none) {
+  .page .again,
+  .page .shelf .halt {
+    visibility: hidden;
+  }
+  .page .points button {
+    grid-area: auto;
+  }
+  .page .points :is(b, span) {
+    opacity: 1;
+  }
+  .page .points i {
+    display: none;
+  }
+  .page .big button > span {
+    grid-template-rows: 1fr;
+  }
+}
+/* The narrowest phones: the pause button beside the drawn phone, not on it. */
+@media (max-width: 350px) and (max-height: 620px) {
+  .page .shelf {
+    --u: 0.45px;
+  }
+}

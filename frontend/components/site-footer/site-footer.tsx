@@ -19,7 +19,10 @@ const SCENES = [
 ]
 
 /** The pages for one kind of home. A new page only needs a line here. */
-const MADE_FOR = [{ href: "/roommates", name: "Roommates" }]
+const MADE_FOR = [
+  { href: "/roommates", name: "Roommates" },
+  { href: "/couples", name: "Couples" },
+]
 
 /**
  * The footer of every public page. Its styles are the landing page's (app/(landing)/landing.css),
