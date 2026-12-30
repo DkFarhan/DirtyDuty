@@ -107,6 +107,8 @@ public class OccurrenceService {
    */
   private static final class PlanningRun {
     private final Map<UUID, EffortLedger.Workloads> workloads = new java.util.HashMap<>();
+    private final Map<UUID, EffortLedger.Workloads> workloadsWithNobodyAway =
+        new java.util.HashMap<>();
     private final Map<UUID, List<AwayPeriods.Period>> awayPeriods = new java.util.HashMap<>();
     private final Map<UUID, List<UUID>> members = new java.util.HashMap<>();
     private UUID holding;
@@ -464,7 +466,7 @@ public class OccurrenceService {
                 selection.paused(),
                 selection.awayFrom());
         if (inserted == 1) {
-          savePlan(occurrenceId, AwayPlan.NONE, newTurnPlan(schedule, today));
+          savePlan(occurrenceId, AwayPlan.NONE, newTurnPlan(schedule, today, date, occurrenceId));
         }
         if (inserted == 0 || selection.paused()) {
           continue;
@@ -481,6 +483,7 @@ public class OccurrenceService {
               occurrenceId,
               userId);
         }
+        labelCover(schedule, occurrenceId, date);
         if ("FREQ=ONCE".equals(schedule.getRecurrenceRule())) {
           notificationEventService.publish(
               new NotificationEvent(
@@ -526,7 +529,7 @@ public class OccurrenceService {
         if ("SKIPPED".equals(occurrenceStatus)) {
           // Paused because everyone was away: it comes back once someone can do it.
           if (isAwayPaused(occurrenceId) && !pick.get().paused()) {
-            resumeAwayPaused(household.getId(), occurrenceId, pick.get());
+            resumeAwayPaused(schedule, occurrenceId, date, pick.get());
             noteAssigned(schedule, occurrenceId, date, pick.get().assignees());
           } else if (back == null) {
             rememberBefore(schedule, turn, date, null);
@@ -629,7 +632,10 @@ public class OccurrenceService {
               userInitiatedEdit
                   ? AwayPlan.NONE
                   : turn.awayPlan().withPutBack(false).withCredit(null);
-          savePlan(occurrenceId, turn.awayPlan(), newTurnPlan(schedule, today, kept));
+          savePlan(
+              occurrenceId,
+              turn.awayPlan(),
+              newTurnPlan(schedule, today, kept, date, occurrenceId));
         }
         // Away mode re-picks an occurrence whose people include someone away that day, or that
         // was covered for someone; a manual override (date or people) is never changed.
@@ -652,7 +658,9 @@ public class OccurrenceService {
           }
           jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", occurrenceId);
           jdbc.update(
-              "UPDATE chore_assignments SET assigned_to_user_id=?, away_from_user_id=? WHERE id=?",
+              "UPDATE chore_assignments SET assigned_to_user_id=?, away_from_user_id=?, "
+                  + AwayPlan.NO_SLOT
+                  + " WHERE id=?",
               assignees.isEmpty() ? null : assignees.getFirst(),
               selection.awayFrom(),
               occurrenceId);
@@ -675,6 +683,7 @@ public class OccurrenceService {
                 occurrenceId,
                 userId);
           }
+          labelCover(schedule, occurrenceId, date);
         }
         ensureLegacyAssigneeRelation(occurrenceId, household.getId());
       }
@@ -781,7 +790,7 @@ public class OccurrenceService {
    * away.
    */
   private boolean coverStays(ChoreSchedule schedule, PlannedTurns.Turn turn, LocalDate day) {
-    UUID awayFrom = turn.awayFrom();
+    UUID awayFrom = turn.awayFrom() != null ? turn.awayFrom() : turn.label();
     if (!turn.pending()
         || awayFrom == null
         || turn.people().isEmpty()
@@ -834,7 +843,7 @@ public class OccurrenceService {
     UUID householdId = schedule.getHousehold().getId();
     Set<UUID> away = awayOn(householdId, day);
     AwayPlan.Before before = turn.awayPlan().before(person);
-    boolean covered = person.equals(turn.awayFrom());
+    boolean covered = turn.covers(person);
     if (away.contains(person) || (before == null && !covered)) {
       return null;
     }
@@ -854,7 +863,9 @@ public class OccurrenceService {
         return new BackEarly(
             false, filledUp(schedule, turn, day, turn.peopleInOrder(), had, away, wanted), plan);
       }
-      boolean theirs = had.isEmpty() ? covered : had.contains(person);
+      List<UUID> usual = turn.awayPlan().usual();
+      boolean theirs =
+          !had.isEmpty() ? had.contains(person) : usual != null ? usual.contains(person) : covered;
       return new BackEarly(true, null, plan.withCredit(theirs ? person : null));
     }
     List<UUID> again = had.stream().filter(free::contains).toList();
@@ -938,21 +949,177 @@ public class OccurrenceService {
         plan = plan.remember(person, had, turn.awayFrom());
       }
     }
+    if (plan.usual() == null && had != null && !plan.before().isEmpty()) {
+      // Covered before this was remembered: it was the turn of whoever they stood in for.
+      List<UUID> usual = new ArrayList<>(had);
+      if (turn.awayFrom() != null && !usual.contains(turn.awayFrom())) {
+        usual.set(0, turn.awayFrom());
+      }
+      plan = plan.withUsual(usual);
+    }
+    plan = withUsual(schedule, plan, day, turn.id());
     savePlan(turn.id(), turn.awayPlan(), plan);
   }
 
   /** What a turn planned today remembers: it had nobody before the away days already set. */
-  private AwayPlan newTurnPlan(ChoreSchedule schedule, LocalDate today) {
-    return newTurnPlan(schedule, today, AwayPlan.NONE);
+  private AwayPlan newTurnPlan(
+      ChoreSchedule schedule, LocalDate today, LocalDate day, UUID occurrenceId) {
+    return newTurnPlan(schedule, today, AwayPlan.NONE, day, occurrenceId);
   }
 
   /** The same for a turn planned again, which remembers {@code kept} already. */
-  private AwayPlan newTurnPlan(ChoreSchedule schedule, LocalDate today, AwayPlan kept) {
+  private AwayPlan newTurnPlan(
+      ChoreSchedule schedule, LocalDate today, AwayPlan kept, LocalDate day, UUID occurrenceId) {
     AwayPlan plan = kept;
     for (UUID person : awayNowOrLater(schedule, today)) {
       plan = plan.remember(person, null, null);
     }
-    return plan;
+    return withUsual(schedule, plan, day, occurrenceId);
+  }
+
+  /** {@code plan} with who would do the turn if nobody were away, when it doesn't know yet. */
+  private AwayPlan withUsual(ChoreSchedule schedule, AwayPlan plan, LocalDate day, UUID turnId) {
+    if (plan.before().isEmpty()
+        || (plan.usual() != null
+            && freeParticipants(schedule, Set.of()).containsAll(plan.usual()))) {
+      return plan;
+    }
+    return plan.withUsual(pickWithNobodyAway(schedule, day, turnId));
+  }
+
+  /**
+   * Who would do the turn on {@code day} if nobody were away, now or in the turns before it. Null
+   * for Random: a draw that wasn't made has no result.
+   */
+  private List<UUID> pickWithNobodyAway(ChoreSchedule schedule, LocalDate day, UUID exclude) {
+    if (schedule.getAssignmentStrategy() == AssignmentStrategy.BALANCED) {
+      int count = schedule.getKind() == ScheduleKind.CALENDAR ? peopleNeeded(schedule) : 1;
+      return workloadsWithNobodyAway(schedule)
+          .pick(
+              freeParticipants(schedule, Set.of()),
+              day,
+              count,
+              lastCompletions(schedule.getId()),
+              exclude);
+    }
+    if (schedule.getAssignmentStrategy() != AssignmentStrategy.ROUND_ROBIN) {
+      return null;
+    }
+    Map<UUID, Integer> offsets = turnOffsets(schedule.getStrategyConfig());
+    if (schedule.getKind() != ScheduleKind.CALENDAR) {
+      List<UUID> participants = activeParticipants(schedule);
+      return participants.isEmpty()
+          ? null
+          : List.of(
+              pickTurn(
+                  participants,
+                  completionCountsWithNobodyAway(schedule.getId()),
+                  offsets,
+                  lastCompletions(schedule.getId())));
+    }
+    List<UUID> pool = participantIds(schedule);
+    PlannedTurns.History history = history(schedule).withNobodyAway();
+    if (isWeekByWeek(schedule)) {
+      LocalDate start =
+          RotationConfig.periodStart(
+              RotationConfig.startsOn(schedule.getStrategyConfig()),
+              RotationConfig.weeks(schedule.getStrategyConfig()),
+              day);
+      return pool.isEmpty()
+          ? null
+          : List.of(
+              weekOwner(
+                  schedule,
+                  day,
+                  pool,
+                  history,
+                  plus(turnCounts(schedule, history, start), offsets)));
+    }
+    if (pool.isEmpty()) {
+      return null;
+    }
+    Map<UUID, Integer> standing = plus(turnCounts(schedule, history, day), offsets);
+    return rotate(
+        pool,
+        Math.min(peopleNeeded(schedule), pool.size()),
+        occurrenceIndex(schedule, day),
+        pool.stream().map(userId -> standing.getOrDefault(userId, 0)).toList(),
+        history.pairsBefore(day));
+  }
+
+  private EffortLedger.Workloads workloadsWithNobodyAway(ChoreSchedule schedule) {
+    UUID householdId = schedule.getHousehold().getId();
+    ZoneId zone = ZoneId.of(schedule.getTimezone());
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    PlanningRun run = planningRun.get();
+    EffortLedger.Workloads cached =
+        run == null ? null : run.workloadsWithNobodyAway.get(householdId);
+    if (cached == null) {
+      cached =
+          effortLedger.workloads(householdId, zone, LocalDate.now(clock.withZone(zone)), now, true);
+      if (run != null) {
+        run.workloadsWithNobodyAway.put(householdId, cached);
+      }
+    }
+    return cached;
+  }
+
+  /** {@link #completionCounts}, each turn away days touched counted for whoever would have it. */
+  private Map<UUID, Integer> completionCountsWithNobodyAway(UUID scheduleId) {
+    Map<UUID, Integer> counts = completionCounts(scheduleId);
+    jdbc.query(
+        """
+            SELECT a.metadata->>'awayPlan' away_plan,
+                   ARRAY(SELECT cr.user_id FROM completion_credits cr
+                         WHERE cr.completion_id=last.id) people
+            FROM chore_assignments a
+            JOIN LATERAL (SELECT id FROM chore_completions c
+                          WHERE c.assignment_id=a.id
+                          ORDER BY c.completed_at DESC, c.attempt_number DESC LIMIT 1) last ON TRUE
+            WHERE a.schedule_id=? AND a.status='COMPLETED'
+              AND a.metadata->'awayPlan'->'usual' IS NOT NULL
+            """,
+        rs -> {
+          for (Object person : (Object[]) rs.getArray("people").getArray()) {
+            counts.merge((UUID) person, -1, Integer::sum);
+          }
+          for (UUID person : AwayPlan.parse(rs.getString("away_plan")).usual()) {
+            counts.merge(person, 1, Integer::sum);
+          }
+        },
+        scheduleId);
+    return counts;
+  }
+
+  /**
+   * After a turn's people were written with whom the planner has them stand in for: shows it as
+   * covered only when it would have been that person's turn anyway (see {@link AwayPlan#slot}).
+   */
+  private void labelCover(ChoreSchedule schedule, UUID occurrenceId, LocalDate day) {
+    UUID householdId = schedule.getHousehold().getId();
+    if (awayPeriodsOf(householdId).isEmpty()) {
+      return;
+    }
+    PlannedTurns.Turn turn = plannedTurns.one(occurrenceId);
+    AwayPlan plan = turn.awayPlan();
+    PlanningRun run = planningRun.get();
+    EffortLedger.Workloads usual =
+        run == null ? null : run.workloadsWithNobodyAway.get(householdId);
+    if (usual != null) {
+      usual.assigned(
+          occurrenceId,
+          day,
+          schedule.getChore().getDifficulty(),
+          plan.usual() != null ? plan.usual() : turn.people());
+    }
+    UUID slot = turn.awayFrom();
+    UUID label =
+        plan.before().isEmpty() ? slot : plan.coveredFor(turn.people(), awayOn(householdId, day));
+    if (java.util.Objects.equals(slot, label)) {
+      return;
+    }
+    jdbc.update("UPDATE chore_assignments SET away_from_user_id=? WHERE id=?", label, occurrenceId);
+    savePlan(occurrenceId, plan, plan.withSlot(new AwayPlan.Slot(slot)));
   }
 
   /**
@@ -1004,7 +1171,7 @@ public class OccurrenceService {
     jdbc.update(
         """
             UPDATE chore_assignments
-            SET metadata=jsonb_set(metadata, '{awayPlan,before}', (
+            SET metadata=jsonb_set(metadata #- '{awayPlan,usual}', '{awayPlan,before}', (
                 SELECT jsonb_agg(jsonb_build_object('away', entry->'away') ORDER BY place)
                 FROM jsonb_array_elements(metadata->'awayPlan'->'before')
                      WITH ORDINALITY AS entries(entry, place)))
@@ -1241,7 +1408,7 @@ public class OccurrenceService {
         continue;
       }
       resumeAwayPaused(
-          household.getId(), occurrenceId, new Selection(assignees, selection.awayFrom(), false));
+          schedule, occurrenceId, day, new Selection(assignees, selection.awayFrom(), false));
       noteAssigned(schedule, occurrenceId, day, assignees);
     }
   }
@@ -1299,7 +1466,9 @@ public class OccurrenceService {
       }
       jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", occurrenceId);
       jdbc.update(
-          "UPDATE chore_assignments SET assigned_to_user_id=?, away_from_user_id=? WHERE id=?",
+          "UPDATE chore_assignments SET assigned_to_user_id=?, away_from_user_id=?, "
+              + AwayPlan.NO_SLOT
+              + " WHERE id=?",
           assignees.isEmpty() ? null : assignees.getFirst(),
           selection.awayFrom(),
           occurrenceId);
@@ -1310,6 +1479,7 @@ public class OccurrenceService {
       }
       insertAssignees(occurrenceId, household.getId(), assignees);
       noteAssigned(schedule, occurrenceId, day, assignees);
+      labelCover(schedule, occurrenceId, day);
     }
   }
 
@@ -1563,8 +1733,9 @@ public class OccurrenceService {
       UUID id = (UUID) row.get("id");
       LocalDate day = toLocalDate(row.get("scheduled_for"));
       resumeAwayPaused(
-          household.getId(),
+          schedule,
           id,
+          day,
           new Selection(selectedAssignees(schedule, day, Set.of()), null, false));
     }
   }
@@ -1606,7 +1777,7 @@ public class OccurrenceService {
             rememberBefore(schedule, turn, day, null);
           }
         } else {
-          resumeAwayPaused(household.getId(), id, selection);
+          resumeAwayPaused(schedule, id, day, selection);
           announceOccurrenceAssignment(
               household.getId(),
               id,
@@ -1631,20 +1802,25 @@ public class OccurrenceService {
       if (Set.copyOf(before).equals(Set.copyOf(selection.assignees()))) {
         if (!java.util.Objects.equals(turn.awayFrom(), selection.awayFrom())) {
           jdbc.update(
-              "UPDATE chore_assignments SET away_from_user_id=? WHERE id=?",
+              "UPDATE chore_assignments SET away_from_user_id=?, "
+                  + AwayPlan.NO_SLOT
+                  + " WHERE id=?",
               selection.awayFrom(),
               id);
+          labelCover(schedule, id, day);
         }
         continue;
       }
       jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", id);
       jdbc.update(
           "UPDATE chore_assignments SET assigned_to_user_id=?, away_from_user_id=?, "
-              + "updated_at=NOW() WHERE id=? AND status='PENDING'",
+              + AwayPlan.NO_SLOT
+              + ", updated_at=NOW() WHERE id=? AND status='PENDING'",
           selection.assignees().getFirst(),
           selection.awayFrom(),
           id);
       insertAssignees(id, household.getId(), selection.assignees());
+      labelCover(schedule, id, day);
       cancelPendingRemindersFor(
           id, before.stream().filter(userId -> !selection.assignees().contains(userId)).toList());
       announceOccurrenceAssignment(
@@ -1697,12 +1873,14 @@ public class OccurrenceService {
             selection.awayFrom());
     if (inserted == 1) {
       LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
-      savePlan(occurrenceId, AwayPlan.NONE, newTurnPlan(schedule, today));
+      savePlan(
+          occurrenceId, AwayPlan.NONE, newTurnPlan(schedule, today, scheduledFor, occurrenceId));
     }
     if (inserted == 0 || selection.paused()) {
       return;
     }
     insertAssignees(occurrenceId, household.getId(), assignees);
+    labelCover(schedule, occurrenceId, scheduledFor);
     // A schedule that already had an occurrence (for example one cancelled by a pause and then
     // moved to a new date) announced its assignees then. Only people new to it are told now.
     announceOneTimeAssignment(
@@ -2604,11 +2782,14 @@ public class OccurrenceService {
     }
     insertAssignees(occurrenceId, household.getId(), turn);
     noteAssigned(schedule, occurrenceId, plan.day(), turn);
-    savePlan(occurrenceId, AwayPlan.NONE, newTurnPlan(schedule, today));
+    savePlan(occurrenceId, AwayPlan.NONE, newTurnPlan(schedule, today, turnDay, occurrenceId));
     if (awayFrom != null) {
       jdbc.update(
-          "UPDATE chore_assignments SET away_from_user_id=? WHERE id=?", awayFrom, occurrenceId);
+          "UPDATE chore_assignments SET away_from_user_id=?, " + AwayPlan.NO_SLOT + " WHERE id=?",
+          awayFrom,
+          occurrenceId);
     }
+    labelCover(schedule, occurrenceId, turnDay);
     if (previousTurn != null && !Set.copyOf(previousTurn).equals(Set.copyOf(turn))) {
       announceTurn(household.getId(), occurrenceId, chore.getTitle(), actorId, turn);
     }
@@ -2754,10 +2935,13 @@ public class OccurrenceService {
     UUID householdId = schedule.getHousehold().getId();
     Map<String, Object> state =
         jdbc.queryForMap(
-            "SELECT away_from_user_id, metadata->>'awayShiftedDue' shifted_due "
-                + "FROM chore_assignments WHERE id=?",
+            "SELECT a.away_from_user_id label, "
+                + PlannedTurns.SLOT
+                + " slot, a.metadata->>'awayShiftedDue' shifted_due"
+                + " FROM chore_assignments a WHERE a.id=?",
             open.id());
-    UUID awayFrom = (UUID) state.get("away_from_user_id");
+    UUID awayFrom = (UUID) state.get("slot");
+    UUID label = (UUID) state.get("label");
     OffsetDateTime shiftedDue =
         state.get("shifted_due") == null
             ? null
@@ -2769,6 +2953,7 @@ public class OccurrenceService {
     if (openCopyBackEarly(schedule, open, day, today)) {
       current = currentAssignees(open.id());
       awayFrom = null;
+      label = null;
     }
     UUID awayHolder = current.stream().filter(away::contains).findFirst().orElse(null);
     if (awayHolder != null) {
@@ -2778,9 +2963,14 @@ public class OccurrenceService {
             schedule, plannedTurns.one(open.id()), day, new Selection(turn, awayHolder, false));
         setOpenCopyAssignees(schedule, open.id(), current, turn, null);
         jdbc.update(
-            "UPDATE chore_assignments SET away_from_user_id=? WHERE id=?", awayHolder, open.id());
+            "UPDATE chore_assignments SET away_from_user_id=?, " + AwayPlan.NO_SLOT + " WHERE id=?",
+            awayHolder,
+            open.id());
+        labelCover(schedule, open.id(), day);
         current = turn;
       }
+    } else if (awayFrom == null && label != null && !away.contains(label)) {
+      jdbc.update("UPDATE chore_assignments SET away_from_user_id=NULL WHERE id=?", open.id());
     } else if (awayFrom != null && !away.contains(awayFrom)) {
       // The person it was covered for isn't away any more: the note goes. "After it's done" goes
       // back to them when the dates changed so its due day is no longer an away day; a "When
@@ -2794,7 +2984,11 @@ public class OccurrenceService {
           current = turn;
         }
       }
-      jdbc.update("UPDATE chore_assignments SET away_from_user_id=NULL WHERE id=?", open.id());
+      jdbc.update(
+          "UPDATE chore_assignments SET away_from_user_id=NULL, "
+              + AwayPlan.NO_SLOT
+              + " WHERE id=?",
+          open.id());
     }
 
     // Only them (or everyone away): the deadline waits for the return day.
@@ -2876,7 +3070,7 @@ public class OccurrenceService {
     Set<UUID> away = awayOn(schedule.getHousehold().getId(), day);
     PlannedTurns.Turn turn = plannedTurns.one(open.id());
     AwayPlan.Before before = turn.awayPlan().before(person);
-    if (away.contains(person) || (before == null && !person.equals(turn.awayFrom()))) {
+    if (away.contains(person) || (before == null && !turn.covers(person))) {
       return false;
     }
     savePlan(open.id(), turn.awayPlan(), turn.awayPlan().undo(person));
@@ -2892,9 +3086,14 @@ public class OccurrenceService {
         setOpenCopyAssignees(schedule, open.id(), turn.people(), next, null);
       }
     }
-    if (turn.awayFrom() != null && !away.contains(turn.awayFrom())) {
-      jdbc.update("UPDATE chore_assignments SET away_from_user_id=NULL WHERE id=?", open.id());
+    if (turn.covers(person)) {
+      jdbc.update(
+          "UPDATE chore_assignments SET away_from_user_id=NULL, "
+              + AwayPlan.NO_SLOT
+              + " WHERE id=?",
+          open.id());
     }
+    labelCover(schedule, open.id(), day);
     return true;
   }
 
@@ -4643,7 +4842,7 @@ public class OccurrenceService {
         """
             UPDATE chore_assignments
             SET assigned_to_user_id=?, assigned_by_user_id=?, assignees_overridden=TRUE,
-                updated_at=NOW()
+                metadata=metadata - 'awayPlan', updated_at=NOW()
             WHERE id=? AND status='PENDING'
             """,
         chosen.getFirst(),
@@ -5676,7 +5875,9 @@ public class OccurrenceService {
                        a.metadata->'requestNote'->>'userId' request_note_user,
                        s.strategy_config->>'rotationWeeks' rotation_weeks,
                        s.strategy_config->>'rotationStartsOn' rotation_starts_on,
-                       COALESCE(a.away_from_user_id, a.assigned_to_user_id) week_owner_id,
+                       -- As PlannedTurns.SLOT.
+                       COALESCE(NULLIF(COALESCE(a.metadata->'awayPlan'->>'slot', a.away_from_user_id::text), '')::uuid,
+                           a.assigned_to_user_id) week_owner_id,
                        CASE WHEN wo.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=wo.id AND fm.status='ACTIVE' OFFSET 0) THEN wo.display_name ELSE 'Former member' END week_owner_name,
                        a.steps_total, a.steps_ticked, ch.reminder_mode
                 -- OFFSET 0 in the name checks: without it PostgreSQL first reads every home's
@@ -5686,7 +5887,8 @@ public class OccurrenceService {
                 FROM unnest(CAST(? AS uuid[])) picked(id)
                 JOIN chore_assignments a ON a.id=picked.id
                 LEFT JOIN users au ON au.id=a.away_from_user_id
-                LEFT JOIN users wo ON wo.id=COALESCE(a.away_from_user_id, a.assigned_to_user_id)
+                LEFT JOIN users wo ON wo.id=COALESCE(NULLIF(COALESCE(a.metadata->'awayPlan'->>'slot', a.away_from_user_id::text), '')::uuid,
+                    a.assigned_to_user_id)
                 JOIN chores ch ON ch.id=a.chore_id
                 JOIN households h ON h.id=a.household_id
                 LEFT JOIN chore_schedules s ON s.id=a.schedule_id
@@ -6235,7 +6437,7 @@ public class OccurrenceService {
         """
             UPDATE chore_assignments
             SET status='SKIPPED', away_paused=TRUE, assigned_to_user_id=NULL,
-                away_from_user_id=NULL, updated_at=NOW()
+                away_from_user_id=NULL, metadata=metadata #- '{awayPlan,slot}', updated_at=NOW()
             WHERE id=? AND status='PENDING'
             """,
         occurrenceId);
@@ -6243,20 +6445,23 @@ public class OccurrenceService {
   }
 
   /** A paused occurrence whose people are back (or whose dates changed) is pending again. */
-  private void resumeAwayPaused(UUID householdId, UUID occurrenceId, Selection selection) {
+  private void resumeAwayPaused(
+      ChoreSchedule schedule, UUID occurrenceId, LocalDate day, Selection selection) {
     int resumed =
         jdbc.update(
             """
                 UPDATE chore_assignments
                 SET status='PENDING', away_paused=FALSE, assigned_to_user_id=?,
-                    away_from_user_id=?, updated_at=NOW()
+                    away_from_user_id=?, metadata=metadata #- '{awayPlan,slot}',
+                    updated_at=NOW()
                 WHERE id=? AND status='SKIPPED' AND away_paused
                 """,
             selection.assignees().isEmpty() ? null : selection.assignees().getFirst(),
             selection.awayFrom(),
             occurrenceId);
     if (resumed == 1) {
-      insertAssignees(occurrenceId, householdId, selection.assignees());
+      insertAssignees(occurrenceId, schedule.getHousehold().getId(), selection.assignees());
+      labelCover(schedule, occurrenceId, day);
     }
   }
 
@@ -6367,15 +6572,25 @@ public class OccurrenceService {
    * period: the fewest periods (plus offsets and away credit), ties in rotation order.
    */
   private UUID weekOwner(ChoreSchedule schedule, LocalDate date, List<UUID> pool) {
+    return weekOwner(schedule, date, pool, history(schedule), null);
+  }
+
+  /** As above from {@code history}; {@code known} null reads the rotation's own. */
+  private UUID weekOwner(
+      ChoreSchedule schedule,
+      LocalDate date,
+      List<UUID> pool,
+      PlannedTurns.History history,
+      Map<UUID, Integer> known) {
     int weeks = RotationConfig.weeks(schedule.getStrategyConfig());
     LocalDate anchor = RotationConfig.startsOn(schedule.getStrategyConfig());
     LocalDate start = RotationConfig.periodStart(anchor, weeks, date);
-    PlannedTurns.History history = history(schedule);
     UUID earlier = history.lastOwner(start, date);
     if (earlier != null && pool.contains(earlier)) {
       return earlier;
     }
-    Map<UUID, Integer> standing = calendarStanding(schedule, history, start);
+    Map<UUID, Integer> standing =
+        known != null ? known : calendarStanding(schedule, history, start);
     List<Integer> counts = pool.stream().map(userId -> standing.getOrDefault(userId, 0)).toList();
     int index = (int) RotationConfig.periodIndex(anchor, weeks, date);
     return rotate(pool, 1, index, counts, Map.of()).getFirst();

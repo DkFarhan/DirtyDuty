@@ -402,6 +402,12 @@ public class MembershipExitCleanupService {
             + " WHERE household_id=? AND away_from_user_id=?",
         householdId,
         userId);
+    jdbc.update(
+        "UPDATE chore_assignments SET "
+            + AwayPlan.NO_SLOT
+            + " WHERE household_id=? AND metadata->'awayPlan'->>'slot'=?",
+        householdId,
+        userId.toString());
     occurrences.getObject().forgetAwayDays(householdId, userId);
   }
 

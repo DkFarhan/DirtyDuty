@@ -825,7 +825,7 @@ public class ChoreRequestService {
         """
             UPDATE chore_assignments
             SET assigned_to_user_id=?, assignees_overridden=TRUE, away_from_user_id=NULL,
-                metadata = metadata || jsonb_build_object(
+                metadata = (metadata - 'awayPlan') || jsonb_build_object(
                     'requestNote', jsonb_build_object('type', ?::text, 'userId', ?::text),
                     'lastAction', jsonb_build_object(
                         'type', ?::text, 'byUserId', ?::text, 'at', NOW())),

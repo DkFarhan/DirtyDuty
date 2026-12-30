@@ -55,11 +55,20 @@ class PlannedTurns {
       boolean assigneesOverridden,
       boolean awayPaused,
       UUID assignedTo,
-      UUID awayFrom,
+      UUID label,
       boolean waitsForReturn,
       boolean peopleAddedTogether,
       List<UUID> people,
       AwayPlan awayPlan) {
+    /** The person the planner has somebody stand in for; {@link #label} is who is shown. */
+    UUID awayFrom() {
+      return awayPlan.slot() == null ? label : awayPlan.slot().person();
+    }
+
+    /** Whether it is shown as, or planned as, covered for {@code person}. */
+    boolean covers(UUID person) {
+      return person.equals(label) || person.equals(awayFrom());
+    }
 
     boolean calendar() {
       return "CALENDAR".equals(kind);
@@ -107,7 +116,7 @@ class PlannedTurns {
     /** Stored exactly as giving it to {@code assignees}, covering for {@code from}, would. */
     boolean isWith(List<UUID> assignees, UUID from) {
       return peopleAddedTogether
-          && Objects.equals(awayFrom, from)
+          && Objects.equals(awayFrom(), from)
           && Objects.equals(assignedTo, assignees.isEmpty() ? null : assignees.getFirst())
           && people.size() == assignees.size()
           && Set.copyOf(people).equals(Set.copyOf(assignees));
@@ -230,6 +239,10 @@ class PlannedTurns {
         AwayPlan.parse(rs.getString("away_plan")));
   }
 
+  /** SQL: whom the planner has somebody stand in for on {@code a} (see {@link AwayPlan#slot}). */
+  static final String SLOT =
+      "NULLIF(COALESCE(a.metadata->'awayPlan'->>'slot', a.away_from_user_id::text), '')::uuid";
+
   /**
    * A chore's turns that count for its rotation (all but the cancelled ones), as Take turns and
    * Week by week read them for any day.
@@ -241,7 +254,7 @@ class PlannedTurns {
         UUID assignedTo,
         UUID awayFrom,
         boolean reassigned,
-        UUID credit,
+        AwayPlan awayPlan,
         List<UUID> people) {
       /** Whose day it was: covered days are the person's they were covered for. */
       UUID owner() {
@@ -267,12 +280,34 @@ class PlannedTurns {
       for (Entry entry : entries) {
         if (entry.plannedFor().isBefore(date)) {
           entry.people().forEach(userId -> turns.merge(userId, 1, Integer::sum));
-          if (entry.credit() != null && !entry.people().contains(entry.credit())) {
-            turns.merge(entry.credit(), 1, Integer::sum);
+          UUID credit = entry.awayPlan().credit();
+          if (credit != null && !entry.people().contains(credit)) {
+            turns.merge(credit, 1, Integer::sum);
           }
         }
       }
       return turns;
+    }
+
+    /** The same turns with the people they would have if nobody were away, where that is known. */
+    History withNobodyAway() {
+      return new History(
+          entries.stream()
+              .map(
+                  entry -> {
+                    List<UUID> usual = entry.awayPlan().usual();
+                    return usual == null || entry.reassigned()
+                        ? entry
+                        : new Entry(
+                            entry.plannedFor(),
+                            entry.calendar(),
+                            usual.isEmpty() ? null : usual.getFirst(),
+                            null,
+                            false,
+                            AwayPlan.NONE,
+                            usual);
+                  })
+              .toList());
     }
 
     /** How often each two people had a turn together before {@code date}. */
@@ -339,12 +374,13 @@ class PlannedTurns {
     jdbc.query(
         """
             SELECT a.schedule_id, a.planned_for,
-                   COALESCE(a.away_from_user_id, a.assigned_to_user_id) owner_id
+                   COALESCE(%1$s, a.assigned_to_user_id) owner_id
             FROM chore_assignments a
             WHERE a.schedule_id IN (SELECT unnest(CAST(? AS uuid[]))) AND a.kind_snapshot='CALENDAR'
               AND a.planned_for>=? AND a.status<>'CANCELLED' AND NOT a.assignees_overridden
-              AND COALESCE(a.away_from_user_id, a.assigned_to_user_id) IS NOT NULL
-            """,
+              AND COALESCE(%1$s, a.assigned_to_user_id) IS NOT NULL
+            """
+            .formatted(SLOT),
         rs -> {
           owners
               .computeIfAbsent(rs.getObject("schedule_id", UUID.class), id -> new TreeMap<>())
@@ -364,22 +400,23 @@ class PlannedTurns {
     return new History(
         jdbc.query(
             """
-                SELECT a.planned_for, a.kind_snapshot, a.assigned_to_user_id, a.away_from_user_id,
-                       a.assignees_overridden, a.metadata->'awayPlan'->>'credit' credit,
+                SELECT a.planned_for, a.kind_snapshot, a.assigned_to_user_id, %s slot_user_id,
+                       a.assignees_overridden, a.metadata->>'awayPlan' away_plan,
                        ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
                              WHERE aa.assignment_id=a.id ORDER BY aa.user_id) people
                 FROM chore_assignments a
                 WHERE a.schedule_id=? AND a.status<>'CANCELLED'
                 ORDER BY a.planned_for
-                """,
+                """
+                .formatted(SLOT),
             (rs, row) ->
                 new History.Entry(
                     rs.getObject("planned_for", LocalDate.class),
                     "CALENDAR".equals(rs.getString("kind_snapshot")),
                     rs.getObject("assigned_to_user_id", UUID.class),
-                    rs.getObject("away_from_user_id", UUID.class),
+                    rs.getObject("slot_user_id", UUID.class),
                     rs.getBoolean("assignees_overridden"),
-                    rs.getString("credit") == null ? null : UUID.fromString(rs.getString("credit")),
+                    AwayPlan.parse(rs.getString("away_plan")),
                     uuids(rs.getArray("people"))),
             scheduleId));
   }
