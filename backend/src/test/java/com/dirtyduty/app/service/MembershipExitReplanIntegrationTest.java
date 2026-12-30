@@ -188,6 +188,41 @@ class MembershipExitReplanIntegrationTest {
         });
   }
 
+  @Test
+  void nobodyIsAddedToATurnThatIsAlreadyLateWhenItsSecondPersonLeaves() {
+    UUID cy = createUser("Cy");
+    addMember(cy, "MEMBER");
+    UUID bins = daily("Bins", AssignmentStrategy.BALANCED, List.of(owner, ana, ben, cy), 2);
+    // Two of the turns Ben shares: one was due this morning, one was late before it was moved.
+    List<LocalDate> shared =
+        plan(bins, WED, WED.plusDays(20)).entrySet().stream()
+            .filter(turn -> turn.getValue().contains(ben))
+            .map(Map.Entry::getKey)
+            .limit(3)
+            .toList();
+    OffsetDateTime thisMorning = WED.atTime(12, 0).atOffset(ZoneOffset.UTC);
+    jdbc.update(
+        "UPDATE chore_assignments SET due_at=? WHERE chore_id=? AND scheduled_for=?",
+        thisMorning,
+        bins,
+        shared.get(0));
+    jdbc.update(
+        """
+        UPDATE chore_assignments
+        SET metadata=metadata || jsonb_build_object('lateDueAt', CAST(? AS text))
+        WHERE chore_id=? AND scheduled_for=?
+        """,
+        thisMorning.toString(),
+        bins,
+        shared.get(1));
+
+    exit(Exit.LEAVE);
+
+    assertThat(people(bins, shared.get(0))).hasSize(1).doesNotContain(ben);
+    assertThat(people(bins, shared.get(1))).hasSize(1).doesNotContain(ben);
+    assertThat(people(bins, shared.get(2))).hasSize(2).doesNotContain(ben);
+  }
+
   // ---- (b) A chore only the leaver did needs someone --------------------------------------------
 
   @ParameterizedTest

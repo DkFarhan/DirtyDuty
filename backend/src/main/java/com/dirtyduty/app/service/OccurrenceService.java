@@ -4863,7 +4863,8 @@ public class OccurrenceService {
 
   /**
    * A turn for several people that the leaver shared: whoever was in it with them keeps it, and
-   * someone else takes the free place. Not where an admin chose the people by hand.
+   * someone else takes the free place. Not where an admin chose the people by hand, and not once it
+   * is late: that would count against someone who never had it in time.
    */
   private void fillTurnsShortOfPeople(ChoreSchedule schedule, LocalDate today) {
     int needed = peopleNeeded(schedule);
@@ -4879,14 +4880,17 @@ public class OccurrenceService {
               AND a.scheduled_for>=? AND NOT a.assignees_overridden
               AND (SELECT COUNT(*) FROM chore_assignment_assignees aa
                    WHERE aa.assignment_id=a.id) BETWEEN 1 AND ?
+              AND (%1$s IS NULL OR %1$s>?)
             ORDER BY a.scheduled_for, a.id
-            """,
+            """
+            .formatted(OccurrenceCredits.DUE_AT),
         rs -> {
           turns.put(rs.getObject("id", UUID.class), rs.getObject("scheduled_for", LocalDate.class));
         },
         schedule.getId(),
         today,
-        needed - 1);
+        needed - 1,
+        OffsetDateTime.now(clock));
     turns.forEach(
         (id, day) -> {
           List<UUID> people = new ArrayList<>(currentAssignees(id));
