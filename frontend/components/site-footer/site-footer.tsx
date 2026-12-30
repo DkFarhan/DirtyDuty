@@ -23,6 +23,7 @@ const SCENES = [
 const MADE_FOR = [
   { href: "/roommates", name: "Roommates" },
   { href: "/couples", name: "Couples" },
+  { href: "/families", name: "Families" },
 ]
 
 /**

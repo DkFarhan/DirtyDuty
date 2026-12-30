@@ -49,7 +49,7 @@ Household chore app. Frontend-specific rules are in `frontend/CLAUDE.md`.
 - One serif title font everywhere: **Libre Baskerville**. Body text: **Inter**.
 - Big Shoulders, Instrument Sans and Nothing You Could Do are an approved exception to the
   one-serif-title rule, for all public pages in `frontend/app/(landing)` (`/`, `/help`,
-  `/roommates`, `/couples`).
+  `/roommates`, `/couples`, `/families`).
 - Design every screen in both dark and light mode.
 
 ## Claude Code setup

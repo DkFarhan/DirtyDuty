@@ -1,0 +1,1163 @@
+/* The page for families: the landing page's colours and fonts (app/(landing)/landing.css), one look.
+   Everything but .wrap sits under .page, which also puts it ahead of the landing page's own rules.
+   The header, buttons and questions are in components/public-page/, the footer in
+   components/site-footer/.
+
+   --edge is a section's colour behind Safari's bars (components/public-page/bars.tsx).
+   [data-shows] marks what shows of things that lie on top of each other or come one by one.
+
+   The shadows are part of the pictures, which have 16% of the thing's width (kitchen) or height
+   (week) as an empty margin around it. No CSS filter here: Safari on the iPhone cuts a drop-shadow
+   off at the picture's edge once the picture has stopped moving. */
+.wrap {
+  width: min(1240px, 100% - 48px);
+  margin-inline: auto;
+}
+.page h1,
+.page .title,
+.page h2,
+.page h3 {
+  font: 700 1em/0.92 var(--big);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.page h2 {
+  font-size: clamp(46px, 6vw, 92px);
+}
+.page .lead {
+  max-width: 31em;
+  font-size: clamp(18px, 1.55vw, 22px);
+  line-height: 1.42;
+  text-wrap: pretty;
+}
+.page .start > div {
+  margin-top: 26px;
+}
+.page .unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+/* ---- The kitchen. --p: how much of it is done, from 0 to 1 ---- */
+.page .home {
+  --edge-top: color-mix(in srgb, #a9efe4 calc(var(--p) * 100%), #ffd84d);
+  --edge: color-mix(in srgb, #76e9de calc(var(--p) * 100%), #ffd84d);
+  position: relative;
+  min-height: 100svh;
+  background: #ffd84d;
+  color: #2b2005;
+  overflow: clip;
+}
+.page .mint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#a9efe4, #76e9de);
+  opacity: var(--p);
+  transition: opacity 0.7s;
+}
+.page .grain {
+  position: absolute;
+  inset: 0;
+  background: url("/landing/v8/grain.png");
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+.page .first {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 20px;
+  justify-items: center;
+  min-height: 100svh;
+  padding: 98px 0 34px;
+  text-align: center;
+}
+.page .say {
+  display: grid;
+  justify-items: center;
+}
+.page .words {
+  display: grid;
+}
+.page .words > div {
+  grid-area: 1 / 1;
+  display: grid;
+  align-content: end;
+  justify-items: center;
+}
+.page .words > [aria-hidden] {
+  visibility: hidden;
+}
+.page h1,
+.page .title {
+  font-size: clamp(58px, 7.4vw, 118px);
+}
+.page .say .lead {
+  max-width: 38em;
+  margin-top: 14px;
+}
+.page .say .start > div {
+  justify-content: center;
+  margin-top: 20px;
+}
+.page .scene {
+  position: relative;
+  align-self: end;
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+/* --k: the size of everything in it. */
+.page .kitchen {
+  --k: clamp(0.6px, (100svh - 500px) / 400, 1.06px);
+  position: relative;
+  width: min(1180px, 100%);
+  height: calc(400 * var(--k));
+  margin: auto;
+}
+.page .tiles {
+  --line: rgba(255, 255, 255, 0.34);
+  position: absolute;
+  left: 50%;
+  top: -14%;
+  bottom: 0;
+  width: 100vw;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0 / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--line) 0 2px, transparent 2px 92px),
+    repeating-linear-gradient(var(--line) 0 2px, transparent 2px 92px);
+  -webkit-mask-image: linear-gradient(transparent, #000 40%);
+  mask-image: linear-gradient(transparent, #000 40%);
+  translate: -50%;
+}
+.page .counter {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 100vw;
+  height: calc(58 * var(--k));
+  border-top: 4px solid #fff;
+  background: linear-gradient(#fff9ec, #f1dfc2);
+  box-shadow: 0 -10px 30px rgba(120, 80, 0, 0.16);
+  translate: -50%;
+}
+/* --x: its middle. --w: its width. --cw: how wide its clean twin is, of that. No transform and no
+   z-index, so that the tags lie above every thing, not only their own. */
+.page .thing {
+  position: absolute;
+  bottom: calc(26 * var(--k));
+  left: calc(var(--x) - var(--w) * var(--k) / 2);
+  width: calc(var(--w) * var(--k));
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* The roll is low on small screens: a tap needs 44 pixels. */
+.page .thing::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: max(100%, 44px);
+  translate: 0 -50%;
+}
+.page .off {
+  cursor: default;
+}
+.page .pizzabox {
+  --x: 12%;
+  --w: 250;
+  --cw: 88%;
+}
+.page .bowls {
+  --x: 32%;
+  --w: 210;
+  --cw: 84%;
+}
+.page .towel {
+  --x: 53%;
+  --w: 250;
+  --cw: 84%;
+}
+.page .bin {
+  --x: 91%;
+  --w: 200;
+  --cw: 88%;
+}
+.page .roll {
+  --x: 71.5%;
+  --w: 190;
+  --cw: 84%;
+  bottom: calc(196 * var(--k));
+}
+.page .thing img {
+  max-width: none;
+  height: auto;
+  pointer-events: none;
+}
+.page .dirty {
+  position: relative;
+  width: 132%;
+  margin: -16%;
+  transform-origin: 50% 100%;
+  transition:
+    transform 0.5s cubic-bezier(0.5, -0.4, 0.7, 1),
+    opacity 0.35s 0.1s;
+}
+.page .off .dirty {
+  opacity: 0;
+  transform: scale(0.2) translateY(-60%) rotate(12deg);
+}
+.page .clean {
+  position: absolute;
+  left: calc(50% - var(--cw) * 0.66);
+  bottom: 0;
+  width: calc(var(--cw) * 1.32);
+  margin-bottom: calc(var(--cw) * -0.16);
+  opacity: 0;
+  transform: scale(0.4) translateY(20%);
+  transform-origin: 50% 100%;
+  transition:
+    transform 0.55s cubic-bezier(0.3, 1.6, 0.5, 1),
+    opacity 0.2s;
+}
+.page .roll .clean {
+  top: 0;
+  bottom: auto;
+  margin: calc(var(--cw) * -0.16) 0 0;
+}
+.page .off .clean {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.22s;
+}
+/* A card with two sides that turns around. The side that shows changes when the card is edge-on,
+   75ms into the turn: Safari doesn't always hide the back with backface-visibility. */
+.page .tag {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 0;
+  display: grid;
+  width: max-content;
+  perspective: 600px;
+  translate: -50% -52%;
+}
+.page .off .tag {
+  top: auto;
+  bottom: 0;
+  translate: -50% 62%;
+}
+.page .off.roll .tag {
+  translate: -50% 100%;
+}
+.page .tag > * {
+  grid-area: 1 / 1;
+  padding: 7px 18px 6px;
+  border-radius: 7px;
+  box-shadow: 0 9px 16px -8px rgba(60, 40, 0, 0.55);
+  white-space: nowrap;
+  transition:
+    transform 0.55s cubic-bezier(0.3, 1.3, 0.5, 1),
+    visibility 0s 75ms;
+}
+.page .tag em {
+  background: #fff;
+  color: #14282b;
+  font:
+    26px/1.2 var(--lp-hand),
+    cursive;
+  transform: rotate(-4deg);
+}
+.page .tag b {
+  background: var(--night);
+  color: var(--lime);
+  font: 700 25px/1.3 var(--big);
+  visibility: hidden;
+  transform: rotateX(180deg);
+}
+.page .off .tag em {
+  visibility: hidden;
+  transform: rotateX(-180deg);
+}
+.page .off .tag b {
+  visibility: visible;
+  transform: none;
+}
+.page .under {
+  position: relative;
+  z-index: 6;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.page .tell,
+.page .you {
+  display: grid;
+  font-weight: 700;
+}
+.page .tell {
+  min-height: 26px;
+  font-size: 17px;
+  line-height: 26px;
+}
+.page .tell > p,
+.page .you > p {
+  grid-area: 1 / 1;
+}
+.page .tell > :not([data-shows]),
+.page .you > :not([data-shows]) {
+  visibility: hidden;
+}
+.page .again {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  font-size: 15.5px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---- The evening ---- */
+.page .evening {
+  --edge: #0b1f2b;
+  padding: clamp(76px, 8vw, 112px) 0;
+  background: var(--edge);
+  color: #f6fffd;
+  overflow: clip;
+}
+.page .evening :focus-visible {
+  outline-color: #c9b8ff;
+}
+.page .evening > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 40px 70px;
+  align-items: center;
+}
+.page .evening h2 {
+  font-size: clamp(50px, 6.4vw, 98px);
+}
+/* Two lines on every screen. */
+.page .evening h2 span {
+  display: block;
+  white-space: nowrap;
+}
+.page .about .lead {
+  margin-top: 20px;
+}
+.page .counts {
+  display: flex;
+  gap: 44px;
+  margin-top: 34px;
+}
+.page .counts b {
+  display: block;
+  color: var(--lime);
+  font: 700 clamp(80px, 9vw, 132px) / 0.85 var(--big);
+}
+.page .counts div + div b {
+  color: var(--mint);
+}
+.page .counts span {
+  display: block;
+  margin-top: 10px;
+  font-weight: 700;
+}
+.page .you {
+  margin-top: 30px;
+  font-size: 21px;
+}
+.page .times {
+  display: flex;
+  gap: 6px;
+  margin-top: 16px;
+}
+.page .times button[aria-pressed] {
+  min-height: 46px;
+  padding: 0 18px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 99px;
+  background: none;
+  font: 700 21px/1 var(--big);
+}
+.page .times button[aria-pressed="true"] {
+  background: #fff;
+  color: #0b1f2b;
+}
+.page .times .halt {
+  position: static;
+  margin-left: 6px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.page .phone {
+  position: relative;
+  isolation: isolate;
+  width: min(340px, 100%);
+  height: 640px;
+  margin: auto;
+  padding: 52px 14px 0;
+  border: 9px solid #020a0e;
+  border-radius: 52px;
+  background: linear-gradient(165deg, #ff9d86, #c9b8ff 55%, #76e9de);
+  box-shadow: 0 0 0 1.5px #56666b;
+  color: var(--ink);
+  text-align: center;
+  overflow: hidden;
+}
+.page .phone > small {
+  font-weight: 700;
+  font-size: 15px;
+}
+.page .phone time {
+  display: block;
+  margin-bottom: 18px;
+  font: 700 104px/1 var(--big);
+  letter-spacing: -0.02em;
+}
+.page .reminders {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.page .reminders > div {
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 13px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.88);
+  font-size: 14.5px;
+  line-height: 1.3;
+  opacity: 0;
+  transform: translateY(-26px) scale(0.94);
+}
+.page .reminders > div,
+.page .did {
+  transition:
+    opacity 0.3s,
+    transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.page .reminders > [data-shows],
+.page .did[data-shows] {
+  opacity: 1;
+  transform: none;
+}
+.page .reminders i {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--night);
+}
+.page .reminders svg {
+  height: 19px;
+}
+.page .reminders b {
+  display: block;
+}
+.page .reminders small {
+  align-self: start;
+  font-size: 12.5px;
+}
+.page .did {
+  position: absolute;
+  inset: auto 14px 16px;
+  display: grid;
+  justify-items: center;
+  padding: 14px 16px 16px;
+  border-radius: 26px;
+  background: var(--night);
+  color: #fff;
+  opacity: 0;
+  transform: translateY(60px);
+}
+.page .did img {
+  width: auto;
+  height: 92px;
+  margin-top: -44px;
+}
+.page .did b {
+  margin-top: 8px;
+  color: var(--lime);
+  font: 700 32px/1.1 var(--big);
+}
+.page .did span {
+  font-size: 15px;
+}
+
+/* ---- The week. --hh: how high the thing of a day is ---- */
+.page .week {
+  padding: clamp(70px, 7.5vw, 104px) 0;
+  background: var(--edge);
+  transition: background 0.5s;
+  overflow: clip;
+}
+.page .days {
+  display: flex;
+  gap: 7px;
+  margin-top: 32px;
+}
+.page .days button {
+  flex: 1;
+  min-height: 56px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 18px;
+  background: rgba(6, 25, 35, 0.1);
+  font: 700 25px/1 var(--big);
+}
+.page .days button[aria-pressed="true"] {
+  background: var(--night);
+  color: #fff;
+}
+.page .days .halt {
+  position: static;
+  flex: none;
+  padding: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: var(--ink);
+}
+.page .stack {
+  display: grid;
+  margin-top: 36px;
+}
+.page .day {
+  --hh: min(400px, 48svh);
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 30px 60px;
+  align-items: center;
+  min-height: min(440px, 52svh);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.3s,
+    visibility 0.3s;
+}
+.page .day[data-shows] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.35s 0.1s;
+}
+.page .day h3 {
+  font-size: clamp(56px, 7.2vw, 112px);
+}
+.page .day p {
+  max-width: 25em;
+  margin-top: 20px;
+  font-size: clamp(19px, 1.8vw, 25px);
+  line-height: 1.4;
+}
+.page .picture {
+  display: grid;
+  height: var(--hh);
+}
+.page .picture img {
+  display: none;
+  width: 100%;
+  height: calc(var(--hh) * 1.32);
+  margin-top: calc(var(--hh) * -0.16);
+  object-fit: contain;
+  transform: translateY(50px) rotate(7deg);
+  transition: transform 0.6s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.page .near .picture img {
+  display: block;
+}
+.page .day[data-shows] img {
+  transform: none;
+}
+
+/* ---- The end: reaches under the round corners of the footer ---- */
+.page .close {
+  --edge: var(--mint);
+  margin-bottom: -48px;
+  padding: clamp(76px, 8.6vw, 124px) 0 calc(48px + clamp(76px, 8.6vw, 116px));
+  background: var(--edge);
+}
+.page .close > div {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 44px 70px;
+  align-items: start;
+}
+.page .close [open] > summary::after {
+  content: "–";
+}
+
+/* ---- Low laptop windows ---- */
+@media (min-width: 861px) and (min-height: 501px) and (max-height: 760px) {
+  .page .first {
+    gap: 12px;
+    padding: 82px 0 10px;
+  }
+  .page h1,
+  .page .title {
+    font-size: 64px;
+  }
+  .page .say .lead {
+    margin-top: 8px;
+    font-size: 17px;
+  }
+  .page .say .start > div {
+    margin-top: 12px;
+  }
+  .page .kitchen {
+    --k: clamp(0.45px, (100svh - 385px) / 400, 1px);
+  }
+  .page .tag em {
+    font-size: 19px;
+  }
+  .page .tag b {
+    font-size: 20px;
+  }
+}
+
+/* ---- Upright phones and tablets: one column ---- */
+@media (max-width: 860px) {
+  .wrap {
+    width: calc(100% - 36px);
+  }
+  .page .home,
+  .page .first {
+    min-height: 0;
+  }
+  .page .first {
+    gap: 18px;
+    padding: 86px 0 30px;
+  }
+  .page h1,
+  .page .title {
+    font-size: min(66px, 15.5vw);
+  }
+  .page .say .lead {
+    margin-top: 12px;
+    font-size: 18px;
+  }
+  .page .start > div {
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .page .kitchen {
+    --k: 0.92px;
+    height: calc(330 * var(--k) + 120px);
+  }
+  .page .counter {
+    height: 80px;
+  }
+  .page .thing {
+    bottom: 62px;
+  }
+  .page .pizzabox {
+    --x: 21%;
+    --w: 158;
+  }
+  .page .bowls {
+    --x: 60%;
+    --w: 122;
+  }
+  .page .towel {
+    --x: 43%;
+    --w: 140;
+    bottom: 0;
+  }
+  /* In front of the others. */
+  .page .towel img {
+    z-index: 3;
+  }
+  .page .bin {
+    --x: 87%;
+    --w: 122;
+  }
+  .page .roll {
+    --x: 27%;
+    --w: 130;
+    bottom: calc(270 * var(--k));
+  }
+  .page .tag em {
+    padding: 5px 11px;
+    font-size: 19px;
+  }
+  .page .tag b {
+    padding: 4px 13px;
+    font-size: 21px;
+  }
+  /* Only for screen readers. */
+  .page .tag span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .page .off .tag,
+  .page .off.roll .tag {
+    translate: -50% 40%;
+  }
+  .page .off.towel .tag {
+    translate: -50% 10%;
+  }
+  .page .evening > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page .evening h2 {
+    font-size: min(66px, 14.2vw);
+  }
+  .page .days {
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 22px;
+  }
+  .page .days button {
+    flex: 1 1 21%;
+    min-height: 46px;
+    border-radius: 14px;
+    font-size: 21px;
+  }
+  .page .days .halt {
+    flex: 1 1 21%;
+    width: auto;
+    height: 46px;
+    border-radius: 14px;
+  }
+  .page .stack {
+    margin-top: 26px;
+  }
+  .page .day {
+    --hh: 230px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    align-content: start;
+    min-height: 0;
+  }
+  .page .day h3 {
+    font-size: min(62px, 14.5vw);
+  }
+  .page .day p {
+    margin-top: 12px;
+    font-size: 18px;
+  }
+  .page .close > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A low phone, with "Leo did it" beside its bowls. */
+@media (max-width: 860px) and (min-height: 501px), (min-width: 861px) and (max-height: 760px) {
+  .page .phone {
+    height: 480px;
+    padding-top: 20px;
+  }
+  .page .phone time {
+    margin-bottom: 9px;
+    font-size: 66px;
+  }
+}
+@media (max-width: 860px), (max-height: 760px) {
+  .page .did {
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    align-items: center;
+    justify-items: start;
+    padding: 12px 16px;
+    text-align: left;
+  }
+  .page .did img {
+    grid-row: 1 / 3;
+    height: 58px;
+    margin: 0;
+  }
+  .page .did b {
+    align-self: end;
+    margin: 0;
+  }
+  .page .did span {
+    align-self: start;
+  }
+}
+/* The phone comes right after the words, and the times you pick below it. */
+@media (max-width: 860px) and (min-height: 501px) {
+  .page .evening > div {
+    gap: 36px;
+  }
+  .page .about {
+    display: contents;
+  }
+  .page .about .lead {
+    margin-top: -22px;
+  }
+  .page .phone {
+    order: 1;
+    width: min(330px, 100%);
+  }
+  .page .counts,
+  .page .you,
+  .page .times {
+    order: 2;
+  }
+  .page .counts {
+    gap: 30px;
+    margin-top: -6px;
+  }
+  .page .counts b {
+    font-size: 68px;
+  }
+  .page .you {
+    margin-top: -14px;
+  }
+  .page .times {
+    margin-top: -22px;
+  }
+}
+/* ---- Upright tablets ---- */
+@media (min-width: 601px) and (max-width: 860px) and (min-height: 501px) {
+  .page .kitchen {
+    --k: 1.3px;
+    height: 520px;
+  }
+}
+/* ---- Upright phones ---- */
+@media (max-width: 600px) {
+  .page .start > div,
+  .page .start span {
+    width: 100%;
+  }
+  .page .start span {
+    text-align: center;
+  }
+}
+@media (max-width: 600px) and (min-height: 501px) {
+  .page .kitchen {
+    --k: 0.84px;
+    height: calc(320 * var(--k) + 96px);
+  }
+  .page .pizzabox {
+    --x: 19%;
+  }
+  .page .bowls {
+    --x: 64%;
+  }
+  .page .towel {
+    --x: 42%;
+    --w: 122;
+  }
+  /* A little narrower than "Nobody", so that no two tags touch. */
+  .page .tag b {
+    margin-inline: 8px;
+    padding: 4px 3px;
+    font-size: 19px;
+  }
+  .page .off.roll .tag {
+    translate: -50% 20%;
+  }
+}
+@media (max-width: 350px) and (min-height: 501px) {
+  .page .tag em {
+    padding: 4px 8px;
+    font-size: 17px;
+  }
+  .page .times {
+    gap: 5px;
+  }
+  .page .times button[aria-pressed] {
+    padding: 0 7px;
+  }
+  .page .times .halt {
+    margin-left: 0;
+  }
+}
+/* Low phones (Safari's bars showing): the days and the day's picture fit on the screen together. */
+@media (max-width: 559px) and (max-height: 700px) {
+  .page .day {
+    --hh: clamp(120px, 100svh - 400px, 230px);
+  }
+}
+
+/* ---- Phones on their side: words left, kitchen right, everything smaller ---- */
+@media (min-width: 560px) and (max-height: 500px) {
+  .wrap {
+    width: calc(100% - 2 * max(24px, env(safe-area-inset-left), env(safe-area-inset-right)));
+  }
+  .page .home,
+  .page .first {
+    min-height: 100svh;
+  }
+  .page .first {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    grid-template-rows: auto;
+    align-content: center;
+    align-items: center;
+    justify-items: stretch;
+    padding: 72px 0 14px;
+    text-align: left;
+  }
+  .page .say,
+  .page .words > div {
+    justify-items: start;
+  }
+  .page h1,
+  .page .title {
+    font-size: clamp(34px, 5.6vw, 50px);
+  }
+  .page .say .lead {
+    font-size: 15px;
+  }
+  .page .start > div,
+  .page .say .start > div {
+    justify-content: flex-start;
+    gap: 6px 14px;
+    width: auto;
+    margin-top: 12px;
+  }
+  .page .start a {
+    min-height: 46px;
+    padding: 0 22px;
+    font-size: 16px;
+  }
+  .page .start span {
+    width: auto;
+    font-size: 13.5px;
+  }
+  .page .scene {
+    align-self: center;
+  }
+  .page .kitchen {
+    --k: 0.5px;
+    height: 220px;
+  }
+  .page .tiles,
+  .page .counter {
+    left: -20px;
+    width: 70vw;
+    translate: none;
+  }
+  .page .counter {
+    height: 34px;
+  }
+  .page .thing {
+    bottom: 14px;
+  }
+  .page .pizzabox {
+    --x: 16%;
+    --w: 210;
+  }
+  .page .bowls {
+    --x: 41%;
+    --w: 170;
+  }
+  .page .towel {
+    --x: 64%;
+    --w: 190;
+    bottom: 2px;
+  }
+  .page .bin {
+    --x: 90%;
+    --w: 170;
+  }
+  .page .roll {
+    --x: 62%;
+    --w: 170;
+    bottom: 120px;
+  }
+  .page .tag em {
+    padding: 3px 9px;
+    font-size: 15px;
+  }
+  .page .tag b {
+    padding: 2px 10px;
+    font-size: 16px;
+  }
+  .page .off .tag,
+  .page .off.roll .tag,
+  .page .off.towel .tag {
+    translate: -50% 40%;
+  }
+  .page .tell {
+    min-height: 20px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .page .evening {
+    padding: 34px 0;
+  }
+  .page .evening > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 30px;
+  }
+  .page .evening h2,
+  .page .week h2 {
+    font-size: clamp(32px, 5vw, 44px);
+  }
+  .page .about .lead {
+    margin-top: 8px;
+    font-size: 14.5px;
+  }
+  .page .counts {
+    gap: 26px;
+    margin-top: 12px;
+  }
+  .page .counts b {
+    font-size: 52px;
+  }
+  .page .counts span {
+    margin-top: 3px;
+    font-size: 14px;
+  }
+  .page .you {
+    margin-top: 10px;
+    font-size: 15px;
+  }
+  .page .times {
+    margin-top: 8px;
+  }
+  .page .times button[aria-pressed] {
+    min-height: 44px;
+    padding: 0 13px;
+    font-size: 18px;
+  }
+  .page .phone {
+    width: 264px;
+    height: 340px;
+    padding: 10px 9px 0;
+    border-width: 6px;
+    border-radius: 34px;
+  }
+  .page .phone > small {
+    font-size: 12px;
+  }
+  .page .phone time {
+    margin-bottom: 6px;
+    font-size: 46px;
+  }
+  .page .reminders {
+    gap: 5px;
+  }
+  .page .reminders > div {
+    grid-template-columns: 28px 1fr auto;
+    padding: 6px 9px;
+    border-radius: 14px;
+    font-size: 12px;
+  }
+  .page .reminders i {
+    height: 28px;
+    border-radius: 8px;
+  }
+  .page .reminders svg {
+    height: 14px;
+  }
+  .page .did {
+    inset: auto 9px 8px;
+    column-gap: 10px;
+    padding: 7px 12px;
+    border-radius: 18px;
+  }
+  .page .did img {
+    height: 38px;
+  }
+  .page .did b {
+    font-size: 21px;
+  }
+  .page .did span {
+    font-size: 12.5px;
+  }
+  .page .week {
+    padding: 26px 0;
+  }
+  .page .days {
+    flex-wrap: nowrap;
+    margin-top: 12px;
+  }
+  .page .days button,
+  .page .days .halt {
+    flex: 1;
+    height: 44px;
+    min-height: 44px;
+    border-radius: 12px;
+    font-size: 19px;
+  }
+  .page .stack {
+    margin-top: 14px;
+  }
+  .page .day {
+    --hh: min(190px, 46svh);
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+    min-height: 0;
+  }
+  .page .day h3 {
+    font-size: clamp(38px, 6vw, 54px);
+  }
+  .page .day p {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+  .page .close {
+    padding: 40px 0 90px;
+  }
+  .page .close h2 {
+    font-size: clamp(34px, 5.4vw, 48px);
+  }
+  .page .close > div {
+    grid-template-columns: 0.8fr 1.2fr;
+    gap: 30px;
+  }
+}
+/* A small phone with a camera cut-out on its side: room for all the times beside the phone. */
+@media (min-width: 560px) and (max-width: 700px) and (max-height: 500px) {
+  .page .evening > div {
+    gap: 20px;
+  }
+  .page .times {
+    gap: 4px;
+  }
+  .page .times button[aria-pressed] {
+    padding: 0 7px;
+  }
+}
+/* Lower still, with Safari's bars showing: the button stays in the first view. */
+@media (min-width: 560px) and (max-height: 340px) {
+  .page .first {
+    padding-top: 66px;
+  }
+  .page .say .lead {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .page .start a {
+    min-height: 44px;
+  }
+}
+
+/* Without JavaScript nothing gets done and nothing plays: every day shows, and no dead buttons. */
+@media (scripting: none) {
+  .page .again,
+  .page .times {
+    visibility: hidden;
+  }
+  .page .days {
+    display: none;
+  }
+  .page .day {
+    grid-area: auto;
+    opacity: 1;
+    visibility: visible;
+  }
+  .page .picture img {
+    display: block;
+    transform: none;
+  }
+}
