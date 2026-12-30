@@ -76,8 +76,8 @@ export const MESSES: Mess[] = [
 export const EVENING = [
   {
     time: "12:00",
-    title: "Chore coming up",
-    text: "Dishes is due at 6:00 PM.",
+    title: "Chore due soon",
+    text: "Dishes is due soon at 6:00 PM.",
     you: "You’re at work.",
   },
   {
