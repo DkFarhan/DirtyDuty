@@ -322,9 +322,11 @@ export function useBoardLists(
         const result = await own.during(selectedId, async () => {
           const added = await boardListApi.add(householdId, selectedId, input)
           // Someone else may have added it a moment ago: then it isn't on screen yet. Or the reader,
-          // twice in a row: then it is there since this one was sent.
-          const shown = detailNow.current?.items.find((item) => item.id === added.item.id)
-          place(shown ?? (added.existing ? find(added.item.id) : null), added.item)
+          // twice in a row: then it is there since this one was sent. While the items still load,
+          // nobody knows whether the list's count has it: the load, asked again after this, says so.
+          const now = detailNow.current?.listId === selectedId ? detailNow.current : null
+          const shown = now?.items.find((item) => item.id === added.item.id)
+          if (now || !added.existing) place(shown ?? null, added.item)
           return added
         })
         if (result.existing) {
@@ -344,7 +346,7 @@ export function useBoardLists(
         return false
       }
     },
-    [find, highlight, householdId, own, place, selectedId],
+    [highlight, householdId, own, place, selectedId],
   )
 
   /** Marks it bought at once, with Undo for {@link UNDO_MS}. */

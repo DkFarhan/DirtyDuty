@@ -285,6 +285,17 @@ describe("Lists that update by themselves", () => {
     expect(button(/^Shopping\s?2$/)).toBeTruthy()
   })
 
+  it("doesn't count an item again that I add before the items are there", async () => {
+    api.items.mockReturnValue(new Promise(() => undefined))
+    render(<Lists />)
+    await wait(0)
+    api.add.mockResolvedValue({ item: item("Eggs"), existing: true })
+    fireEvent.change(field(), { target: { value: "Eggs" } })
+    await act(async () => void fireEvent.submit(field().closest("form")!))
+    expect(api.add).toHaveBeenCalledTimes(1)
+    expect(button(/^Shopping\s?1$/)).toBeTruthy()
+  })
+
   it("doesn't ask while my change is on its way", async () => {
     await open()
     const claimed = later<unknown>()
