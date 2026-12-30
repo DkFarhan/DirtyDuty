@@ -644,6 +644,61 @@ class QuietHoursIntegrationTest {
     assertThat(sendAt(digests.getFirst())).isEqualTo(local(2030, 3, 14, 8, 0, TORONTO));
   }
 
+  /** Bug 9: the jobs were off from before the morning until the next night. */
+  @Test
+  void aReleaseThatComesTheNextNightWaitsForThatMorningAndSaysHowThingsAreThen() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID organic = assignment("Take out organic", ana, null);
+    UUID dishes = assignment("Dishes", ana, null);
+    publish("CHORE_OVERDUE", "CHORE_ASSIGNMENT", organic, ana);
+    publish("CHORE_DUE_NOW", "CHORE_ASSIGNMENT", dishes, ana);
+    publish("CHORE_ASSIGNED", "CHORE_ASSIGNMENT", assignment("Vacuum", ana, null), ana);
+    publish("CHORE_ASSIGNED", "CHORE_ASSIGNMENT", assignment("Floors", ana, null), ana);
+
+    at(LocalDateTime.of(2030, 3, 14, 22, 30), TORONTO);
+    release.releaseDue(List.of(ana));
+    release.sendDue(List.of(ana));
+    assertThat(pushesSent()).isZero();
+    assertThat(digests(ana)).isEmpty();
+    assertThat(heldUntil(delivery(dishes, ana))).isEqualTo(local(2030, 3, 15, 8, 0, TORONTO));
+
+    jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", organic);
+    at(LocalDateTime.of(2030, 3, 15, 8, 0), TORONTO);
+    release.releaseDue(List.of(ana));
+    release.sendDue(List.of(ana));
+    assertThat(pushesSent()).isEqualTo(1);
+    assertThat(lastPushPayload()).contains("Dishes and 2 more today").doesNotContain("organic");
+  }
+
+  /** The same for a grouped push that was already written, but not sent before the job stopped. */
+  @Test
+  void aGroupedPushLeftOverUntilTheNextNightIsGroupedAgainInTheMorning() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID organic = assignment("Take out organic", ana, null);
+    publish("CHORE_OVERDUE", "CHORE_ASSIGNMENT", organic, ana);
+    for (String title : List.of("Dishes", "Vacuum", "Floors")) {
+      publish("CHORE_ASSIGNED", "CHORE_ASSIGNMENT", assignment(title, ana, null), ana);
+    }
+    morning();
+    assertThat(digests(ana)).extracting(row -> row.get("status")).containsExactly("PENDING");
+
+    at(LocalDateTime.of(2030, 3, 14, 23, 0), TORONTO);
+    release.sendDue(List.of(ana));
+    assertThat(pushesSent()).isZero();
+    jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", organic);
+
+    at(LocalDateTime.of(2030, 3, 15, 8, 0), TORONTO);
+    release.releaseDue(List.of(ana));
+    release.sendDue(List.of(ana));
+    assertThat(pushesSent()).isEqualTo(1);
+    assertThat(lastPushPayload()).contains("and 2 more today").doesNotContain("organic");
+    assertThat(digests(ana))
+        .extracting(row -> row.get("status"))
+        .containsExactlyInAnyOrder("CANCELLED", "SENT");
+  }
+
   /** Two reminders of the same kind are one push after quiet hours too. */
   @Test
   void twoHeldRemindersOfTheSameKindGoAsOnePush() {

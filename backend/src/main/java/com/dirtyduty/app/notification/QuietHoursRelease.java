@@ -130,6 +130,13 @@ public class QuietHoursRelease {
   private void releaseFor(UUID recipient, List<Held> items, OffsetDateTime now) {
     List<Held> live = new ArrayList<>();
     for (Held item : items) {
+      // Released late (the job was off since the morning), it may be quiet again by now: then it
+      // waits for the end of these quiet hours and is worded from how things are then.
+      OffsetDateTime quietAgain = quietHours.holdUntil(item.id());
+      if (quietAgain != null) {
+        hold(item.id(), quietAgain);
+        continue;
+      }
       if ("PENDING".equals(item.status())) {
         // Not in the app yet (e.g. held back by a reminder cooldown): it isn't this morning's to
         // send. It goes back to the normal flow, which delivers it once it's live (and checks
@@ -199,31 +206,35 @@ public class QuietHoursRelease {
     List<Held> others =
         remaining.stream().map(Ranked::item).filter(item -> !isChore(item)).toList();
     OffsetDateTime next = now;
+    UUID choresPush = null;
+    UUID othersPush = null;
     if (!chores.isEmpty()) {
-      digest(
-          recipient,
-          "CHORES",
-          "Your chores",
-          GroupedReminderTexts.afterQuietHours(
-              templates.style(recipient, household(chores.getFirst())), choresMessage(chores)),
-          "/?screen=my-chores",
-          windowEnd,
-          next);
+      choresPush =
+          digest(
+              recipient,
+              "CHORES",
+              "Your chores",
+              GroupedReminderTexts.afterQuietHours(
+                  templates.style(recipient, household(chores.getFirst())), choresMessage(chores)),
+              "/?screen=my-chores",
+              windowEnd,
+              next);
       next = now.plus(SECOND_PUSH_DELAY);
     }
     if (!others.isEmpty()) {
       boolean board = others.stream().anyMatch(QuietHoursRelease::isBoard);
-      digest(
-          recipient,
-          "OTHER",
-          board ? "On the Board" : "Household updates",
-          othersMessage(others, board),
-          board ? "/?screen=board" : "/?screen=notifications",
-          windowEnd,
-          next);
+      othersPush =
+          digest(
+              recipient,
+              "OTHER",
+              board ? "On the Board" : "Household updates",
+              othersMessage(others, board),
+              board ? "/?screen=board" : "/?screen=notifications",
+              windowEnd,
+              next);
     }
     for (Ranked ranked : remaining) {
-      finish(ranked.item(), "Grouped into the morning push.");
+      finish(ranked.item(), groupedInto(isChore(ranked.item()) ? choresPush : othersPush));
     }
   }
 
@@ -257,6 +268,9 @@ public class QuietHoursRelease {
     // Each goes once this transaction commits (no lock held while it's on its way); the
     // provider records how it went.
     for (Digest digest : due) {
+      if (quietAgain(digest)) {
+        continue;
+      }
       webPush.sendDigest(
           digest.id(),
           digest.sendAt(),
@@ -265,6 +279,65 @@ public class QuietHoursRelease {
           digest.message(),
           digest.targetPath());
     }
+  }
+
+  /**
+   * A grouped push whose time came (or came again) while the person is in quiet hours: it doesn't
+   * go. What it stood for is held until they end, and grouped and worded again then.
+   */
+  private boolean quietAgain(Digest digest) {
+    List<UUID> grouped =
+        jdbc.queryForList(
+            """
+                SELECT d.notification_id FROM notification_deliveries d
+                JOIN notifications n ON n.id=d.notification_id
+                WHERE n.recipient_user_id=? AND d.channel='WEB_PUSH' AND d.status='CANCELLED'
+                  AND d.last_error=?
+                ORDER BY d.notification_id
+                """,
+            UUID.class,
+            digest.recipientId(),
+            groupedInto(digest.id()));
+    if (grouped.isEmpty()) {
+      // Made before its parts were remembered: it waits as it is.
+      OffsetDateTime until = quietHours.holdUntilFor(digest.recipientId());
+      if (until != null) {
+        jdbc.update(
+            "UPDATE notification_push_digests SET send_at=? WHERE id=?", until, digest.id());
+      }
+      return until != null;
+    }
+    Map<UUID, OffsetDateTime> until = new LinkedHashMap<>();
+    grouped.forEach(id -> until.put(id, quietHours.holdUntil(id)));
+    if (until.values().stream().allMatch(java.util.Objects::isNull)) {
+      return false;
+    }
+    OffsetDateTime now = quietHours.now();
+    until.forEach((id, end) -> hold(id, end == null ? now : end));
+    jdbc.update(
+        """
+            UPDATE notification_push_digests
+            SET status='CANCELLED', last_error='Quiet hours had started again.' WHERE id=?
+            """,
+        digest.id());
+    return true;
+  }
+
+  private static String groupedInto(UUID digestId) {
+    return "Grouped into the push " + digestId + " after quiet hours.";
+  }
+
+  private void hold(UUID notificationId, OffsetDateTime until) {
+    jdbc.update(
+        """
+            UPDATE notification_deliveries
+            SET status='PENDING', quiet_held_until=?, next_attempt_at=?,
+                last_error='Held for quiet hours.'
+            WHERE notification_id=? AND channel='WEB_PUSH'
+            """,
+        until,
+        until,
+        notificationId);
   }
 
   // ---- Clean up and collapse -------------------------------------------------------------------
@@ -700,7 +773,8 @@ public class QuietHoursRelease {
         item.id());
   }
 
-  private void digest(
+  /** Writes the grouped push; its id. */
+  private UUID digest(
       UUID recipient,
       String kind,
       String title,
@@ -708,20 +782,31 @@ public class QuietHoursRelease {
       String targetPath,
       OffsetDateTime windowEnd,
       OffsetDateTime sendAt) {
-    jdbc.update(
-        """
-            INSERT INTO notification_push_digests
-                (recipient_user_id, kind, title, message, target_path, window_end, send_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (recipient_user_id, window_end, kind) DO NOTHING
-            """,
-        recipient,
-        kind,
-        title,
-        message,
-        targetPath,
-        windowEnd,
-        sendAt);
+    // One of each kind per window. A window released twice (quiet hours were changed in between)
+    // is named by the moment instead, so what is in the second one isn't lost.
+    for (OffsetDateTime window : List.of(windowEnd, quietHours.now())) {
+      List<UUID> written =
+          jdbc.query(
+              """
+                  INSERT INTO notification_push_digests
+                      (recipient_user_id, kind, title, message, target_path, window_end, send_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)
+                  ON CONFLICT (recipient_user_id, window_end, kind) DO NOTHING
+                  RETURNING id
+                  """,
+              (rs, row) -> rs.getObject("id", UUID.class),
+              recipient,
+              kind,
+              title,
+              message,
+              targetPath,
+              window,
+              sendAt);
+      if (!written.isEmpty()) {
+        return written.getFirst();
+      }
+    }
+    return null;
   }
 
   // ---- Grouped wording -------------------------------------------------------------------------

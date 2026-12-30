@@ -208,6 +208,30 @@ class GroupedRemindersIntegrationTest {
     assertThat(bodies().getFirst()).startsWith("Dishes and trash are ");
   }
 
+  /** The deadline was moved earlier after the reminder was planned, or passes while it waits. */
+  @Test
+  void aDueSoonIsNeverSentOnceTheDeadlineHasPassed() throws Exception {
+    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    reminder("CHORE_DUE_SOON", "Dishes", now.minusMinutes(1), now.plusHours(1));
+    scheduler.run();
+    assertThat(bodies()).isEmpty();
+    assertThat(sentInApp()).isZero();
+
+    // The push service doesn't keep it for a phone that is off longer than that either.
+    reminder("CHORE_DUE_SOON", "Trash", now.plusMinutes(20), now.plusMinutes(20));
+    scheduler.run();
+    org.mockito.Mockito.verify(client)
+        .sendWithin(
+            org.mockito.ArgumentMatchers.intThat(seconds -> seconds > 1000 && seconds <= 1200),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any());
+  }
+
   @Test
   void twoRunsAtOnceSendItOnce() {
     due("CHORE_DUE_NOW", "Dishes");

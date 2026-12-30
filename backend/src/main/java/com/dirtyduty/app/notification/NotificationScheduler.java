@@ -1240,10 +1240,15 @@ public class NotificationScheduler {
             """
                 SELECT EXISTS(SELECT 1 FROM chore_assignments
                               WHERE id=? AND status IN ('PENDING', 'SUBMITTED')
+                                -- "Due soon" is never said once the deadline has passed, also when
+                                -- the deadline was moved after the reminder was planned.
+                                AND (?<>'CHORE_DUE_SOON' OR due_at IS NULL OR due_at>?)
                 )
                 """,
             Boolean.class,
-            item.referenceId());
+            item.referenceId(),
+            item.type(),
+            OffsetDateTime.now(ZoneOffset.UTC));
     if (!Boolean.TRUE.equals(active) || !isChoreReminder(item.type())) {
       return Boolean.TRUE.equals(active);
     }
