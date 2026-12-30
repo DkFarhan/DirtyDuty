@@ -166,6 +166,28 @@ class MembershipExitReplanIntegrationTest {
     assertThat(scheduleActive(dishes)).isTrue();
   }
 
+  @ParameterizedTest
+  @EnumSource(
+      value = AssignmentStrategy.class,
+      names = {"RANDOM", "BALANCED"})
+  void aTurnForTwoGetsASecondPersonAgainAndTheOneWhoWasInItKeepsIt(AssignmentStrategy strategy) {
+    UUID cy = createUser("Cy");
+    addMember(cy, "MEMBER");
+    UUID bins = daily("Bins", strategy, List.of(owner, ana, ben, cy), 2);
+    Map<LocalDate, List<UUID>> before = plan(bins, WED, WED.plusDays(20));
+    assertThat(before.values().stream().flatMap(List::stream)).contains(ben);
+
+    exit(Exit.LEAVE);
+
+    Map<LocalDate, List<UUID>> after = plan(bins, WED, WED.plusDays(20));
+    assertThat(after).hasSize(21);
+    before.forEach(
+        (day, people) -> {
+          List<UUID> stayed = people.stream().filter(person -> !person.equals(ben)).toList();
+          assertThat(after.get(day)).hasSize(2).doesNotContain(ben).containsAll(stayed);
+        });
+  }
+
   // ---- (b) A chore only the leaver did needs someone --------------------------------------------
 
   @ParameterizedTest

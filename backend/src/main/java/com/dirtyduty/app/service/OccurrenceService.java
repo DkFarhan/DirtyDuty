@@ -51,6 +51,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -4847,6 +4848,10 @@ public class OccurrenceService {
     boolean rotation =
         schedule.getKind() == ScheduleKind.CALENDAR
             && schedule.getAssignmentStrategy() == AssignmentStrategy.ROUND_ROBIN;
+    if (schedule.getAssignmentStrategy() == AssignmentStrategy.BALANCED
+        || schedule.getAssignmentStrategy() == AssignmentStrategy.RANDOM) {
+      fillTurnsShortOfPeople(schedule, today);
+    }
     replanningExit.set(true);
     try {
       synchronizeSchedule(
@@ -4854,6 +4859,50 @@ public class OccurrenceService {
     } finally {
       replanningExit.remove();
     }
+  }
+
+  /**
+   * A turn for several people that the leaver shared: whoever was in it with them keeps it, and
+   * someone else takes the free place. Not where an admin chose the people by hand.
+   */
+  private void fillTurnsShortOfPeople(ChoreSchedule schedule, LocalDate today) {
+    int needed = peopleNeeded(schedule);
+    if (needed < 2) {
+      return;
+    }
+    UUID householdId = schedule.getHousehold().getId();
+    Map<UUID, LocalDate> turns = new LinkedHashMap<>();
+    jdbc.query(
+        """
+            SELECT a.id, a.scheduled_for FROM chore_assignments a
+            WHERE a.schedule_id=? AND a.status='PENDING' AND a.kind_snapshot='CALENDAR'
+              AND a.scheduled_for>=? AND NOT a.assignees_overridden
+              AND (SELECT COUNT(*) FROM chore_assignment_assignees aa
+                   WHERE aa.assignment_id=a.id) BETWEEN 1 AND ?
+            ORDER BY a.scheduled_for, a.id
+            """,
+        rs -> {
+          turns.put(rs.getObject("id", UUID.class), rs.getObject("scheduled_for", LocalDate.class));
+        },
+        schedule.getId(),
+        today,
+        needed - 1);
+    turns.forEach(
+        (id, day) -> {
+          List<UUID> people = new ArrayList<>(currentAssignees(id));
+          Set<UUID> others = new HashSet<>(awayOn(householdId, day));
+          others.addAll(people);
+          List<UUID> added =
+              selectedAssignees(schedule, day, others, id).stream()
+                  .limit(needed - people.size())
+                  .toList();
+          if (added.isEmpty()) {
+            return;
+          }
+          insertAssignees(id, householdId, added);
+          people.addAll(added);
+          noteAssigned(schedule, id, day, people);
+        });
   }
 
   private void reviveExitCancelledOneTime(ChoreSchedule schedule) {
