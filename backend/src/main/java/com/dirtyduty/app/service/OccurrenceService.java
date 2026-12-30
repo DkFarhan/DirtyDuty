@@ -113,7 +113,16 @@ public class OccurrenceService {
 
     /** Who is creating the chore in this run: they aren't told about their own new chore. */
     private UUID createdBy;
+
+    /** Whose away dates are being changed: turns covered for them can be theirs again. */
+    private AwayChange awayChange;
   }
+
+  /**
+   * A change to someone's away dates. {@code begun}: they were away already, so whoever took over
+   * the next turn of a chore keeps it; before that nobody has counted on anything yet.
+   */
+  record AwayChange(UUID userId, boolean begun) {}
 
   /** The completion instant comes from this clock; tests pin it. */
   private java.time.Clock clock = java.time.Clock.systemUTC();
@@ -337,7 +346,7 @@ public class OccurrenceService {
       }
       synchronizeOneTimeSchedule(
           schedule, household, onceDateEligible, updatePendingAssignees, userInitiatedEdit);
-      applyAwayToOneTime(schedule, household, today);
+      applyAwayToOneTime(schedule, household, today, userInitiatedEdit);
       return;
     }
     if ("FREQ=ONCE".equals(schedule.getRecurrenceRule())) {
@@ -472,9 +481,12 @@ public class OccurrenceService {
               }
               return picked[0];
             };
+        boolean coverStays = !userInitiatedEdit && coverStays(schedule, turn, date);
         boolean repick =
-            updatePendingAssignees && (repickFrom == null || !date.isBefore(repickFrom));
-        if (settled(schedule, turn, dueAt, repick, exitCancelledReturn, pick)) {
+            updatePendingAssignees
+                && !coverStays
+                && (repickFrom == null || !date.isBefore(repickFrom));
+        if (settled(schedule, turn, dueAt, repick, exitCancelledReturn, coverStays, pick)) {
           continue;
         }
         String occurrenceStatus = status(occurrenceId);
@@ -564,7 +576,8 @@ public class OccurrenceService {
             occurrenceId);
         // Away mode re-picks an occurrence whose people include someone away that day, or that
         // was covered for someone; a manual override (date or people) is never changed.
-        boolean awayRelevant = !keepAssignees && !keepDate && awayRelevant(occurrenceId, date);
+        boolean awayRelevant =
+            !keepAssignees && !keepDate && !coverStays && awayRelevant(occurrenceId, date);
         if (!keepAssignees
             && (repick
                 || exitCancelled
@@ -640,6 +653,7 @@ public class OccurrenceService {
       OffsetDateTime dueAt,
       boolean repick,
       boolean exitCancelledReturn,
+      boolean coverStays,
       java.util.function.Supplier<Selection> pick) {
     return switch (turn.status()) {
       case "SKIPPED" -> !turn.awayPaused() || pick.get().paused();
@@ -652,6 +666,7 @@ public class OccurrenceService {
               && turn.listsItsAssignee()
               && (turn.dateOverridden()
                   || turn.assigneesOverridden()
+                  || coverStays
                   || !awayRelevant(schedule, turn, turn.plannedFor())
                   || isAsPicked(turn, pick.get()));
       default -> true;
@@ -666,6 +681,55 @@ public class OccurrenceService {
   private boolean awayRelevant(ChoreSchedule schedule, PlannedTurns.Turn turn, LocalDate day) {
     return turn.awayFrom() != null
         || !Collections.disjoint(turn.people(), awayOn(schedule.getHousehold().getId(), day));
+  }
+
+  /**
+   * Whether whoever covers this turn for someone away keeps it: they do as long as they can do it,
+   * also when the counts it was picked by have changed since. When the other is back early, only
+   * the chore's next turn stays; the later ones are planned with them again. Not in a fixed group:
+   * there nobody took it over, the others only went on without the one away.
+   */
+  private boolean coverStays(ChoreSchedule schedule, PlannedTurns.Turn turn, LocalDate day) {
+    UUID awayFrom = turn.awayFrom();
+    if (!turn.pending()
+        || awayFrom == null
+        || turn.people().isEmpty()
+        || schedule.getAssignmentStrategy() == AssignmentStrategy.FIXED) {
+      return false;
+    }
+    UUID householdId = schedule.getHousehold().getId();
+    Set<UUID> away = awayOn(householdId, day);
+    List<UUID> members = activeMembers(householdId);
+    if (!members.containsAll(turn.people())
+        || !members.contains(awayFrom)
+        || !Collections.disjoint(turn.people(), away)) {
+      return false;
+    }
+    PlanningRun run = planningRun.get();
+    AwayChange change = run == null ? null : run.awayChange;
+    return change == null
+        || !awayFrom.equals(change.userId())
+        || away.contains(awayFrom)
+        || (change.begun() && turn.id().equals(nextCoveredTurn(schedule, awayFrom)));
+  }
+
+  /** The chore's first turn from today on that someone does for {@code awayFrom}, or null. */
+  private UUID nextCoveredTurn(ChoreSchedule schedule, UUID awayFrom) {
+    return jdbc
+        .queryForList(
+            """
+                SELECT id FROM chore_assignments
+                WHERE schedule_id=? AND status='PENDING' AND away_from_user_id=?
+                  AND scheduled_for>=?
+                ORDER BY scheduled_for, id LIMIT 1
+                """,
+            UUID.class,
+            schedule.getId(),
+            awayFrom,
+            LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone()))))
+        .stream()
+        .findFirst()
+        .orElse(null);
   }
 
   /**
@@ -736,7 +800,13 @@ public class OccurrenceService {
         OffsetDateTime dueAt =
             schedule.getDueTime() == null ? null : dueAt(date, schedule.getDueTime(), zone);
         if (!settled(
-            schedule, turn, dueAt, false, everyone, () -> selection(schedule, date, turn.id()))) {
+            schedule,
+            turn,
+            dueAt,
+            false,
+            everyone,
+            coverStays(schedule, turn, date),
+            () -> selection(schedule, date, turn.id()))) {
           return false;
         }
       }
@@ -788,7 +858,9 @@ public class OccurrenceService {
         // the workloads as they were at the first pick.
         workloads(schedule);
       }
-      if (turn.pending() && !awayRelevant(schedule, turn, turn.scheduledFor())) {
+      if (turn.pending()
+          && (!awayRelevant(schedule, turn, turn.scheduledFor())
+              || coverStays(schedule, turn, turn.scheduledFor()))) {
         continue;
       }
       Selection selection = selection(schedule, turn.scheduledFor());
@@ -1201,7 +1273,8 @@ public class OccurrenceService {
    * goes to someone who isn't away, or waits while everyone who would do it is away, and comes back
    * when they aren't. People newly given it are told, as for any one-time assignment.
    */
-  private void applyAwayToOneTime(ChoreSchedule schedule, Household household, LocalDate today) {
+  private void applyAwayToOneTime(
+      ChoreSchedule schedule, Household household, LocalDate today, boolean userInitiatedEdit) {
     List<Map<String, Object>> rows =
         jdbc.queryForList(
             """
@@ -1232,6 +1305,9 @@ public class OccurrenceService {
         continue;
       }
       if (!awayRelevant(id, day)) {
+        continue;
+      }
+      if (!userInitiatedEdit && coverStays(schedule, plannedTurns.one(id), day)) {
         continue;
       }
       if (selection.paused()) {
@@ -4811,17 +4887,25 @@ public class OccurrenceService {
    * goes through the usual reconcile path. Calendar rotations are re-picked in date order (so turns
    * stay balanced) from {@code firstAffectedDay} on, the first day the away dates touch: turns
    * planned before it keep their people. Null re-picks from today. Everything else changes only
-   * where away mode matters. Lock order: household, then each schedule, then its occurrences.
+   * where away mode matters. Lock order: household, then each schedule, then its occurrences. Turns
+   * someone covers stay theirs, except those of {@code notAwayAfterAll} (null: nobody).
    */
   @Transactional
-  public void replanForAway(UUID householdId, LocalDate firstAffectedDay) {
+  public void replanForAway(UUID householdId, LocalDate firstAffectedDay, AwayChange change) {
     boolean ownsRun = beginRun();
+    planningRun.get().awayChange = change;
     try {
       replanForAwayInRun(householdId, firstAffectedDay);
       choreRequests.closeChanged(householdId, null);
     } finally {
+      planningRun.get().awayChange = null;
       endRun(ownsRun);
     }
+  }
+
+  @Transactional
+  public void replanForAway(UUID householdId, LocalDate firstAffectedDay) {
+    replanForAway(householdId, firstAffectedDay, null);
   }
 
   private void replanForAwayInRun(UUID householdId, LocalDate firstAffectedDay) {

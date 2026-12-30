@@ -111,6 +111,11 @@ class PlannedTurns {
       FROM chore_assignments a
       """;
 
+  /** One turn as it is now. */
+  Turn one(UUID id) {
+    return jdbc.queryForObject(TURN + " WHERE a.id=?", (rs, row) -> turn(rs), id);
+  }
+
   /** A calendar chore's turns planned from {@code from} on, by planned day (one a day at most). */
   Map<LocalDate, Turn> calendar(UUID scheduleId, LocalDate from) {
     Map<LocalDate, Turn> turns = new HashMap<>();

@@ -635,6 +635,63 @@ class AwayModeIntegrationTest {
     assertKeptBefore(chore, planned, today.plusDays(7));
   }
 
+  @Test
+  void whoeverCoversATurnKeepsItWhenTheOtherIsBackEarlyOrAnEarlierTurnIsSwapped() {
+    for (AssignmentStrategy strategy :
+        List.of(AssignmentStrategy.ROUND_ROBIN, AssignmentStrategy.BALANCED)) {
+      UUID chore = calendar("Bins " + strategy, strategy, null, List.of(ana, ben, cy), 1);
+      away(ana, ana, today, today.plusDays(12));
+      Map<LocalDate, List<UUID>> covered = coveredTurns(chore);
+      assertThat(covered).hasSizeGreaterThan(2);
+
+      // An earlier turn swapped by hand leaves the counts uneven: generation picks no cover again.
+      UUID tomorrows = occurrenceOn(chore, today.plusDays(1));
+      UUID other = assignees(tomorrows).getFirst().equals(ben) ? cy : ben;
+      occurrenceService.reassign(householdId, tomorrows, List.of(other), auth(owner));
+      covered.remove(today.plusDays(1));
+      occurrenceService.generateHousehold(householdId);
+      assertKeeps(chore, covered);
+      List<UUID> next = covered.get(today.plusDays(2));
+
+      // Whoever covers goes away for that day too: someone else has to, for that one only.
+      LocalDate day =
+          covered.keySet().stream().filter(today.plusDays(3)::isBefore).findFirst().orElseThrow();
+      UUID coverer = covered.get(day).getFirst();
+      away(coverer, coverer, day, day);
+      assertThat(assignees(occurrenceOn(chore, day))).doesNotContain(coverer).hasSize(1);
+      covered.remove(day);
+      assertKeeps(chore, covered);
+      awayModeService.deleteUpcoming(householdId, coverer, auth(coverer));
+      assertKeeps(chore, covered);
+
+      // Ana is back early, two days later: the next turn stays, the ones after it include Ana.
+      useClocks(now.plusDays(2));
+      awayModeService.endNow(householdId, ana, auth(ana));
+      covered = coveredTurns(chore);
+      covered.keySet().removeIf(date -> date.isBefore(today.plusDays(2)));
+      assertThat(covered).hasSize(1).containsEntry(today.plusDays(2), next);
+      occurrenceService.generateHousehold(householdId);
+      assertKeeps(chore, covered);
+      assertThat(turnsOf(chore, ana, today.plusDays(3), today.plusDays(8))).isBetween(1L, 3L);
+
+      jdbc.update("DELETE FROM member_away_periods WHERE household_id=?", householdId);
+      useClocks(now);
+    }
+  }
+
+  /** The people of each turn that is covered for someone. */
+  private Map<LocalDate, List<UUID>> coveredTurns(UUID chore) {
+    Map<LocalDate, List<UUID>> covered = plan(chore);
+    covered
+        .keySet()
+        .removeIf(day -> column(occurrenceOn(chore, day), "away_from_user_id", UUID.class) == null);
+    return covered;
+  }
+
+  private void assertKeeps(UUID chore, Map<LocalDate, List<UUID>> turns) {
+    assertThat(plan(chore)).containsAllEntriesOf(turns);
+  }
+
   private void change(UUID member, LocalDate from, LocalDate until) {
     awayModeService.update(
         householdId, member, new AwayPeriodRequest(from, until, false, null), auth(member));

@@ -386,6 +386,7 @@ export const helpAnswers: HelpAnswer[] = [
     ],
     goodToKnow: [
       "Turns before your first day away stay yours.",
+      "Whoever covers one of your turns keeps it, also when others swap turns in the meantime.",
       "Away mode can last up to 90 days.",
       "Board posts still reach you.",
     ],
@@ -401,6 +402,9 @@ export const helpAnswers: HelpAnswer[] = [
       { text: "Tap your picture at the top.", picture: "back-early-1" },
       { text: "Tap Away mode.", picture: "back-early-2" },
       { text: "Tap I’m back now.", picture: "back-early-3" },
+    ],
+    goodToKnow: [
+      "If someone already took over your next turn of a chore, they keep that one. The turns after it are planned with you again.",
     ],
     searchWords: "return home end stop",
   },
