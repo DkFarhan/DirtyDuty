@@ -402,6 +402,7 @@ public class MembershipExitCleanupService {
             + " WHERE household_id=? AND away_from_user_id=?",
         householdId,
         userId);
+    occurrences.getObject().forgetAwayDays(householdId, userId);
   }
 
   /**

@@ -537,11 +537,14 @@ class AwayModeIntegrationTest {
     assertThat(status(occurrenceOn(plants, today))).isEqualTo("PENDING");
     assertThat(status(occurrenceOn(plants, today.plusDays(1)))).isEqualTo("PENDING");
     assertThat(assignees(occurrenceOn(plants, today.plusDays(1)))).containsExactly(ana);
-    // Level now: the two alternate from today.
+    // Ben keeps the three days he has; level after them, the two alternate.
+    for (int day = 0; day <= 2; day++) {
+      assertThat(assignees(occurrenceOn(bins, today.plusDays(day)))).containsExactly(ben);
+    }
     assertThat(
             List.of(
-                assignees(occurrenceOn(bins, today)).getFirst(),
-                assignees(occurrenceOn(bins, today.plusDays(1))).getFirst()))
+                assignees(occurrenceOn(bins, today.plusDays(3))).getFirst(),
+                assignees(occurrenceOn(bins, today.plusDays(4))).getFirst()))
         .containsExactlyInAnyOrder(ana, ben);
   }
 
@@ -665,15 +668,15 @@ class AwayModeIntegrationTest {
       awayModeService.deleteUpcoming(householdId, coverer, auth(coverer));
       assertKeeps(chore, covered);
 
-      // Ana is back early, two days later: the next turn stays, the ones after it include Ana.
+      // Ana is back early, two days later: three days stay, the ones after them include Ana.
       useClocks(now.plusDays(2));
+      covered.keySet().removeIf(date -> date.isAfter(today.plusDays(4)));
       awayModeService.endNow(householdId, ana, auth(ana));
-      covered = coveredTurns(chore);
-      covered.keySet().removeIf(date -> date.isBefore(today.plusDays(2)));
-      assertThat(covered).hasSize(1).containsEntry(today.plusDays(2), next);
+      assertKeeps(chore, covered);
       occurrenceService.generateHousehold(householdId);
       assertKeeps(chore, covered);
-      assertThat(turnsOf(chore, ana, today.plusDays(3), today.plusDays(8))).isBetween(1L, 3L);
+      assertThat(covered).containsEntry(today.plusDays(2), next);
+      assertThat(turnsOf(chore, ana, today.plusDays(5), today.plusDays(10))).isBetween(1L, 3L);
 
       // Later dates of Ana's, set and taken back, have nothing to do with that turn.
       away(ana, ana, today.plusDays(15), today.plusDays(16));

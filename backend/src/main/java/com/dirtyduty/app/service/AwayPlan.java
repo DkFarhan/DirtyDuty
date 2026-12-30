@@ -1,0 +1,146 @@
+package com.dirtyduty.app.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * What away days did to one turn, kept in its metadata ({@value #KEY}) while it matters.
+ *
+ * @param before who had the turn before someone's away days changed it, one entry per person away,
+ *     in the order their dates were set
+ * @param credit who was back early but left the turn with whoever covered it: it counts as had, so
+ *     they get no extra turn for it
+ * @param putBack the turn is with the people it had before away days that ended early; it stays
+ *     there when somebody else's away days end
+ */
+record AwayPlan(List<Before> before, UUID credit, boolean putBack) {
+  static final String KEY = "awayPlan";
+  static final AwayPlan NONE = new AwayPlan(List.of(), null, false);
+
+  private static final ObjectMapper JSON = new ObjectMapper();
+
+  /**
+   * The turn before {@code away}'s dates were set. {@code people} is null when it had none: it was
+   * planned only while they were away.
+   */
+  record Before(UUID away, List<UUID> people, UUID awayFrom) {}
+
+  boolean isEmpty() {
+    return equals(NONE);
+  }
+
+  /** The turn before this person's away days, or null when those didn't touch it. */
+  Before before(UUID away) {
+    return before.stream().filter(entry -> entry.away().equals(away)).findFirst().orElse(null);
+  }
+
+  /** Remembers how the turn was before {@code away}'s dates; what is remembered already stays. */
+  AwayPlan remember(UUID away, List<UUID> people, UUID awayFrom) {
+    if (before(away) != null) {
+      return this;
+    }
+    List<Before> entries = new ArrayList<>(before);
+    entries.add(new Before(away, people == null ? null : List.copyOf(people), awayFrom));
+    return new AwayPlan(List.copyOf(entries), credit, putBack);
+  }
+
+  /**
+   * As if {@code away}'s dates had never been set: whoever's dates came next then found the turn as
+   * it was before them.
+   */
+  AwayPlan undo(UUID away) {
+    List<Before> entries = new ArrayList<>();
+    Before undone = null;
+    for (Before entry : before) {
+      if (entry.away().equals(away)) {
+        undone = entry;
+      } else if (undone != null) {
+        entries.add(new Before(entry.away(), undone.people(), undone.awayFrom()));
+        undone = null;
+      } else {
+        entries.add(entry);
+      }
+    }
+    return new AwayPlan(List.copyOf(entries), credit, putBack);
+  }
+
+  /** Without what it remembers for {@code away}: those days ended as planned. */
+  AwayPlan drop(UUID away) {
+    return new AwayPlan(
+        before.stream().filter(entry -> !entry.away().equals(away)).toList(), credit, putBack);
+  }
+
+  AwayPlan withCredit(UUID person) {
+    return new AwayPlan(before, person, putBack);
+  }
+
+  AwayPlan withPutBack(boolean value) {
+    return new AwayPlan(before, credit, value);
+  }
+
+  static AwayPlan parse(String json) {
+    if (json == null) {
+      return NONE;
+    }
+    try {
+      JsonNode node = JSON.readTree(json);
+      List<Before> before = new ArrayList<>();
+      for (JsonNode entry : node.path("before")) {
+        List<UUID> people = null;
+        if (entry.path("people").isArray()) {
+          people = new ArrayList<>();
+          for (JsonNode person : entry.path("people")) {
+            people.add(UUID.fromString(person.asText()));
+          }
+        }
+        before.add(
+            new Before(
+                uuid(entry.path("away")),
+                people == null ? null : List.copyOf(people),
+                uuid(entry.path("awayFrom"))));
+      }
+      return new AwayPlan(
+          List.copyOf(before), uuid(node.path("credit")), node.path("putBack").asBoolean(false));
+    } catch (JsonProcessingException exception) {
+      throw new IllegalStateException("A turn's away plan can't be read.", exception);
+    }
+  }
+
+  /** Null when there is nothing to keep. */
+  String json() {
+    if (isEmpty()) {
+      return null;
+    }
+    ObjectNode node = JSON.createObjectNode();
+    if (!before.isEmpty()) {
+      ArrayNode entries = node.putArray("before");
+      for (Before entry : before) {
+        ObjectNode item = entries.addObject().put("away", entry.away().toString());
+        if (entry.people() != null) {
+          ArrayNode people = item.putArray("people");
+          entry.people().forEach(person -> people.add(person.toString()));
+        }
+        if (entry.awayFrom() != null) {
+          item.put("awayFrom", entry.awayFrom().toString());
+        }
+      }
+    }
+    if (credit != null) {
+      node.put("credit", credit.toString());
+    }
+    if (putBack) {
+      node.put("putBack", true);
+    }
+    return node.toString();
+  }
+
+  private static UUID uuid(JsonNode node) {
+    return node.isTextual() ? UUID.fromString(node.asText()) : null;
+  }
+}

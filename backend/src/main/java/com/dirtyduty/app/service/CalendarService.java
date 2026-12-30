@@ -441,7 +441,8 @@ public class CalendarService {
       UUID assignedTo,
       UUID awayFrom,
       boolean overridden,
-      List<UUID> assignees) {}
+      List<UUID> assignees,
+      UUID credit) {}
 
   private List<CalendarResponse.Item> projectedItems(
       UUID householdId, LocalDate from, LocalDate to, Map<UUID, String> names) {
@@ -544,7 +545,8 @@ public class CalendarService {
     jdbc.query(
         """
             SELECT a.id, a.schedule_id, a.planned_for, a.kind_snapshot, a.assigned_to_user_id,
-                   a.away_from_user_id, a.assignees_overridden
+                   a.away_from_user_id, a.assignees_overridden,
+                   a.metadata->'awayPlan'->>'credit' credit
             FROM chore_assignments a
             WHERE %s
             """
@@ -560,7 +562,10 @@ public class CalendarService {
                       rs.getObject("assigned_to_user_id", UUID.class),
                       rs.getObject("away_from_user_id", UUID.class),
                       rs.getBoolean("assignees_overridden"),
-                      people.getOrDefault(id, List.of())));
+                      people.getOrDefault(id, List.of()),
+                      rs.getString("credit") == null
+                          ? null
+                          : UUID.fromString(rs.getString("credit"))));
         },
         householdId,
         householdId);
@@ -799,7 +804,8 @@ public class CalendarService {
                 people.isEmpty() ? null : people.getFirst(),
                 selection.awayFrom(),
                 false,
-                people));
+                people,
+                null));
       }
       return selection;
     }
@@ -896,6 +902,9 @@ public class CalendarService {
         for (Turn turn : turns) {
           if (turn.plannedFor().isBefore(day)) {
             turn.assignees().forEach(userId -> counts.merge(userId, 1, Integer::sum));
+            if (turn.credit() != null && !turn.assignees().contains(turn.credit())) {
+              counts.merge(turn.credit(), 1, Integer::sum);
+            }
           }
         }
         return counts;

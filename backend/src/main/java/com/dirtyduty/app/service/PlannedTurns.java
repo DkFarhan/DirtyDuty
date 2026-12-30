@@ -58,7 +58,8 @@ class PlannedTurns {
       UUID awayFrom,
       boolean waitsForReturn,
       boolean peopleAddedTogether,
-      List<UUID> people) {
+      List<UUID> people,
+      AwayPlan awayPlan) {
 
     boolean calendar() {
       return "CALENDAR".equals(kind);
@@ -92,6 +93,17 @@ class PlannedTurns {
       return assignedTo == null || people.contains(assignedTo);
     }
 
+    /** Its people, the one kept on the turn itself first. */
+    List<UUID> peopleInOrder() {
+      if (assignedTo == null || !people.contains(assignedTo)) {
+        return people;
+      }
+      List<UUID> ordered = new ArrayList<>(people);
+      ordered.remove(assignedTo);
+      ordered.addFirst(assignedTo);
+      return List.copyOf(ordered);
+    }
+
     /** Stored exactly as giving it to {@code assignees}, covering for {@code from}, would. */
     boolean isWith(List<UUID> assignees, UUID from) {
       return peopleAddedTogether
@@ -109,6 +121,7 @@ class PlannedTurns {
              a.estimated_minutes_snapshot, a.cancelled_by_membership_exit, a.date_overridden,
              a.assignees_overridden, a.away_paused, a.assigned_to_user_id, a.away_from_user_id,
              a.metadata->>'awayShiftedDue' IS NOT NULL waits_for_return,
+             a.metadata->>'awayPlan' away_plan,
              (SELECT COUNT(DISTINCT aa.created_at)<=1 FROM chore_assignment_assignees aa
               WHERE aa.assignment_id=a.id) added_together,
              ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
@@ -213,7 +226,8 @@ class PlannedTurns {
         rs.getObject("away_from_user_id", UUID.class),
         rs.getBoolean("waits_for_return"),
         rs.getBoolean("added_together"),
-        uuids(rs.getArray("people")));
+        uuids(rs.getArray("people")),
+        AwayPlan.parse(rs.getString("away_plan")));
   }
 
   /**
@@ -227,6 +241,7 @@ class PlannedTurns {
         UUID assignedTo,
         UUID awayFrom,
         boolean reassigned,
+        UUID credit,
         List<UUID> people) {
       /** Whose day it was: covered days are the person's they were covered for. */
       UUID owner() {
@@ -243,12 +258,18 @@ class PlannedTurns {
       this.entries = entries;
     }
 
-    /** Turns each person had before {@code date}. */
+    /**
+     * Turns each person had before {@code date}. One they left with whoever covered it when they
+     * came back early counts for them too: they don't get another for it.
+     */
     Map<UUID, Integer> turnsBefore(LocalDate date) {
       Map<UUID, Integer> turns = new HashMap<>();
       for (Entry entry : entries) {
         if (entry.plannedFor().isBefore(date)) {
           entry.people().forEach(userId -> turns.merge(userId, 1, Integer::sum));
+          if (entry.credit() != null && !entry.people().contains(entry.credit())) {
+            turns.merge(entry.credit(), 1, Integer::sum);
+          }
         }
       }
       return turns;
@@ -344,7 +365,7 @@ class PlannedTurns {
         jdbc.query(
             """
                 SELECT a.planned_for, a.kind_snapshot, a.assigned_to_user_id, a.away_from_user_id,
-                       a.assignees_overridden,
+                       a.assignees_overridden, a.metadata->'awayPlan'->>'credit' credit,
                        ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
                              WHERE aa.assignment_id=a.id ORDER BY aa.user_id) people
                 FROM chore_assignments a
@@ -358,6 +379,7 @@ class PlannedTurns {
                     rs.getObject("assigned_to_user_id", UUID.class),
                     rs.getObject("away_from_user_id", UUID.class),
                     rs.getBoolean("assignees_overridden"),
+                    rs.getString("credit") == null ? null : UUID.fromString(rs.getString("credit")),
                     uuids(rs.getArray("people"))),
             scheduleId));
   }

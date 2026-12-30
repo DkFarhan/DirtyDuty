@@ -158,7 +158,7 @@ public class AwayModeService {
       jdbc.update("UPDATE member_away_periods SET board_post_id=? WHERE id=?", postId, periodId);
     }
     recordAway(access, ActivityType.AWAY_SET, null, dates);
-    replan(access, dates.startsOn(), true);
+    replan(access, null, dates);
     return statusOf(access);
   }
 
@@ -193,10 +193,7 @@ public class AwayModeService {
     if (!dates.equals(existing.dates())) {
       recordAway(access, ActivityType.AWAY_CHANGED, existing.dates(), dates);
     }
-    replan(
-        access,
-        dates.startsOn().isBefore(existing.startsOn()) ? dates.startsOn() : existing.startsOn(),
-        !existing.startsOn().isAfter(access.today()));
+    replan(access, existing.dates(), dates);
     return statusOf(access);
   }
 
@@ -236,8 +233,7 @@ public class AwayModeService {
       }
       levelReturned(householdId, access.today(), existing.id());
     }
-    // Cancelled before it began: from what would have been the first day. Ended early: from today.
-    replan(access, existing.startsOn(), !existing.startsOn().isAfter(access.today()));
+    replan(access, existing.dates(), null);
     return statusOf(access);
   }
 
@@ -255,7 +251,7 @@ public class AwayModeService {
     }
     remove(existing);
     recordAway(access, ActivityType.AWAY_CANCELLED, existing.dates(), null);
-    replan(access, existing.startsOn(), false);
+    replan(access, existing.dates(), null);
   }
 
   // ---- Background ------------------------------------------------------------------------------
@@ -323,6 +319,7 @@ public class AwayModeService {
               "UPDATE member_away_periods SET levelled_at=NOW() WHERE id=? AND levelled_at IS NULL",
               period.id());
       if (levelled == 1 && !period.id().equals(endedByPerson)) {
+        occurrenceService.forgetAwayDays(householdId, period.userId());
         activity.record(
             householdId,
             null,
@@ -403,18 +400,33 @@ public class AwayModeService {
   }
 
   /**
-   * Re-plans from {@code firstAffectedDay} on; turns before it keep their people. {@code begun}:
-   * the member was away already ({@link OccurrenceService.AwayChange}).
+   * Re-plans after the member's dates changed from {@code before} to {@code after} (null: none).
+   * Days they are no longer away go back first ({@link OccurrenceService.AwayChange}), then the
+   * days they are now away as well are covered.
    */
-  private void replan(Access access, LocalDate firstAffectedDay, boolean begun) {
+  private void replan(Access access, Dates before, Dates after) {
     // Every away member's covers, not only this member's: the re-plan can also bring back a turn
     // covered for someone else who is still away.
     Map<UUID, List<MembershipNotices.Cover>> coversBefore = notices.allCovers(access.householdId());
     Map<UUID, AutomaticTurnChanges.Turn> turnsBefore = turnChanges.upcoming(access.householdId());
-    occurrenceService.replanForAway(
-        access.householdId(),
-        firstAffectedDay,
-        new OccurrenceService.AwayChange(access.targetId(), firstAffectedDay, begun));
+    UUID householdId = access.householdId();
+    UUID member = access.targetId();
+    List<AwayPeriods.Period> periods = awayPeriods.household(householdId);
+    LocalDate firstAdded = firstDayOnlyIn(after, before, access.today());
+    if (firstDayOnlyIn(before, after, access.today()) != null) {
+      // Until the added days are planned, only the days in both are away days.
+      List<AwayPeriods.Period> shortened =
+          firstAdded == null ? periods : withOnly(periods, member, before, after);
+      occurrenceService.replanForAway(
+          householdId, null, new OccurrenceService.AwayChange(member, true, shortened));
+    }
+    if (firstAdded != null) {
+      occurrenceService.replanForAway(
+          householdId, firstAdded, new OccurrenceService.AwayChange(member, false, periods));
+    }
+    if (after == null) {
+      occurrenceService.forgetAwayDays(householdId, member);
+    }
     turnChanges.record(access.householdId(), turnsBefore, ActivityDetails.Reason.AWAY);
     cancelAwayReminders(access.householdId(), access.targetId());
     // Turn notices kept for their return go at the new return morning (or now, if back).
@@ -425,6 +437,38 @@ public class AwayModeService {
         coversBefore,
         notices.allCovers(access.householdId()),
         access.actorId());
+  }
+
+  /** The first day from {@code today} on in {@code dates} and not in {@code others}, or null. */
+  static LocalDate firstDayOnlyIn(Dates dates, Dates others, LocalDate today) {
+    if (dates == null) {
+      return null;
+    }
+    LocalDate day = dates.startsOn().isBefore(today) ? today : dates.startsOn();
+    if (others != null && !day.isBefore(others.startsOn()) && !day.isAfter(others.endsOn())) {
+      day = others.endsOn().plusDays(1);
+    }
+    return day.isAfter(dates.endsOn()) ? null : day;
+  }
+
+  /** The household's periods with this member's open one cut to the days in both dates. */
+  private static List<AwayPeriods.Period> withOnly(
+      List<AwayPeriods.Period> periods, UUID member, Dates before, Dates after) {
+    LocalDate from =
+        before.startsOn().isAfter(after.startsOn()) ? before.startsOn() : after.startsOn();
+    LocalDate until = before.endsOn().isBefore(after.endsOn()) ? before.endsOn() : after.endsOn();
+    return periods.stream()
+        .filter(period -> !isOpen(period, member, after) || !until.isBefore(from))
+        .map(
+            period ->
+                isOpen(period, member, after)
+                    ? new AwayPeriods.Period(period.id(), member, from, until, period.levelled())
+                    : period)
+        .toList();
+  }
+
+  private static boolean isOpen(AwayPeriods.Period period, UUID member, Dates dates) {
+    return period.userId().equals(member) && period.startsOn().equals(dates.startsOn());
   }
 
   /**
