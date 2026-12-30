@@ -225,13 +225,17 @@ export function BoardListsView({
 }) {
   const [typed, setTyped] = useState("")
   const [newListOpen, setNewListOpen] = useState(false)
-  const [menuItemId, setMenuItemId] = useState<string | null>(null)
-  const [editItemId, setEditItemId] = useState<string | null>(null)
-  const [listOptions, setListOptions] = useState(false)
+  // As they were when the sheet opened: it stays, whatever others change behind it meanwhile.
+  const [menuItem, setMenuItem] = useState<BoardListItem | null>(null)
+  const [editItem, setEditItem] = useState<BoardListItem | null>(null)
+  const [optionsFor, setOptionsFor] = useState<BoardList | null>(null)
   const [boughtOpen, setBoughtOpen] = useState(false)
   const returnFocus = useRef<HTMLElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const { lists, selected, items, boughtToday } = state
+  /** The button that opened the sheet, or the field when its row is gone meanwhile. */
+  const focusAfterSheet = () =>
+    returnFocus.current?.isConnected ? returnFocus.current : inputRef.current
 
   const suggestions = useMemo(
     () =>
@@ -242,9 +246,9 @@ export function BoardListsView({
       ),
     [items, state.recent, typed],
   )
-  const allItems = [...(items ?? []), ...boughtToday]
-  const menuItem = allItems.find((item) => item.id === menuItemId) ?? null
-  const editItem = allItems.find((item) => item.id === editItemId) ?? null
+  const { feedback } = state
+  /** A message about an item that is no longer on the list has no row to show in. */
+  const message = items?.some((item) => item.id === feedback?.itemId) ? null : feedback?.message
   const bought = boughtSummary(boughtToday)
 
   const add = async (name: string) => {
@@ -303,7 +307,7 @@ export function BoardListsView({
                 className={styles.chipMore}
                 onClick={(event) => {
                   returnFocus.current = event.currentTarget
-                  setListOptions(true)
+                  setOptionsFor(list)
                 }}
                 type="button"
               >
@@ -387,9 +391,9 @@ export function BoardListsView({
                   ))}
                 </ul>
               )}
-              {state.feedback && state.feedback.itemId === null && (
+              {message && (
                 <p className={styles.error} role="alert">
-                  {state.feedback.message}
+                  {message}
                 </p>
               )}
             </div>
@@ -422,7 +426,7 @@ export function BoardListsView({
                   onClaim={() => void state.claim(item.id)}
                   onMore={(button) => {
                     returnFocus.current = button
-                    setMenuItemId(item.id)
+                    setMenuItem(item)
                   }}
                   viewerId={viewerId}
                 />
@@ -473,27 +477,27 @@ export function BoardListsView({
         <ItemMenuSheet
           item={menuItem}
           onClaim={() => {
-            setMenuItemId(null)
+            setMenuItem(null)
             void state.claim(menuItem.id)
           }}
-          onClose={() => setMenuItemId(null)}
+          onClose={() => setMenuItem(null)}
           onDelete={() => {
-            setMenuItemId(null)
+            setMenuItem(null)
             void state.deleteItem(menuItem.id)
           }}
           onEdit={() => {
-            setMenuItemId(null)
-            setEditItemId(menuItem.id)
+            setMenuItem(null)
+            setEditItem(menuItem)
           }}
           onRelease={() => {
-            setMenuItemId(null)
+            setMenuItem(null)
             void state.release(menuItem.id)
           }}
           onToday={(on) => {
-            setMenuItemId(null)
+            setMenuItem(null)
             void state.neededToday(menuItem.id, on)
           }}
-          returnFocusTo={() => returnFocus.current}
+          returnFocusTo={focusAfterSheet}
           theme={theme}
           viewerId={viewerId}
         />
@@ -501,23 +505,28 @@ export function BoardListsView({
       {editItem && (
         <EditItemSheet
           item={editItem}
-          onClose={() => setEditItemId(null)}
+          onClose={() => setEditItem(null)}
           onSave={(name, note) => {
-            setEditItemId(null)
+            setEditItem(null)
             void state.editItem(editItem.id, { name, note })
           }}
-          returnFocusTo={() => returnFocus.current}
+          returnFocusTo={focusAfterSheet}
           theme={theme}
         />
       )}
-      {listOptions && selected && !selected.defaultList && (
+      {optionsFor && (
         <ListOptionsSheet
-          list={selected}
+          list={{
+            ...optionsFor,
+            // Archiving asks first when something is on it, also when it has just been added.
+            openCount:
+              lists.find((list) => list.id === optionsFor.id)?.openCount ?? optionsFor.openCount,
+          }}
           lists={lists}
-          onArchive={() => state.archiveList(selected.id)}
-          onClose={() => setListOptions(false)}
-          onRename={(name) => state.renameList(selected.id, name)}
-          returnFocusTo={() => returnFocus.current}
+          onArchive={() => state.archiveList(optionsFor.id)}
+          onClose={() => setOptionsFor(null)}
+          onRename={(name) => state.renameList(optionsFor.id, name)}
+          returnFocusTo={focusAfterSheet}
           theme={theme}
         />
       )}

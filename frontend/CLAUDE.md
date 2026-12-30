@@ -17,3 +17,9 @@ every step names a picture.
 
 `public/roommates/ranking.webp` (the page for roommates) was taken by hand from the same sample home,
 with clearly different points this week; the script leaves it alone too.
+
+The three phone pictures of the page for couples (`public/couples/{remind,trade,thank}.webp`) were
+taken by hand the same way, from a home of two on the story's day: Maya asks for Sam's "Take out
+trash", asks Sam to swap Wash dishes for her Clean bathroom, and thanks Sam for the trash. The page's
+phone with the shared list (`components/couples/lists-tab.tsx`) is drawn, not a picture: when the
+Board's Lists tab changes, change it too.

@@ -1,0 +1,166 @@
+/* What the pages for one kind of home share (/roommates, /couples): the header, buttons, questions.
+   A page puts .page on its own wrapper beside its own class. */
+.page {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.page button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.page img {
+  display: block;
+}
+.page [hidden] {
+  display: none;
+}
+.page :focus-visible {
+  outline: 3px solid #6a55c9;
+  outline-offset: 3px;
+}
+.page .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+  padding: 0 30px;
+  border-radius: 99px;
+  background: var(--night);
+  color: var(--lime);
+  font-weight: 700;
+  font-size: 18px;
+  text-decoration: none;
+}
+.page .act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 30px;
+}
+.page .free {
+  font-size: 15.5px;
+  opacity: 0.82;
+}
+
+/* ---- Header ---- */
+.page .nav {
+  position: fixed;
+  z-index: 50;
+  top: 12px;
+  left: 50%;
+  translate: -50%;
+  width: min(94vw, 540px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 7px 6px 18px;
+  border-radius: 99px;
+  background: rgba(6, 25, 35, 0.95);
+  color: #fff;
+}
+.page .nav a {
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.page .nav > a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  font-size: 17px;
+}
+.page .mark {
+  display: block;
+  height: 28px;
+}
+.page .nav > div {
+  display: flex;
+  align-items: center;
+}
+.page .nav .signIn {
+  padding: 12px 14px;
+}
+.page .nav .start {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 19px;
+  border-radius: 99px;
+  background: var(--mint);
+  color: #06222a;
+}
+
+/* ---- Play and pause ---- */
+.page .halt {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--night);
+  color: #fff;
+}
+
+/* ---- Questions ---- */
+.questions details {
+  border-bottom: 1.5px solid rgba(13, 42, 47, 0.3);
+}
+.questions summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  list-style: none;
+  cursor: pointer;
+}
+.questions summary::-webkit-details-marker {
+  display: none;
+}
+.questions summary::after {
+  content: "+";
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1;
+}
+.questions details p {
+  padding: 0 40px 20px 0;
+}
+
+@media (max-width: 600px) {
+  .page .button {
+    width: 100%;
+  }
+}
+@media (max-width: 420px) {
+  .page .nav .signIn {
+    display: none;
+  }
+}
+/* Phones on their side. */
+@media (min-width: 560px) and (max-height: 500px) {
+  .page .nav {
+    position: absolute;
+  }
+  .page .button {
+    width: auto;
+  }
+  .questions summary {
+    padding: 12px 0;
+    font-size: 17px;
+  }
+  .questions details p {
+    font-size: 16px;
+  }
+}

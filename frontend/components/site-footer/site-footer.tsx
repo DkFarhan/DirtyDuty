@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- normal page loads on purpose: the server decides what "/" shows */
+import { getSupportEmail } from "@/components/chore-sync/support-message"
 import { LogoMark, LogoWord } from "@/components/landing/v8/logo"
 import { FooterLogoMotion } from "./footer-logo-motion"
 import { KeepPlace } from "./keep-place"
@@ -19,7 +20,10 @@ const SCENES = [
 ]
 
 /** The pages for one kind of home. A new page only needs a line here. */
-const MADE_FOR = [{ href: "/roommates", name: "Roommates" }]
+const MADE_FOR = [
+  { href: "/roommates", name: "Roommates" },
+  { href: "/couples", name: "Couples" },
+]
 
 /**
  * The footer of every public page. Its styles are the landing page's (app/(landing)/landing.css),
@@ -38,6 +42,9 @@ export function SiteFooter({
   column?: string
 }) {
   const landing = address === "/"
+  // From elsewhere, "see" also shows it to people who are signed in (lib/home-page.ts).
+  const landingPage = landing ? "" : "/?see"
+  const supportEmail = getSupportEmail()
   const current = (href: string) => (href === address ? "page" : undefined)
   return (
     <footer>
@@ -46,7 +53,7 @@ export function SiteFooter({
           <nav aria-label="See it" data-web="">
             <h3>See it</h3>
             {SCENES.map(({ id, at, name }) => (
-              <a data-q={landing ? at : undefined} href={`${landing ? "" : "/"}#${id}`} key={id}>
+              <a data-q={landing ? at : undefined} href={`${landingPage}#${id}`} key={id}>
                 {name}
               </a>
             ))}
@@ -71,10 +78,10 @@ export function SiteFooter({
             <a aria-current={current("/help")} href="/help">
               Help
             </a>
-            <a data-open={landing ? "0" : undefined} data-web="" href={landing ? "#qs" : "/#qs"}>
+            <a data-open={landing ? "0" : undefined} data-web="" href={`${landingPage}#qs`}>
               Questions
             </a>
-            <a href="mailto:support@dirtyduty.app">Contact support</a>
+            {supportEmail && <a href={`mailto:${supportEmail}`}>Contact support</a>}
           </nav>
           <div>
             <nav aria-label="Made for" data-web="">

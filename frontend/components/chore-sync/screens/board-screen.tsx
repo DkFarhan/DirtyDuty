@@ -16,8 +16,14 @@ import { useBoardSeen } from "../board/use-board-seen"
 
 type Feedback = { postId: string; view: CardFeedbackView }
 
-/** The Board tab: posts (Seen, Got it, Mark fixed) and the shared lists. */
+/** The Board tab. Another household starts afresh: nothing of the one before stays on it. */
 export function BoardScreen({ theme }: { theme: BoardTheme }) {
+  const { activeHousehold } = useHouseholds()
+  return <HouseholdBoard key={activeHousehold?.id ?? "none"} theme={theme} />
+}
+
+/** Posts (Seen, Got it, Mark fixed) and the shared lists. */
+function HouseholdBoard({ theme }: { theme: BoardTheme }) {
   const {
     state: appState,
     navigate,

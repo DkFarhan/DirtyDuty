@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test"
 import { expect, test } from "./support/fixtures"
 import { createHousehold, join, signUp } from "./support/api"
 import { expectAccessible, openScreen } from "./support/app"
@@ -76,4 +77,34 @@ test("Lists: add an item, then mark it bought", async ({ signIn }, testInfo) => 
     .filter({ hasText: /bought/i })
     .click()
   await expect(page.getByRole("list", { name: "Bought today" }).getByText("Oat milk")).toBeVisible()
+})
+
+test("Lists: what a housemate adds shows by itself, and an open field keeps its text", async ({
+  signIn,
+}) => {
+  const maya = await signUp("Maya Chen")
+  const house = await createHousehold(maya)
+  const sam = await signUp("Sam Reed")
+  await join(maya, house, sam)
+
+  const openLists = async (page: Page) => {
+    await openScreen(page, "board")
+    await page.getByRole("tab", { name: /^Lists/ }).click()
+    const add = page.getByRole("textbox", { name: /^Add to / })
+    await expect(add).toBeVisible()
+    return add
+  }
+  const samPage = await signIn(sam)
+  const samAdds = await openLists(samPage)
+  await samAdds.fill("Bre")
+
+  const mayaPage = await signIn(maya)
+  await (await openLists(mayaPage)).fill("Milk")
+  await mayaPage.getByRole("button", { name: "Add item" }).click()
+
+  // Sam touches nothing.
+  const list = samPage.getByRole("list", { name: "Shopping items" })
+  await expect(list.getByText("Milk", { exact: true })).toBeVisible({ timeout: 13_000 })
+  await expect(samAdds).toHaveValue("Bre")
+  await expect(samAdds).toBeFocused()
 })

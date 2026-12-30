@@ -14,6 +14,7 @@ type ApiRequestOptions = {
   method?: HttpMethod
   body?: unknown
   headers?: Record<string, string>
+  signal?: AbortSignal
 }
 
 export type ApiErrorKind =
@@ -692,6 +693,7 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
         credentials: "include",
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: options.signal,
       })
     } catch {
       throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
@@ -737,7 +739,12 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
   }
 
   if (SESSION_CHANGING_PATHS.has(path)) authGeneration += 1
-  return (await readPayload(response)) as T
+  const answer = await readPayload(response)
+  // Cancelled halfway through the answer: that is no answer, not an empty one.
+  if (options.signal?.aborted) {
+    throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+  }
+  return answer as T
 }
 
 export async function getCsrfToken(): Promise<CsrfResponse> {
@@ -777,7 +784,7 @@ export function clearCsrfToken() {
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
+  get: <T>(path: string, options?: Pick<ApiRequestOptions, "signal">) => request<T>(path, options),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body }),
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: "PUT", body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: "PATCH", body }),

@@ -188,7 +188,9 @@ echo $! >"$STATE_DIR/backend.pid"
 echo "Building the frontend (production)..."
 (
   cd "$FRONTEND_DIR"
-  NEXT_PUBLIC_API_BASE_URL="http://localhost:$API_PORT" NEXT_TELEMETRY_DISABLED=1 pnpm build >"$STATE_DIR/build.log" 2>&1
+  # The same support address everywhere, also where no .env.local has one (CI).
+  NEXT_PUBLIC_API_BASE_URL="http://localhost:$API_PORT" NEXT_PUBLIC_SUPPORT_EMAIL="support@example.com" \
+    NEXT_TELEMETRY_DISABLED=1 pnpm build >"$STATE_DIR/build.log" 2>&1
 )
 (
   cd "$FRONTEND_DIR"

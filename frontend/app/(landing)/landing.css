@@ -1288,6 +1288,9 @@
   justify-content: space-between;
   gap: 20px;
 }
+.lp .qs summary::-webkit-details-marker {
+  display: none;
+}
 .lp .qs summary::after {
   content: "+";
 }

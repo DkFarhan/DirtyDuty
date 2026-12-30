@@ -169,6 +169,21 @@ describe("auth API client", () => {
     expect(fetchMock.mock.calls[0][1].headers.has("X-CSRF-TOKEN")).toBe(false)
   })
 
+  it("treats an answer cancelled halfway as a failure, not as an empty one", async () => {
+    const requests = new AbortController()
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: async () => {
+        requests.abort()
+        throw new DOMException("Aborted", "AbortError")
+      },
+    })
+    await expect(api.get("/api/households", { signal: requests.signal })).rejects.toMatchObject({
+      kind: "network",
+    })
+  })
+
   it("handles a successful 204 mutation response", async () => {
     fetchMock
       .mockResolvedValueOnce(
