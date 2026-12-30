@@ -674,6 +674,11 @@ class AwayModeIntegrationTest {
       assertKeeps(chore, covered);
       assertThat(turnsOf(chore, ana, today.plusDays(3), today.plusDays(8))).isBetween(1L, 3L);
 
+      // Later dates of Ana's, set and taken back, have nothing to do with that turn.
+      away(ana, ana, today.plusDays(15), today.plusDays(16));
+      awayModeService.deleteUpcoming(householdId, ana, auth(ana));
+      assertKeeps(chore, covered);
+
       jdbc.update("DELETE FROM member_away_periods WHERE household_id=?", householdId);
       useClocks(now);
     }

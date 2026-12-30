@@ -120,9 +120,10 @@ public class OccurrenceService {
 
   /**
    * A change to someone's away dates. {@code begun}: they were away already, so whoever took over
-   * the next turn of a chore keeps it; before that nobody has counted on anything yet.
+   * the next turn of a chore keeps it; before that nobody has counted on anything yet. Turns before
+   * {@code from}, the first day it touches, were covered for other dates: they stay as they are.
    */
-  record AwayChange(UUID userId, boolean begun) {}
+  record AwayChange(UUID userId, LocalDate from, boolean begun) {}
 
   /** The completion instant comes from this clock; tests pin it. */
   private java.time.Clock clock = java.time.Clock.systemUTC();
@@ -710,6 +711,7 @@ public class OccurrenceService {
     return change == null
         || !awayFrom.equals(change.userId())
         || away.contains(awayFrom)
+        || day.isBefore(change.from())
         || (change.begun() && turn.id().equals(nextCoveredTurn(schedule, awayFrom)));
   }
 
@@ -4888,7 +4890,7 @@ public class OccurrenceService {
    * stay balanced) from {@code firstAffectedDay} on, the first day the away dates touch: turns
    * planned before it keep their people. Null re-picks from today. Everything else changes only
    * where away mode matters. Lock order: household, then each schedule, then its occurrences. Turns
-   * someone covers stay theirs, except those of {@code notAwayAfterAll} (null: nobody).
+   * someone covers stay theirs unless {@code change} gives them back (null: no dates changed).
    */
   @Transactional
   public void replanForAway(UUID householdId, LocalDate firstAffectedDay, AwayChange change) {

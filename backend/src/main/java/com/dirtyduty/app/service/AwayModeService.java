@@ -414,7 +414,7 @@ public class AwayModeService {
     occurrenceService.replanForAway(
         access.householdId(),
         firstAffectedDay,
-        new OccurrenceService.AwayChange(access.targetId(), begun));
+        new OccurrenceService.AwayChange(access.targetId(), firstAffectedDay, begun));
     turnChanges.record(access.householdId(), turnsBefore, ActivityDetails.Reason.AWAY);
     cancelAwayReminders(access.householdId(), access.targetId());
     // Turn notices kept for their return go at the new return morning (or now, if back).
