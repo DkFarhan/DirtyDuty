@@ -5,6 +5,7 @@ import {
   FLAG_REPEAT_WINDOW_MS,
   flagErrorWording,
   householdJobView,
+  needsDoingLabel,
   optimisticFlag,
   timeAgo,
 } from "./household-jobs"
@@ -55,7 +56,7 @@ describe("household job cards", () => {
       yourTurn: true,
       completeLabel: "I did it",
       lastDoneLabel: "Not done yet",
-      deadlineLabel: "Due by Mon",
+      deadlineLabel: "Due Mon by 8:00 PM",
       canFlag: true,
     })
     expect(householdJobView(job(), "ana", "UTC", now)).toMatchObject({
@@ -87,7 +88,7 @@ describe("household job cards", () => {
     expect(view.lastDoneLabel).toBe("Last done 2 days ago by Abubakar")
     expect(view.flagLabel).toBe("Rubayet asked 10 min ago")
     expect(view.flaggedAt).toBe("2026-11-14T14:50:00Z")
-    expect(view.deadlineLabel).toBe("Needs doing")
+    expect(view.deadlineLabel).toBe("Needs doing by 2:50 PM tomorrow")
     const mine = householdJobView(
       job({ flag: { at: "2026-11-14T14:55:00Z", byUserId: "ana", byDisplayName: "Ana" } }),
       "ana",
@@ -102,25 +103,39 @@ describe("household job cards", () => {
     expect(
       householdJobView(job({ dueAt: "2026-11-14T08:00:00Z", overdue: true }), "sam", "UTC", now)
         .deadlineLabel,
-    ).toBe("Was due today")
+    ).toBe("Was due by 8:00 AM today")
   })
 
   it("words times in the household's time zone", () => {
-    // A backstop is a day, never a clock time (F54).
-    expect(deadlineWords("2026-11-15T01:00:00Z", "America/Halifax", now, "AS_NEEDED")).toBe("today")
+    expect(deadlineWords("2026-11-15T01:00:00Z", "America/Halifax", now, "AS_NEEDED")).toBe(
+      "by 9:00 PM today",
+    )
     // "When needed" deadlines roll from the completion instant, seconds and all.
     expect(deadlineWords("2026-11-15T21:05:42.318Z", "America/Halifax", now, "AS_NEEDED")).toBe(
-      "tomorrow",
+      "by 5:05 PM tomorrow",
     )
     expect(deadlineWords("2026-11-18T15:47:00Z", "America/Halifax", now, "AS_NEEDED")).toBe(
-      "by Wed",
+      "Wed by 11:47 AM",
     )
     expect(deadlineWords("2026-11-25T15:47:00Z", "America/Halifax", now, "AS_NEEDED")).toBe(
-      "by Wed, Nov 25",
+      "Wed, Nov 25 by 11:47 AM",
     )
     expect(deadlineWords("2026-11-12T15:47:00Z", "America/Halifax", now, "AS_NEEDED")).toBe(
-      "Thu, Nov 12",
+      "Thu, Nov 12 by 11:47 AM",
     )
+    // No time was set: its deadline is the end of the day, so only the day shows.
+    expect(deadlineWords("2026-11-19T03:59:00Z", "America/Halifax", now, "AS_NEEDED")).toBe(
+      "by Wed",
+    )
+    // The evening before the clocks go forward: 24 hours later is already the day after tomorrow.
+    expect(
+      deadlineWords(
+        "2027-03-14T20:00:00Z",
+        "America/Halifax",
+        Date.parse("2027-03-14T03:30:00Z"),
+        "AS_NEEDED",
+      ),
+    ).toBe("by 5:00 PM tomorrow")
     // A timed chore keeps its time; an all-day one (no time, or an open copy's 23:59) its day.
     const zone = "America/Halifax"
     expect(deadlineWords("2026-11-14T22:00:00Z", zone, now, "CALENDAR")).toBe("by 6:00 PM today")
@@ -224,10 +239,19 @@ describe("householdJobView: a deadline set by Needs doing (F53)", () => {
     expect(householdJobView(asked, "alex", "UTC", now)).toMatchObject({
       needsDoing: true,
       overdue: false,
-      deadlineLabel: "Needs doing",
+      deadlineLabel: "Needs doing by 2:00 AM tomorrow",
     })
     const late = householdJobView(asked, "alex", "UTC", Date.parse("2026-11-15T03:00:00Z"))
-    expect(late).toMatchObject({ needsDoing: false, overdue: true, deadlineLabel: "Was due today" })
+    expect(late).toMatchObject({ needsDoing: false, overdue: true })
+    expect(late.deadlineLabel).toBe("Was due by 2:00 AM today")
+  })
+
+  it("names 11:59 PM when that is what the 12 hours gave", () => {
+    const twelve = { ...flag, at: "2026-11-14T11:59:00Z" }
+    const asked = job({ dueAt: "2026-11-14T23:59:00Z", deadlineFromFlag: true, flag: twelve })
+    expect(needsDoingLabel(asked, "UTC", now)).toBe("Needs doing by 11:59 PM today")
+    // Its own deadline, a day without a time, came sooner than the 12 hours.
+    expect(needsDoingLabel({ ...asked, flag }, "UTC", now)).toBe("Needs doing today")
   })
 
   it("keeps Was due when the planned deadline was earlier", () => {

@@ -1087,8 +1087,8 @@ public class ChoreRequestService {
   }
 
   private String when(Occurrence occurrence) {
-    String day = occurrence.scheduledFor().format(DAY);
-    if (occurrence.dueAt() == null || "AS_NEEDED".equals(occurrence.kind())) {
+    String day = dueDay(occurrence).format(DAY);
+    if (occurrence.dueAt() == null) {
       return day;
     }
     java.time.LocalTime due = occurrence.dueAt().atZoneSameInstant(occurrence.zone()).toLocalTime();
@@ -1100,13 +1100,20 @@ public class ChoreRequestService {
     return day + " by " + due.format(TIME);
   }
 
+  /** The day its deadline is on: a "When needed" job asked for today can have until tomorrow. */
+  private static java.time.LocalDate dueDay(Occurrence occurrence) {
+    return "AS_NEEDED".equals(occurrence.kind()) && occurrence.dueAt() != null
+        ? occurrence.dueAt().atZoneSameInstant(occurrence.zone()).toLocalDate()
+        : occurrence.scheduledFor();
+  }
+
   /** A missing kind is an older calendar row. */
   private static boolean isOpenCopy(String kind) {
     return kind != null && !"CALENDAR".equals(kind);
   }
 
   private static String shortDay(Occurrence occurrence) {
-    return occurrence.scheduledFor().format(SHORT_DAY);
+    return dueDay(occurrence).format(SHORT_DAY);
   }
 
   // ---- Data ----------------------------------------------------------------------------------

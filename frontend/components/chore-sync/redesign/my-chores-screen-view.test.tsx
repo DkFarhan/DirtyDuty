@@ -442,7 +442,7 @@ describe("Needs doing instead of Overdue (F53)", () => {
     const { container, unmount } = renderScreen({ viewModel: myChores(bins(true)) })
     const card = () => container.querySelector('[data-chore-id="bins"]') as HTMLElement
     expect(card().getAttribute("data-yours-tone")).toBe("needs")
-    expect(card().textContent).toContain("Needs doing · you asked 30 min ago")
+    expect(card().textContent).toContain("Needs doing by 6:30 AM tomorrowYou asked 30 min ago")
     expect(card().textContent).not.toContain("Overdue")
     unmount()
 
@@ -468,7 +468,8 @@ describe("Needs doing instead of Overdue (F53)", () => {
     const needs = sheet(true)
     const status = needs.container.querySelector("[data-sheet-tone]") as HTMLElement
     expect(status.getAttribute("data-sheet-tone")).toBe("needs")
-    expect(status.textContent).toBe("Needs doing · you asked 30 min ago")
+    expect(status.textContent).toBe("Needs doing by 6:30 AM tomorrow")
+    expect(needs.container.textContent).toContain("You asked 30 min ago")
     needs.unmount()
 
     const late = sheet(false).container.querySelector("[data-sheet-tone]") as HTMLElement

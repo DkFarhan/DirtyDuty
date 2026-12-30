@@ -1,4 +1,5 @@
 import {
+  dayKeyIn,
   dueClockTime,
   formatClockTime,
   formatWeekdayDate,
@@ -125,9 +126,16 @@ function weekdayAt(iso: string, timeZone: string) {
 
 type WhenOccurrence = { scheduledFor: string; dueAt: string | null; kind?: string | null }
 
-/** "Thu, Nov 27 by 6:00 PM", or "Thu, Nov 27" for an all-day chore or a job's backstop. */
+/** The day its deadline is on: a job asked for today can have until tomorrow. */
+function whenDay(occurrence: WhenOccurrence, timeZone: string) {
+  return occurrence.kind === "AS_NEEDED" && occurrence.dueAt
+    ? dayKeyIn(occurrence.dueAt, timeZone)
+    : occurrence.scheduledFor
+}
+
+/** "Thu, Nov 27 by 6:00 PM", or "Thu, Nov 27" without a time. */
 export function whenLabel(occurrence: WhenOccurrence, timeZone: string) {
-  const day = dayShort(occurrence.scheduledFor)
+  const day = dayShort(whenDay(occurrence, timeZone))
   const time = dueClockTime(occurrence.dueAt, timeZone, occurrence.kind)
   return time ? `${day} by ${time}` : day
 }

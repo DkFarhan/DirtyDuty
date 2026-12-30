@@ -208,7 +208,8 @@ describe("My Chores: a job whose deadline came from Needs doing (F53)", () => {
   it("shows the job card as amber Needs doing, and Overdue otherwise", () => {
     expect(viewModel([job(true)]).householdJobs?.[0]).toMatchObject({
       tone: "needs",
-      statusText: "Needs doing · you asked 30 min ago",
+      statusText: "Needs doing by 1:30 AM tomorrow",
+      detail: "You asked 30 min ago",
     })
     expect(viewModel([job(false)]).householdJobs?.[0].tone).toBe("overdue")
   })
@@ -217,7 +218,8 @@ describe("My Chores: a job whose deadline came from Needs doing (F53)", () => {
     const asked = { ...job(true), flag: { at: flagAt, byUserId: SAM.userId, byDisplayName: "Sam" } }
     expect(viewModel([asked]).householdJobs?.[0]).toMatchObject({
       tone: "asked",
-      statusText: "Needs doing · Sam asked 30 min ago",
+      statusText: "Needs doing by 1:30 AM tomorrow",
+      detail: "Sam asked 30 min ago",
     })
   })
 })

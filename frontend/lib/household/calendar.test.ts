@@ -211,15 +211,17 @@ describe("people", () => {
     expect(personCounts(calendar, "sam")).toEqual([{ member: members[3], count: 1 }])
     expect(filterUndated(calendar.undated, "sam").map((u) => u.id)).toEqual(["u-1"])
     expect(filterUndated(calendar.undated, "farhan").map((u) => u.id)).toEqual(["u-1", "u-2"])
-    expect(calendar.undated.map((u) => undatedSubtitle(u))).toEqual([
+    expect(calendar.undated.map((u) => undatedSubtitle(u, "UTC"))).toEqual([
       "Anyone · needs doing",
       "Farhan's turn",
     ])
     // Once the time "Needs doing" gave has passed it is late, and the screen's clock knows when.
     const dueAt = "2026-11-26T20:00:00Z"
     const asked = { ...calendar.undated[0], dueAt }
-    expect(undatedSubtitle(asked, Date.parse(dueAt) - 1)).toBe("Anyone · needs doing")
-    expect(undatedSubtitle(asked, Date.parse(dueAt) + 1)).toBe("Overdue")
+    expect(undatedSubtitle(asked, "UTC", Date.parse(dueAt) - 1)).toBe(
+      "Anyone · needs doing by 8:00 PM today",
+    )
+    expect(undatedSubtitle(asked, "UTC", Date.parse(dueAt) + 1)).toBe("Overdue")
     expect(calendarDeadlines({ days: [], undated: [asked] })).toEqual([Date.parse(dueAt)])
   })
 })

@@ -13,7 +13,7 @@ import {
   categoryWithRepeat,
   householdJobView,
   isHouseholdJob,
-  isViewersTurn,
+  isMyJobToday,
 } from "@/lib/household/household-jobs"
 import { markOverdue } from "@/lib/household/needs-doing"
 import type { RequestItemView } from "@/lib/household/requests"
@@ -204,13 +204,10 @@ export function createHomeApplicationViewModel(
   )
   // Assigned and Completed come from the server, which credits whoever completed a chore in the
   // week they did it (lists alone miss work done for others or ahead of its week).
-  // "When needed" jobs count as yours only on your turn, as on My Chores (and in Yours today),
-  // so the summary never says you're clear while Yours today lists one.
-  const yourTurnJobs = (dashboard?.householdJobs ?? []).filter(
-    (assignment) =>
-      isHouseholdJob(assignment) &&
-      assignment.status === "PENDING" &&
-      isViewersTurn(assignment, input.currentUserId),
+  // "When needed" jobs count by the same rule as Yours today, so the summary never says you're
+  // clear while Yours today lists one, nor the other way round.
+  const jobsToday = (dashboard?.householdJobs ?? []).filter((assignment) =>
+    isMyJobToday(assignment, input.currentUserId, input.householdTimezone, date.getTime()),
   )
   const scheduled = (assignment: AssignmentDTO) => !isHouseholdJob(assignment)
   const personalCounts = {
@@ -222,10 +219,10 @@ export function createHomeApplicationViewModel(
       personalToday.filter(
         (assignment) =>
           scheduled(assignment) && assignment.status === "PENDING" && !assignment.overdue,
-      ).length + yourTurnJobs.filter((assignment) => !assignment.overdue).length,
+      ).length + jobsToday.filter((assignment) => !assignment.overdue).length,
     overdue:
       overdueAssignments.filter(scheduled).length +
-      yourTurnJobs.filter((assignment) => assignment.overdue).length,
+      jobsToday.filter((assignment) => assignment.overdue).length,
   }
   const personalState = getWeekSummaryState(personalCounts)
   const personalMessage = getWeekSummaryMessage(

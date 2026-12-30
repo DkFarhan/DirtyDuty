@@ -8,12 +8,18 @@ import { firstName } from "@/lib/names"
  */
 export function assignmentDate(assignment: AssignmentDTO, householdTimezone: string) {
   const scheduledDate = /^\d{4}-\d{2}-\d{2}/.exec(assignment.scheduledFor)
-  const dateLabel = scheduledDate ? formatWeekdayDate(scheduledDate[0]) : assignment.scheduledFor
+  // A job asked for today can have until tomorrow: the day goes with the time.
+  const dateLabel =
+    assignment.kind === "AS_NEEDED" && assignment.dueAt
+      ? formatWeekdayDate(assignment.dueAt, householdTimezone)
+      : scheduledDate
+        ? formatWeekdayDate(scheduledDate[0])
+        : assignment.scheduledFor
   const timeLabel = assignmentTime(assignment, householdTimezone)
   return timeLabel ? `${dateLabel} · ${timeLabel}` : dateLabel
 }
 
-/** "6:00 PM"; null for no deadline, an all-day chore or a "When needed" job's backstop. */
+/** "6:00 PM"; null for no deadline or one without a time. */
 export function assignmentTime(assignment: AssignmentDTO, householdTimezone: string) {
   return dueClockTime(assignment.dueAt, householdTimezone, assignment.kind)
 }

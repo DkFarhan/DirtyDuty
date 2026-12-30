@@ -190,7 +190,8 @@ export const helpAnswers: HelpAnswer[] = [
       { text: "Tap Needs doing.", picture: "no-fixed-day-7" },
     ],
     goodToKnow: [
-      "The person has 12 hours. After that it shows as overdue. Tapping again doesn’t give more time.",
+      "The person has 12 hours, or less if the chore’s own deadline comes sooner. After that it shows as overdue. Tapping again doesn’t give more time.",
+      "On your turn it’s in Yours today only once someone asks, on the day it’s due, or when it’s late. Until then it’s under Household jobs.",
     ],
     searchWords: "when needed flag ask on demand irregular bin full",
   },

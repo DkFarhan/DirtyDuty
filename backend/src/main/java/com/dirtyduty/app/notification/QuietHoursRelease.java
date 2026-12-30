@@ -784,10 +784,10 @@ public class QuietHoursRelease {
         : (OffsetDateTime) value;
   }
 
-  /** "6:00 PM"; null when there's no time to show (an all-day chore or a job's backstop). */
+  /** "6:00 PM"; null when there's no time to show (no deadline, or one without a time). */
   private static String dueTime(Map<String, Object> chore) {
     Object due = chore.get("due_at");
-    if (due == null || "AS_NEEDED".equals(chore.get("kind_snapshot"))) {
+    if (due == null) {
       return null;
     }
     OffsetDateTime at = instant(due);

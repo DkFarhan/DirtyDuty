@@ -140,7 +140,7 @@ export interface HomeScreenViewModel {
   yoursToday: HomeYoursTodayViewModel
   /** Everyone else's chores today; null for someone living alone. */
   houseToday?: HomeHouseToday | null
-  /** The collapsed Household jobs row; null when no job waits on someone else. */
+  /** The collapsed Household jobs row; null when no job is left for it. */
   jobsSummary?: HomeJobsSummary | null
   upcomingDateLabel: string
   upcomingChores: HomeUpcomingChoreViewModel[]
@@ -511,7 +511,11 @@ export function HomeScreenView({
         {viewModel.status === "loaded" && !firstChore && (
           <>
             {viewModel.houseToday && (
-              <HouseTodaySection house={viewModel.houseToday} onOpen={onOpenHouseChore} />
+              <HouseTodaySection
+                house={viewModel.houseToday}
+                onOpen={onOpenHouseChore}
+                yoursToday={viewModel.yoursToday.items.some((item) => item.kind === "chore")}
+              />
             )}
             {viewModel.jobsSummary && (
               <HouseholdJobsSection jobs={viewModel.jobsSummary} onOpen={onOpenHouseChore} />

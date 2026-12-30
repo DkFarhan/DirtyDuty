@@ -8,9 +8,12 @@ import com.dirtyduty.app.service.BoardListService;
 import com.dirtyduty.app.service.BoardPostService;
 import com.dirtyduty.app.service.MembershipExitCleanupService;
 import java.time.Duration;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.TextStyle;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -20,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -590,12 +594,32 @@ public class NotificationScheduler {
     return ClockTime.format(dueAt.atZoneSameInstant(ZoneId.of(timezone)).toLocalTime());
   }
 
+  /**
+   * What a reminder says for the deadline. An open copy without a time of its own is due at the end
+   * of its day (23:59): that reads "the end of the day", or "the end of Friday" when the reminder
+   * comes on an earlier day, never as a time nobody set.
+   */
+  static String dueWords(
+      OffsetDateTime dueAt, String timezone, String kind, OffsetDateTime remindAt) {
+    ZonedDateTime due = dueAt.atZoneSameInstant(ZoneId.of(timezone));
+    boolean noTime =
+        kind != null && !"CALENDAR".equals(kind) && due.toLocalTime().equals(LocalTime.of(23, 59));
+    if (!noTime) {
+      return dueTime(dueAt, timezone);
+    }
+    return due.toLocalDate().equals(remindAt.atZoneSameInstant(due.getZone()).toLocalDate())
+        ? "the end of the day"
+        : "the end of " + due.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+  }
+
   private void publishReminder(Assignment assignment, ReminderCandidate candidate, int revision) {
     ReminderSchedulePlanner.PlannedReminder planned = candidate.planned();
     OffsetDateTime scheduledAt = planned.scheduledAt();
     Map<String, String> variables = new HashMap<>();
     variables.put("chore_name", assignment.title());
-    variables.put("due_time", dueTime(assignment.dueAt(), assignment.timezone()));
+    variables.put(
+        "due_time",
+        dueWords(assignment.dueAt(), assignment.timezone(), assignment.kind(), scheduledAt));
     variables.put(
         "hours_late",
         Long.toString(Math.max(0, Duration.between(assignment.dueAt(), scheduledAt).toHours())));
@@ -624,7 +648,8 @@ public class NotificationScheduler {
     Map<UUID, Assignment> assignments = new LinkedHashMap<>();
     jdbc.query(
         """
-            SELECT a.id, a.household_id, a.due_at, a.title_snapshot, h.timezone, ch.reminder_mode
+            SELECT a.id, a.household_id, a.due_at, a.title_snapshot, h.timezone, ch.reminder_mode,
+                   a.kind_snapshot
             FROM chore_assignments a
             JOIN households h ON h.id=a.household_id
             JOIN chores ch ON ch.id=a.chore_id
@@ -641,7 +666,8 @@ public class NotificationScheduler {
                       rs.getObject("due_at", OffsetDateTime.class),
                       rs.getString("title_snapshot"),
                       rs.getString("timezone"),
-                      rs.getString("reminder_mode"));
+                      rs.getString("reminder_mode"),
+                      rs.getString("kind_snapshot"));
               assignments.put(assignment.id(), assignment);
             },
         householdId);
@@ -1341,7 +1367,8 @@ public class NotificationScheduler {
       OffsetDateTime dueAt,
       String title,
       String timezone,
-      String reminderMode) {}
+      String reminderMode,
+      String kind) {}
 
   private record QueryScope(String predicate, List<Object> args) {}
 

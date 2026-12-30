@@ -388,6 +388,14 @@ describe("HomeScreenView", () => {
     expect(screen.getByRole("alert").textContent).toBe("Dashboard is unavailable.")
   })
 
+  it("says nobody else has chores when only the viewer has some today", () => {
+    const quiet = createHomePreviewViewModel("no-chores")
+    renderHome({ viewModel: { ...quiet, yoursToday: homePreviewFixture.yoursToday } })
+
+    expect(screen.getByText("Nobody else has chores today.")).toBeTruthy()
+    expect(screen.queryByText("The whole house gets a day off.")).toBeNull()
+  })
+
   it("shows a calm line in each section on a quiet day (case 14)", () => {
     renderHome({ viewModel: createHomePreviewViewModel("no-chores") })
 

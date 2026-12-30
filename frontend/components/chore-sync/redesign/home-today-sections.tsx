@@ -56,7 +56,7 @@ function SectionHead({ id, title, label }: { id: string; title: string; label?: 
   )
 }
 
-function EmptyLine({ title, line }: { title: string; line: string }) {
+function EmptyLine({ title, line }: { title: string; line?: string }) {
   return (
     <div className={styles.empty}>
       <span aria-hidden="true" className={styles.emptyCheck}>
@@ -64,7 +64,7 @@ function EmptyLine({ title, line }: { title: string; line: string }) {
       </span>
       <div>
         <p>{title}</p>
-        <span>{line}</span>
+        {line && <span>{line}</span>}
       </div>
     </div>
   )
@@ -446,16 +446,23 @@ function HouseRowItem({
 
 export function HouseTodaySection({
   house,
+  yoursToday = false,
   onOpen,
 }: {
   house: HomeHouseToday
+  /** The viewer has chores today themselves: then only the others are free. */
+  yoursToday?: boolean
   onOpen?: (id: string, surface: CardSurface) => void
 }) {
   return (
     <section aria-labelledby="house-today-title" className={styles.section}>
       <SectionHead id="house-today-title" label={house.label} title="The house today" />
       {house.rows.length === 0 ? (
-        <EmptyLine line="The whole house gets a day off." title="Nobody has chores today." />
+        yoursToday ? (
+          <EmptyLine title="Nobody else has chores today." />
+        ) : (
+          <EmptyLine line="The whole house gets a day off." title="Nobody has chores today." />
+        )
       ) : (
         <ul className={styles.rows}>
           {house.rows.map((row) => (

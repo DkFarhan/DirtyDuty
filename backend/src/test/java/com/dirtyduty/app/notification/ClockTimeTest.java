@@ -24,4 +24,26 @@ class ClockTimeTest {
     assertThat(NotificationScheduler.dueTime(dueAt, "America/Halifax")).isEqualTo("6:00 PM");
     assertThat(QuietHoursRelease.clock(LocalTime.of(18, 0))).isEqualTo("6:00 PM");
   }
+
+  @Test
+  void aDeadlineWithoutATimeIsTheEndOfItsDayInAReminder() {
+    // Friday 23:59 in Halifax, the fallback of an open copy with no due time.
+    OffsetDateTime endOfFriday = OffsetDateTime.parse("2030-07-06T02:59:00Z");
+    OffsetDateTime sameDay = endOfFriday.minusHours(6);
+    String zone = "America/Halifax";
+
+    assertThat(NotificationScheduler.dueWords(endOfFriday, zone, "AS_NEEDED", sameDay))
+        .isEqualTo("the end of the day");
+    assertThat(
+            NotificationScheduler.dueWords(
+                endOfFriday, zone, "AFTER_COMPLETION", endOfFriday.minusDays(1)))
+        .isEqualTo("the end of Friday");
+    // A calendar chore's 11:59 PM was set by someone, and a job's own time is a real one.
+    assertThat(NotificationScheduler.dueWords(endOfFriday, zone, "CALENDAR", sameDay))
+        .isEqualTo("11:59 PM");
+    assertThat(
+            NotificationScheduler.dueWords(
+                endOfFriday.minusMinutes(70), zone, "AS_NEEDED", sameDay))
+        .isEqualTo("10:49 PM");
+  }
 }

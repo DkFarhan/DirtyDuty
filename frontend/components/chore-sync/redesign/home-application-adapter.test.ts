@@ -219,6 +219,57 @@ describe("Home application adapter", () => {
     expect(clearTitles).not.toContain(viewModel.personalWeek.title)
   })
 
+  it("counts a When needed job on your turn only when it is part of your day", () => {
+    const me = { userId, displayName: "Alex" }
+    const read = (overrides: Partial<AssignmentDTO>, now: string) => {
+      const viewModel = createHomeApplicationViewModel({
+        dashboard: {
+          weekSummary: { completedCount: 0, totalCount: 0, completionPercentage: 0 },
+          personalWeek: { assignedCount: 0, completedCount: 0 },
+          today: [],
+          thisWeek: [],
+          overdue: [],
+          householdJobs: [
+            assignment("bins", "2026-10-28", { kind: "AS_NEEDED", turn: me, ...overrides }),
+          ],
+        },
+        householdId: "household-1",
+        householdName: "The Common Room",
+        householdTimezone: "America/Halifax",
+        currentUserId: userId,
+        displayName: "Alex",
+        notificationCount: 0,
+        status: "loaded",
+        errorMessage: null,
+        refreshError: null,
+        actionError: null,
+        notificationCountError: null,
+        completingIds: new Set(),
+        pushHealth,
+        now: new Date(now),
+      })
+      const { personalWeek, yoursToday, jobsSummary } = viewModel
+      return [
+        personalWeek.dueTodayCount,
+        personalWeek.overdueCount,
+        yoursToday.label,
+        jobsSummary?.count ?? 0,
+      ]
+    }
+    const day = "2026-10-28T15:00:00Z"
+    const flag = { at: "2026-10-28T14:00:00Z", byUserId: "user-2", byDisplayName: "Ben" }
+    // Due on Thursday the 29th in Halifax: it moves over at midnight there, not at midnight UTC.
+    const thursday = { dueAt: "2026-10-30T01:00:00Z" }
+    expect(read(thursday, "2026-10-29T02:59:59Z")).toEqual([0, 0, "0 LEFT", 1])
+    expect(read(thursday, "2026-10-29T03:00:00Z")).toEqual([1, 0, "1 LEFT", 0])
+    // Asked for: today's, even though the 12 hours end tomorrow.
+    const asked = { dueAt: "2026-10-29T03:30:00Z", flag, deadlineFromFlag: true }
+    expect(read(asked, day)).toEqual([1, 0, "1 LEFT", 0])
+    expect(read({ dueAt: "2026-10-27T20:00:00Z", overdue: true }, day)).toEqual([0, 1, "1 LEFT", 0])
+    // Without a deadline it is never due before someone asks.
+    expect(read({ dueAt: null }, day)).toEqual([0, 0, "0 LEFT", 1])
+  })
+
   it("keeps unavailable dashboards empty and maps push actions without changing API state", () => {
     const viewModel = createHomeApplicationViewModel({
       dashboard: null,

@@ -457,6 +457,22 @@ class QuietHoursIntegrationTest {
         .isEqualTo("Wash the dishes due by 12:00 PM · Laundry due by 6:00 PM");
   }
 
+  @Test
+  void aWhenNeededJobsPushSaysItsTimeUnlessNoneWasSet() {
+    at(LocalDateTime.of(2030, 3, 14, 8, 0), TORONTO);
+    UUID garbage = assignment("Garbage", ana, local(2030, 3, 14, 20, 49, TORONTO));
+    UUID towels = assignment("Towels", ana, local(2030, 3, 14, 23, 59, TORONTO));
+    jdbc.update(
+        "UPDATE chore_assignments SET kind_snapshot='AS_NEEDED' WHERE id IN (?,?)",
+        garbage,
+        towels);
+
+    assertThat(
+            release.choresMessage(
+                List.of(held("CHORE_DUE_SOON", garbage), held("CHORE_DUE_SOON", towels))))
+        .isEqualTo("Garbage due by 8:49 PM · Towels is due today");
+  }
+
   private QuietHoursRelease.Held held(String type, UUID occurrence) {
     OffsetDateTime created = OffsetDateTime.now(ZoneOffset.UTC);
     return new QuietHoursRelease.Held(
