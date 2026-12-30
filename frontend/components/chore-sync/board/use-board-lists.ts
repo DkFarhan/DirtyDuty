@@ -28,12 +28,43 @@ export const LISTS_REFRESH_MS = 30_000
 /** How long an item that was added again stays highlighted. */
 const HIGHLIGHT_MS = 2400
 
+/** How long a change may stay without an answer before the server is asked whether it has it. */
+export const ANSWER_MS = 15_000
+
 export type ItemFeedback = { itemId: string | null; message: string }
 
 type Detail = { listId: string; items: BoardListItem[]; boughtToday: BoardListItem[] }
 
-const failure = (cause: unknown, fallback = "That didn't go through. Please try again.") =>
+const NOT_SAVED = "That didn't go through. Please try again."
+const failure = (cause: unknown, fallback = NOT_SAVED) =>
   cause instanceof ApiError ? cause.message : fallback
+
+/** No answer came in time. It may still be on its way, and is of no use any more. */
+class NoAnswer extends Error {}
+const answered = <T>(request: Promise<T>) => {
+  let timer = 0
+  const tooLong = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new NoAnswer(NOT_SAVED)), ANSWER_MS)
+  })
+  return Promise.race([request, tooLong]).finally(() => window.clearTimeout(timer))
+}
+
+const sameName = (one: string, other: string) =>
+  one.trim().toLocaleLowerCase() === other.trim().toLocaleLowerCase()
+
+const openItem = ({ items }: BoardListItems, itemId: string) =>
+  items.find((item) => item.id === itemId)
+
+type Change<T> = {
+  listId: string
+  send: () => Promise<T>
+  /** What its answer does to the screen. */
+  show: (answer: T) => void
+  /** The change was refused or its fate is unknown: takes back what was shown already. */
+  failed?: (cause: unknown) => void
+}
+/** Asks for a list, or for the lists, shows the answer and says whether the change is in it. */
+type Check = (signal: AbortSignal) => Promise<boolean>
 
 /** What is on screen stays the same object when the server says the same, so nothing redraws. */
 const unlessSame = <T>(current: T, next: T) =>
@@ -244,6 +275,8 @@ export function useBoardLists(
     (listId: string) => {
       if (!householdId) return
       rememberListId(householdId, listId)
+      // At once, for an answer that comes before the screen is drawn again.
+      selectedNow.current = listId
       setSelectedId(listId)
       setFeedback(null)
       setUndo(null)
@@ -282,21 +315,98 @@ export function useBoardLists(
     [detail],
   )
 
+  /**
+   * Sends a change and shows its answer. Without one in {@link ANSWER_MS} it asks the server what
+   * it has and shows that instead: null when the change is in it, an error when it isn't. An answer
+   * that comes later still is dropped; the next refresh shows what it did.
+   */
+  const save = useCallback(
+    async <T>({ listId, send, show, failed }: Change<T>, check: Check): Promise<T | null> => {
+      try {
+        return await own.during(listId, async () => {
+          try {
+            const answer = await answered(send())
+            show(answer)
+            return answer
+          } catch (cause) {
+            if (!(cause instanceof NoAnswer)) failed?.(cause)
+            throw cause
+          }
+        })
+      } catch (cause) {
+        if (!(cause instanceof NoAnswer)) throw cause
+        // Counts as loading, so no refresh asks the same meanwhile.
+        const load = startLoading()
+        let isIn: boolean
+        try {
+          isIn = await check(load.signal)
+        } catch (unknown) {
+          failed?.(unknown)
+          throw unknown
+        } finally {
+          load.stop()
+        }
+        if (isIn) return null
+        throw cause
+      }
+    },
+    [own, startLoading],
+  )
+
+  const inItems = useCallback(
+    (listId: string, isIn: (loaded: BoardListItems) => boolean): Check =>
+      async (signal) => {
+        const loaded = await own.ask(
+          listId,
+          () => true,
+          () => answered(boardListApi.items(householdId ?? "", listId, signal)),
+        )
+        if (!loaded) return false
+        // Another list may have been opened meanwhile.
+        if (selectedNow.current === listId) showItems(listId, loaded)
+        return isIn(loaded)
+      },
+    [householdId, own, showItems],
+  )
+
+  const inLists = useCallback(
+    (isIn: (loaded: BoardList[]) => boolean): Check =>
+      async (signal) => {
+        const loaded = await own.ask(
+          ALL_LISTS,
+          () => true,
+          () => answered(boardListApi.lists(householdId ?? "", signal)),
+        )
+        if (!loaded) return false
+        setLists(loaded.lists)
+        return isIn(loaded.lists)
+      },
+    [householdId, own],
+  )
+
   const run = useCallback(
-    async (itemId: string, action: () => Promise<BoardListItem | null>) => {
+    async (
+      itemId: string,
+      action: () => Promise<BoardListItem | null>,
+      isIn: (loaded: BoardListItems) => boolean,
+    ) => {
       if (!householdId || busyIds.includes(itemId)) return
       const before = find(itemId)
       setBusyIds((ids) => [...ids, itemId])
       setFeedback((current) => (current?.itemId === itemId ? null : current))
       try {
-        await own.during(before?.listId ?? selectedId ?? ALL_LISTS, async () => {
-          try {
-            place(before, await action())
-          } catch (cause) {
-            if (cause instanceof ApiError && cause.status === 404) place(before, null)
-            throw cause
-          }
-        })
+        const listId = before?.listId ?? selectedId ?? ALL_LISTS
+        await save(
+          {
+            listId,
+            send: action,
+            show: (after) => place(before, after),
+            failed: (cause) => {
+              if (cause instanceof ApiError && cause.status === 404) place(before, null)
+            },
+          },
+          inItems(listId, isIn),
+        )
         changed.current()
       } catch (cause) {
         setFeedback({ itemId, message: failure(cause) })
@@ -304,7 +414,7 @@ export function useBoardLists(
         setBusyIds((ids) => ids.filter((id) => id !== itemId))
       }
     },
-    [busyIds, find, householdId, own, place, selectedId],
+    [busyIds, find, householdId, inItems, place, save, selectedId],
   )
 
   const highlight = useCallback((itemId: string) => {
@@ -319,25 +429,31 @@ export function useBoardLists(
       if (!householdId || !selectedId) return false
       setFeedback(null)
       try {
-        const result = await own.during(selectedId, async () => {
-          const added = await boardListApi.add(householdId, selectedId, input)
-          // Someone else may have added it a moment ago: then it isn't on screen yet. Or the reader,
-          // twice in a row: then it is there since this one was sent. While the items still load,
-          // nobody knows whether the list's count has it: the load, asked again after this, says so.
-          const now = detailNow.current?.listId === selectedId ? detailNow.current : null
-          const shown = now?.items.find((item) => item.id === added.item.id)
-          if (now || !added.existing) place(shown ?? null, added.item)
-          return added
-        })
-        if (result.existing) {
-          highlight(result.item.id)
+        let found: BoardListItem | undefined
+        const result = await save(
+          {
+            listId: selectedId,
+            send: () => boardListApi.add(householdId, selectedId, input),
+            show: (added) => {
+              // Someone else may have added it a moment ago: then it isn't on screen yet. Or the
+              // reader, twice in a row: then it is there since this one was sent. While the items
+              // still load, nobody knows whether the list's count has it: the load, asked again
+              // after this, says so.
+              const now = detailNow.current?.listId === selectedId ? detailNow.current : null
+              const shown = now?.items.find((item) => item.id === added.item.id)
+              if (now || !added.existing) place(shown ?? null, added.item)
+            },
+          },
+          inItems(selectedId, (loaded) => {
+            found = loaded.items.find((item) => sameName(item.name, input.name))
+            return found !== undefined
+          }),
+        )
+        const item = result?.item ?? found!
+        if (result?.existing) {
+          highlight(item.id)
         } else {
-          setRecent((names) => [
-            result.item.name,
-            ...names.filter(
-              (name) => name.toLocaleLowerCase() !== result.item.name.toLocaleLowerCase(),
-            ),
-          ])
+          setRecent((names) => [item.name, ...names.filter((name) => !sameName(name, item.name))])
           changed.current()
         }
         return true
@@ -346,7 +462,7 @@ export function useBoardLists(
         return false
       }
     },
-    [highlight, householdId, own, place, selectedId],
+    [highlight, householdId, inItems, place, save, selectedId],
   )
 
   /** Marks it bought at once, with Undo for {@link UNDO_MS}. */
@@ -365,17 +481,16 @@ export function useBoardLists(
       undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS)
       setBusyIds((ids) => [...ids, itemId])
       try {
-        const confirmed = await own.during(before.listId, async () => {
-          try {
-            const bought = await boardListApi.buy(householdId, itemId)
-            place(optimistic, bought)
-            return bought
-          } catch (cause) {
-            place(optimistic, before)
-            throw cause
-          }
-        })
-        setUndo((current) => (current?.id === itemId ? confirmed : current))
+        const confirmed = await save(
+          {
+            listId: before.listId,
+            send: () => boardListApi.buy(householdId, itemId),
+            show: (bought) => place(optimistic, bought),
+            failed: () => place(optimistic, before),
+          },
+          inItems(before.listId, (loaded) => !loaded.items.some((item) => item.id === itemId)),
+        )
+        if (confirmed) setUndo((current) => (current?.id === itemId ? confirmed : current))
         changed.current()
       } catch (cause) {
         setUndo((current) => (current?.id === itemId ? null : current))
@@ -384,7 +499,7 @@ export function useBoardLists(
         setBusyIds((ids) => ids.filter((id) => id !== itemId))
       }
     },
-    [busyIds, find, householdId, own, place],
+    [busyIds, find, householdId, inItems, place, save],
   )
 
   const undoBuy = useCallback(async () => {
@@ -392,51 +507,79 @@ export function useBoardLists(
     if (!householdId || !item) return
     setUndo(null)
     if (undoTimer.current !== null) window.clearTimeout(undoTimer.current)
-    await run(item.id, async () => {
-      const restored = await boardListApi.unbuy(householdId, item.id)
-      // Undo of a name added again meanwhile keeps the open one and removes the bought copy.
-      if (restored.id !== item.id) place(item, null)
-      return restored
-    })
-  }, [householdId, place, run, undo])
+    await run(
+      item.id,
+      () => boardListApi.unbuy(householdId, item.id),
+      (loaded) => !loaded.boughtToday.some((bought) => bought.id === item.id),
+    )
+  }, [householdId, run, undo])
 
   const createList = useCallback(
     async (name: string) => {
       if (!householdId) return null
-      return own.during(ALL_LISTS, async () => {
-        const created = await boardListApi.create(householdId, name.trim())
-        setLists((current) => [...(current ?? []), created])
-        select(created.id)
-        return created
-      })
+      let found: BoardList | undefined
+      const created = await save(
+        {
+          listId: ALL_LISTS,
+          send: () => boardListApi.create(householdId, name.trim()),
+          show: (list) => {
+            setLists((current) => [...(current ?? []), list])
+            select(list.id)
+          },
+        },
+        inLists((loaded) => {
+          found = loaded.find((list) => sameName(list.name, name))
+          if (found) select(found.id)
+          return found !== undefined
+        }),
+      )
+      return created ?? found ?? null
     },
-    [householdId, own, select],
+    [householdId, inLists, save, select],
   )
 
   const renameList = useCallback(
     async (listId: string, name: string) => {
       if (!householdId) return
-      await own.during(listId, async () => {
-        const renamed = await boardListApi.rename(householdId, listId, name.trim())
-        setLists((current) => current?.map((list) => (list.id === listId ? renamed : list)) ?? null)
-      })
+      await save(
+        {
+          listId,
+          send: () => boardListApi.rename(householdId, listId, name.trim()),
+          show: (renamed) =>
+            setLists(
+              (current) => current?.map((list) => (list.id === listId ? renamed : list)) ?? null,
+            ),
+        },
+        inLists((loaded) => loaded.some((l) => l.id === listId && l.name === name.trim())),
+      )
     },
-    [householdId, own],
+    [householdId, inLists, save],
   )
 
   const archiveList = useCallback(
     async (listId: string) => {
       if (!householdId) return
-      await own.during(listId, async () => {
-        await boardListApi.archive(householdId, listId)
-        const remaining = (lists ?? []).filter((list) => list.id !== listId)
+      const without = (from: BoardList[]) => {
+        const remaining = from.filter((list) => list.id !== listId)
         setLists(remaining)
         const next = chooseList(remaining, null, null)
         if (next) select(next.id)
-      })
+      }
+      await save(
+        {
+          listId,
+          send: () => boardListApi.archive(householdId, listId),
+          show: () => without(lists ?? []),
+        },
+        inLists((loaded) => {
+          if (loaded.some((list) => list.id === listId)) return false
+          without(loaded)
+          return true
+        }),
+      )
       changed.current()
     },
-    [householdId, lists, own, select],
+    [householdId, inLists, lists, save, select],
   )
 
   const id = householdId ?? ""
@@ -458,17 +601,42 @@ export function useBoardLists(
     addItem,
     buy,
     undoBuy,
-    claim: (itemId: string) => run(itemId, () => boardListApi.claim(id, itemId)),
-    release: (itemId: string) => run(itemId, () => boardListApi.release(id, itemId)),
+    claim: (itemId: string) =>
+      run(
+        itemId,
+        () => boardListApi.claim(id, itemId),
+        (loaded) => openItem(loaded, itemId)?.claimedByUserId != null,
+      ),
+    release: (itemId: string) =>
+      run(
+        itemId,
+        () => boardListApi.release(id, itemId),
+        (loaded) => openItem(loaded, itemId)?.claimedByUserId == null,
+      ),
     neededToday: (itemId: string, on: boolean) =>
-      run(itemId, () => boardListApi.neededToday(id, itemId, on)),
+      run(
+        itemId,
+        () => boardListApi.neededToday(id, itemId, on),
+        (loaded) => openItem(loaded, itemId)?.neededToday === on,
+      ),
     editItem: (itemId: string, input: BoardListItemInput) =>
-      run(itemId, () => boardListApi.update(id, itemId, input)),
+      run(
+        itemId,
+        () => boardListApi.update(id, itemId, input),
+        (loaded) => {
+          const item = openItem(loaded, itemId)
+          return item?.name === input.name && item.note === input.note
+        },
+      ),
     deleteItem: (itemId: string) =>
-      run(itemId, async () => {
-        await boardListApi.remove(id, itemId)
-        return null
-      }),
+      run(
+        itemId,
+        async () => {
+          await boardListApi.remove(id, itemId)
+          return null
+        },
+        (loaded) => !openItem(loaded, itemId),
+      ),
     createList,
     renameList,
     archiveList,
