@@ -7,9 +7,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
@@ -41,6 +46,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
   private final WebPushClient webPushClient;
   private final PushSender pushSender;
   private final QuietHoursService quietHours;
+  private final GroupedReminders groupedReminders;
   private final ObjectMapper objectMapper;
   private final String publicKey;
   private final String privateKey;
@@ -63,6 +69,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
       WebPushClient webPushClient,
       PushSender pushSender,
       QuietHoursService quietHours,
+      GroupedReminders groupedReminders,
       @Value("${app.notifications.web-push.public-key:}") String publicKey,
       @Value("${app.notifications.web-push.private-key:}") String privateKey,
       @Value("${app.notifications.web-push.subject:mailto:support@dirtyduty.app}") String subject,
@@ -72,6 +79,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
     this.webPushClient = webPushClient;
     this.pushSender = pushSender;
     this.quietHours = quietHours;
+    this.groupedReminders = groupedReminders;
     this.objectMapper = new ObjectMapper();
     this.publicKey = publicKey;
     this.privateKey = privateKey;
@@ -95,8 +103,85 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
 
   @Override
   public void deliver(NotificationMessage notification, UUID eventId) {
-    if (IN_APP_ONLY_TYPES.contains(notification.type())) {
+    Claimed claimed = claim(notification);
+    if (claimed == null) {
       return;
+    }
+    UUID notificationId = claimed.notificationId();
+    String payload = serialize(notification, notificationId);
+    if (AssignmentNoticeGroups.TYPE.equals(notification.type())) {
+      // F13: chores assigned in the same transaction (a batch, or joining a busy household) are
+      // grouped into this row before it commits; the push says what the row says by then.
+      afterCommit(
+          () ->
+              sendAndRecord(
+                  claimed.recipientUserId(),
+                  List.of(claimed),
+                  claimed.subscriptions(),
+                  serialize(currentWording(notification, notificationId), notificationId)));
+      return;
+    }
+    afterCommit(
+        () ->
+            sendAndRecord(
+                claimed.recipientUserId(), List.of(claimed), claimed.subscriptions(), payload));
+  }
+
+  /**
+   * One push for all of these, which each keep a delivery and targets of their own: each is claimed
+   * as if it went alone (so one that no longer goes is not in the push), the push goes once to each
+   * device, and its result counts for every chore in it. A device that still needs only some of
+   * them (a retry) gets a push about those. If this process stops in between, the leases lapse and
+   * the next pass groups them again.
+   */
+  @Override
+  public void deliverTogether(List<Outgoing> reminders) {
+    Map<Subscription, List<Claimed>> byDevice = new LinkedHashMap<>();
+    for (Outgoing reminder : reminders) {
+      Claimed claimed = claim(reminder.message());
+      if (claimed != null) {
+        for (Subscription subscription : claimed.subscriptions()) {
+          byDevice.computeIfAbsent(subscription, key -> new ArrayList<>()).add(claimed);
+        }
+      }
+    }
+    Map<List<Claimed>, List<Subscription>> pushes = new LinkedHashMap<>();
+    byDevice.forEach(
+        (device, about) -> pushes.computeIfAbsent(about, key -> new ArrayList<>()).add(device));
+    pushes.forEach(
+        (about, devices) -> {
+          String payload = payloadFor(about);
+          afterCommit(
+              () -> sendAndRecord(about.getFirst().recipientUserId(), about, devices, payload));
+        });
+  }
+
+  private String payloadFor(List<Claimed> about) {
+    NotificationMessage first = about.getFirst().message();
+    if (about.size() == 1) {
+      return serialize(first, about.getFirst().notificationId());
+    }
+    GroupedReminders.Wording wording =
+        groupedReminders.wording(
+            first.type(),
+            first.recipientUserId(),
+            about.stream().map(claimed -> claimed.message().referenceId()).toList(),
+            quietHours.now());
+    try {
+      return objectMapper.writeValueAsString(
+          new PushPayload(wording.title(), wording.message(), "/?screen=dashboard"));
+    } catch (JsonProcessingException exception) {
+      throw new IllegalStateException("Unable to serialize a grouped reminder.", exception);
+    }
+  }
+
+  /**
+   * Checks whether this notification's push may go now, and claims the devices it still has to
+   * reach; null when it doesn't go (or not yet).
+   */
+  private Claimed claim(NotificationMessage notification) {
+    if (IN_APP_ONLY_TYPES.contains(notification.type())) {
+      return null;
     }
     jdbc.update(
         """
@@ -132,34 +217,34 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
                     : null,
             notification.deduplicationKey());
     if (deliveryState == null) {
-      return;
+      return null;
     }
     UUID notificationId = deliveryState.notificationId();
     if ("SENT".equals(deliveryState.status()) || "CANCELLED".equals(deliveryState.status())) {
-      return;
+      return null;
     }
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     if (deliveryState.scheduledAt().isAfter(now)) {
-      return;
+      return null;
     }
     if ("CANCELLED".equals(deliveryState.notificationStatus())) {
       // Cancelled in the app too (e.g. grouped into another notice): it never goes as a push.
       setDeliveryStatus(notificationId, "CANCELLED", "The notification was cancelled.", false);
-      return;
+      return null;
     }
 
     if (deliveryState.expiresAt() != null && !deliveryState.expiresAt().isAfter(now)) {
       setDeliveryStatus(notificationId, "CANCELLED", "Reminder window expired.", false);
-      return;
+      return null;
     }
     if (!deliveryState.targetTrackingEnabled()) {
       setDeliveryStatus(
           notificationId, "CANCELLED", "Legacy notification is not eligible for push.", false);
-      return;
+      return null;
     }
     if (!isConfigured()) {
       setDeliveryStatus(notificationId, "CANCELLED", "Web Push is not configured.", false);
-      return;
+      return null;
     }
     Boolean enabled =
         jdbc.queryForObject(
@@ -170,7 +255,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
             deliveryState.recipientUserId());
     if (!Boolean.TRUE.equals(enabled)) {
       setDeliveryStatus(notificationId, "CANCELLED", "Push notifications are disabled.", false);
-      return;
+      return null;
     }
     // Quiet hours hold the push (every type, here once) until the end of the recipient's window;
     // the in-app row is already there. The morning release then cleans up, collapses and groups
@@ -186,7 +271,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
           holdUntil,
           holdUntil,
           notificationId);
-      return;
+      return null;
     }
     if (deliveryState.targetsSnapshottedAt() == null) {
       jdbc.update(
@@ -236,14 +321,14 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
             notificationId);
     if (deliveryState.targetsSnapshottedAt() == null && subscriptions.isEmpty()) {
       setDeliveryStatus(notificationId, "CANCELLED", "No active push subscriptions.", false);
-      return;
+      return null;
     }
     if (!cooldownService.isAvailable(notification, now, notification.deduplicationKey())) {
-      return;
+      return null;
     }
     if (subscriptions.isEmpty()) {
       updateAggregateDeliveryStatus(notificationId, false);
-      return;
+      return null;
     }
     // Claim the targets (and the delivery) for a short lease, so no other run or request picks
     // them while the push is on its way; the lease ends when the results are recorded, or lapses
@@ -264,23 +349,8 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
             """,
         SEND_LEASE,
         notificationId);
-    String payload = serialize(notification, notificationId);
-    if (AssignmentNoticeGroups.TYPE.equals(notification.type())) {
-      // F13: chores assigned in the same transaction (a batch, or joining a busy household) are
-      // grouped into this row before it commits; the push says what the row says by then.
-      NotificationMessage assigned = notification;
-      afterCommit(
-          () ->
-              sendAndRecord(
-                  deliveryState.recipientUserId(),
-                  notificationId,
-                  subscriptions,
-                  serialize(currentWording(assigned, notificationId), notificationId)));
-      return;
-    }
-    afterCommit(
-        () ->
-            sendAndRecord(deliveryState.recipientUserId(), notificationId, subscriptions, payload));
+    return new Claimed(
+        notification, notificationId, deliveryState.recipientUserId(), subscriptions);
   }
 
   /**
@@ -289,28 +359,47 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
    * notification job's pass, once they are all back).
    */
   private void sendAndRecord(
-      UUID recipientUserId, UUID notificationId, List<Subscription> subscriptions, String payload) {
+      UUID recipientUserId, List<Claimed> about, List<Subscription> subscriptions, String payload) {
+    OffsetDateTime notAfter =
+        about.stream()
+            .map(Claimed::message)
+            .filter(message -> "CHORE_DUE_SOON".equals(message.type()))
+            .map(NotificationMessage::expiresAt)
+            .filter(java.util.Objects::nonNull)
+            .min(Comparator.naturalOrder())
+            .orElse(null);
     pushSender.send(
         recipientUserId,
-        sends(subscriptions, payload),
-        results -> recordResults(notificationId, results));
+        sends(subscriptions, payload, notAfter),
+        // One at a time, as everything else that takes these rows does.
+        results -> about.forEach(claimed -> recordResults(claimed.notificationId(), results)));
   }
 
-  private List<PushSender.Send> sends(List<Subscription> subscriptions, String payload) {
+  /** {@code notAfter}: a "due soon" is never sent, nor kept for a phone, past its deadline. */
+  private List<PushSender.Send> sends(
+      List<Subscription> subscriptions, String payload, OffsetDateTime notAfter) {
     return subscriptions.stream()
         .map(
             subscription ->
                 new PushSender.Send(
                     subscription.id(),
                     PushEndpointPolicy.serviceOf(subscription.endpoint()),
-                    () -> attempt(subscription, payload)))
+                    () -> attempt(subscription, payload, notAfter)))
         .toList();
   }
 
   /** One send, and how it went. It may run beside others: no database here. */
-  private PushResult attempt(Subscription subscription, String payload) {
+  private PushResult attempt(Subscription subscription, String payload, OffsetDateTime notAfter) {
+    long left =
+        notAfter == null
+            ? Long.MAX_VALUE
+            : Duration.between(OffsetDateTime.now(ZoneOffset.UTC), notAfter).toSeconds();
+    if (left <= 0) {
+      // Too late while it waited: back unsent, and the next pass drops it.
+      return PushResult.released(subscription.id());
+    }
     try {
-      int status = send(subscription, payload);
+      int status = send(subscription, payload, left);
       if (status >= 200 && status < 300) {
         OpsSignals.shared().count(OpsSignals.Event.PUSH_SENT);
         return PushResult.sent(subscription.id());
@@ -383,12 +472,23 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
         });
   }
 
-  private int send(Subscription subscription, String payload)
+  private int send(Subscription subscription, String payload, long secondsLeft)
       throws IOException,
           GeneralSecurityException,
           JoseException,
           ExecutionException,
           InterruptedException {
+    if (secondsLeft < DefaultWebPushClient.KEEP_FOR_SECONDS) {
+      return webPushClient.sendWithin(
+          (int) secondsLeft,
+          publicKey,
+          privateKey,
+          subject,
+          subscription.endpoint(),
+          subscription.publicKey(),
+          subscription.authSecret(),
+          payload.getBytes(StandardCharsets.UTF_8));
+    }
     return webPushClient.send(
         publicKey,
         privateKey,
@@ -466,7 +566,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
         () ->
             pushSender.send(
                 recipientUserId,
-                sends(subscriptions, payload),
+                sends(subscriptions, payload, null),
                 results -> recordDigestResults(digestId, sendAt, results)));
   }
 
@@ -769,6 +869,13 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
                 : message,
         notificationId);
   }
+
+  /** A notification whose push goes now, and the devices it still has to reach. */
+  private record Claimed(
+      NotificationMessage message,
+      UUID notificationId,
+      UUID recipientUserId,
+      List<Subscription> subscriptions) {}
 
   private record NotificationDeliveryState(
       UUID notificationId,

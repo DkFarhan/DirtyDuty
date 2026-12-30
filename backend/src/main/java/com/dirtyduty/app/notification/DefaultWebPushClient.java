@@ -27,6 +27,9 @@ public class DefaultWebPushClient implements WebPushClient {
   /** The whole send, connecting included: a push service that hangs is a failed try, not a wait. */
   private static final Duration ANSWER_WITHIN = Duration.ofSeconds(15);
 
+  /** How long the push service keeps a push for a phone that is off: just under an hour. */
+  static final int KEEP_FOR_SECONDS = 3540;
+
   /**
    * One for all pushes, so those to the same service share connections. The library only writes the
    * request: its own sending starts a new client, with threads and a TLS handshake of its own, for
@@ -57,6 +60,32 @@ public class DefaultWebPushClient implements WebPushClient {
           JoseException,
           ExecutionException,
           InterruptedException {
+    return sendWithin(
+        KEEP_FOR_SECONDS,
+        publicKey,
+        privateKey,
+        subject,
+        endpoint,
+        subscriptionPublicKey,
+        authSecret,
+        payload);
+  }
+
+  @Override
+  public int sendWithin(
+      int seconds,
+      String publicKey,
+      String privateKey,
+      String subject,
+      String endpoint,
+      String subscriptionPublicKey,
+      String authSecret,
+      byte[] payload)
+      throws IOException,
+          GeneralSecurityException,
+          JoseException,
+          ExecutionException,
+          InterruptedException {
     // The URL rules again at send time (a row saved before they existed). No DNS lookup here: a
     // resolver hiccup must not look like a dead subscription, and the HTTP client resolves the
     // host itself anyway. 410 Gone makes the caller deactivate the subscription.
@@ -71,7 +100,7 @@ public class DefaultWebPushClient implements WebPushClient {
     }
     HttpPost post =
         pushService.preparePost(
-            new Notification(endpoint, subscriptionPublicKey, authSecret, payload, 3600),
+            new Notification(endpoint, subscriptionPublicKey, authSecret, payload, seconds),
             Encoding.AES128GCM);
     CompletableFuture<HttpResponse<Void>> answer =
         http.sendAsync(requestOf(post), HttpResponse.BodyHandlers.discarding());

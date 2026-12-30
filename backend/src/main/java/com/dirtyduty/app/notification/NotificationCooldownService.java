@@ -4,6 +4,10 @@ import java.time.OffsetDateTime;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+/**
+ * Limits how often one person hears the same kind of reminder about the same chore. Another chore's
+ * reminder is never held back: those that come together go out as one push.
+ */
 @Service
 public class NotificationCooldownService {
   private final JdbcTemplate jdbc;
@@ -42,13 +46,17 @@ public class NotificationCooldownService {
         """
                 SELECT COUNT(DISTINCT n.id) FROM notifications n
                 WHERE n.recipient_user_id=? AND n.type=?
+                  AND n.reference_id IS NOT DISTINCT FROM CAST(? AS uuid)
                   AND EXISTS (
                       SELECT 1 FROM notification_deliveries d
                       WHERE d.notification_id=n.id AND d.status='SENT' AND d.sent_at>=?
                   )
                 """;
     Object[] arguments = {
-      notification.recipientUserId(), notification.type(), now.minusMinutes(policy.windowMinutes())
+      notification.recipientUserId(),
+      notification.type(),
+      notification.referenceId(),
+      now.minusMinutes(policy.windowMinutes())
     };
     if (excludeDeduplicationKey != null) {
       query += " AND n.deduplication_key<>?";
@@ -56,6 +64,7 @@ public class NotificationCooldownService {
           new Object[] {
             notification.recipientUserId(),
             notification.type(),
+            notification.referenceId(),
             now.minusMinutes(policy.windowMinutes()),
             excludeDeduplicationKey
           };

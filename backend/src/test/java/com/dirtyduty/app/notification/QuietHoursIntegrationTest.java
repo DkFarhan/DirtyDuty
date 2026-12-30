@@ -644,6 +644,38 @@ class QuietHoursIntegrationTest {
     assertThat(sendAt(digests.getFirst())).isEqualTo(local(2030, 3, 14, 8, 0, TORONTO));
   }
 
+  /** Two reminders of the same kind are one push after quiet hours too. */
+  @Test
+  void twoHeldRemindersOfTheSameKindGoAsOnePush() {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    publish("CHORE_OVERDUE", "CHORE_ASSIGNMENT", assignment("Bins", ana, null), ana);
+    publish("CHORE_OVERDUE", "CHORE_ASSIGNMENT", assignment("Dishes", ana, null), ana);
+
+    morning();
+    assertThat(pushesSent()).isEqualTo(1);
+    assertThat(lastPushPayload()).contains("Chores overdue", "Bins and dishes are ");
+  }
+
+  @Test
+  void theGroupedPushAfterQuietHoursEndsInThePersonsStyle() {
+    jdbc.update(
+        "UPDATE notification_preferences SET notification_style_override='FUNNY' WHERE user_id=?",
+        ana);
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    publish("CHORE_OVERDUE", "CHORE_ASSIGNMENT", assignment("Take out organic", ana, null), ana);
+    publish("CHORE_DUE_NOW", "CHORE_ASSIGNMENT", assignment("Dishes", ana, null), ana);
+    publish("CHORE_ASSIGNED", "CHORE_ASSIGNMENT", assignment("Vacuum", ana, null), ana);
+
+    morning();
+    assertThat(
+            GroupedReminderTexts.afterQuietHours("FUNNY").stream()
+                .map(line -> "Take out organic is overdue, and 2 more today. " + line))
+        .hasSize(8)
+        .contains((String) digests(ana).getFirst().get("message"));
+  }
+
   @Test
   void aGroupedPushCountsForTheFailureRateLikeAnyOther() throws Exception {
     long sent = OpsSignalReadings.lastHour(OpsSignals.Event.PUSH_SENT);

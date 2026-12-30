@@ -65,18 +65,21 @@ public class QuietHoursRelease {
   private final WebPushNotificationProvider webPush;
   private final AwayPeriods awayPeriods;
   private final ProgressPushService progressPushes;
+  private final NotificationTemplateResolver templates;
 
   public QuietHoursRelease(
       JdbcTemplate jdbc,
       QuietHoursService quietHours,
       WebPushNotificationProvider webPush,
       AwayPeriods awayPeriods,
-      ProgressPushService progressPushes) {
+      ProgressPushService progressPushes,
+      NotificationTemplateResolver templates) {
     this.jdbc = jdbc;
     this.quietHours = quietHours;
     this.webPush = webPush;
     this.awayPeriods = awayPeriods;
     this.progressPushes = progressPushes;
+    this.templates = templates;
   }
 
   /** Releases the pushes held for these people whose window has ended (or who turned it off). */
@@ -162,6 +165,15 @@ public class QuietHoursRelease {
     if (remaining.isEmpty()) {
       return;
     }
+    if (remaining.size() == 2 && reminderKind(remaining.getFirst().item(), now) != null) {
+      Held first = remaining.getFirst().item();
+      Held second = remaining.get(1).item();
+      if (reminderKind(first, now).equals(reminderKind(second, now))) {
+        // Two reminders of the same kind are one push, as at any other time.
+        webPush.deliverTogether(List.of(readyNow(first, now), readyNow(second, now)));
+        return;
+      }
+    }
     if (remaining.size() == 2) {
       // The second goes later as itself through the retry path, which reads the row: word it now.
       reword(remaining.get(1).item(), now);
@@ -192,7 +204,8 @@ public class QuietHoursRelease {
           recipient,
           "CHORES",
           "Your chores",
-          choresMessage(chores),
+          GroupedReminderTexts.afterQuietHours(
+              templates.style(recipient, household(chores.getFirst())), choresMessage(chores)),
           "/?screen=my-chores",
           windowEnd,
           next);
@@ -518,6 +531,37 @@ public class QuietHoursRelease {
    * ({@link #currentWording}).
    */
   private void sendNow(Held item, OffsetDateTime now) {
+    NotificationDeliveryProvider.Outgoing outgoing = readyNow(item, now);
+    webPush.deliver(outgoing.message(), outgoing.eventId());
+  }
+
+  /** What kind of chore reminder it is by now ("due soon" may be overdue), or null. */
+  private String reminderKind(Held item, OffsetDateTime now) {
+    if (!"CHORE_ASSIGNMENT".equals(item.referenceType())
+        || !Set.of("CHORE_DUE_SOON", "CHORE_DUE_NOW", "CHORE_OVERDUE").contains(item.type())) {
+      return null;
+    }
+    return currentWording(item, now) == null ? item.type() : "CHORE_OVERDUE";
+  }
+
+  private UUID household(Held item) {
+    return jdbc
+        .queryForList(
+            """
+                SELECT household_id FROM chore_assignments WHERE id=?
+                UNION ALL SELECT household_id FROM chore_schedules WHERE id=?
+                """,
+            UUID.class,
+            item.referenceId(),
+            item.referenceId())
+        .stream()
+        .findFirst()
+        .orElse(null);
+  }
+
+  /** No longer held, its row worded as things are now, and its kind too. */
+  private NotificationDeliveryProvider.Outgoing readyNow(Held item, OffsetDateTime now) {
+    String kind = reminderKind(item, now);
     // Stored on the row, so a retry of this push (which reads the row) says the same.
     reword(item, now);
     jdbc.update(
@@ -527,29 +571,28 @@ public class QuietHoursRelease {
             WHERE notification_id=? AND channel='WEB_PUSH'
             """,
         item.id());
-    jdbc.query(
-            """
+    return jdbc.queryForObject(
+        """
                 SELECT recipient_user_id, type, category, priority, title, message, reference_type,
                        reference_id, scheduled_at, expires_at, deduplication_key, event_id
                 FROM notifications WHERE id=?
                 """,
-            (rs, row) ->
-                Map.entry(
-                    new NotificationMessage(
-                        rs.getObject("recipient_user_id", UUID.class),
-                        rs.getString("type"),
-                        rs.getString("category"),
-                        rs.getString("priority"),
-                        rs.getString("title"),
-                        rs.getString("message"),
-                        rs.getString("reference_type"),
-                        rs.getObject("reference_id", UUID.class),
-                        rs.getObject("scheduled_at", OffsetDateTime.class),
-                        rs.getObject("expires_at", OffsetDateTime.class),
-                        rs.getString("deduplication_key")),
-                    java.util.Optional.ofNullable(rs.getObject("event_id", UUID.class))),
-            item.id())
-        .forEach(entry -> webPush.deliver(entry.getKey(), entry.getValue().orElse(null)));
+        (rs, row) ->
+            new NotificationDeliveryProvider.Outgoing(
+                new NotificationMessage(
+                    rs.getObject("recipient_user_id", UUID.class),
+                    kind == null ? rs.getString("type") : kind,
+                    rs.getString("category"),
+                    rs.getString("priority"),
+                    rs.getString("title"),
+                    rs.getString("message"),
+                    rs.getString("reference_type"),
+                    rs.getObject("reference_id", UUID.class),
+                    rs.getObject("scheduled_at", OffsetDateTime.class),
+                    rs.getObject("expires_at", OffsetDateTime.class),
+                    rs.getString("deduplication_key")),
+                rs.getObject("event_id", UUID.class)),
+        item.id());
   }
 
   /** Push-only wording for a held chore reminder, from the chore's state at release. */
@@ -722,7 +765,7 @@ public class QuietHoursRelease {
 
   private ChoreLine choreLine(Held item, OffsetDateTime now) {
     Map<String, Object> chore = item.referenceId() == null ? Map.of() : chore(item);
-    String title =
+    String name =
         !chore.isEmpty()
             ? (String) chore.get("title_snapshot")
             : "CHORE_SCHEDULE".equals(item.referenceType()) && item.referenceId() != null
@@ -738,6 +781,8 @@ public class QuietHoursRelease {
                     .findFirst()
                     .orElse(item.title())
                 : item.title();
+    // Shortened, so what's said about it and the number after it always fit on a lock screen.
+    String title = name == null ? "" : GroupedReminders.shorten(name, 32);
     OffsetDateTime dueAt = chore.get("due_at") == null ? null : instant(chore.get("due_at"));
     // Worded from the chore as it is now: a reminder held overnight may be past its deadline.
     String type = item.type();

@@ -241,7 +241,7 @@ class NotificationSchedulerLockingIntegrationTest {
   }
 
   @Test
-  void remindersFromTwoHomesInOneRunAreStillOnePushAnHour() throws Exception {
+  void remindersFromTwoHomesInOneRunAreOnePush() throws Exception {
     Fixture home = createHousehold("two-homes-a");
     Fixture other = createHousehold("two-homes-b");
     String endpoint = "https://push.example.test/two-homes-" + UUID.randomUUID();
@@ -261,17 +261,26 @@ class NotificationSchedulerLockingIntegrationTest {
         other.householdId(),
         home.ownerId());
     for (Fixture where : List.of(home, other)) {
+      UUID turn =
+          onlyOccurrence(createOneTimeChore(where, LocalDate.now(ZoneOffset.UTC).plusDays(5)));
+      jdbc.update(
+          "INSERT INTO chore_assignment_assignees (assignment_id, household_id, user_id)"
+              + " VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+          turn,
+          where.householdId(),
+          home.ownerId());
       jdbc.update(
           """
               INSERT INTO notifications
                   (id, recipient_user_id, type, category, title, message, status, reference_type,
                    reference_id, scheduled_at, expires_at, deduplication_key)
               VALUES (?, ?, 'CHORE_DUE_NOW', 'CHORE_REMINDER', 'Title', 'Body', 'PENDING',
-                      'HOUSEHOLD', ?, NOW() - INTERVAL '1 minute', NOW() + INTERVAL '1 hour', ?)
+                      'CHORE_ASSIGNMENT', ?, NOW() - INTERVAL '1 minute',
+                      NOW() + INTERVAL '1 hour', ?)
               """,
           UUID.randomUUID(),
           home.ownerId(),
-          where.householdId(),
+          turn,
           "two-homes-" + where.householdId());
     }
     // Still on its way when the run gets to the other home.
@@ -289,10 +298,11 @@ class NotificationSchedulerLockingIntegrationTest {
         .send(any(), any(), any(), eq(endpoint), any(), any(), any());
     assertThat(
             jdbc.queryForList(
-                "SELECT status FROM notifications WHERE recipient_user_id=?",
+                "SELECT status FROM notifications WHERE recipient_user_id=? AND type='CHORE_DUE_NOW'"
+                    + " AND scheduled_at<NOW()",
                 String.class,
                 home.ownerId()))
-        .containsExactlyInAnyOrder("SENT", "PENDING");
+        .containsExactly("SENT", "SENT");
   }
 
   @Test
