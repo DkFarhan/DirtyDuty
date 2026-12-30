@@ -255,7 +255,7 @@ export function useBoardLists(
   const place = useCallback((before: BoardListItem | null, after: BoardListItem | null) => {
     const id = after?.id ?? before?.id
     const listId = after?.listId ?? before?.listId
-    setDetail((current) => {
+    const placed = (current: Detail | null) => {
       // Another list may have been opened while this one's change was on its way.
       if (!current || current.listId !== listId) return current
       const open = current.items.filter((item) => item.id !== id && item.id !== before?.id)
@@ -263,7 +263,10 @@ export function useBoardLists(
       if (after && !after.boughtAt) open.push(after)
       if (after?.boughtAt) bought.unshift(after)
       return { ...current, items: sortOpenItems(open), boughtToday: bought }
-    })
+    }
+    // At once, for an answer that comes before the screen is drawn again.
+    detailNow.current = placed(detailNow.current)
+    setDetail(placed)
     setLists(
       (current) =>
         current?.map((list) => (list.id === listId ? withItemCounts(list, before, after) : list)) ??
