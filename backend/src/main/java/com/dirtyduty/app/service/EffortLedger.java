@@ -113,13 +113,15 @@ public class EffortLedger {
             WHERE a.household_id=? AND a.status='PENDING' AND a.scheduled_for>=?
             """,
         rs -> {
-          List<UUID> usual = nobodyAway ? AwayPlan.parse(rs.getString("away_plan")).usual() : null;
+          List<UUID> users = uuids(rs.getArray("users"));
           pending.put(
               rs.getObject("id", UUID.class),
               new PendingWork(
                   rs.getObject("scheduled_for", LocalDate.class),
                   rs.getInt("difficulty_snapshot"),
-                  usual != null ? usual : uuids(rs.getArray("users"))));
+                  nobodyAway
+                      ? AwayPlan.parse(rs.getString("away_plan")).peopleWithNobodyAway(users)
+                      : users));
         },
         householdId,
         today);
@@ -150,14 +152,16 @@ public class EffortLedger {
             WHERE a.id IN (SELECT w.assignment_id FROM chore_completions w
                            WHERE w.household_id=? AND w.completed_at>=? AND w.completed_at<=?)
               AND a.status='COMPLETED' AND last.completed_at>=? AND last.completed_at<=?
-              AND a.metadata->'awayPlan'->'usual' IS NOT NULL
+              AND jsonb_array_length(a.metadata->'awayPlan'->'before')>0
             """,
         rs -> {
           int effort = rs.getInt("effort_points");
-          for (UUID person : uuids(rs.getArray("users"))) {
+          List<UUID> users = uuids(rs.getArray("users"));
+          for (UUID person : users) {
             completed.merge(person, -effort, Integer::sum);
           }
-          for (UUID person : AwayPlan.parse(rs.getString("away_plan")).usual()) {
+          for (UUID person :
+              AwayPlan.parse(rs.getString("away_plan")).peopleWithNobodyAway(users)) {
             completed.merge(person, effort, Integer::sum);
           }
         },

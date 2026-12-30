@@ -866,14 +866,37 @@ public class CalendarService {
       if (!away.contains(owner)) {
         return List.of(owner);
       }
-      int start = pool.indexOf(owner);
-      for (int step = 1; step < pool.size(); step++) {
-        UUID candidate = pool.get(Math.floorMod(start + step, pool.size()));
-        if (!away.contains(candidate)) {
-          return List.of(candidate);
+      LocalDate start = RotationConfig.periodStart(anchor, weeks, day);
+      LocalDate next = start.plusWeeks(weeks);
+      Map<UUID, Integer> standing = new HashMap<>(standing(next, start));
+      if (!OccurrenceService.isAwayThroughout(owner, start, next, periods)) {
+        standing.merge(owner, 1, Integer::sum);
+      }
+      Set<UUID> before = new HashSet<>();
+      Turn covering = null;
+      for (Turn turn : turns) {
+        if (!turn.calendar() || turn.overridden() || !turn.plannedFor().isBefore(day)) {
+          continue;
+        }
+        if (!turn.plannedFor().isBefore(start)) {
+          if (owner.equals(turn.awayFrom())
+              && (covering == null || turn.plannedFor().isAfter(covering.plannedFor()))) {
+            covering = turn;
+          }
+        } else if (!turn.plannedFor().isBefore(start.minusWeeks(weeks))) {
+          before.addAll(turn.assignees());
         }
       }
-      return List.of();
+      return OccurrenceService.weekCover(
+          pool,
+          owner,
+          away,
+          day,
+          next,
+          periods,
+          covering == null ? null : covering.assignedTo(),
+          before,
+          byStanding(next, pool, standing));
     }
 
     private UUID weekOwner(LocalDate day, List<UUID> pool) {
@@ -896,7 +919,11 @@ public class CalendarService {
           return holder;
         }
       }
-      Map<UUID, Integer> standing = standing(start);
+      return byStanding(day, pool, standing(start));
+    }
+
+    /** Whose the period holding {@code day} is when nobody has a day of it yet. */
+    private UUID byStanding(LocalDate day, List<UUID> pool, Map<UUID, Integer> standing) {
       List<Integer> counts = pool.stream().map(userId -> standing.getOrDefault(userId, 0)).toList();
       int index = (int) RotationConfig.periodIndex(anchor, weeks, day);
       return OccurrenceService.rotate(pool, 1, index, counts, Map.of()).getFirst();
@@ -904,6 +931,11 @@ public class CalendarService {
 
     /** Turns before {@code day}, plus offsets, plus level-on-return credits not stored yet. */
     private Map<UUID, Integer> standing(LocalDate day) {
+      return standing(day, null);
+    }
+
+    /** As above, leaving out the period that starts on {@code without} (null: none). */
+    private Map<UUID, Integer> standing(LocalDate day, LocalDate without) {
       Map<UUID, Integer> credits = new HashMap<>();
       for (AwayPeriods.Period period : periods) {
         if (period.levelled()
@@ -911,16 +943,17 @@ public class CalendarService {
             || period.returnsOn().isAfter(day)) {
           continue;
         }
-        Map<UUID, Integer> atReturn = plus(turnCounts(period.returnsOn()), offsets, credits);
+        Map<UUID, Integer> atReturn =
+            plus(turnCounts(period.returnsOn(), without), offsets, credits);
         credits.merge(
             period.userId(),
             OccurrenceService.levelCredit(period, periods, participants, atReturn),
             Integer::sum);
       }
-      return plus(turnCounts(day), offsets, credits);
+      return plus(turnCounts(day, without), offsets, credits);
     }
 
-    private Map<UUID, Integer> turnCounts(LocalDate day) {
+    private Map<UUID, Integer> turnCounts(LocalDate day, LocalDate without) {
       Map<UUID, Integer> counts = new HashMap<>();
       if (weeks == null) {
         for (Turn turn : turns) {
@@ -939,6 +972,9 @@ public class CalendarService {
       for (Turn turn : turns) {
         if (turn.calendar()
             && turn.plannedFor().isBefore(day)
+            && (without == null
+                || turn.plannedFor().isBefore(without)
+                || !turn.plannedFor().isBefore(without.plusWeeks(weeks)))
             && turn.awayFrom() == null
             && !turn.overridden()
             && turn.assignedTo() != null) {

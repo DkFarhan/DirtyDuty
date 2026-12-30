@@ -330,6 +330,43 @@ class BackEarlyIntegrationTest {
     assertSame(chore, before, today.plusDays(3), today.plusDays(30));
   }
 
+  /** Whoever covers a period hasn't the one before or after it, while somebody else is free. */
+  @Test
+  void aCoveredPeriodDoesntMakeTwoInARow() {
+    UUID chore = weekByWeek("Bathroom", ana, ben, cy, owner);
+    Map<LocalDate, List<UUID>> before = plan(chore);
+    LocalDate second = today.minusDays(2).plusWeeks(1);
+    UUID holder = before.get(second).getFirst();
+    UUID previous = before.get(second.minusDays(1)).getFirst();
+    UUID next = before.get(second.plusWeeks(1)).getFirst();
+    away(holder, second, second.plusDays(6));
+    List<UUID> cover = plan(chore).get(second);
+    assertThat(cover).doesNotContain(holder, previous, next).hasSize(1);
+    for (int day = 0; day < 7; day++) {
+      assertThat(plan(chore).get(second.plusDays(day))).isEqualTo(cover);
+    }
+    occurrenceService.generateHousehold(householdId);
+    assertThat(plan(chore).get(second)).isEqualTo(cover);
+
+    // The only one who has neither is away in the middle of it: the others share those days.
+    awayModeService.deleteUpcoming(householdId, holder, auth(holder));
+    away(cover.getFirst(), second.plusDays(3), second.plusDays(4));
+    away(holder, second, second.plusDays(6));
+    Map<LocalDate, List<UUID>> plan = plan(chore);
+    assertThat(plan.get(second)).isEqualTo(cover);
+    assertThat(plan.get(second.plusDays(3))).doesNotContain(holder, cover.getFirst()).hasSize(1);
+    assertThat(plan.get(second.plusDays(4))).isEqualTo(plan.get(second.plusDays(3)));
+  }
+
+  @Test
+  void withNobodyElseFreeTheSamePersonCoversThePeriod() {
+    UUID chore = weekByWeek("Bathroom", ana, ben);
+    LocalDate second = today.minusDays(2).plusWeeks(1);
+    UUID holder = plan(chore).get(second).getFirst();
+    away(holder, second, second.plusDays(6));
+    assertThat(plan(chore).get(second)).containsExactly(holder.equals(ana) ? ben : ana);
+  }
+
   @Test
   void whatSomeoneChangedByHandOrStartedStays() {
     UUID daily = chore("Dishes", "FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, 1, ana, ben, cy);

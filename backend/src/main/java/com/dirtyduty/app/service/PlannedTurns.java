@@ -349,6 +349,38 @@ class PlannedTurns {
       return counts;
     }
 
+    /** These turns without those in {@code [from, until)}. */
+    History without(LocalDate from, LocalDate until) {
+      return new History(
+          entries.stream()
+              .filter(
+                  entry -> entry.plannedFor().isBefore(from) || !entry.plannedFor().isBefore(until))
+              .toList());
+    }
+
+    /** Who has the days in {@code [from, until)}, but for those given away by hand. */
+    Set<UUID> doers(LocalDate from, LocalDate until) {
+      Set<UUID> doers = new HashSet<>();
+      days(from, until).forEach(entry -> doers.addAll(entry.people()));
+      return doers;
+    }
+
+    /** Who last covered for {@code owner} in {@code [from, until)}, or null. */
+    UUID coverer(UUID owner, LocalDate from, LocalDate until) {
+      return days(from, until)
+          .filter(entry -> owner.equals(entry.awayFrom()))
+          .map(Entry::assignedTo)
+          .reduce((first, second) -> second)
+          .orElse(null);
+    }
+
+    private java.util.stream.Stream<Entry> days(LocalDate from, LocalDate until) {
+      return entries.stream()
+          .filter(entry -> entry.calendar() && !entry.reassigned())
+          .filter(
+              entry -> !entry.plannedFor().isBefore(from) && entry.plannedFor().isBefore(until));
+    }
+
     /** Whose the last day in {@code [from, until)} not given away by hand is, or null. */
     UUID lastOwner(LocalDate from, LocalDate until) {
       List<UUID> owners = owners(from, until);
@@ -356,11 +388,7 @@ class PlannedTurns {
     }
 
     private List<UUID> owners(LocalDate from, LocalDate until) {
-      return entries.stream()
-          .filter(entry -> entry.calendar() && !entry.reassigned() && entry.owner() != null)
-          .filter(entry -> !entry.plannedFor().isBefore(from) && entry.plannedFor().isBefore(until))
-          .map(Entry::owner)
-          .toList();
+      return days(from, until).map(Entry::owner).filter(Objects::nonNull).toList();
     }
   }
 

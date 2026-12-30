@@ -319,9 +319,8 @@ class AwayModeIntegrationTest {
   void onlyTheAwayMembersOwnTurnsAreCovered() {
     UUID turns = calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana, ben, cy), 1);
     UUID balanced = calendar("Pans", AssignmentStrategy.BALANCED, null, List.of(ana, ben, cy), 1);
-    UUID random = calendar("Lawn", AssignmentStrategy.RANDOM, null, List.of(ana, ben, cy), 1);
     Map<UUID, Map<LocalDate, List<UUID>>> before =
-        List.of(turns, balanced, random).stream()
+        List.of(turns, balanced).stream()
             .collect(java.util.stream.Collectors.toMap(chore -> chore, this::plan));
     away(ana, ana, today, today.plusDays(50));
 
@@ -342,7 +341,6 @@ class AwayModeIntegrationTest {
       assertThat(column(occurrence, "away_from_user_id", UUID.class))
           .as("day %d", day)
           .isEqualTo(hers ? ana : null);
-      assertThat(column(occurrenceOn(random, date), "away_from_user_id", UUID.class)).isNull();
     }
     long balancedCovers =
         coveredTurns(balanced).keySet().stream()
@@ -353,6 +351,19 @@ class AwayModeIntegrationTest {
     Map<LocalDate, List<UUID>> planned = plan(turns);
     occurrenceService.generateHousehold(householdId);
     assertThat(plan(turns)).isEqualTo(planned);
+  }
+
+  /** A draw made while Ana is away was never hers. */
+  @Test
+  void aRandomTurnIsACoverOnlyWhenItWasDrawnBefore() {
+    UUID random = calendar("Lawn", AssignmentStrategy.RANDOM, null, List.of(ana, ben, cy), 1);
+    Map<LocalDate, List<UUID>> hers = plan(random);
+    hers.values().removeIf(people -> !people.contains(ana));
+    away(ana, ana, today, today.plusDays(50));
+    assertThat(coveredTurns(random).keySet()).isEqualTo(hers.keySet());
+    useClocks(now.plusDays(10));
+    occurrenceService.generateHousehold(householdId);
+    assertThat(coveredTurns(random).keySet()).allMatch(day -> hers.containsKey(day));
   }
 
   @Test

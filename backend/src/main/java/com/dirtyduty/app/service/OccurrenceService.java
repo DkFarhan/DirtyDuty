@@ -1110,7 +1110,7 @@ public class OccurrenceService {
           occurrenceId,
           day,
           schedule.getChore().getDifficulty(),
-          plan.usual() != null ? plan.usual() : turn.people());
+          plan.peopleWithNobodyAway(turn.people()));
     }
     UUID slot = turn.awayFrom();
     UUID label =
@@ -6542,9 +6542,9 @@ public class OccurrenceService {
   }
 
   /**
-   * Week by week on {@code date}: the period's owner, unless they are away that day, when the next
-   * person in rotation order who isn't away covers it (the owner keeps the rest of the period).
-   * Nobody, when everyone is away.
+   * Week by week on {@code date}: the period's owner, unless they are away that day, when {@link
+   * #weekCover} says who covers it (the owner keeps the rest of the period). Nobody, when everyone
+   * is away.
    */
   private List<UUID> weekByWeekPick(
       ChoreSchedule schedule, LocalDate date, List<UUID> pool, Set<UUID> away) {
@@ -6555,14 +6555,71 @@ public class OccurrenceService {
     if (!away.contains(owner)) {
       return List.of(owner);
     }
-    int start = pool.indexOf(owner);
-    for (int step = 1; step < pool.size(); step++) {
-      UUID candidate = pool.get(Math.floorMod(start + step, pool.size()));
-      if (!away.contains(candidate)) {
-        return List.of(candidate);
-      }
+    int weeks = RotationConfig.weeks(schedule.getStrategyConfig());
+    LocalDate anchor = RotationConfig.startsOn(schedule.getStrategyConfig());
+    LocalDate start = RotationConfig.periodStart(anchor, weeks, date);
+    LocalDate next = start.plusWeeks(weeks);
+    List<AwayPeriods.Period> periods = awayPeriodsOf(schedule.getHousehold().getId());
+    PlannedTurns.History history = history(schedule);
+    PlannedTurns.History others = history.without(start, next);
+    Map<UUID, Integer> standing = new java.util.HashMap<>(calendarStanding(schedule, others, next));
+    if (!isAwayThroughout(owner, start, next, periods)) {
+      standing.merge(owner, 1, Integer::sum);
     }
-    return List.of();
+    return weekCover(
+        pool,
+        owner,
+        away,
+        date,
+        next,
+        periods,
+        history.coverer(owner, start, date),
+        history.doers(start.minusWeeks(weeks), start),
+        weekOwner(schedule, next, pool, others, standing));
+  }
+
+  /** Whether {@code person} is away on every day of {@code [from, until)}. */
+  static boolean isAwayThroughout(
+      UUID person, LocalDate from, LocalDate until, List<AwayPeriods.Period> periods) {
+    return from.datesUntil(until)
+        .allMatch(day -> AwayPeriods.awayOn(periods, day).contains(person));
+  }
+
+  /**
+   * Who covers a Week by week period's {@code date} for its {@code owner}: whoever covers it
+   * already ({@code covering}), so one person has all of it if they can. Otherwise someone free who
+   * didn't have the period before ({@code before}) and doesn't have the one after ({@code after});
+   * only when nobody else is free, one of them. Among equals, someone free on all of the owner's
+   * away days until {@code next}, then rotation order from the owner.
+   */
+  static List<UUID> weekCover(
+      List<UUID> pool,
+      UUID owner,
+      Set<UUID> away,
+      LocalDate date,
+      LocalDate next,
+      List<AwayPeriods.Period> periods,
+      UUID covering,
+      Set<UUID> before,
+      UUID after) {
+    if (covering != null && pool.contains(covering) && !away.contains(covering)) {
+      return List.of(covering);
+    }
+    List<Set<UUID>> awayDays =
+        date.datesUntil(next)
+            .map(day -> AwayPeriods.awayOn(periods, day))
+            .filter(day -> day.contains(owner))
+            .toList();
+    int start = pool.indexOf(owner);
+    return java.util.stream.IntStream.range(1, pool.size())
+        .mapToObj(step -> pool.get(Math.floorMod(start + step, pool.size())))
+        .filter(person -> !away.contains(person))
+        .min(
+            java.util.Comparator.<UUID>comparingInt(
+                    person -> (before.contains(person) ? 1 : 0) + (person.equals(after) ? 1 : 0))
+                .thenComparing(person -> awayDays.stream().anyMatch(day -> day.contains(person))))
+        .map(List::of)
+        .orElse(List.of());
   }
 
   /**

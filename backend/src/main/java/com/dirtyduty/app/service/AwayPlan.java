@@ -93,26 +93,30 @@ record AwayPlan(List<Before> before, List<UUID> usual, Slot slot, UUID credit, b
 
   /**
    * Whose turn this is, done by {@code people} while they are {@code away}: theirs in the plan with
-   * nobody away, or before their dates were set. Null when it is an ordinary turn.
+   * nobody away, or before their dates were set. Of several, whoever's dates came first. Null when
+   * it is an ordinary turn.
    */
   UUID coveredFor(List<UUID> people, Set<UUID> away) {
-    if (usual != null) {
-      for (UUID person : usual) {
-        if (away.contains(person) && !people.contains(person)) {
-          return person;
-        }
-      }
-    }
+    List<UUID> theirs = usual == null ? List.of() : usual;
     for (Before entry : before) {
       UUID person = entry.away();
-      if (entry.people() != null
-          && entry.people().contains(person)
-          && away.contains(person)
-          && !people.contains(person)) {
+      boolean had = entry.people() != null && entry.people().contains(person);
+      if ((had || theirs.contains(person)) && away.contains(person) && !people.contains(person)) {
         return person;
       }
     }
     return null;
+  }
+
+  /**
+   * Whose work this turn is in the plan with nobody away. Nobody's when that can't be told (a draw
+   * made while someone was away): counting it for the others would make the one away look idle.
+   */
+  List<UUID> peopleWithNobodyAway(List<UUID> people) {
+    if (before.isEmpty()) {
+      return people;
+    }
+    return usual == null ? List.of() : usual;
   }
 
   AwayPlan withUsual(List<UUID> people) {
