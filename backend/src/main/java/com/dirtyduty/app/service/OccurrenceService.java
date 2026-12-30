@@ -717,7 +717,7 @@ public class OccurrenceService {
         || !turn.pending()
         || turn.people().isEmpty()
         || turn.people().size() >= peopleNeeded(schedule)
-        || (turn.dueAt() != null && !turn.dueAt().isAfter(OffsetDateTime.now(clock)))) {
+        || (turn.judgedDueAt() != null && !turn.judgedDueAt().isAfter(OffsetDateTime.now(clock)))) {
       return false;
     }
     Set<UUID> away = awayOn(schedule.getHousehold().getId(), day);

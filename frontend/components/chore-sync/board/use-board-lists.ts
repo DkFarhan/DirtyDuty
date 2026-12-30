@@ -79,9 +79,14 @@ const unlessSame = <T>(current: T, next: T) =>
  */
 export function useBoardLists(
   householdId: string | null,
-  options: { active: boolean; requestedListId: string | null; onChanged: () => void },
+  options: {
+    viewerId: string | null
+    active: boolean
+    requestedListId: string | null
+    onChanged: () => void
+  },
 ) {
-  const { active, requestedListId, onChanged } = options
+  const { viewerId, active, requestedListId, onChanged } = options
   const [lists, setLists] = useState<BoardList[] | null>(null)
   const [status, setStatus] = useState<"loading" | "error" | "loaded">("loading")
   const [error, setError] = useState<string | null>(null)
@@ -129,17 +134,20 @@ export function useBoardLists(
   }, [onChanged])
 
   const loadFailure = useRef<ItemFeedback | null>(null)
-  const showItems = useCallback((listId: string, loaded: BoardListItems) => {
-    setFeedback((current) => (current === loadFailure.current ? null : current))
-    const next = { listId, items: loaded.items, boughtToday: loaded.boughtToday }
-    setDetail((current) => unlessSame<Detail | null>(current, next))
+  const showCounts = useCallback(({ list: now }: BoardListItems) => {
     setLists((current) =>
-      unlessSame(
-        current,
-        current?.map((list) => (list.id === loaded.list.id ? loaded.list : list)) ?? current,
-      ),
+      unlessSame(current, current?.map((list) => (list.id === now.id ? now : list)) ?? current),
     )
   }, [])
+  const showItems = useCallback(
+    (listId: string, loaded: BoardListItems) => {
+      setFeedback((current) => (current === loadFailure.current ? null : current))
+      const next = { listId, items: loaded.items, boughtToday: loaded.boughtToday }
+      setDetail((current) => unlessSame<Detail | null>(current, next))
+      showCounts(loaded)
+    },
+    [showCounts],
+  )
 
   // The lists (creating Shopping on first use) and the household's names for suggestions.
   useEffect(() => {
@@ -362,11 +370,12 @@ export function useBoardLists(
           () => answered(boardListApi.items(householdId ?? "", listId, signal)),
         )
         if (!loaded) return false
-        // Another list may have been opened meanwhile.
+        // Another list may have been opened meanwhile: then only this one's count changes.
         if (selectedNow.current === listId) showItems(listId, loaded)
+        else showCounts(loaded)
         return isIn(loaded)
       },
-    [householdId, own, showItems],
+    [householdId, own, showCounts, showItems],
   )
 
   const inLists = useCallback(
@@ -605,7 +614,10 @@ export function useBoardLists(
       run(
         itemId,
         () => boardListApi.claim(id, itemId),
-        (loaded) => openItem(loaded, itemId)?.claimedByUserId != null,
+        (loaded) => {
+          const claimant = openItem(loaded, itemId)?.claimedByUserId
+          return claimant != null && claimant === viewerId
+        },
       ),
     release: (itemId: string) =>
       run(
@@ -635,7 +647,8 @@ export function useBoardLists(
           await boardListApi.remove(id, itemId)
           return null
         },
-        (loaded) => !openItem(loaded, itemId),
+        (loaded) =>
+          !openItem(loaded, itemId) && !loaded.boughtToday.some((item) => item.id === itemId),
       ),
     createList,
     renameList,

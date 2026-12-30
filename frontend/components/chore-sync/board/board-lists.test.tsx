@@ -67,6 +67,7 @@ function item(name: string, overrides: Partial<BoardListItem> = {}): BoardListIt
 
 function Harness() {
   const state = useBoardLists("home-1", {
+    viewerId: "me",
     active: true,
     requestedListId: null,
     onChanged: mocks.onChanged,

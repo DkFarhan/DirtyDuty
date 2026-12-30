@@ -83,6 +83,7 @@ function later<T>() {
 
 function Lists({ householdId = "home" }: { householdId?: string }) {
   const state = useBoardLists(householdId, {
+    viewerId: "me",
     active: true,
     requestedListId: null,
     onChanged: () => undefined,
@@ -396,6 +397,37 @@ describe("Lists that update by themselves", () => {
     await wait(ANSWER_MS)
     expect(names()).toEqual(["cups"])
     expect(field().value).toBe("")
+  })
+
+  it("puts the count of a list I left back when its purchase never arrived", async () => {
+    server.lists.push({ id: "party", name: "Party" })
+    await open()
+    api.buy.mockReturnValue(later().promise)
+    await click("Mark bought: Eggs")
+    expect(button(/^Shopping\s?0$/)).toBeTruthy()
+    await click(/^Party/)
+    await wait(ANSWER_MS)
+    expect(button(/^Shopping\s?1$/)).toBeTruthy()
+    expect(button(/^Party/).getAttribute("aria-pressed")).toBe("true")
+  })
+
+  it("says so when I didn't get to take an item over, or to delete one bought meanwhile", async () => {
+    server.items = [item("Eggs", { claimedByUserId: "sam", claimedByDisplayName: "Sam" })]
+    await open()
+    const failure = "That didn't go through. Please try again."
+    api.claim.mockReturnValue(later().promise)
+    await click("More actions for Eggs")
+    await click(/^I'll get it instead/)
+    await wait(ANSWER_MS)
+    expect(screen.getByRole("alert").textContent).toBe(failure)
+
+    api.remove.mockReturnValue(later().promise)
+    await click("More actions for Eggs")
+    await click("Delete")
+    expect(screen.queryByRole("alert")).toBeNull()
+    server.items = [item("Eggs", { boughtAt: "2026-11-21T10:05:00Z", boughtByUserId: "sam" })]
+    await wait(ANSWER_MS)
+    expect(screen.getByRole("alert").textContent).toBe(failure)
   })
 
   it("asks for the lists when a new list has no answer", async () => {

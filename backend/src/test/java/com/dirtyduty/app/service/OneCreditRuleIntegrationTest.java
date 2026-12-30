@@ -445,6 +445,17 @@ class OneCreditRuleIntegrationTest {
   }
 
   @Test
+  void aWeekReadUpToAMomentLeavesOutAWhenNeededJobDoneLaterFromAnotherWeek() {
+    UUID job = occurrence("AS_NEEDED", MON.plusDays(8).atTime(18, 0), 1, kazi);
+    complete(job, farhan, MON.plusDays(6).atTime(19, 0), farhan);
+
+    Instant before = MON.plusDays(6).atTime(18, 0).toInstant(ZoneOffset.UTC);
+    assertThat(weekSnapshots.read(householdId, UTC, MON, before).houseDue()).isZero();
+    Instant after = MON.plusDays(6).atTime(20, 0).toInstant(ZoneOffset.UTC);
+    assertThat(weekSnapshots.read(householdId, UTC, MON, after).houseDue()).isOne();
+  }
+
+  @Test
   void aChoreDoneAfterItsWeekClosedStaysUnfinishedThereAndItsHalfPointsAreThisWeeks() {
     UUID friday = occurrence("CALENDAR", MON.minusDays(3).atTime(18, 0), 2, kazi);
     UUID allDay = occurrence("CALENDAR", MON.minusDays(3).atTime(18, 0), 2, mo);

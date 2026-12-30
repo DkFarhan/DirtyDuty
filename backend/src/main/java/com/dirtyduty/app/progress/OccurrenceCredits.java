@@ -102,7 +102,7 @@ public class OccurrenceCredits {
                    OR (a.kind_snapshot='AS_NEEDED'
                        AND a.id = ANY(ARRAY(SELECT done.assignment_id FROM chore_completions done
                                             WHERE done.household_id=? AND done.completed_at >= ?
-                                              AND done.completed_at < ?))))
+                                              AND done.completed_at < ? AND done.completed_at < ?))))
               AND (a.kind_snapshot IS DISTINCT FROM 'AS_NEEDED'
                    OR (first.id IS NULL AND a.due_at IS NOT NULL)
                    OR (first.completed_at >= ? AND first.completed_at < ?))
@@ -118,6 +118,7 @@ public class OccurrenceCredits {
         householdId,
         opens,
         nextOpens,
+        utc(cutoff),
         opens,
         nextOpens);
   }

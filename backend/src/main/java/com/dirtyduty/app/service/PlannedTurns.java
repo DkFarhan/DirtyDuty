@@ -1,6 +1,7 @@
 package com.dirtyduty.app.service;
 
 import com.dirtyduty.app.entity.Chore;
+import com.dirtyduty.app.progress.OccurrenceCredits;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -32,7 +33,10 @@ class PlannedTurns {
     this.jdbc = jdbc;
   }
 
-  /** A turn as it is stored. {@code people} are in id order. */
+  /**
+   * A turn as it is stored. {@code people} are in id order; {@code judgedDueAt} is the deadline it
+   * is late by (the first one missed, else {@code dueAt}).
+   */
   record Turn(
       UUID id,
       UUID scheduleId,
@@ -41,6 +45,7 @@ class PlannedTurns {
       LocalDate plannedFor,
       LocalDate scheduledFor,
       OffsetDateTime dueAt,
+      OffsetDateTime judgedDueAt,
       String title,
       String priority,
       int difficulty,
@@ -100,7 +105,7 @@ class PlannedTurns {
   private static final String TURN =
       """
       SELECT a.id, a.schedule_id, a.kind_snapshot, a.status, a.planned_for, a.scheduled_for,
-             a.due_at, a.title_snapshot, a.priority_snapshot, a.difficulty_snapshot,
+             a.due_at, %s judged_due_at, a.title_snapshot, a.priority_snapshot, a.difficulty_snapshot,
              a.estimated_minutes_snapshot, a.cancelled_by_membership_exit, a.date_overridden,
              a.assignees_overridden, a.away_paused, a.assigned_to_user_id, a.away_from_user_id,
              a.metadata->>'awayShiftedDue' IS NOT NULL waits_for_return,
@@ -109,7 +114,8 @@ class PlannedTurns {
              ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
                    WHERE aa.assignment_id=a.id ORDER BY aa.user_id) people
       FROM chore_assignments a
-      """;
+      """
+          .formatted(OccurrenceCredits.DUE_AT);
 
   /** One turn as it is now. */
   Turn one(UUID id) {
@@ -194,6 +200,7 @@ class PlannedTurns {
         rs.getObject("planned_for", LocalDate.class),
         rs.getObject("scheduled_for", LocalDate.class),
         rs.getObject("due_at", OffsetDateTime.class),
+        rs.getObject("judged_due_at", OffsetDateTime.class),
         rs.getString("title_snapshot"),
         rs.getString("priority_snapshot"),
         rs.getInt("difficulty_snapshot"),

@@ -188,11 +188,14 @@ class MembershipExitReplanIntegrationTest {
         });
   }
 
-  @Test
-  void nobodyIsAddedToATurnThatIsAlreadyLateWhenItsSecondPersonLeaves() {
+  @ParameterizedTest
+  @EnumSource(
+      value = AssignmentStrategy.class,
+      names = {"RANDOM", "BALANCED"})
+  void nobodyIsAddedToATurnThatIsAlreadyLateWhenItsSecondPersonLeaves(AssignmentStrategy strategy) {
     UUID cy = createUser("Cy");
     addMember(cy, "MEMBER");
-    UUID bins = daily("Bins", AssignmentStrategy.BALANCED, List.of(owner, ana, ben, cy), 2);
+    UUID bins = daily("Bins", strategy, List.of(owner, ana, ben, cy), 2);
     // Two of the turns Ben shares: one was due this morning, one was late before it was moved.
     List<LocalDate> shared =
         plan(bins, WED, WED.plusDays(20)).entrySet().stream()
