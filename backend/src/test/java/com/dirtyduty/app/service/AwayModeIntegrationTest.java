@@ -528,6 +528,68 @@ class AwayModeIntegrationTest {
   }
 
   @Test
+  void withEveryoneAwayAnAfterItsDoneChoreWaitsForWhoeverIsBackFirst() {
+    for (AssignmentStrategy strategy :
+        List.of(
+            AssignmentStrategy.ROUND_ROBIN,
+            AssignmentStrategy.BALANCED,
+            AssignmentStrategy.RANDOM)) {
+      useClocks(now);
+      UUID chore = afterChore("Vacuum " + strategy, strategy, List.of(ana, ben, cy), day(1));
+      away(ana, ana, day(0), day(9));
+      away(cy, cy, day(1), day(9));
+      away(ben, ben, day(0), day(5));
+      UUID open = openOf(chore);
+      assertWaitsFor(open, ben, day(6));
+      // It stays there however often someone looks, also when it is a draw.
+      for (int visit = 0; visit < 5; visit++) {
+        occurrenceService.generateHousehold(householdId);
+        assertWaitsFor(open, ben, day(6));
+      }
+
+      // Cy will be back sooner: it is Cy's at once, and Ben's again when Cy isn't after all.
+      change(cy, day(1), day(3));
+      assertWaitsFor(open, cy, day(4));
+      change(cy, day(1), day(9));
+      assertWaitsFor(open, ben, day(6));
+
+      // Ana is back today already.
+      useClocks(now.plusDays(3));
+      awayModeService.endNow(householdId, ana, auth(ana));
+      assertWaitsFor(open, ana, day(3));
+
+      jdbc.update("DELETE FROM member_away_periods WHERE household_id=?", householdId);
+      choreService.pauseChore(householdId, chore, auth(owner));
+    }
+  }
+
+  /** On the return day it is due then, not late since the day it was planned for. */
+  @Test
+  void theDeadlineThatWaitedStaysOnTheReturnDay() {
+    UUID chore = afterChore("Vacuum", ana, today.plusDays(1));
+    away(ana, ana, day(0), day(3));
+    UUID open = openOf(chore);
+    assertWaitsFor(open, ana, day(4));
+    for (int after = 4; after <= 6; after++) {
+      useClocks(now.plusDays(after));
+      awayModeService.maintain(householdId);
+      occurrenceService.generateHousehold(householdId);
+      assertWaitsFor(open, ana, day(4));
+    }
+  }
+
+  private LocalDate day(int days) {
+    return today.plusDays(days);
+  }
+
+  private void assertWaitsFor(UUID open, UUID person, LocalDate day) {
+    assertThat(assignees(open)).containsExactly(person);
+    assertThat(column(open, "due_at", OffsetDateTime.class))
+        .isEqualTo(day.atTime(EIGHT_PM).atOffset(ZoneOffset.UTC));
+    assertThat(column(open, "scheduled_for", LocalDate.class)).isEqualTo(day);
+  }
+
+  @Test
   void aReminderOnTheirAfterItsDoneChoreDoesntStopItWaitingForTheReturnDay() {
     UUID chore = afterChore("Vacuum", ana, today.plusDays(1));
     UUID open = openOf(chore);
@@ -1094,6 +1156,11 @@ class AwayModeIntegrationTest {
   }
 
   private UUID afterChore(String title, UUID person, LocalDate firstDue) {
+    return afterChore(title, AssignmentStrategy.FIXED, List.of(person), firstDue);
+  }
+
+  private UUID afterChore(
+      String title, AssignmentStrategy strategy, List<UUID> people, LocalDate firstDue) {
     ChoreScheduleRequest schedule =
         new ChoreScheduleRequest(
             null,
@@ -1101,9 +1168,9 @@ class AwayModeIntegrationTest {
             firstDue,
             null,
             EIGHT_PM,
-            AssignmentStrategy.FIXED,
-            person,
-            List.of(person),
+            strategy,
+            strategy == AssignmentStrategy.FIXED ? people.getFirst() : null,
+            people,
             1,
             ScheduleKind.AFTER_COMPLETION,
             3,

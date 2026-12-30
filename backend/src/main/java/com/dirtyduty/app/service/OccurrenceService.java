@@ -2870,7 +2870,8 @@ public class OccurrenceService {
 
   /**
    * As above, leaving out the {@code away} members (E10). A fixed person keeps it while away (the
-   * deadline waits for them instead), and so does a rotation whose people are all away.
+   * deadline waits for them instead). When everyone is away it is the turn of whoever is back
+   * first; if several are back that day, the usual rule decides between them.
    */
   List<UUID> nextTurn(ChoreSchedule schedule, Set<UUID> away) {
     return nextTurn(schedule, away, null, null);
@@ -2891,7 +2892,11 @@ public class OccurrenceService {
     }
     List<UUID> eligible = participants.stream().filter(userId -> !away.contains(userId)).toList();
     if (eligible.isEmpty()) {
-      eligible = participants;
+      eligible = backFirst(schedule, participants, day);
+      List<UUID> holders = exclude == null ? List.of() : currentAssignees(exclude);
+      if (!holders.isEmpty() && eligible.containsAll(holders)) {
+        return holders; // It waits for them already.
+      }
     }
     if (schedule.getAssignmentStrategy() == AssignmentStrategy.RANDOM) {
       return List.of(eligible.get(RANDOM.nextInt(eligible.size())));
@@ -2902,6 +2907,26 @@ public class OccurrenceService {
     Map<UUID, Integer> counts = completionCounts(schedule.getId());
     Map<UUID, Integer> offsets = turnOffsets(schedule.getStrategyConfig());
     return List.of(pickTurn(eligible, counts, offsets, lastCompletions(schedule.getId())));
+  }
+
+  /** Those of {@code people}, all away on {@code day}, who are back first. */
+  private List<UUID> backFirst(ChoreSchedule schedule, List<UUID> people, LocalDate day) {
+    UUID householdId = schedule.getHousehold().getId();
+    LocalDate from =
+        day != null ? day : LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
+    Map<UUID, LocalDate> back = new java.util.HashMap<>();
+    people.forEach(person -> back.put(person, backOn(householdId, person, from)));
+    LocalDate first = Collections.min(back.values());
+    return people.stream().filter(person -> back.get(person).equals(first)).toList();
+  }
+
+  /** The first day from {@code day} on that {@code person} isn't away. */
+  private LocalDate backOn(UUID householdId, UUID person, LocalDate day) {
+    LocalDate back = day;
+    while (awayOn(householdId, back).contains(person)) {
+      back = back.plusDays(1);
+    }
+    return back;
   }
 
   /**
@@ -2919,10 +2944,10 @@ public class OccurrenceService {
   /**
    * Away mode for the open copy (not moved or reassigned by hand). If its holder is away on its
    * turn day, it passes to the next eligible person (an in-app line, no push, as for any turn
-   * change). If nobody else can take it (a fixed person, or everyone away), its deadline waits for
-   * the return day at the usual due time, with no reminders before then; that wait is undone when
-   * the dates change. An "After it's done" copy covered for someone goes back when the dates change
-   * so that its due day is no longer an away day.
+   * change). If nobody else can take it (a fixed person, or everyone away: then whoever is back
+   * first has it), its deadline waits for the return day at the usual due time, with no reminders
+   * before then; that wait is undone when the dates change. An "After it's done" copy covered for
+   * someone goes back when the dates change so that its due day is no longer an away day.
    */
   private void applyAwayToOpenCopy(ChoreSchedule schedule, LocalDate today) {
     OpenCopy open = lockOpenCopy(schedule);
@@ -2991,21 +3016,37 @@ public class OccurrenceService {
           open.id());
     }
 
-    // Only them (or everyone away): the deadline waits for the return day.
-    LocalDate returnsOn = null;
-    if (!current.isEmpty() && current.stream().allMatch(away::contains)) {
-      for (UUID holder : current) {
-        AwayPeriods.Period period =
-            awayPeriodsOf(householdId).stream()
-                .filter(one -> one.userId().equals(holder) && one.covers(day))
-                .findFirst()
-                .orElse(null);
-        if (period != null && (returnsOn == null || period.returnsOn().isAfter(returnsOn))) {
-          returnsOn = period.returnsOn();
-        }
-      }
-    }
+    // Only them (or everyone away): the deadline waits for the return day. One that waits already
+    // is counted from its planned day, so it stays on the return day once that has come.
     ZoneId zone = ZoneId.of(schedule.getTimezone());
+    boolean waited =
+        shiftedDue != null
+            && schedule.getKind() == ScheduleKind.AFTER_COMPLETION
+            && open.plannedFor().isBefore(today);
+    LocalDate waitsFrom = waited ? open.plannedFor() : day;
+    LocalDate returnsOn =
+        current.stream()
+            .map(holder -> backOn(householdId, holder, waitsFrom))
+            .filter(waitsFrom::isBefore)
+            .max(java.util.Comparator.naturalOrder())
+            .orElse(null);
+    if (waited && (returnsOn == null || !returnsOn.isAfter(today))) {
+      // The wait is over: due today at the latest, never on the day it was planned for.
+      if (open.dueAt() != null
+          && open.dueAt().atZoneSameInstant(zone).toLocalDate().isAfter(today)) {
+        jdbc.update(
+            "UPDATE chore_assignments SET scheduled_for=?, due_at=?, updated_at=NOW()"
+                + " WHERE id=? AND status='PENDING'",
+            today,
+            openCopyDeadline(today, schedule.getDueTime(), zone),
+            open.id());
+        cancelPendingOccurrenceReminders(open.id());
+      }
+      jdbc.update(
+          "UPDATE chore_assignments SET metadata=metadata - 'awayShiftedDue' WHERE id=?",
+          open.id());
+      return;
+    }
     // Only a When needed flag ("Needs doing") sets a deadline; on a scheduled chore the stored flag
     // is a reminder's cooldown and the away wait still applies.
     boolean flagIsDeadline =
