@@ -69,8 +69,22 @@ export function KeepPlace() {
       },
       { signal },
     )
+    // From here on the reader moves the page, so nothing takes them back to where they were.
+    const moves = () => {
+      turned = -TURNED
+    }
+    for (const input of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      window.addEventListener(input, moves, { passive: true, signal })
+    }
+    // Safari can report the turn before it knows the new screen height: a page laid out by it changes
+    // its length once more.
+    const length = new ResizeObserver(() => {
+      if (performance.now() - turned < TURNED) goBack()
+    })
+    length.observe(document.body)
     return () => {
       controller.abort()
+      length.disconnect()
       window.clearTimeout(timer)
     }
   }, [])

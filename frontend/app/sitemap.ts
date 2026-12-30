@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/join",
     "/roommates",
     "/couples",
+    "/families",
     "/help",
     ...helpAnswers.map(({ id }) => `/help/${id}`),
     "/privacy",

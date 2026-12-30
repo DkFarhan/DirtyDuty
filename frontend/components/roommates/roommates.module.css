@@ -860,6 +860,16 @@
     gap: 24px 36px;
   }
 }
+/* The smallest of them with a camera cut-out: the headline stays on two lines, so that the button is
+   in the first view. */
+@media (min-width: 660px) and (max-width: 680px) and (max-height: 500px) {
+  .page h1 {
+    font-size: min(
+      clamp(42px, 7.2vw, 62px),
+      (100vw - 328px - 2 * max(24px, env(safe-area-inset-left), env(safe-area-inset-right))) * 0.2
+    );
+  }
+}
 /* Lower still, with Safari's bars showing: the button stays in the first view. */
 @media (min-width: 560px) and (max-height: 340px) {
   .page .first {

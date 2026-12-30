@@ -8,9 +8,10 @@ const CORNER = 24
 /**
  * Phones: the areas behind Safari's bars take the colour of the page at that edge, as on the
  * landing page (components/landing/v8/engine/bars.ts; .edge is in landing.css). Every section with
- * `data-bar` names its colour in --edge; the footer has its background's.
+ * `data-bar` names its colour in --edge (and in --edge-top, if it has another one there); the
+ * footer has its background's. {@link first} are the colours of the page as it opens.
  */
-export function Bars() {
+export function Bars({ first }: { first: { top: string; bottom: string } }) {
   const top = useRef<HTMLElement>(null)
   const bottom = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -38,7 +39,7 @@ export function Bars() {
     const { signal } = controller
     window.addEventListener("scroll", soon, { passive: true, signal })
     window.addEventListener("resize", soon, { signal })
-    // Their colours change with the couch, the list and the word.
+    // Their colours change with what the reader does and what plays.
     const changes = new MutationObserver(soon)
     for (const section of sections) {
       changes.observe(section, { attributes: true, attributeFilter: ["class", "style"] })
@@ -56,14 +57,14 @@ export function Bars() {
         className="edge"
         id="etop"
         ref={top}
-        style={{ background: "#ffcfae" }}
+        style={{ background: first.top }}
       />
       <i
         aria-hidden="true"
         className="edge"
         id="ebot"
         ref={bottom}
-        style={{ background: "#ff9d74" }}
+        style={{ background: first.bottom }}
       />
     </>
   )

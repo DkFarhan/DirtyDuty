@@ -1,8 +1,8 @@
 "use client"
 /* eslint-disable @next/next/no-img-element -- images are unoptimized here, and these are webp */
-import { useEffect, useRef, useState, type CSSProperties } from "react"
-import { useCalm } from "@/components/public-page/calm"
+import { useRef, type CSSProperties } from "react"
 import { PlayPause } from "@/components/public-page/parts"
+import { useSlides } from "@/components/public-page/slides"
 import { POINTS } from "./content"
 import styles from "./roommates.module.css"
 
@@ -15,62 +15,15 @@ const TIME = 4200
  * phones only one point shows, so it is the way to the others.
  */
 export function OnePhone() {
-  const [at, setAt] = useState(0)
-  /** What the reader chose; until then it plays, unless they asked for less motion. */
-  const [chosen, setChosen] = useState<boolean | null>(null)
-  const calm = useCalm()
-  const playing = chosen ?? !calm
-  const [visible, setVisible] = useState(false)
-  /** From then on the pictures of the other points load too. */
-  const [seen, setSeen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const show = useRef<HTMLDivElement>(null)
-  const spent = useRef(0)
-
-  useEffect(() => {
-    const eye = new IntersectionObserver(
-      (entries) => {
-        const { isIntersecting } = entries.at(-1)!
-        setVisible(isIntersecting)
-        if (isIntersecting) setSeen(true)
-      },
-      { threshold: 0.45 },
-    )
-    eye.observe(show.current!)
-    return () => eye.disconnect()
-  }, [])
-
-  // The bar of the point that shows: how far its time is, or full while nothing plays.
-  useEffect(() => {
-    const fill = (share: number) => box.current!.style.setProperty("--p", String(share))
-    if (!playing) {
-      spent.current = 0
-      fill(1)
-      return
-    }
-    fill(spent.current / TIME)
-    if (!visible) return
-    let last = performance.now()
-    let frame = 0
-    // No frames come while the tab is in the background, and the time away doesn't count.
-    const tick = (now: number) => {
-      spent.current += Math.min(100, Math.max(0, now - last))
-      last = now
-      if (spent.current >= TIME) {
-        spent.current = 0
-        setAt((current) => (current + 1) % POINTS.length)
-      }
-      fill(spent.current / TIME)
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [playing, visible])
-
-  const stopAt = (index: number) => {
-    setAt(index)
-    setChosen(false)
-  }
+  const { at, playing, seen, pick, playOrPause } = useSlides({
+    count: POINTS.length,
+    time: TIME,
+    share: 0.45,
+    show,
+    bar: box,
+  })
 
   return (
     <div className={styles.one} data-point={at} ref={box}>
@@ -79,7 +32,7 @@ export function OnePhone() {
           <button
             aria-pressed={index === at}
             key={point.name}
-            onClick={() => stopAt(index)}
+            onClick={() => pick(index)}
             type="button"
           >
             <b>{point.name}</b>
@@ -88,7 +41,7 @@ export function OnePhone() {
           </button>
         ))}
       </div>
-      <div className={styles.show} onClick={() => stopAt((at + 1) % POINTS.length)} ref={show}>
+      <div className={styles.show} onClick={() => pick((at + 1) % POINTS.length)} ref={show}>
         <div aria-hidden="true" className={styles.bars}>
           {POINTS.map((point, index) => (
             <i
@@ -117,7 +70,7 @@ export function OnePhone() {
         <button className={styles.next} type="button">
           Next point
         </button>
-        <PlayPause className={styles.halt} onClick={() => setChosen(!playing)} playing={playing} />
+        <PlayPause className={styles.halt} onClick={playOrPause} playing={playing} />
       </div>
     </div>
   )

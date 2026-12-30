@@ -3,7 +3,7 @@
    The header, buttons and questions are in components/public-page/, the phone's screen in
    lists-tab.module.css, the footer in components/site-footer/.
 
-   --edge is a section's colour behind Safari's bars (bars.tsx). */
+   --edge is a section's colour behind Safari's bars (components/public-page/bars.tsx). */
 .wrap {
   width: min(1240px, 100% - 48px);
   margin-inline: auto;

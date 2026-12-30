@@ -1,15 +1,15 @@
 import { MEDIA } from "@/components/landing/v8/content"
+import type { Said } from "@/components/public-page/words"
 
 /** Pictures only this page uses. */
 export const PICTURES = "/couples"
 
-export type Words = { title: string; lead: string }
-export const BEFORE: Words = {
+export const BEFORE: Said = {
   title: "Chores shouldn’t come between you.",
   lead: "DirtyDuty is the chore app for couples. It remembers the chores and the shopping, and it does the reminding, so neither of you has to.",
 }
 /** Once the couch is clear. */
-export const AFTER: Words = {
+export const AFTER: Said = {
   title: "There you are.",
   lead: "Same couch, nothing in between. That’s the whole idea.",
 }

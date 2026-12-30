@@ -1,8 +1,8 @@
+import { Bars } from "@/components/public-page/bars"
 import { PageHeader, Questions, Start } from "@/components/public-page/parts"
 import shared from "@/components/public-page/public-page.module.css"
 import { Visit } from "@/components/public-page/visit"
 import { SiteFooter } from "@/components/site-footer/site-footer"
-import { Bars } from "./bars"
 import { QUESTIONS } from "./content"
 import { Couch } from "./couch"
 import styles from "./couples.module.css"
@@ -38,7 +38,7 @@ export function CouplesPage() {
         <Visit />
       </div>
       <SiteFooter address="/couples" column={styles.wrap} />
-      <Bars />
+      <Bars first={{ top: "#ffcfae", bottom: "#ff9d74" }} />
     </>
   )
 }

@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- images are unoptimized here, and these are webp */
 import type { CSSProperties, ReactNode } from "react"
 import { Throwable, useThrowables } from "@/components/public-page/throwable"
+import { Words } from "@/components/public-page/words"
 import { AFTER, BEFORE, PICTURES, THINGS } from "./content"
 import styles from "./couples.module.css"
 
@@ -29,17 +30,7 @@ export function Couch({ children }: { children: ReactNode }) {
       <i aria-hidden="true" className={styles.grain} />
       <div className={`${styles.wrap} ${styles.first}`}>
         <div className={styles.say}>
-          {/* The words that don't show keep the room for the longer of the two. */}
-          <div className={styles.words}>
-            <div>
-              <h1>{now.title}</h1>
-              <p className={styles.lead}>{now.lead}</p>
-            </div>
-            <div aria-hidden="true">
-              <p className={styles.title}>{other.title}</p>
-              <p className={styles.lead}>{other.lead}</p>
-            </div>
-          </div>
+          <Words now={now} other={other} styles={styles} />
           {children}
         </div>
         <div className={styles.scene}>
