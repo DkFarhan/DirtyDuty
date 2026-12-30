@@ -762,8 +762,15 @@ public class QuietHoursRelease {
               null);
       case "CHORE_DUE_SOON" -> {
         String by = dueTime(chore);
+        String day = dueDay(chore, now);
         yield new ChoreLine(
-            item, title, by == null ? title + " is due today" : title + " due by " + by, 2, dueAt);
+            item,
+            title,
+            by == null
+                ? title + " is due " + day
+                : title + " due by " + by + ("today".equals(day) ? "" : " " + day),
+            2,
+            dueAt);
       }
       default -> {
         // A grouped "assigned" notice (F13) stands for every chore under it.
@@ -782,6 +789,21 @@ public class QuietHoursRelease {
     return value instanceof java.sql.Timestamp timestamp
         ? timestamp.toInstant().atOffset(java.time.ZoneOffset.UTC)
         : (OffsetDateTime) value;
+  }
+
+  /** "today", "tomorrow" or "on Friday": an intense reminder can come two days ahead. */
+  private static String dueDay(Map<String, Object> chore, OffsetDateTime now) {
+    if (chore.get("due_at") == null) {
+      return "today";
+    }
+    String zone = (String) chore.get("timezone");
+    ZoneId home = ZoneId.of(zone == null ? "UTC" : zone);
+    LocalDate day = instant(chore.get("due_at")).atZoneSameInstant(home).toLocalDate();
+    LocalDate today = now.atZoneSameInstant(home).toLocalDate();
+    if (!day.isAfter(today)) {
+      return "today";
+    }
+    return day.equals(today.plusDays(1)) ? "tomorrow" : "on " + WEEKDAY.format(day);
   }
 
   /** "6:00 PM"; null when there's no time to show (no deadline, or one without a time). */

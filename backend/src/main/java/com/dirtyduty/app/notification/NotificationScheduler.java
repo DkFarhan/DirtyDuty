@@ -8,6 +8,7 @@ import com.dirtyduty.app.service.BoardListService;
 import com.dirtyduty.app.service.BoardPostService;
 import com.dirtyduty.app.service.MembershipExitCleanupService;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -602,21 +603,23 @@ public class NotificationScheduler {
   }
 
   /**
-   * What a reminder says for the deadline. An open copy without a time of its own is due at the end
-   * of its day (23:59): that reads "the end of the day", or "the end of Friday" when the reminder
-   * comes on an earlier day, never as a time nobody set.
+   * What a reminder says for the deadline: "6:00 PM", or "6:00 PM on Friday" when the reminder
+   * comes on an earlier day (the text stays in the list, so never "tomorrow"). An open copy without
+   * a time of its own is due at the end of its day (23:59): that reads "the end of the day", or
+   * "the end of Friday" when the reminder comes on an earlier day, never as a time nobody set.
    */
   static String dueWords(
       OffsetDateTime dueAt, String timezone, String kind, OffsetDateTime remindAt) {
     ZonedDateTime due = dueAt.atZoneSameInstant(ZoneId.of(timezone));
     boolean noTime =
         kind != null && !"CALENDAR".equals(kind) && due.toLocalTime().equals(LocalTime.of(23, 59));
+    LocalDate remindDay = remindAt.atZoneSameInstant(due.getZone()).toLocalDate();
+    String weekday = due.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
     if (!noTime) {
-      return dueTime(dueAt, timezone);
+      String time = dueTime(dueAt, timezone);
+      return due.toLocalDate().isAfter(remindDay) ? time + " on " + weekday : time;
     }
-    return due.toLocalDate().equals(remindAt.atZoneSameInstant(due.getZone()).toLocalDate())
-        ? "the end of the day"
-        : "the end of " + due.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+    return due.toLocalDate().equals(remindDay) ? "the end of the day" : "the end of " + weekday;
   }
 
   private void publishReminder(Assignment assignment, ReminderCandidate candidate, int revision) {

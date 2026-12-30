@@ -46,4 +46,23 @@ class ClockTimeTest {
                 endOfFriday.minusMinutes(70), zone, "AS_NEEDED", sameDay))
         .isEqualTo("10:49 PM");
   }
+
+  @Test
+  void aReminderOnAnEarlierDayNamesTheDay() {
+    OffsetDateTime fridayAtSix = OffsetDateTime.parse("2030-07-05T21:00:00Z");
+    String zone = "America/Halifax";
+
+    assertThat(
+            NotificationScheduler.dueWords(fridayAtSix, zone, "CALENDAR", fridayAtSix.minusDays(2)))
+        .isEqualTo("6:00 PM on Friday");
+    // The same day, and a late chore's reminder on the day after, say only the time.
+    assertThat(
+            NotificationScheduler.dueWords(
+                fridayAtSix, zone, "CALENDAR", fridayAtSix.minusHours(17)))
+        .isEqualTo("6:00 PM");
+    assertThat(
+            NotificationScheduler.dueWords(
+                fridayAtSix, zone, "CALENDAR", fridayAtSix.plusHours(10)))
+        .isEqualTo("6:00 PM");
+  }
 }
