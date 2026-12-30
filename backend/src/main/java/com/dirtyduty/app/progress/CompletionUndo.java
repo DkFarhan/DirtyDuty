@@ -68,11 +68,18 @@ public class CompletionUndo {
       weeks =
           jdbc.query(
               """
-                  SELECT c.completed_at FROM chore_completions c WHERE c.id=?
-                  """,
+                  SELECT c.completed_at, %s AS due_at, a.scheduled_for, a.kind_snapshot
+                  FROM chore_completions c JOIN chore_assignments a ON a.id=c.assignment_id
+                  WHERE c.id=?
+                  """
+                  .formatted(OccurrenceCredits.DUE_AT),
               (rs, row) ->
-                  ProgressScoringService.weekStartFor(
-                      rs.getObject("completed_at", OffsetDateTime.class).toInstant(), zone),
+                  ProgressWeeks.scoringWeek(
+                      rs.getObject("completed_at", OffsetDateTime.class).toInstant(),
+                      rs.getObject("due_at", OffsetDateTime.class),
+                      rs.getObject("scheduled_for", LocalDate.class),
+                      rs.getString("kind_snapshot"),
+                      zone),
               completionId);
     }
     for (LocalDate week : weeks) {

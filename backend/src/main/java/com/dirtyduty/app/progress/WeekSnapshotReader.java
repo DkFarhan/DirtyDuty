@@ -68,12 +68,19 @@ public class WeekSnapshotReader {
     Instant opens = ProgressWeeks.opensAt(weekStart, zone);
     Instant closes = ProgressWeeks.closesAt(weekStart, zone);
     Instant cutoff = doneBefore.isBefore(closes) ? doneBefore : closes;
-    LocalDate sunday = weekStart.plusDays(6);
 
     Map<UUID, String> present = presentMembers(householdId, weekStart, opens, closes);
-    Map<UUID, List<LocalDate[]>> away = awayPeriods(householdId, weekStart, sunday);
     List<OccurrenceCredits.Occurrence> occurrences =
         occurrenceCredits.loadWeek(householdId, zone, weekStart, cutoff);
+    // A When-needed job done this week can have been due in another one.
+    LocalDate firstDue = weekStart;
+    LocalDate lastDue = weekStart.plusDays(6);
+    for (OccurrenceCredits.Occurrence occurrence : occurrences) {
+      LocalDate due = ProgressWeeks.dueDate(occurrence.dueAt(), occurrence.scheduledFor(), zone);
+      firstDue = due.isBefore(firstDue) ? due : firstDue;
+      lastDue = due.isAfter(lastDue) ? due : lastDue;
+    }
+    Map<UUID, List<LocalDate[]>> away = awayPeriods(householdId, firstDue, lastDue);
     List<Map<UUID, CreditRules.Outcome>> outcomes = new ArrayList<>();
     for (OccurrenceCredits.Occurrence occurrence : occurrences) {
       LocalDate dueDate =
@@ -242,7 +249,7 @@ public class WeekSnapshotReader {
   }
 
   private Map<UUID, List<LocalDate[]>> awayPeriods(
-      UUID householdId, LocalDate monday, LocalDate sunday) {
+      UUID householdId, LocalDate first, LocalDate last) {
     Map<UUID, List<LocalDate[]>> away = new HashMap<>();
     jdbc.query(
         """
@@ -258,8 +265,8 @@ public class WeekSnapshotReader {
                   });
         },
         householdId,
-        sunday,
-        monday);
+        last,
+        first);
     return away;
   }
 

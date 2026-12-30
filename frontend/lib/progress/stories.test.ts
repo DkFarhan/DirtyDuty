@@ -5,7 +5,9 @@ import {
   welcomePreview,
 } from "@/components/progress/stories/stories-preview-fixtures"
 import type { ProgressMe } from "./api"
+import { recapQuestsCopy } from "./quests"
 import {
+  lateChoresLine,
   rankingCopy,
   recapCards,
   riskBanner,
@@ -59,6 +61,24 @@ describe("riskBanner", () => {
 })
 
 describe("recap copy", () => {
+  it("says why there are points for chores it doesn't count", () => {
+    const week = recapPreview("BROKEN").yourWeek
+    expect(lateChoresLine(week)).toBeNull()
+    expect(lateChoresLine({ ...week, late: { chores: 1, points: 10 } })).toBe(
+      "10 of your points are for a chore from an earlier week, done after that week closed.",
+    )
+    expect(lateChoresLine({ ...week, late: { chores: 2, points: 25 } })).toBe(
+      "25 of your points are for 2 chores from earlier weeks, done after those weeks closed.",
+    )
+  })
+
+  it("says Done for one quest and All 5 done for more", () => {
+    const quests = { points: 20, newQuests: 1 } as Parameters<typeof recapQuestsCopy>[0]
+    expect(recapQuestsCopy({ ...quests, done: 1, total: 1 }).headline).toBe("Done")
+    expect(recapQuestsCopy({ ...quests, done: 5, total: 5 }).headline).toBe("All 5 done")
+    expect(recapQuestsCopy({ ...quests, done: 0, total: 1 }).headline).toBe("0 of 1 done")
+  })
+
   it("says what each outcome means for the streak", () => {
     expect(yourWeekCopy(recapPreview("CLEAN").yourWeek).line).toBe(
       "Everything done before the close. Your streak is now 7 weeks.",

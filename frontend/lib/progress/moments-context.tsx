@@ -24,6 +24,7 @@ export type CompletedOccurrence = {
   id: string
   difficulty?: number | null
   dueAt?: string | null
+  lateFrom?: string | null
   completedAt?: string | null
 }
 
@@ -205,7 +206,11 @@ export function ProgressMomentsProvider({ children }: { children: React.ReactNod
   )
 
   const showFloat = useCallback((occurrence: CompletedOccurrence, completedAt: string | Date) => {
-    const earned = completionPoints(occurrence.difficulty, occurrence.dueAt, completedAt)
+    const earned = completionPoints(
+      occurrence.difficulty,
+      occurrence.lateFrom ?? occurrence.dueAt,
+      completedAt,
+    )
     if (!earned) return false
     floated.current.add(occurrence.id)
     const tap = lastTap.current

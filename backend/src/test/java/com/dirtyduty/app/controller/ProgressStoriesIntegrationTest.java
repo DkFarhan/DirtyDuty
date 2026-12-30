@@ -249,9 +249,20 @@ class ProgressStoriesIntegrationTest {
   void aSoloWeekHasNoHouseOrRankingCardAndABrokenStreakIsNamedSo() throws Exception {
     houseWeek(LAST_WEEK, 1);
     result(userId, LAST_WEEK, "MISSED", 30, 1, 0, 1);
+    event(userId, LAST_WEEK, "CHORE_COMPLETED", 20, true, false);
+    recap().andExpect(jsonPath("$.recap.yourWeek.late").value(nullValue()));
+    // A chore of the week before, done after that week had closed.
+    event(userId, LAST_WEEK, "CHORE_COMPLETED", 10, false, false);
+    jdbc.update(
+        "UPDATE progress_events SET details = details || jsonb_build_object('choreWeek', ?)"
+            + " WHERE user_id=? AND points=10",
+        EARLIER.toString(),
+        userId);
 
     recap()
         .andExpect(jsonPath("$.recap.yourWeek.outcome").value("BROKEN"))
+        .andExpect(jsonPath("$.recap.yourWeek.late.chores").value(1))
+        .andExpect(jsonPath("$.recap.yourWeek.late.points").value(10))
         .andExpect(jsonPath("$.recap.house").value(nullValue()))
         .andExpect(jsonPath("$.recap.ranking").value(nullValue()))
         .andExpect(jsonPath("$.recap.records.newRecords.length()").value(0));

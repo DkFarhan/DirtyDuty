@@ -48,19 +48,19 @@ const LATE_POINTS_PER_EFFORT = 5
 export type CompletionPoints = { points: number; late: boolean }
 
 /**
- * The points a completion earns, from the occurrence's own data: on time when there is no due time
+ * The points a completion earns, from the occurrence's own data: on time when nothing makes it late
  * or it's done by then. Null when the difficulty is unknown, so the caller waits for the server.
  */
 export function completionPoints(
   difficulty: number | null | undefined,
-  dueAt: string | null | undefined,
+  lateFrom: string | null | undefined,
   completedAt: Date | string = new Date(),
 ): CompletionPoints | null {
   if (typeof difficulty !== "number" || !Number.isFinite(difficulty) || difficulty <= 0) {
     return null
   }
   const done = typeof completedAt === "string" ? Date.parse(completedAt) : completedAt.getTime()
-  const due = dueAt ? Date.parse(dueAt) : Number.NaN
+  const due = lateFrom ? Date.parse(lateFrom) : Number.NaN
   const late = Number.isFinite(due) && Number.isFinite(done) && done > due
   return {
     points: difficulty * (late ? LATE_POINTS_PER_EFFORT : ON_TIME_POINTS_PER_EFFORT),

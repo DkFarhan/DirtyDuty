@@ -97,6 +97,14 @@ export function yourWeekCopy(week: ProgressRecap["yourWeek"]) {
   }
 }
 
+/** Why card 1 has points for chores it doesn't count, or null. */
+export function lateChoresLine({ late }: ProgressRecap["yourWeek"]) {
+  if (!late) return null
+  return late.chores === 1
+    ? `${late.points} of your points are for a chore from an earlier week, done after that week closed.`
+    : `${late.points} of your points are for ${late.chores} chores from earlier weeks, done after those weeks closed.`
+}
+
 /** "1 more clean week to Unbroken", with "7 / 8" and the bar's fraction. */
 export function nextOrbLine(next: RecapNextOrb) {
   return {

@@ -98,7 +98,17 @@ public class ProgressScoringService {
     }
     ZoneId zone = zone(completion.timezone());
     Instant completedAt = completion.completedAt().toInstant();
-    LocalDate weekStart = weekStartFor(completedAt, zone);
+    LocalDate weekStart = completion.week(zone);
+    OffsetDateTime lateFrom =
+        ProgressWeeks.lateFrom(
+            completion.dueAt(), completion.scheduledFor(), completion.kind(), zone);
+    // Done after its own week closed: there it stays unfinished, and the recap of this week says
+    // where these points come from.
+    LocalDate closedChoreWeek = ProgressWeeks.mondayOf(dueDate(completion, zone));
+    String choreWeek =
+        "AS_NEEDED".equals(completion.kind()) || !closedChoreWeek.isBefore(weekStart)
+            ? null
+            : closedChoreWeek.toString();
     String dueAt =
         completion.dueAt() == null
             ? null
@@ -109,8 +119,7 @@ public class ProgressScoringService {
     boolean closedWeek = lockClosedWeek(completion.householdId(), weekStart);
     int inserted = 0;
     for (Credit credit : completion.credits()) {
-      boolean onTime =
-          CreditRules.onTime(credit.wasAssigned(), completion.completedAt(), completion.dueAt());
+      boolean onTime = CreditRules.onTime(credit.wasAssigned(), completion.completedAt(), lateFrom);
       int points =
           completion.effort() * (onTime ? ON_TIME_POINTS_PER_EFFORT : LATE_POINTS_PER_EFFORT);
       inserted +=
@@ -130,7 +139,9 @@ public class ProgressScoringService {
                       'assigneeIds', (SELECT COALESCE(jsonb_agg(aa.user_id ORDER BY aa.user_id),
                                                       '[]'::jsonb)
                                       FROM chore_assignment_assignees aa
-                                      WHERE aa.assignment_id=?)))
+                                      WHERE aa.assignment_id=?))
+                      || CASE WHEN ?::text IS NULL THEN '{}'::jsonb
+                              ELSE jsonb_build_object('choreWeek', ?::text) END)
                   ON CONFLICT (source_type, source_id, event_type, user_id) DO NOTHING
                   """,
               completion.householdId(),
@@ -148,7 +159,9 @@ public class ProgressScoringService {
               dueAt,
               completion.kind(),
               credit.wasAssigned(),
-              completion.assignmentId());
+              completion.assignmentId(),
+              choreWeek,
+              choreWeek);
     }
     if (inserted > 0 && closedWeek) {
       refreshClosedWeek(completion.householdId(), weekStart);
@@ -352,7 +365,7 @@ public class ProgressScoringService {
     }
     int inserted = 0;
     for (UUID helper : completion.helpers()) {
-      inserted += insertClutchSave(completionId, completion, helper, dueWeek, house);
+      inserted += insertClutchSave(completionId, completion, helper, completion.week(zone), house);
     }
     return inserted > 0;
   }
@@ -361,7 +374,7 @@ public class ProgressScoringService {
       UUID completionId,
       Completion completion,
       UUID helper,
-      LocalDate dueWeek,
+      LocalDate week,
       WeekSnapshotReader.Snapshot house) {
     // The base award as stored, which a retry may have scored before the current rules (a helper
     // at the late rate); without one, the on-time award it would get now.
@@ -401,7 +414,7 @@ public class ProgressScoringService {
         CHORE_COMPLETION,
         completionId,
         completion.completedAt(),
-        dueWeek,
+        week,
         completion.assignmentId().toString(),
         completion.effort(),
         house.houseDue(),
@@ -430,13 +443,14 @@ public class ProgressScoringService {
         jdbc.query(
             """
                 SELECT c.household_id, c.completed_at, c.effort_points,
-                       a.id AS assignment_id, a.chore_id, a.due_at, a.scheduled_for,
+                       a.id AS assignment_id, a.chore_id, %s AS due_at, a.scheduled_for,
                        a.kind_snapshot, h.timezone
                 FROM chore_completions c
                 JOIN chore_assignments a ON a.id=c.assignment_id AND a.household_id=c.household_id
                 JOIN households h ON h.id=c.household_id
                 WHERE c.id=?
-                """,
+                """
+                .formatted(OccurrenceCredits.DUE_AT),
             (rs, row) ->
                 new Completion(
                     rs.getObject("household_id", UUID.class),
@@ -489,16 +503,6 @@ public class ProgressScoringService {
     return ProgressWeeks.dueDate(completion.dueAt(), completion.scheduledFor(), zone);
   }
 
-  /**
-   * The household-local Monday a completion's points count towards: the week that is open when it
-   * is done ({@link ProgressWeeks#openWeek}). A week runs Monday to Sunday and closes at noon the
-   * following Monday, so a chore done on Monday morning still counts for last week, the same week
-   * the Quests card and the house figures show until the close.
-   */
-  public static LocalDate weekStartFor(Instant completedAt, ZoneId zone) {
-    return ProgressWeeks.openWeek(completedAt, zone);
-  }
-
   /** The household's zone, falling back to UTC for a value Java doesn't recognise. */
   static ZoneId zone(String timezone) {
     try {
@@ -534,6 +538,11 @@ public class ProgressScoringService {
           kind,
           timezone,
           List.copyOf(all));
+    }
+
+    /** The week its points count in: its chore's ({@link ProgressWeeks#scoringWeek}). */
+    LocalDate week(ZoneId zone) {
+      return ProgressWeeks.scoringWeek(completedAt.toInstant(), dueAt, scheduledFor, kind, zone);
     }
 
     /** Credited people who weren't assignees: the ones a Clutch Save can go to. */

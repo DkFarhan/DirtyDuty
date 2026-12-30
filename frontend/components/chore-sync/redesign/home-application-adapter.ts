@@ -144,9 +144,10 @@ function mapChore(
 
 /** "Washroom, done today on time" for the Thanks sheet. */
 export function thanksDetailFor(assignment: AssignmentDTO, timeZone: string, now?: Date) {
+  const lateFrom = assignment.lateFrom ?? assignment.dueAt
   const late =
-    assignment.dueAt && assignment.completedAt
-      ? new Date(assignment.completedAt).getTime() > new Date(assignment.dueAt).getTime()
+    lateFrom && assignment.completedAt
+      ? new Date(assignment.completedAt).getTime() > new Date(lateFrom).getTime()
       : assignment.completedAt
         ? false
         : null

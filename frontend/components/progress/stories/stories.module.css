@@ -330,6 +330,15 @@
   padding: 16px 8px;
 }
 
+.lateNote {
+  max-width: 330px;
+  margin: 10px auto 0;
+  color: var(--st-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-wrap: balance;
+}
+
 .stat {
   display: flex;
   min-width: 0;

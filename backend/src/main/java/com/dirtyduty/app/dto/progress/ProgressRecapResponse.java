@@ -29,6 +29,7 @@ public record ProgressRecapResponse(Recap recap) {
    * @param streakAfter the streak after the close
    * @param nextOrb the next streak orb from there; null once Eternal is held
    * @param quests the week's quests; null when the viewer had none
+   * @param late chores of earlier weeks finished after those had closed; null without any
    */
   public record YourWeek(
       String outcome,
@@ -38,7 +39,16 @@ public record ProgressRecapResponse(Recap recap) {
       BigDecimal onTimeRate,
       int streakAfter,
       NextOrb nextOrb,
-      Quests quests) {}
+      Quests quests,
+      Late late) {}
+
+  /**
+   * Chores that stay unfinished in the closed week they were due in, whose points count this week.
+   *
+   * @param chores how many
+   * @param points what they earned, part of the week's points but not of its chores
+   */
+  public record Late(int chores, int points) {}
 
   /**
    * The recap's quests panel.

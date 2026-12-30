@@ -457,6 +457,8 @@ export type ProgressRecap = {
     nextOrb: RecapNextOrb | null
     /** Null (or absent from an older backend) when the viewer had no quests that week. */
     quests?: RecapQuests | null
+    /** Chores of earlier, closed weeks finished in this one: part of its points, not its chores. */
+    late?: { chores: number; points: number } | null
   }
   /** Null in a solo home. */
   house: {

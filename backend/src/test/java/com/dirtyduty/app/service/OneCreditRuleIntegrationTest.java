@@ -16,6 +16,7 @@ import com.dirtyduty.app.progress.MonthRules;
 import com.dirtyduty.app.progress.MonthSnapshotReader;
 import com.dirtyduty.app.progress.ProgressScoringService;
 import com.dirtyduty.app.progress.ProgressService;
+import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.progress.WeekCloseService;
 import com.dirtyduty.app.progress.WeekSnapshotReader;
 import java.time.Clock;
@@ -53,9 +54,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  * helper), an assignee someone else did it for late is missed and in time is neutral, and the week
  * reader, the month reader, Home, Household member stats and Progress all show the same numbers.
  * Also the weekly close's earliest week and a retried scoring into a closed week, and V48's
- * backfill, the first monthly close, Clutch Save totals and where a deadline-free copy done on a
- * Monday morning counts. Every instant is pinned (a UTC household, the week of Monday 8 March
- * 2027).
+ * backfill, the first monthly close, Clutch Save totals, and that a chore and its points count in
+ * the same week. Every instant is pinned (a UTC household, the week of Monday 8 March 2027).
  */
 @SpringBootTest(
     properties = {
@@ -326,11 +326,11 @@ class OneCreditRuleIntegrationTest {
   // ---- The weekly close ------------------------------------------------------------------------
 
   @Test
-  void theFirstCloseIncludesTheWeekAMondayMorningCompletionScoredInto() {
-    // The household's only chore is due Monday; done Monday 09:00, it scores into the week before,
-    // which is earlier than any chore's week.
-    UUID chore = occurrence("CALENDAR", MON.atTime(18, 0), 1, farhan);
-    complete(chore, farhan, MON.atTime(9, 0), farhan);
+  void theFirstCloseIncludesAWeekWhoseOnlyWorkIsAWhenNeededJob() {
+    // Done the week before the household's first chore is due.
+    UUID job = undatedCopy(MON.minusDays(3), 1, farhan);
+    complete(job, farhan, MON.minusDays(3).atTime(9, 0), farhan);
+    occurrence("CALENDAR", MON.atTime(18, 0), 1, farhan);
     at(MON.plusDays(9).atTime(12, 0));
 
     weekCloseService.closeDueWeeks(householdId, 10);
@@ -377,42 +377,132 @@ class OneCreditRuleIntegrationTest {
   }
 
   @Test
-  void aMondayMorningUndatedCopyCountsInTheWeekItScoresIntoAndNotTheNext() {
-    // Dated Monday (the day it was done), but done while last week was still open.
+  void aWhenNeededJobDoneOnMondayMorningIsThisWeeksAndNotAlsoLastWeeks() {
     UUID copy = undatedCopy(MON, 1, kazi);
     UUID completion = complete(copy, kazi, MON.atTime(9, 0), kazi);
     at(MON.atTime(9, 30));
     scoring.scoreCompletion(completion);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT week_start FROM progress_events WHERE source_id=? AND user_id=?",
-                LocalDate.class,
-                completion,
-                kazi))
-        .isEqualTo(MON.minusWeeks(1));
+    assertThat(pointsWeek(completion, kazi)).isEqualTo(MON);
 
+    // Home, Household member stats and Progress show last week until noon, without it.
     WeekSnapshotReader.Snapshot lastWeek =
         weekSnapshots.readLive(householdId, UTC, MON.minusWeeks(1), NOW.get());
-    assertMember(lastWeek, kazi, 1, 1, 1);
-    assertThat(List.of(lastWeek.houseDue(), lastWeek.houseDone())).containsExactly(1, 1);
-    // Home, Household member stats and Progress show last week until noon, with it counted.
+    assertMember(lastWeek, kazi, 0, 0, 0);
     assertSurfacesAgree(lastWeek);
 
-    // Once this week opens at noon, it isn't counted again.
     at(MON.atTime(13, 0));
     WeekSnapshotReader.Snapshot thisWeek = liveWeek();
-    assertMember(thisWeek, kazi, 0, 0, 0);
-    assertThat(List.of(thisWeek.houseDue(), thisWeek.houseDone())).containsExactly(0, 0);
+    assertMember(thisWeek, kazi, 1, 1, 1);
+    assertThat(thisWeek.member(kazi).points()).isEqualTo(10);
     assertSurfacesAgree(thisWeek);
-    // The closed week reads it too; the month still dates it the day it was done.
-    assertMember(
-        weekSnapshots.read(
-            householdId, UTC, MON.minusWeeks(1), MON.atTime(12, 0).toInstant(ZoneOffset.UTC)),
-        kazi,
-        1,
-        1,
-        1);
     assertThat(month().get(kazi).done()).isEqualTo(1);
+  }
+
+  // ---- A chore and its points count in the same week --------------------------------------------
+
+  @Test
+  void aSundayChoreDoneOnMondayMorningIsLastWeeksWithHalfPoints() {
+    UUID sunday = occurrence("CALENDAR", MON.minusDays(1).atTime(18, 0), 2, kazi);
+    assertCountsIn(MON.minusWeeks(1), complete(sunday, kazi, MON.atTime(9, 0), kazi), 10, 0);
+  }
+
+  @Test
+  void aMondayChoreDoneOnMondayMorningIsThisWeeksWithFullPoints() {
+    UUID monday = occurrence("CALENDAR", MON.atTime(18, 0), 2, kazi);
+    assertCountsIn(MON, complete(monday, kazi, MON.atTime(9, 0), kazi), 20, 1);
+  }
+
+  @Test
+  void aChoreOfNextWeekDoneOnSaturdayIsNextWeeksAndTheTotalGoesUpAtOnce() {
+    UUID wednesday = occurrence("CALENDAR", MON.plusDays(9).atTime(18, 0), 2, kazi);
+    UUID completion = complete(wednesday, kazi, MON.plusDays(5).atTime(10, 0), kazi);
+    at(MON.plusDays(5).atTime(10, 1));
+    scoring.scoreCompletion(completion);
+
+    assertThat(progressService.me(householdId, auth(kazi)).totalPoints()).isEqualTo(20);
+    WeekSnapshotReader.Snapshot thisWeek = liveWeek();
+    assertMember(thisWeek, kazi, 0, 0, 0);
+    assertThat(thisWeek.member(kazi).points()).isZero();
+    assertSurfacesAgree(thisWeek);
+    assertCountsIn(MON.plusWeeks(1), completion, 20, 1);
+    // The empty week closes, and next week's result has the chore and its points.
+    at(MON.plusWeeks(2).atTime(12, 0));
+    weekCloseService.closeDueWeeks(householdId, 10);
+    assertThat(storedPoints(MON.plusWeeks(1), kazi)).isEqualTo(20);
+  }
+
+  @Test
+  void aWhenNeededJobIsTheWeeksItIsDoneInWellBeforeItsDeadlineAndAfterIt() {
+    UUID early = occurrence("AS_NEEDED", MON.plusDays(20).atTime(18, 0), 2, kazi);
+    assertCountsIn(MON, complete(early, kazi, MON.plusDays(2).atTime(9, 0), kazi), 20, 1);
+    assertMember(readWeek(MON.plusWeeks(2)), kazi, 0, 0, 0);
+
+    // Due last Sunday and done this Monday morning: late, this week's, and not last week's too.
+    UUID late = occurrence("AS_NEEDED", MON.minusDays(1).atTime(18, 0), 2, mo);
+    assertMember(readWeek(MON.minusWeeks(1)), mo, 1, 0, 0);
+    assertCountsIn(MON, complete(late, mo, MON.atTime(9, 0), mo), 10, 0);
+    assertMember(readWeek(MON.minusWeeks(1)), mo, 0, 0, 0);
+  }
+
+  @Test
+  void aChoreDoneAfterItsWeekClosedStaysUnfinishedThereAndItsHalfPointsAreThisWeeks() {
+    UUID friday = occurrence("CALENDAR", MON.minusDays(3).atTime(18, 0), 2, kazi);
+    UUID allDay = occurrence("CALENDAR", MON.minusDays(3).atTime(18, 0), 2, mo);
+    jdbc.update("UPDATE chore_assignments SET due_at=NULL WHERE id=?", allDay);
+    at(MON.atTime(12, 0));
+    weekCloseService.closeDueWeeks(householdId, 10);
+    UUID kazis = complete(friday, kazi, MON.atTime(12, 0), kazi);
+    UUID mos = complete(allDay, mo, MON.plusDays(1).atTime(9, 0), mo);
+    at(MON.plusDays(1).atTime(10, 0));
+    scoring.scoreCompletion(kazis);
+    scoring.scoreCompletion(mos);
+
+    for (UUID completion : List.of(kazis, mos)) {
+      UUID person = completion.equals(kazis) ? kazi : mo;
+      assertThat(points(completion, person)).isEqualTo(10);
+      assertThat(pointsWeek(completion, person)).isEqualTo(MON);
+      assertThat(detail(completion, person, "choreWeek")).isEqualTo(MON.minusWeeks(1).toString());
+      assertMember(readWeek(MON.minusWeeks(1)), person, 1, 0, 0);
+      assertMember(liveWeek(), person, 0, 0, 0);
+      assertThat(liveWeek().member(person).points()).isEqualTo(10);
+    }
+    // The closed week isn't touched, and the undo is still possible: this week is open.
+    assertThat(storedPoints(MON.minusWeeks(1), kazi)).isZero();
+    occurrenceService.uncomplete(householdId, allDay, auth(mo));
+    assertThat(points(mos, mo)).isNull();
+  }
+
+  /** Scores the completion and finds it, once, with its points in {@code week} and no other. */
+  private void assertCountsIn(LocalDate week, UUID completion, int points, int onTime) {
+    UUID person =
+        jdbc.queryForObject(
+            "SELECT completed_by_user_id FROM chore_completions WHERE id=?",
+            UUID.class,
+            completion);
+    scoring.scoreCompletion(completion);
+    assertThat(points(completion, person)).isEqualTo(points);
+    assertThat(pointsWeek(completion, person)).isEqualTo(week);
+    assertThat(detail(completion, person, "choreWeek")).isNull();
+    for (LocalDate other = MON.minusWeeks(2); other.isBefore(MON.plusWeeks(4)); ) {
+      boolean here = other.equals(week);
+      assertMember(readWeek(other), person, here ? 1 : 0, here ? 1 : 0, here ? onTime : 0);
+      assertThat(readWeek(other).member(person).points()).isEqualTo(here ? points : 0);
+      other = other.plusWeeks(1);
+    }
+  }
+
+  /** The week as its close reads it. */
+  private WeekSnapshotReader.Snapshot readWeek(LocalDate week) {
+    return weekSnapshots.read(householdId, UTC, week, ProgressWeeks.closesAt(week, UTC));
+  }
+
+  private LocalDate pointsWeek(UUID completion, UUID userId) {
+    return jdbc.queryForObject(
+        "SELECT week_start FROM progress_events WHERE source_id=? AND user_id=?"
+            + " AND event_type='CHORE_COMPLETED'",
+        LocalDate.class,
+        completion,
+        userId);
   }
 
   // ---- The monthly close -----------------------------------------------------------------------

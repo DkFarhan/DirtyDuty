@@ -32,6 +32,7 @@ import com.dirtyduty.app.notification.NotificationEventService;
 import com.dirtyduty.app.progress.ChoreCompletedEvent;
 import com.dirtyduty.app.progress.CompletionUndo;
 import com.dirtyduty.app.progress.CreditRules;
+import com.dirtyduty.app.progress.OccurrenceCredits;
 import com.dirtyduty.app.progress.ProgressWeeks;
 import com.dirtyduty.app.progress.ThanksService;
 import com.dirtyduty.app.progress.WeekSnapshotReader;
@@ -1153,7 +1154,10 @@ public class OccurrenceService {
             SET scheduled_for=?, planned_for=?, due_at=?, title_snapshot=?, priority_snapshot=?,
                 difficulty_snapshot=?, estimated_minutes_snapshot=?, updated_at=NOW(),
                 date_overridden=CASE WHEN ? THEN FALSE ELSE date_overridden END,
-                metadata=CASE WHEN ? THEN metadata - 'movedFrom' ELSE metadata END
+                metadata=CASE WHEN ? THEN (metadata - 'movedFrom') || """
+            + STAYS_LATE
+            + """
+                              ELSE metadata END
             WHERE id=? AND status='PENDING'
             """,
         scheduledFor,
@@ -1165,6 +1169,7 @@ public class OccurrenceService {
         chore.getEstimatedMinutes(),
         deadlineChanged,
         deadlineChanged,
+        OffsetDateTime.now(clock),
         occurrence.id());
     if (updatePendingAssignees) {
       updateOneTimeAssignees(schedule, household, occurrence.id(), scheduledFor);
@@ -1377,7 +1382,7 @@ public class OccurrenceService {
             SET status='PENDING', cancelled_by_membership_exit=FALSE, due_at=?, title_snapshot=?,
                 priority_snapshot=?, difficulty_snapshot=?, estimated_minutes_snapshot=?,
                 date_overridden=FALSE, assignees_overridden=FALSE,
-                metadata=metadata - 'movedFrom', updated_at=NOW()
+                metadata=metadata - 'movedFrom' - 'lateDueAt', updated_at=NOW()
             WHERE id=? AND status='CANCELLED'
             """,
         dueAt,
@@ -3388,6 +3393,15 @@ public class OccurrenceService {
     return assignmentResponse(assignmentId, actor.getUser().getId());
   }
 
+  /** After this moment it is done late ({@link ProgressWeeks#lateFrom}); null is never. */
+  private static OffsetDateTime lateFrom(ResultSet rs) throws SQLException {
+    return ProgressWeeks.lateFrom(
+        rs.getObject("judged_due_at", OffsetDateTime.class),
+        rs.getObject("scheduled_for", LocalDate.class),
+        rs.getString("kind_snapshot"),
+        ZoneId.of(rs.getString("timezone")));
+  }
+
   /** Same details as the V56 backfill gives an older completion. */
   private void recordCompletion(
       UUID householdId,
@@ -3399,8 +3413,12 @@ public class OccurrenceService {
       List<UUID> credited) {
     jdbc.query(
         """
-            SELECT chore_id, title_snapshot, scheduled_for, due_at, away_from_user_id
-            FROM chore_assignments WHERE id=?
+            SELECT a.chore_id, a.title_snapshot, a.scheduled_for, a.due_at, a.away_from_user_id,
+                   a.kind_snapshot, h.timezone, """
+            + OccurrenceCredits.DUE_AT
+            + """
+                AS judged_due_at
+            FROM chore_assignments a JOIN households h ON h.id=a.household_id WHERE a.id=?
             """,
         rs -> {
           OffsetDateTime dueAt = rs.getObject("due_at", OffsetDateTime.class);
@@ -3415,7 +3433,7 @@ public class OccurrenceService {
                   .assignees(assignees)
                   .creditedTo(credited)
                   .coveredFor(rs.getObject("away_from_user_id", UUID.class))
-                  .onTime(CreditRules.onTime(assignees.contains(actorId), doneAt, dueAt)));
+                  .onTime(CreditRules.onTime(assignees.contains(actorId), doneAt, lateFrom(rs))));
         },
         assignmentId);
   }
@@ -3861,6 +3879,16 @@ public class OccurrenceService {
         .getFirst();
   }
 
+  /**
+   * What a new deadline adds to the metadata of an occurrence that is overdue at the given moment:
+   * the deadline it missed, the first time that happens. Moving it doesn't make it on time again
+   * ({@link com.dirtyduty.app.progress.OccurrenceCredits#DUE_AT}).
+   */
+  private static final String STAYS_LATE =
+      """
+          CASE WHEN due_at < ? AND NOT jsonb_exists(metadata, 'lateDueAt')
+               THEN jsonb_build_object('lateDueAt', due_at) ELSE '{}'::jsonb END""";
+
   /** Moves one pending occurrence to another day, optionally with a new due time. */
   @Transactional
   public AssignmentResponse move(
@@ -3884,6 +3912,7 @@ public class OccurrenceService {
     if (date.isBefore(context.today())) {
       throw new InvalidHouseholdException("Choose today or a later day.");
     }
+    OffsetDateTime now = OffsetDateTime.now(clock);
     boolean oneTime = context.oneTime();
     LocalDate firstDay =
         oneTime
@@ -3949,8 +3978,11 @@ public class OccurrenceService {
               UPDATE chore_assignments
               SET scheduled_for=?, planned_for=?, due_at=?, date_overridden=?,
                   metadata=CASE WHEN ? THEN metadata - 'movedFrom'
-                                ELSE metadata || jsonb_build_object('movedFrom', ?::text) END,
-                  updated_at=NOW()
+                                ELSE metadata || jsonb_build_object('movedFrom', ?::text) END
+                           || """
+              + STAYS_LATE
+              + """
+                  , updated_at=NOW()
               WHERE id=? AND status='PENDING'
               """,
           date,
@@ -3959,6 +3991,7 @@ public class OccurrenceService {
           !backToFirstDay,
           backToFirstDay,
           firstDay.toString(),
+          now,
           occurrence.id());
     } else {
       boolean overridden =
@@ -3967,12 +4000,17 @@ public class OccurrenceService {
       jdbc.update(
           """
               UPDATE chore_assignments
-              SET scheduled_for=?, due_at=?, date_overridden=?, updated_at=NOW()
+              SET scheduled_for=?, due_at=?, date_overridden=?,
+                  metadata=metadata || """
+              + STAYS_LATE
+              + """
+                  , updated_at=NOW()
               WHERE id=? AND status='PENDING'
               """,
           date,
           newDueAt,
           overridden,
+          now,
           occurrence.id());
     }
     recordAction(occurrence.id(), "MOVE", context.actorId());
@@ -4754,7 +4792,7 @@ public class OccurrenceService {
                 assigned_to_user_id=NULL, away_from_user_id=NULL, due_at=?, title_snapshot=?,
                 priority_snapshot=?, difficulty_snapshot=?, estimated_minutes_snapshot=?,
                 date_overridden=FALSE, assignees_overridden=FALSE,
-                metadata=metadata - 'movedFrom', updated_at=NOW()
+                metadata=metadata - 'movedFrom' - 'lateDueAt', updated_at=NOW()
             WHERE id=? AND status='CANCELLED'
             """,
         dueAt,
@@ -5084,6 +5122,10 @@ public class OccurrenceService {
                        vm.role viewer_role,
                        a.kind_snapshot, a.flagged_at, a.flagged_by_user_id,
                        a.metadata->>'flagDueAt' flag_due_at,
+                       """
+            + OccurrenceCredits.DUE_AT
+            + """
+                AS judged_due_at,
                        CASE WHEN fu.id IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM household_memberships fm WHERE fm.household_id=a.household_id AND fm.user_id=fu.id AND fm.status='ACTIVE' OFFSET 0) THEN fu.display_name ELSE 'Former member' END flagged_by,
                        s.interval_count, s.interval_unit,
                        s.backstop_days, s.due_time schedule_due_time,
@@ -5371,7 +5413,8 @@ public class OccurrenceService {
                 .toList()
             : List.of(),
         // A calendar chore's repeat, for "Kitchen · every day" (Who did it? header).
-        "CALENDAR".equals(kind) ? rs.getString("schedule_recurrence_rule") : null);
+        "CALENDAR".equals(kind) ? rs.getString("schedule_recurrence_rule") : null,
+        lateFrom(rs));
   }
 
   /** Everyone each completion is credited to, whoever marked it first, then by name. */
