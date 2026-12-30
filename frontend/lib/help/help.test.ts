@@ -84,4 +84,15 @@ describe("help answers", () => {
     expect(searchHelp("how do I")).toEqual([])
     expect(searchHelp("xylophone")).toEqual([])
   })
+
+  it("match up to three letters only at the start of a word", () => {
+    const ids = (text: string) => searchHelp(text, 99).map(({ id }) => id)
+    expect(ids("sw")).toContain("swap-a-turn")
+    expect(ids("swa")).toContain("swap-a-turn")
+    expect(ids("sw")).not.toContain("forgot-password")
+    expect(ids("password")).toContain("forgot-password")
+    expect(ids("ssw")).toEqual([])
+    // Longer words are still found inside others.
+    expect(ids("assword")).toContain("forgot-password")
+  })
 })

@@ -96,7 +96,8 @@ export function HelpSearch({ hint, email }: { hint: string; email: string | null
         {shown && (hits.length === 1 ? "1 answer" : `${hits.length || "No"} answers`)}
       </p>
       {shown && (
-        <div className={styles.found}>
+        // Built new when the answers change: Safari on the iPhone leaves moved rows on the screen.
+        <div className={styles.found} key={hits.map((hit) => hit.id).join()}>
           {hits.map((hit) => (
             <a className={styles.hit} data-hit href={`/help/${hit.id}`} key={hit.id}>
               <b>{hit.question}</b>

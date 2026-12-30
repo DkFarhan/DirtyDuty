@@ -162,6 +162,8 @@
   box-shadow: 0 24px 60px -14px rgba(6, 25, 35, 0.45);
   color: var(--ink);
   text-align: left;
+  /* A layer of its own, so Safari repaints all of it. */
+  will-change: transform;
 }
 .help .hit {
   display: flex;

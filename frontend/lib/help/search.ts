@@ -5,6 +5,12 @@ const SMALL_WORDS = new Set(
 )
 const MOST = 6
 
+/** Up to three letters only count at the start of a word: "sw" finds swap, not password. */
+const hasWord = (text: string, word: string) =>
+  word.length > 3
+    ? text.includes(word)
+    : text.split(/[^\p{L}\p{N}]+/u).some((part) => part.startsWith(word))
+
 /** Answers for what someone typed, best first. Runs where it is called: nothing is sent anywhere. */
 export function searchHelp(text: string, most = MOST): HelpAnswer[] {
   const words = text
@@ -30,7 +36,7 @@ export function searchHelp(text: string, most = MOST): HelpAnswer[] {
       const score = words.reduce(
         (sum, word) =>
           sum +
-          (question.includes(word) ? 5 : extra.includes(word) ? 4 : rest.includes(word) ? 1 : 0),
+          (hasWord(question, word) ? 5 : hasWord(extra, word) ? 4 : hasWord(rest, word) ? 1 : 0),
         0,
       )
       return { answer, score }
