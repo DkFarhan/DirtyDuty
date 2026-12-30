@@ -594,8 +594,8 @@ public class WeekCloseService {
     Map<String, Object> earliest =
         jdbc.queryForMap(
             """
-                SELECT MIN(%s) AS first_due_at,
-                       MIN(a.scheduled_for) FILTER (WHERE a.due_at IS NULL) AS first_day
+                SELECT MIN(%1$s) AS first_due_at,
+                       MIN(a.scheduled_for) FILTER (WHERE %1$s IS NULL) AS first_day
                 FROM chore_assignments a
                 WHERE a.household_id=? AND a.status NOT IN ('SKIPPED', 'CANCELLED')
                   AND NOT (a.kind_snapshot='AS_NEEDED' AND a.due_at IS NULL)

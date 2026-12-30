@@ -63,7 +63,7 @@ public class ProgressReconciler {
       """
       SELECT c.id, c.household_id, c.completed_at FROM chore_completions c
       JOIN chore_assignments a ON a.id=c.assignment_id
-      WHERE a.due_at IS NOT NULL AND c.completed_at > %1$s
+      WHERE %1$s IS NOT NULL AND c.completed_at > %1$s
         AND c.completed_at < %1$s + INTERVAL '8 days'
         AND %2$s
         AND EXISTS (SELECT 1 FROM progress_events e

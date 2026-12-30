@@ -456,7 +456,7 @@ public class ProgressStoriesService {
                   AND a.status NOT IN ('SKIPPED', 'CANCELLED')
                   AND NOT (a.kind_snapshot='AS_NEEDED' AND a.due_at IS NULL)
                   AND ((%1$s >= ? AND %1$s < ?)
-                       OR (a.due_at IS NULL AND a.scheduled_for BETWEEN ? AND ?))
+                       OR (%1$s IS NULL AND a.scheduled_for BETWEEN ? AND ?))
                   AND NOT EXISTS (SELECT 1 FROM chore_completions c WHERE c.assignment_id=a.id)
                 """
                 .formatted(OccurrenceCredits.DUE_AT),

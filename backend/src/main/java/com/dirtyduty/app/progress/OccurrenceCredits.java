@@ -97,7 +97,7 @@ public class OccurrenceCredits {
               -- From the row itself first: the last rule also looks at the completion, so
               -- PostgreSQL would look that up for the household's whole history.
               AND ((%1$s >= ? AND %1$s < ?)
-                   OR (a.due_at IS NULL AND a.kind_snapshot IS DISTINCT FROM 'AS_NEEDED'
+                   OR (%1$s IS NULL AND a.kind_snapshot IS DISTINCT FROM 'AS_NEEDED'
                        AND a.scheduled_for BETWEEN ? AND ?)
                    OR (a.kind_snapshot='AS_NEEDED'
                        AND a.id = ANY(ARRAY(SELECT done.assignment_id FROM chore_completions done
@@ -140,7 +140,7 @@ public class OccurrenceCredits {
               AND a.status NOT IN ('SKIPPED', 'CANCELLED')
               AND (NOT %1$s OR first.id IS NOT NULL)
               AND ((%2$s >= ? AND %2$s < ?)
-                   OR (a.due_at IS NULL AND a.scheduled_for BETWEEN ? AND ?))
+                   OR (%2$s IS NULL AND a.scheduled_for BETWEEN ? AND ?))
             ORDER BY %2$s NULLS LAST, a.scheduled_for, a.id
             """
             .formatted(UNDATED_COPY, DUE_AT),

@@ -545,10 +545,17 @@ public class OccurrenceService {
         boolean keepDate = state.dateOverridden() && !reviving;
         boolean keepAssignees = state.assigneesOverridden() && !reviving;
         OffsetDateTime previousDueAt = state.dueAt();
-        if (!keepDate
-            && (previousDueAt == null
-                ? dueAt != null
-                : dueAt == null || !previousDueAt.isEqual(dueAt))) {
+        boolean deadlineChanged =
+            !keepDate
+                && (previousDueAt == null
+                    ? dueAt != null
+                    : dueAt == null || !previousDueAt.isEqual(dueAt));
+        // Changing the deadline doesn't make a late turn on time again, as in move.
+        OffsetDateTime missed =
+            deadlineChanged && !reviving
+                ? missedDeadline(previousDueAt, date, ZoneId.of(schedule.getTimezone()))
+                : null;
+        if (deadlineChanged) {
           // Same rule as one-time chores: reminders for the old deadline must not fire. The
           // notification scheduler plans replacements for the new deadline.
           cancelPendingOccurrenceReminders(occurrenceId);
@@ -562,7 +569,12 @@ public class OccurrenceService {
                             date_overridden=?, assignees_overridden=?,
                             title_snapshot=?, priority_snapshot=?,
                             difficulty_snapshot=?, estimated_minutes_snapshot=?, updated_at=NOW(),
-                            cancelled_by_membership_exit=FALSE
+                            cancelled_by_membership_exit=FALSE,
+                            metadata=CASE WHEN status='CANCELLED' THEN metadata - 'lateDueAt'
+                                          ELSE metadata || """
+                + STAYS_LATE
+                + """
+                                          END
                         WHERE id=? AND status IN ('PENDING','CANCELLED')
                         """,
             keepDate,
@@ -574,6 +586,8 @@ public class OccurrenceService {
             chore.getDefaultPriority().name(),
             chore.getDifficulty(),
             chore.getEstimatedMinutes(),
+            missed,
+            missed,
             occurrenceId);
         // Away mode re-picks an occurrence whose people include someone away that day, or that
         // was covered for someone; a manual override (date or people) is never changed.
@@ -1218,6 +1232,7 @@ public class OccurrenceService {
     if (deadlineChanged) {
       cancelPendingOccurrenceReminders(occurrence.id());
     }
+    OffsetDateTime missed = missedDeadline(occurrence.dueAt(), occurrence.scheduledFor(), zone);
     Chore chore = schedule.getChore();
     // A one-time chore's single occurrence follows its schedule's due date, which a move also
     // updates; planned_for always equals scheduled_for here. An edit that changes the deadline
@@ -1243,7 +1258,8 @@ public class OccurrenceService {
         chore.getEstimatedMinutes(),
         deadlineChanged,
         deadlineChanged,
-        OffsetDateTime.now(clock),
+        missed,
+        missed,
         occurrence.id());
     if (updatePendingAssignees) {
       updateOneTimeAssignees(schedule, household, occurrence.id(), scheduledFor);
@@ -3958,14 +3974,34 @@ public class OccurrenceService {
   }
 
   /**
-   * What a new deadline adds to the metadata of an occurrence that is overdue at the given moment:
-   * the deadline it missed, the first time that happens. Moving it doesn't make it on time again
-   * ({@link com.dirtyduty.app.progress.OccurrenceCredits#DUE_AT}).
+   * What a new deadline adds to an occurrence's metadata: the {@link #missedDeadline} (given twice;
+   * null adds nothing), the first time that happens. Moving a late chore doesn't make it on time
+   * again ({@link com.dirtyduty.app.progress.OccurrenceCredits#DUE_AT}).
    */
   private static final String STAYS_LATE =
       """
-          CASE WHEN due_at < ? AND NOT jsonb_exists(metadata, 'lateDueAt')
-               THEN jsonb_build_object('lateDueAt', due_at) ELSE '{}'::jsonb END""";
+          CASE WHEN ?::timestamptz IS NOT NULL AND NOT jsonb_exists(metadata, 'lateDueAt')
+               THEN jsonb_build_object('lateDueAt', ?::timestamptz) ELSE '{}'::jsonb END""";
+
+  /**
+   * The deadline an open occurrence has missed by now, or null. One without a time is late once its
+   * week has closed ({@link ProgressWeeks#lateFrom}); it then missed the end of its day.
+   */
+  private OffsetDateTime missedDeadline(OffsetDateTime dueAt, LocalDate scheduledFor, ZoneId zone) {
+    java.time.Instant now = clock.instant();
+    if (dueAt != null) {
+      return dueAt.toInstant().isBefore(now) ? dueAt : null;
+    }
+    java.time.Instant closes = ProgressWeeks.closesAt(ProgressWeeks.mondayOf(scheduledFor), zone);
+    return closes.isAfter(now)
+        ? null
+        : scheduledFor
+            .plusDays(1)
+            .atStartOfDay(zone)
+            .minusSeconds(1)
+            .toOffsetDateTime()
+            .withOffsetSameInstant(ZoneOffset.UTC);
+  }
 
   /** Moves one pending occurrence to another day, optionally with a new due time. */
   @Transactional
@@ -3990,7 +4026,6 @@ public class OccurrenceService {
     if (date.isBefore(context.today())) {
       throw new InvalidHouseholdException("Choose today or a later day.");
     }
-    OffsetDateTime now = OffsetDateTime.now(clock);
     boolean oneTime = context.oneTime();
     LocalDate firstDay =
         oneTime
@@ -4022,6 +4057,7 @@ public class OccurrenceService {
     if (!dateChanged && !dueChanged) {
       return assignmentResponse(occurrence.id(), context.actorId());
     }
+    OffsetDateTime missed = missedDeadline(occurrence.dueAt(), occurrence.scheduledFor(), zone);
 
     if (oneTime) {
       // A one-time chore's single occurrence follows its schedule: moving it is a due-date edit
@@ -4069,7 +4105,8 @@ public class OccurrenceService {
           !backToFirstDay,
           backToFirstDay,
           firstDay.toString(),
-          now,
+          missed,
+          missed,
           occurrence.id());
     } else {
       boolean overridden =
@@ -4088,7 +4125,8 @@ public class OccurrenceService {
           date,
           newDueAt,
           overridden,
-          now,
+          missed,
+          missed,
           occurrence.id());
     }
     recordAction(occurrence.id(), "MOVE", context.actorId());

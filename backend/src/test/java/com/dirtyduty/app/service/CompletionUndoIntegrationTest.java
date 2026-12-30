@@ -336,6 +336,33 @@ class CompletionUndoIntegrationTest {
     assertThat(points(alex)).isEqualTo(20);
   }
 
+  /** Open again it would belong to last week, whose results are in without it. */
+  @Test
+  void aWhenNeededJobDoneOnMondayMorningCannotBeUndoneOnceItsDeadlinesWeekHasClosed() {
+    Instant mondayMorning = THIS_WEEK.atTime(9, 0).toInstant(ZoneOffset.UTC);
+    UUID filter = occurrence("Filter", mondayMorning.minus(Duration.ofHours(15)), alex);
+    jdbc.update("UPDATE chore_assignments SET kind_snapshot='AS_NEEDED' WHERE id=?", filter);
+    occurrenceService.useClock(Clock.fixed(mondayMorning, ZoneOffset.UTC));
+    complete(filter, alex);
+    occurrenceService.useClock(
+        Clock.fixed(mondayMorning.plus(Duration.ofHours(4)), ZoneOffset.UTC));
+    jdbc.update(
+        """
+            INSERT INTO household_weeks
+                (household_id, week_start, closes_at, due_count, done_count, on_time_count,
+                 completion_rate, perfect, outcome, house_streak_after, active_members)
+            VALUES (?, ?, ?, 0, 0, 0, NULL, FALSE, 'FROZEN', 0, 2)
+            """,
+        householdId,
+        THIS_WEEK.minusWeeks(1),
+        THIS_WEEK.atTime(12, 0).atOffset(ZoneOffset.UTC));
+
+    assertThat(view(filter, alex).actions().canUndo()).isFalse();
+    assertThatThrownBy(() -> uncomplete(filter, alex))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(OccurrenceService.UNDO_WEEK_CLOSED);
+  }
+
   @Test
   void undoIsRefusedOnceTheWeekItCountsForHasClosed() {
     UUID dishes = occurrence("Dishes", NOW.plus(Duration.ofHours(3)), alex);

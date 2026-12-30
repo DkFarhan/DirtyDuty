@@ -218,6 +218,35 @@ class OccurrenceActionsIntegrationTest {
     assertThat(List.of(last.counted(), last.done(), last.onTime())).containsExactly(2, 2, 0);
   }
 
+  @Test
+  void aLateChoreWithoutATimeCountsInItsOldWeekOnlyWhenItsDayChanges() {
+    LocalDate monday = ProgressWeeks.mondayOf(today);
+    LocalDate sunday = monday.minusDays(1);
+    jdbc.update(
+        "UPDATE household_memberships SET joined_at=NOW() - INTERVAL '30 days'"
+            + " WHERE household_id=?",
+        home.householdId());
+    pinAt(sunday.atTime(9, 0));
+    // All day, moved after its week closed; and with a time, edited late to have none.
+    UUID allDay = occurrenceOn(fixedChore("Bins", yearlyOn(sunday), sunday, home.ana()), sunday);
+    UUID edited = occurrenceOn(fixedChore("Bath", "FREQ=ONCE", sunday, home.ana()), sunday);
+    jdbc.update("UPDATE chore_assignments SET due_at=NULL WHERE id=?", allDay);
+    pinAt(monday.atTime(13, 0));
+    move(allDay, monday.plusDays(1), home.ana());
+    move(edited, monday.plusDays(1), home.ana());
+    jdbc.update("UPDATE chore_assignments SET due_at=NULL WHERE id IN (?, ?)", allDay, edited);
+
+    for (int week = 0; week < 2; week++) {
+      com.dirtyduty.app.progress.WeekSnapshotReader.MemberWeek counted =
+          weekSnapshots
+              .read(home.householdId(), ZoneOffset.UTC, monday.minusWeeks(week), Instant.MAX)
+              .member(home.ana());
+      assertThat(counted.counted()).isEqualTo(week == 0 ? 0 : 2);
+    }
+    occurrenceService.complete(home.householdId(), allDay, auth(home.ana()));
+    assertThat(scored(allDay)).isEqualTo(List.of(5, monday));
+  }
+
   /** The points of the occurrence's completion, and the week they count in. */
   private List<Object> scored(UUID occurrence) {
     return jdbc.queryForObject(
