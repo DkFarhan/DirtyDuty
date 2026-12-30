@@ -1,8 +1,10 @@
 package com.dirtyduty.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.dirtyduty.app.dto.chore.AssignmentResponse;
+import com.dirtyduty.app.dto.chore.CalendarResponse;
 import com.dirtyduty.app.dto.chore.ChoreRequest;
 import com.dirtyduty.app.dto.chore.ChoreScheduleRequest;
 import com.dirtyduty.app.entity.enums.AssignmentStrategy;
@@ -50,6 +52,7 @@ class FlagDeadlineIntegrationTest {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private ChoreService choreService;
   @Autowired private OccurrenceService occurrenceService;
+  @Autowired private CalendarService calendarService;
   @Autowired private NotificationScheduler notificationScheduler;
   @MockitoBean private WebPushClient webPushClient;
 
@@ -270,6 +273,34 @@ class FlagDeadlineIntegrationTest {
   }
 
   @Test
+  void aTapAt1159SaysTheTimeIsItsOwnAlsoAfterASecondReminder() {
+    OffsetDateTime tap = now.toLocalDate().atTime(11, 59).atOffset(ZoneOffset.UTC);
+    OffsetDateTime endOfDay = tap.plusHours(12);
+    UUID given = openOf(whenNeeded("Garbage", null));
+    UUID own = openOf(whenNeeded("Filter", null));
+    // This one's own deadline is the end of the day: 23:59 that stands for no time.
+    jdbc.update("UPDATE chore_assignments SET due_at=? WHERE id=?", endOfDay, own);
+    occurrenceService.useClock(Clock.fixed(tap.toInstant(), ZoneOffset.UTC));
+    assertThat(view(given, ana).dueTimeFromFlag()).isFalse(); // not asked for yet
+    occurrenceService.flag(householdId, given, auth(ben));
+    occurrenceService.flag(householdId, own, auth(ben));
+    occurrenceService.useClock(Clock.fixed(tap.plusHours(3).toInstant(), ZoneOffset.UTC));
+    occurrenceService.flag(householdId, given, auth(ana));
+
+    assertThat(dueAt(given)).isEqualTo(endOfDay);
+    assertThat(dueAt(own)).isEqualTo(endOfDay);
+    assertThat(view(given, ana).dueTimeFromFlag()).isTrue();
+    assertThat(view(own, ana).deadlineFromFlag()).isTrue();
+    assertThat(view(own, ana).dueTimeFromFlag()).isFalse();
+    assertThat(
+            calendarService
+                .calendar(householdId, tap.toLocalDate(), tap.toLocalDate(), auth(ana))
+                .undated())
+        .extracting(CalendarResponse.Undated::id, CalendarResponse.Undated::dueTimeFromFlag)
+        .containsExactlyInAnyOrder(tuple(given, true), tuple(own, false));
+  }
+
+  @Test
   void aReminderOnAScheduledChoreIsNeverFromTheFlag() {
     UUID open = openOf(afterChore("Vacuum"));
     // A reminder's flag time that happens to equal the deadline still isn't "Needs doing".
@@ -353,7 +384,7 @@ class FlagDeadlineIntegrationTest {
         recipient);
   }
 
-  private UUID whenNeeded(String title, int backstopDays) {
+  private UUID whenNeeded(String title, Integer backstopDays) {
     return choreService
         .createChore(householdId, request(title, whenNeededSchedule(backstopDays)), auth(owner))
         .id();

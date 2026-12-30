@@ -3435,14 +3435,23 @@ public class OccurrenceService {
             occurrence.flaggedAt(),
             occurrence.flagDueAt(),
             dueAt);
+    boolean timeFromFlag =
+        FlagDeadline.timeFromFlag(
+            occurrence.kind(),
+            occurrence.status(),
+            occurrence.flaggedAt(),
+            occurrence.flagGaveDueAt(),
+            dueAt);
     if (asNeeded && !needsDoing && (dueAt == null || now.isBefore(dueAt))) {
       OffsetDateTime limit = now.plus(NEEDS_DOING_TIME);
-      dueAt = dueAt == null || limit.isBefore(dueAt) ? limit : dueAt;
+      timeFromFlag = dueAt == null || limit.isBefore(dueAt);
+      dueAt = timeFromFlag ? limit : dueAt;
       day = context.today();
       needsDoing = true;
     }
     boolean dueChanged = !java.util.Objects.equals(dueAt, occurrence.dueAt());
     OffsetDateTime flagDueAt = needsDoing ? dueAt : null;
+    OffsetDateTime flagGaveDueAt = timeFromFlag ? dueAt : null;
     jdbc.update(
         """
             UPDATE chore_assignments
@@ -3450,7 +3459,10 @@ public class OccurrenceService {
                 due_at=?, scheduled_for=?,
                 metadata=CASE WHEN ?::timestamptz IS NULL THEN metadata
                               ELSE metadata || jsonb_build_object('flagDueAt', ?::timestamptz)
-                         END,
+                         END
+                         || CASE WHEN ?::timestamptz IS NULL THEN '{}'::jsonb
+                                 ELSE jsonb_build_object('flagGaveDueAt', ?::timestamptz)
+                            END,
                 updated_at=NOW()
             WHERE id=? AND status IN ('PENDING','SUBMITTED')
             """,
@@ -3460,6 +3472,8 @@ public class OccurrenceService {
         day,
         flagDueAt,
         flagDueAt,
+        flagGaveDueAt,
+        flagGaveDueAt,
         occurrence.id());
     recordAction(occurrence.id(), "FLAG", context.actorId());
     if (asNeeded) {
@@ -5131,7 +5145,8 @@ public class OccurrenceService {
             """
                 SELECT id, chore_id, status, scheduled_for, planned_for, due_at, title_snapshot,
                        metadata->>'movedFrom' moved_from, kind_snapshot, flagged_at,
-                       metadata->>'flagDueAt' flag_due_at
+                       metadata->>'flagDueAt' flag_due_at,
+                       metadata->>'flagGaveDueAt' flag_gave_due_at
                 FROM chore_assignments WHERE id=? AND household_id=? FOR UPDATE
                 """,
             (rs, row) ->
@@ -5148,7 +5163,8 @@ public class OccurrenceService {
                         : LocalDate.parse(rs.getString("moved_from")),
                     rs.getString("kind_snapshot"),
                     rs.getObject("flagged_at", OffsetDateTime.class),
-                    FlagDeadline.parse(rs.getString("flag_due_at"))),
+                    FlagDeadline.parse(rs.getString("flag_due_at")),
+                    FlagDeadline.parse(rs.getString("flag_gave_due_at"))),
             assignmentId,
             householdId);
     UUID actorId = actor.getUser().getId();
@@ -5347,7 +5363,8 @@ public class OccurrenceService {
       LocalDate movedFrom,
       String kind,
       OffsetDateTime flaggedAt,
-      OffsetDateTime flagDueAt) {}
+      OffsetDateTime flagDueAt,
+      OffsetDateTime flagGaveDueAt) {}
 
   private record ActionContext(
       UUID actorId,
@@ -5576,7 +5593,7 @@ public class OccurrenceService {
         """
             UPDATE chore_assignments a
             SET scheduled_for=?, flagged_at=NULL, flagged_by_user_id=NULL,
-                metadata=a.metadata - 'movedFrom' - 'lateDueAt' - 'awayPlan' - 'flagDueAt',
+                metadata=a.metadata - 'movedFrom' - 'lateDueAt' - 'awayPlan' - 'flagDueAt' - 'flagGaveDueAt',
                 away_from_user_id=NULL,
                 planned_for=CASE WHEN EXISTS (
                     SELECT 1 FROM chore_assignments o
@@ -6003,6 +6020,7 @@ public class OccurrenceService {
                        vm.role viewer_role,
                        a.kind_snapshot, a.flagged_at, a.flagged_by_user_id,
                        a.metadata->>'flagDueAt' flag_due_at,
+                       a.metadata->>'flagGaveDueAt' flag_gave_due_at,
                        """
             + OccurrenceCredits.DUE_AT
             + """
@@ -6240,6 +6258,12 @@ public class OccurrenceService {
             dbStatus,
             rs.getObject("flagged_at", OffsetDateTime.class),
             FlagDeadline.parse(rs.getString("flag_due_at")),
+            dueAt),
+        FlagDeadline.timeFromFlag(
+            kind,
+            dbStatus,
+            rs.getObject("flagged_at", OffsetDateTime.class),
+            FlagDeadline.parse(rs.getString("flag_gave_due_at")),
             dueAt),
         rs.getObject("completed_at", OffsetDateTime.class),
         rs.getString("completed_by"),

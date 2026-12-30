@@ -14,6 +14,8 @@ import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.UserRepository;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -230,7 +232,8 @@ public class CalendarService {
         """
             SELECT a.id, a.chore_id, a.title_snapshot, c.name category_name,
                    c.icon_key category_icon, COALESCE(a.kind_snapshot,'CALENDAR') kind, a.status,
-                   a.scheduled_for, a.due_at
+                   a.scheduled_for, a.due_at, a.flagged_at,
+                   a.metadata->>'flagGaveDueAt' flag_gave_due_at
             FROM chore_assignments a
             JOIN chores ch ON ch.id=a.chore_id
             LEFT JOIN chore_categories c ON c.id=ch.category_id
@@ -250,6 +253,7 @@ public class CalendarService {
               "COMPLETED".equals(rs.getString("status")) ? "COMPLETED" : "PENDING",
               rs.getObject("scheduled_for", LocalDate.class),
               rs.getObject("due_at", OffsetDateTime.class),
+              dueTimeFromFlag(rs, rs.getString("kind")),
               List.copyOf(assignees.getOrDefault(id, List.of())),
               false,
               false);
@@ -285,7 +289,8 @@ public class CalendarService {
     return jdbc.query(
         """
             SELECT a.id, a.chore_id, a.title_snapshot, a.kind_snapshot,
-                   a.flagged_at IS NOT NULL flagged, a.due_at
+                   a.flagged_at IS NOT NULL flagged, a.due_at, a.status, a.flagged_at,
+                   a.metadata->>'flagGaveDueAt' flag_gave_due_at
             FROM chore_assignments a
             LEFT JOIN chore_schedules s ON s.id=a.schedule_id
             WHERE %s
@@ -301,9 +306,19 @@ public class CalendarService {
               rs.getString("kind_snapshot"),
               rs.getBoolean("flagged"),
               rs.getObject("due_at", OffsetDateTime.class),
+              dueTimeFromFlag(rs, rs.getString("kind_snapshot")),
               List.copyOf(turns.getOrDefault(id, List.of())));
         },
         householdId);
+  }
+
+  private static boolean dueTimeFromFlag(ResultSet rs, String kind) throws SQLException {
+    return FlagDeadline.timeFromFlag(
+        kind,
+        rs.getString("status"),
+        rs.getObject("flagged_at", OffsetDateTime.class),
+        FlagDeadline.parse(rs.getString("flag_gave_due_at")),
+        rs.getObject("due_at", OffsetDateTime.class));
   }
 
   // ---- Away mode's covered turns ---------------------------------------------------------------
@@ -711,6 +726,7 @@ public class CalendarService {
         "PENDING",
         day,
         dueTime == null ? null : OccurrenceService.dueAt(day, dueTime, zone),
+        false,
         assignees,
         true,
         toBeDecided);

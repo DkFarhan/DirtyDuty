@@ -25,6 +25,8 @@ export type CalendarItem = {
   status: "PENDING" | "COMPLETED"
   date: string
   dueAt: string | null
+  /** "Needs doing" gave its time; absent from an older server. */
+  dueTimeFromFlag?: boolean
   assignees: CalendarPerson[]
   projected: boolean
   /** Projected with nobody predicted (Balanced, Mix it up). */
@@ -39,6 +41,8 @@ export type CalendarUndated = {
   flagged: boolean
   /** Only "Needs doing" gives these a deadline; absent from an older server. */
   dueAt?: string | null
+  /** "Needs doing" gave its time; absent from an older server. */
+  dueTimeFromFlag?: boolean
   turn: CalendarPerson[]
 }
 
@@ -344,7 +348,7 @@ export function personCounts(calendar: CalendarDTO | null, filter: CalendarFilte
  */
 export function itemTime(item: CalendarItem, timeZone: string) {
   if (item.status === "COMPLETED") return null
-  const time = dueClockTime(item.dueAt, timeZone, item.kind)
+  const time = dueClockTime(item.dueAt, timeZone, item.kind, item.dueTimeFromFlag)
   return time && item.kind === "AS_NEEDED" && dayKeyIn(item.dueAt!, timeZone) !== item.date
     ? `${formatWeekdayShort(item.dueAt!, timeZone)} ${time}`
     : time
@@ -372,7 +376,11 @@ export function isUndatedLate(item: CalendarUndated, now: number = Date.now()) {
 export function undatedSubtitle(item: CalendarUndated, timeZone: string, now: number = Date.now()) {
   if (isUndatedLate(item, now)) return "Overdue"
   if (item.flagged) {
-    const label = needsDoingLabel({ dueAt: item.dueAt ?? null, kind: "AS_NEEDED" }, timeZone, now)
+    const label = needsDoingLabel(
+      { dueAt: item.dueAt ?? null, kind: "AS_NEEDED", dueTimeFromFlag: item.dueTimeFromFlag },
+      timeZone,
+      now,
+    )
     return `Anyone · ${label.charAt(0).toLowerCase()}${label.slice(1)}`
   }
   if (item.turn.length > 0) return `${firstName(item.turn[0].displayName)}'s turn`

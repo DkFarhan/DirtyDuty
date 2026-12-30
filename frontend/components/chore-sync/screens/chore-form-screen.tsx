@@ -425,7 +425,14 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   if (occurrence?.dueAt) {
     heroChips.push(
       <span className={styles.heroChip} key="due">
-        Due {deadlineWords(occurrence.dueAt, timezone, Date.now(), occurrence.kind)}
+        Due{" "}
+        {deadlineWords(
+          occurrence.dueAt,
+          timezone,
+          Date.now(),
+          occurrence.kind,
+          occurrence.dueTimeFromFlag,
+        )}
       </span>,
     )
   }

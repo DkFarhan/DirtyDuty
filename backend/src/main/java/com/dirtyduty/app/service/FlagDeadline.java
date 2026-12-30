@@ -36,7 +36,28 @@ public final class FlagDeadline {
         && (dueAt.isEqual(flaggedAt) || (flagDueAt != null && dueAt.isEqual(flagDueAt)));
   }
 
-  /** The metadata value ({@code flagDueAt}, an ISO instant) as a time, or null. */
+  /**
+   * Whether the deadline's time is the one the tap itself gave (12 hours), not the job's own: a tap
+   * at 11:59 AM gives a real 11:59 PM, while the job's own 23:59 stands for a day without a time.
+   *
+   * @param flagGaveDueAt the deadline the tap set (metadata {@code flagGaveDueAt}), or null when it
+   *     kept the job's own
+   */
+  public static boolean timeFromFlag(
+      String kind,
+      String status,
+      OffsetDateTime flaggedAt,
+      OffsetDateTime flagGaveDueAt,
+      OffsetDateTime dueAt) {
+    return "AS_NEEDED".equals(kind)
+        && ("PENDING".equals(status) || "SUBMITTED".equals(status))
+        && flaggedAt != null
+        && dueAt != null
+        && flagGaveDueAt != null
+        && dueAt.isEqual(flagGaveDueAt);
+  }
+
+  /** A metadata value ({@code flagDueAt}, an ISO instant) as a time, or null. */
   public static OffsetDateTime parse(String flagDueAt) {
     return flagDueAt == null || flagDueAt.isBlank() ? null : OffsetDateTime.parse(flagDueAt);
   }

@@ -551,7 +551,6 @@ public class NotificationScheduler {
     }
     Map<UUID, List<UUID>> recipients = recipientsByAssignment(householdId);
     Set<UUID> members = activeMembers(householdId);
-    Map<UUID, Integer> completions = completionsThisWeek(householdId);
     Map<ReminderGroup, List<ExistingReminder>> existing = existingReminders(assignments.keySet());
     Map<String, Boolean> wanted = new HashMap<>();
     OffsetDateTime planningTime = OffsetDateTime.now(ZoneOffset.UTC);
@@ -577,13 +576,7 @@ public class NotificationScheduler {
             continue;
           }
           plan.add(
-              new ReminderCandidate(
-                  assignment.id(),
-                  assignment.dueAt(),
-                  mode,
-                  planned,
-                  recipient,
-                  completions.getOrDefault(recipient, 0)));
+              new ReminderCandidate(assignment.id(), assignment.dueAt(), mode, planned, recipient));
         }
       }
     }
@@ -688,7 +681,6 @@ public class NotificationScheduler {
     variables.put("scheduled_at", scheduledAt.withOffsetSameInstant(ZoneOffset.UTC).toString());
     variables.put(
         "expires_at", planned.expiresAt().withOffsetSameInstant(ZoneOffset.UTC).toString());
-    variables.put("completion_count", Integer.toString(candidate.completionCount()));
     if (revision > 1) {
       variables.put(DefaultNotificationGenerator.DEDUPLICATION_REVISION, "r" + revision);
     }
@@ -784,22 +776,6 @@ public class NotificationScheduler {
             "SELECT user_id FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
             UUID.class,
             householdId));
-  }
-
-  private Map<UUID, Integer> completionsThisWeek(UUID householdId) {
-    Map<UUID, Integer> completions = new HashMap<>();
-    jdbc.query(
-        """
-            SELECT cr.user_id, COUNT(*) AS completions
-            FROM chore_completions c
-            JOIN completion_credits cr ON cr.completion_id=c.id
-            WHERE c.household_id=? AND c.completed_at >= date_trunc('week', NOW())
-            GROUP BY cr.user_id
-            """,
-        (RowCallbackHandler)
-            rs -> completions.put(rs.getObject("user_id", UUID.class), rs.getInt("completions")),
-        householdId);
-    return completions;
   }
 
   /** Every reminder row so far for these assignments, by assignment, recipient and type. */
@@ -1499,8 +1475,7 @@ public class NotificationScheduler {
       OffsetDateTime dueAt,
       String reminderMode,
       ReminderSchedulePlanner.PlannedReminder planned,
-      UUID recipientId,
-      int completionCount) {}
+      UUID recipientId) {}
 
   private record ReminderGroup(UUID assignmentId, UUID recipientId, String type) {}
 

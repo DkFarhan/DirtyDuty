@@ -223,6 +223,13 @@ describe("people", () => {
     )
     expect(undatedSubtitle(asked, "UTC", Date.parse(dueAt) + 1)).toBe("Overdue")
     expect(calendarDeadlines({ days: [], undated: [asked] })).toEqual([Date.parse(dueAt)])
+    // Asked for at 11:59 AM: the server says the 11:59 PM is a real time.
+    const midnight = { ...asked, dueAt: "2026-11-26T23:59:00Z" }
+    const noon = Date.parse("2026-11-26T12:00:00Z")
+    expect(undatedSubtitle(midnight, "UTC", noon)).toBe("Anyone · needs doing today")
+    expect(undatedSubtitle({ ...midnight, dueTimeFromFlag: true }, "UTC", noon)).toBe(
+      "Anyone · needs doing by 11:59 PM today",
+    )
   })
 })
 
