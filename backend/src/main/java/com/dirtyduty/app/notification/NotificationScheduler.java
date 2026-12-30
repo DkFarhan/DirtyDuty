@@ -475,8 +475,9 @@ public class NotificationScheduler {
   /**
    * Plans the reminder slots one household still needs, without locks. Slots that already have a
    * live or delivered row, or that would produce no notification (the recipient is not an active
-   * member, has no enabled template, or is away that day), are left out so no event is written for
-   * nothing. The plan is checked again under the household lock before anything is written.
+   * member, has switched the reminder off, has no enabled template, or is away that day), are left
+   * out so no event is written for nothing. The plan is checked again under the household lock
+   * before anything is written.
    */
   private List<ReminderCandidate> planReminders(
       UUID householdId, Map<String, List<ReminderSchedulePlanner.ReminderRule>> rulesByMode) {
@@ -499,7 +500,7 @@ public class NotificationScheduler {
     Set<UUID> members = activeMembers(householdId);
     Map<UUID, Integer> completions = completionsThisWeek(householdId);
     Map<ReminderGroup, List<ExistingReminder>> existing = existingReminders(assignments.keySet());
-    Map<String, Boolean> templates = new HashMap<>();
+    Map<String, Boolean> wanted = new HashMap<>();
     OffsetDateTime planningTime = OffsetDateTime.now(ZoneOffset.UTC);
     List<ReminderCandidate> plan = new ArrayList<>();
     for (Assignment assignment : assignments.values()) {
@@ -510,9 +511,9 @@ public class NotificationScheduler {
         String eventType = planned.rule().eventType();
         for (UUID recipient : recipients.getOrDefault(assignment.id(), List.of())) {
           if (!members.contains(recipient)
-              || !templates.computeIfAbsent(
+              || !wanted.computeIfAbsent(
                   eventType + ":" + recipient,
-                  key -> templateResolver.hasEnabledTemplate(eventType, householdId, recipient))
+                  key -> wantsReminder(eventType, householdId, recipient))
               || reminderRevision(existing, eventType, assignment.id(), recipient, planned) < 0
               || awayPeriods.suppresses(
                   eventType,
@@ -552,7 +553,7 @@ public class NotificationScheduler {
     Map<ReminderGroup, List<ExistingReminder>> existing =
         existingReminders(
             plan.stream().map(ReminderCandidate::assignmentId).collect(Collectors.toSet()));
-    Map<String, Boolean> templates = new HashMap<>();
+    Map<String, Boolean> wanted = new HashMap<>();
     List<String> keys = new ArrayList<>();
     for (ReminderCandidate candidate : plan) {
       Assignment assignment = assignments.get(candidate.assignmentId());
@@ -564,9 +565,9 @@ public class NotificationScheduler {
           || !lockedPeople.contains(recipient)
           || !members.contains(recipient)
           || !recipients.getOrDefault(assignment.id(), List.of()).contains(recipient)
-          || !templates.computeIfAbsent(
+          || !wanted.computeIfAbsent(
               eventType + ":" + recipient,
-              key -> templateResolver.hasEnabledTemplate(eventType, householdId, recipient))) {
+              key -> wantsReminder(eventType, householdId, recipient))) {
         continue;
       }
       int revision =
@@ -587,6 +588,12 @@ public class NotificationScheduler {
             + ")",
         UUID.class,
         keys.toArray());
+  }
+
+  /** Whether this reminder would be written for them at all: switched on, with a template. */
+  private boolean wantsReminder(String eventType, UUID householdId, UUID recipientId) {
+    return NotificationPreferences.enabled(jdbc, eventType, "CHORE_REMINDER", recipientId)
+        && templateResolver.hasEnabledTemplate(eventType, householdId, recipientId);
   }
 
   /** The due time reminders show: "6:00 PM" in the household's zone (the shared 12-hour clock). */

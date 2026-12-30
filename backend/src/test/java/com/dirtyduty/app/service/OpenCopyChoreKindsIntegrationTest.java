@@ -558,6 +558,37 @@ class OpenCopyChoreKindsIntegrationTest {
   }
 
   @Test
+  void aReminderSwitchedOffIsNotWrittenAgainOnEveryRun() {
+    jdbc.update(
+        "INSERT INTO notification_preferences (user_id, overdue_enabled) VALUES (?, FALSE)",
+        home.ana());
+    UUID chore = whenNeeded("Garbage", 1, EIGHT_PM, List.of(home.owner(), home.ana()));
+    complete(openOf(chore), home.owner());
+    UUID open = openOf(chore); // Ana's turn; overdue reminders are off.
+    assertThat(assignees(open)).containsExactly(home.ana());
+
+    notificationScheduler.run();
+    notificationScheduler.run();
+
+    assertThat(reminderEvents(open, "CHORE_DUE_NOW")).isEqualTo(1);
+    assertThat(reminderEvents(open, "CHORE_OVERDUE")).isZero();
+
+    // Switched on again, the reminder is planned as usual.
+    jdbc.update(
+        "UPDATE notification_preferences SET overdue_enabled=TRUE WHERE user_id=?", home.ana());
+    notificationScheduler.run();
+    assertThat(reminderTypes(open, home.ana())).contains("CHORE_OVERDUE");
+  }
+
+  private int reminderEvents(UUID occurrenceId, String type) {
+    return jdbc.queryForObject(
+        "SELECT COUNT(*) FROM notification_events WHERE reference_id=? AND event_type=?",
+        Integer.class,
+        occurrenceId,
+        type);
+  }
+
+  @Test
   void needsDoingNeverResendsDeliveredRemindersAndRespectsPreferences() {
     jdbc.update(
         "INSERT INTO notification_preferences (user_id, chore_reminders_enabled) VALUES (?, FALSE)",
