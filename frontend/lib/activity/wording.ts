@@ -390,6 +390,12 @@ export const WORDING: Record<ActivityType, Entry> = {
         return { sentence: say(actor(event), " skipped ", chore(context)), detail: forDay(event) }
       }
       const reason = automaticReason(event)
+      if (event.reason === "MEMBER_LEFT") {
+        return {
+          sentence: say(actor(event), " closed ", turnsOf(event), chore(context)),
+          detail: `Not done, because ${reason?.replace(/^Someone/, "someone")}`,
+        }
+      }
       return {
         sentence: say(actor(event), " paused ", turnsOf(event), chore(context)),
         detail: reason?.endsWith(" is away")

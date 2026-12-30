@@ -27,6 +27,7 @@ import com.dirtyduty.app.exception.DuplicateResourceException;
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.InvalidHouseholdException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
+import com.dirtyduty.app.notification.DefaultNotificationGenerator;
 import com.dirtyduty.app.notification.NotificationEvent;
 import com.dirtyduty.app.notification.NotificationEventService;
 import com.dirtyduty.app.progress.ChoreCompletedEvent;
@@ -541,7 +542,7 @@ public class OccurrenceService {
             && !"CANCELLED".equals(occurrenceStatus)) {
           continue;
         }
-        if ("SUBMITTED".equals(occurrenceStatus)) {
+        if ("SUBMITTED".equals(occurrenceStatus) || turn.closedAtExit()) {
           continue;
         }
         OverrideState state =
@@ -730,7 +731,7 @@ public class OccurrenceService {
       java.util.function.Supplier<Selection> pick) {
     return switch (turn.status()) {
       case "SKIPPED" -> !turn.awayPaused() || pick.get().paused();
-      case "CANCELLED" -> turn.exitCancelled() && !exitCancelledReturn;
+      case "CANCELLED" -> turn.closedAtExit() || (turn.exitCancelled() && !exitCancelledReturn);
       case "PENDING" ->
           !repick
               && !turn.exitCancelled()
@@ -1250,7 +1251,10 @@ public class OccurrenceService {
       } else if (enabled
           && !turn.scheduledFor().isBefore(today)
           && (turn.pausedForAway()
-              || (everyone && "CANCELLED".equals(turn.status()) && turn.exitCancelled()))) {
+              || (everyone
+                  && "CANCELLED".equals(turn.status())
+                  && turn.exitCancelled()
+                  && !turn.closedAtExit()))) {
         // Moved here from a day now past, and may come back.
         return false;
       }
@@ -1427,6 +1431,7 @@ public class OccurrenceService {
                 SELECT id, planned_for, scheduled_for FROM chore_assignments
                 WHERE schedule_id=? AND household_id=? AND kind_snapshot='CALENDAR'
                   AND status='CANCELLED' AND cancelled_by_membership_exit
+                  AND metadata->>'closedAtExit' IS NULL
                   AND planned_for<? AND scheduled_for>=?
                 ORDER BY scheduled_for, id
                 FOR UPDATE
@@ -1453,7 +1458,8 @@ public class OccurrenceService {
                   UPDATE chore_assignments
                   SET status='PENDING', cancelled_by_membership_exit=FALSE,
                       assignees_overridden=FALSE, title_snapshot=?, priority_snapshot=?,
-                      difficulty_snapshot=?, estimated_minutes_snapshot=?, updated_at=NOW()
+                      difficulty_snapshot=?, estimated_minutes_snapshot=?,
+                      metadata=metadata - 'lateDueAt', updated_at=NOW()
                   WHERE id=? AND status='CANCELLED' AND cancelled_by_membership_exit
                   """,
               chore.getTitle(),
@@ -1896,6 +1902,15 @@ public class OccurrenceService {
     if (recipients.isEmpty()) {
       return;
     }
+    publishOneTimeAssignment(
+        household, occurrenceId, java.util.Map.of("chore_name", chore.getTitle()), recipients);
+  }
+
+  private void publishOneTimeAssignment(
+      Household household,
+      UUID occurrenceId,
+      Map<String, String> variables,
+      List<UUID> recipients) {
     notificationEventService.publish(
         new NotificationEvent(
             "CHORE_ASSIGNED",
@@ -1904,7 +1919,7 @@ public class OccurrenceService {
             "CHORE_ASSIGNMENT",
             occurrenceId,
             "CHORE_REMINDER",
-            java.util.Map.of("chore_name", chore.getTitle()),
+            variables,
             recipients));
   }
 
@@ -1919,6 +1934,16 @@ public class OccurrenceService {
       Household household,
       UUID occurrenceId,
       boolean updatePendingAssignees) {
+    reviveOneTimeOccurrence(schedule, household, occurrenceId, updatePendingAssignees, false);
+  }
+
+  /** As above; {@code tellEveryone}: also those who had it before, as it is a new chore to them. */
+  private void reviveOneTimeOccurrence(
+      ChoreSchedule schedule,
+      Household household,
+      UUID occurrenceId,
+      boolean updatePendingAssignees,
+      boolean tellEveryone) {
     boolean exitCancelled =
         Boolean.TRUE.equals(
             jdbc.queryForObject(
@@ -1969,6 +1994,19 @@ public class OccurrenceService {
         assignees.getFirst(),
         occurrenceId);
     insertAssignees(occurrenceId, household.getId(), assignees);
+    if (tellEveryone) {
+      // A new chore to each of them, also to someone who was told about it once before.
+      publishOneTimeAssignment(
+          household,
+          occurrenceId,
+          java.util.Map.of(
+              "chore_name",
+              chore.getTitle(),
+              DefaultNotificationGenerator.DEDUPLICATION_REVISION,
+              "r" + schedule.getStartsOn().toEpochDay()),
+          assignees);
+      return;
+    }
     announceOneTimeAssignment(
         household,
         chore,
@@ -2371,6 +2409,18 @@ public class OccurrenceService {
       // A user action (create, edit, activate) starts fresh; background generation repairs a
       // copy lost to a member exit from where the series was.
       Plan plan = userInitiatedEdit ? freshPlan(schedule, today) : repairPlan(schedule, today);
+      if (replanningExit.get()
+          && plan.dueAt() != null
+          && !plan.dueAt().isAfter(OffsetDateTime.now(clock))) {
+        // It was overdue when its person left: whoever gets it now isn't late for it.
+        LocalDate day = today.plusDays(1);
+        plan =
+            new Plan(
+                day,
+                openCopyDeadline(day, schedule.getDueTime(), ZoneId.of(schedule.getTimezone())),
+                plan.basedOn(),
+                plan.basedOnAt());
+      }
       createOpenCopy(schedule, plan, null, null);
       publishNewRecurringAssigneeAnnouncements(schedule, today);
       return;
@@ -5489,6 +5539,60 @@ public class OccurrenceService {
           people.addAll(added);
           noteAssigned(schedule, id, day, people);
         });
+  }
+
+  /** The instant and the household's day everything here is planned by. */
+  OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
+  }
+
+  /**
+   * A one-time chore that was overdue when its only person left (its turn is cancelled by the exit
+   * already) goes to the next person by its way of sharing, due tomorrow at the same time: it isn't
+   * late for them. With everyone away tomorrow, on the first day someone isn't. When nobody is left
+   * in it, only its date moves, for whoever is chosen. Returns who has it now.
+   */
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+  List<UUID> handOnOverdueOneTime(
+      ChoreSchedule schedule, UUID occurrenceId, java.time.LocalTime dueTime) {
+    LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
+    LocalDate day = today.plusDays(1);
+    List<UUID> people = activeParticipants(schedule);
+    if (!people.isEmpty()) {
+      day =
+          people.stream()
+              .map(person -> backOn(schedule.getHousehold().getId(), person, today.plusDays(1)))
+              .min(java.util.Comparator.naturalOrder())
+              .orElseThrow();
+    }
+    schedule.setStartsOn(day);
+    schedule.setDueTime(dueTime);
+    if (schedule.getEndsOn() != null && schedule.getEndsOn().isBefore(day)) {
+      schedule.setEndsOn(null);
+    }
+    scheduleRepository.save(schedule);
+    entityManager.flush();
+    jdbc.update(
+        """
+            UPDATE chore_assignments a
+            SET scheduled_for=?, flagged_at=NULL, flagged_by_user_id=NULL,
+                metadata=a.metadata - 'movedFrom' - 'lateDueAt' - 'awayPlan' - 'flagDueAt',
+                away_from_user_id=NULL,
+                planned_for=CASE WHEN EXISTS (
+                    SELECT 1 FROM chore_assignments o
+                    WHERE o.schedule_id=a.schedule_id AND o.id<>a.id AND o.planned_for=?)
+                  THEN a.planned_for ELSE ? END
+            WHERE a.id=? AND a.status='CANCELLED'
+            """,
+        day,
+        day,
+        day,
+        occurrenceId);
+    if (people.isEmpty() || !scheduleEnabled(schedule) || schedule.isNeedsSomeone()) {
+      return List.of();
+    }
+    reviveOneTimeOccurrence(schedule, schedule.getHousehold(), occurrenceId, true, true);
+    return currentAssignees(occurrenceId);
   }
 
   private void reviveExitCancelledOneTime(ChoreSchedule schedule) {

@@ -16,6 +16,7 @@ import com.dirtyduty.app.notification.PersonNames;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -132,8 +133,9 @@ public class MembershipExitCleanupService {
 
   /**
    * Everything that follows a member leaving, being removed or deleting their account (the same in
-   * each case). Only current/future PENDING assignments are reconciled: past-dated overdue work and
-   * SUBMITTED or completed assignments keep their audit and approval state.
+   * each case). PENDING turns are reconciled; SUBMITTED and completed ones keep their audit and
+   * approval state. An overdue turn stays with whoever shared it; a repeating chore's is closed,
+   * not done, and a one-time chore goes to someone else with a new deadline.
    *
    * <p>Their chores carry on with the people still in them, at once: a rotation is re-planned to
    * the others with no gaps, a group chore carries on without them. A chore that only they did
@@ -179,7 +181,6 @@ public class MembershipExitCleanupService {
                     SELECT a.schedule_id
                     FROM chore_assignments a
                     WHERE a.household_id=? AND a.schedule_id IS NOT NULL
-                      AND (a.scheduled_for >= ? OR a.kind_snapshot <> 'CALENDAR')
                       AND a.status='PENDING'
                       AND (
                         a.assigned_to_user_id=?
@@ -199,13 +200,12 @@ public class MembershipExitCleanupService {
             userId,
             userId.toString(),
             householdId,
-            today,
             userId,
             userId);
 
     ScheduleOutcome outcome = reconcileSchedules(scheduleIds, userId);
     entityManager.flush();
-    reconcileAssignments(householdId, userId, today);
+    Overdue overdue = reconcileAssignments(householdId, userId, today);
     cancelTurnsWithNobodyLeft(householdId, outcome.nobodyLeft(), today);
     // Their hand-off and swap requests close, and any whose chores just changed (E11).
     choreRequests.closeForMember(householdId, userId);
@@ -216,10 +216,16 @@ public class MembershipExitCleanupService {
 
     // The chores they were in carry on with the others now, not on the next generation pass.
     OccurrenceService occurrenceService = occurrences.getObject();
+    List<ActivityToRecord> handedOn = handOnOverdue(userId, overdue.oneTime(), scheduleIds);
+    Set<UUID> handedOnSchedules = new java.util.HashSet<>();
+    overdue.oneTime().forEach(turn -> handedOnSchedules.add(turn.scheduleId()));
     for (ChoreSchedule schedule : outcome.carryOn()) {
-      occurrenceService.replanAfterExit(schedule);
+      if (!handedOnSchedules.contains(schedule.getId())) {
+        occurrenceService.replanAfterExit(schedule);
+      }
     }
     entityManager.flush();
+    recordOverdue(householdId, overdue.closed(), handedOn);
     turnChanges.record(householdId, upcomingBefore, ActivityDetails.Reason.MEMBER_LEFT);
     for (ChoreSchedule schedule : outcome.needSomeone()) {
       activity.record(
@@ -772,16 +778,24 @@ public class MembershipExitCleanupService {
         .collect(java.util.stream.Collectors.joining(",", "{", "}"));
   }
 
-  private void reconcileAssignments(UUID householdId, UUID departingUserId, LocalDate today) {
-    List<UUID> assignmentIds =
+  private Overdue reconcileAssignments(UUID householdId, UUID departingUserId, LocalDate today) {
+    record Row(OverdueTurn turn, boolean overdue, boolean oneTime) {}
+    OffsetDateTime now = occurrences.getObject().now();
+    List<Row> rows =
         jdbc.query(
             """
-            SELECT a.id
+            SELECT a.id, a.schedule_id, a.chore_id, a.title_snapshot, a.scheduled_for, a.due_at,
+                   a.date_overridden, s.due_time, s.timezone,
+                   s.recurrence_rule='FREQ=ONCE' one_time,
+                   a.schedule_id IS NOT NULL
+                     AND COALESCE(a.due_at<=?, a.kind_snapshot<>'AS_NEEDED' AND a.scheduled_for<?)
+                     overdue
             FROM chore_assignments a
+            LEFT JOIN chore_schedules s ON s.id=a.schedule_id
             WHERE a.household_id=?
               -- An "After it's done" or "When needed" open copy is the live occurrence even when
               -- overdue; the next generation pass repairs it if it ends up cancelled here.
-              AND (a.scheduled_for >= ? OR a.kind_snapshot <> 'CALENDAR')
+              AND (a.scheduled_for >= ? OR a.schedule_id IS NOT NULL)
               AND a.status='PENDING'
               AND (
                 a.assigned_to_user_id=?
@@ -792,15 +806,31 @@ public class MembershipExitCleanupService {
                 )
               )
             ORDER BY a.id
-            FOR UPDATE
+            FOR UPDATE OF a
             """,
-            (rs, row) -> rs.getObject("id", UUID.class),
+            (rs, row) ->
+                new Row(
+                    new OverdueTurn(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("schedule_id", UUID.class),
+                        rs.getObject("chore_id", UUID.class),
+                        rs.getString("title_snapshot"),
+                        rs.getObject("scheduled_for", LocalDate.class),
+                        rs.getObject("due_at", OffsetDateTime.class),
+                        dueTime(rs)),
+                    rs.getBoolean("overdue"),
+                    rs.getBoolean("one_time")),
+            now,
+            today,
             householdId,
             today,
             departingUserId,
             departingUserId);
+    List<OverdueTurn> oneTime = new ArrayList<>();
+    List<OverdueTurn> closed = new ArrayList<>();
 
-    for (UUID assignmentId : assignmentIds) {
+    for (Row pending : rows) {
+      UUID assignmentId = pending.turn().id();
       UUID primaryUserId =
           jdbc.queryForObject(
               "SELECT assigned_to_user_id FROM chore_assignments WHERE id=?",
@@ -830,6 +860,23 @@ public class MembershipExitCleanupService {
         remaining.add(primaryUserId);
       }
 
+      if (remaining.isEmpty() && pending.overdue()) {
+        cancelTimedReminders(uuidArray(List.of(assignmentId)));
+        if (!pending.oneTime()) {
+          // Closed, not done. It keeps its person, as the turn it was.
+          jdbc.update(
+              """
+              UPDATE chore_assignments
+              SET status='CANCELLED', cancelled_by_membership_exit=TRUE,
+                  metadata=metadata || '{"closedAtExit": true}'::jsonb, updated_at=NOW()
+              WHERE id=? AND status='PENDING'
+              """,
+              assignmentId);
+          closed.add(pending.turn());
+          continue;
+        }
+        oneTime.add(pending.turn());
+      }
       jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", assignmentId);
       if (remaining.isEmpty()) {
         jdbc.update(
@@ -865,6 +912,94 @@ public class MembershipExitCleanupService {
             assigneeId);
       }
     }
+    return new Overdue(oneTime, closed);
+  }
+
+  /** An overdue turn only the leaver had, with the time of day it was due. */
+  private record OverdueTurn(
+      UUID id,
+      UUID scheduleId,
+      UUID choreId,
+      String title,
+      LocalDate day,
+      OffsetDateTime dueAt,
+      LocalTime dueTime) {}
+
+  /** The leaver's overdue turns: one-time chores to hand on, and repeating ones just closed. */
+  private record Overdue(List<OverdueTurn> oneTime, List<OverdueTurn> closed) {}
+
+  private record ActivityToRecord(UUID choreId, ActivityDetails details) {}
+
+  /** The chore's due time, or the turn's own when it was moved by hand. */
+  private static LocalTime dueTime(java.sql.ResultSet rs) throws java.sql.SQLException {
+    OffsetDateTime dueAt = rs.getObject("due_at", OffsetDateTime.class);
+    if (rs.getBoolean("date_overridden") && dueAt != null && rs.getString("timezone") != null) {
+      return dueAt.atZoneSameInstant(java.time.ZoneId.of(rs.getString("timezone"))).toLocalTime();
+    }
+    return rs.getObject("due_time", LocalTime.class);
+  }
+
+  /** Overdue one-time chores go to someone else, so they aren't lost. Returns what to record. */
+  private List<ActivityToRecord> handOnOverdue(
+      UUID departingUserId, List<OverdueTurn> turns, List<UUID> scheduleIds) {
+    List<ActivityToRecord> activities = new ArrayList<>();
+    for (OverdueTurn turn : turns) {
+      if (!scheduleIds.contains(turn.scheduleId())) {
+        continue;
+      }
+      ChoreSchedule schedule = scheduleRepository.findById(turn.scheduleId()).orElseThrow();
+      List<UUID> people =
+          occurrences.getObject().handOnOverdueOneTime(schedule, turn.id(), turn.dueTime());
+      if (!people.isEmpty()) {
+        activities.add(
+            new ActivityToRecord(
+                turn.choreId(),
+                ActivityDetails.titled(turn.title())
+                    .turn(
+                        turn.id(),
+                        schedule.getStartsOn(),
+                        jdbc.queryForObject(
+                            "SELECT due_at FROM chore_assignments WHERE id=?",
+                            OffsetDateTime.class,
+                            turn.id()))
+                    .changePeople(ActivityDetails.Field.PEOPLE, List.of(departingUserId), people)
+                    .because(ActivityDetails.Reason.MEMBER_LEFT)));
+      }
+    }
+    return activities;
+  }
+
+  /** Activity: one entry per one-time chore handed on, and one per chore whose turns closed. */
+  private void recordOverdue(
+      UUID householdId, List<OverdueTurn> closed, List<ActivityToRecord> handedOn) {
+    for (ActivityToRecord entry : handedOn) {
+      activity.record(
+          householdId,
+          null,
+          ActivityType.TURN_REASSIGNED,
+          ActivityEntity.CHORE,
+          entry.choreId(),
+          entry.details());
+    }
+    Map<UUID, List<OverdueTurn>> byChore = new LinkedHashMap<>();
+    closed.stream()
+        .sorted(Comparator.comparing(OverdueTurn::day))
+        .forEach(
+            turn -> byChore.computeIfAbsent(turn.choreId(), id -> new ArrayList<>()).add(turn));
+    byChore.forEach(
+        (choreId, turns) -> {
+          OverdueTurn first = turns.getFirst();
+          activity.record(
+              householdId,
+              null,
+              ActivityType.TURN_SKIPPED,
+              ActivityEntity.CHORE,
+              choreId,
+              ActivityDetails.titled(first.title())
+                  .turn(first.id(), first.day(), first.dueAt())
+                  .turns(turns.size(), turns.getLast().day())
+                  .because(ActivityDetails.Reason.MEMBER_LEFT));
+        });
   }
 
   private boolean isActiveMember(UUID householdId, UUID userId) {

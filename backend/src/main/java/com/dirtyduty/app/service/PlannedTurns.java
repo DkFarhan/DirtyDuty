@@ -51,6 +51,7 @@ class PlannedTurns {
       int difficulty,
       Integer estimatedMinutes,
       boolean exitCancelled,
+      boolean closedAtExit,
       boolean dateOverridden,
       boolean assigneesOverridden,
       boolean awayPaused,
@@ -131,6 +132,7 @@ class PlannedTurns {
              a.assignees_overridden, a.away_paused, a.assigned_to_user_id, a.away_from_user_id,
              a.metadata->>'awayShiftedDue' IS NOT NULL waits_for_return,
              a.metadata->>'awayPlan' away_plan,
+             a.metadata->>'closedAtExit' IS NOT NULL closed_at_exit,
              (SELECT COUNT(DISTINCT aa.created_at)<=1 FROM chore_assignment_assignees aa
               WHERE aa.assignment_id=a.id) added_together,
              ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
@@ -228,6 +230,7 @@ class PlannedTurns {
         rs.getInt("difficulty_snapshot"),
         (Integer) rs.getObject("estimated_minutes_snapshot"),
         rs.getBoolean("cancelled_by_membership_exit"),
+        rs.getBoolean("closed_at_exit"),
         rs.getBoolean("date_overridden"),
         rs.getBoolean("assignees_overridden"),
         rs.getBoolean("away_paused"),
