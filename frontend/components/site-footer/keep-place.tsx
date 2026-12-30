@@ -69,8 +69,15 @@ export function KeepPlace() {
       },
       { signal },
     )
+    // Safari can report the turn before it knows the new screen height: a page laid out by it changes
+    // its length once more.
+    const length = new ResizeObserver(() => {
+      if (performance.now() - turned < TURNED) goBack()
+    })
+    length.observe(document.body)
     return () => {
       controller.abort()
+      length.disconnect()
       window.clearTimeout(timer)
     }
   }, [])
