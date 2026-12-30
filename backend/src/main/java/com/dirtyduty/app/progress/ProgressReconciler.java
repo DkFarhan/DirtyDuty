@@ -63,9 +63,9 @@ public class ProgressReconciler {
       """
       SELECT c.id, c.household_id, c.completed_at FROM chore_completions c
       JOIN chore_assignments a ON a.id=c.assignment_id
-      WHERE a.due_at IS NOT NULL AND c.completed_at > a.due_at
-        AND c.completed_at < a.due_at + INTERVAL '8 days'
-        AND %s
+      WHERE %1$s IS NOT NULL AND c.completed_at > %1$s
+        AND c.completed_at < %1$s + INTERVAL '8 days'
+        AND %2$s
         AND EXISTS (SELECT 1 FROM progress_events e
                     WHERE e.source_type='CHORE_COMPLETION' AND e.source_id=c.id
                       AND e.event_type='CHORE_COMPLETED')
@@ -77,7 +77,7 @@ public class ProgressReconciler {
         AND NOT EXISTS (SELECT 1 FROM household_weeks w
                         WHERE w.household_id=c.household_id AND w.closes_at > c.completed_at)
       """
-          .formatted(ProgressScoringService.CREDITS_A_HELPER);
+          .formatted(OccurrenceCredits.DUE_AT, ProgressScoringService.CREDITS_A_HELPER);
 
   private final JdbcTemplate jdbc;
   private final ProgressScoringService scoringService;

@@ -158,7 +158,7 @@ public class AwayModeService {
       jdbc.update("UPDATE member_away_periods SET board_post_id=? WHERE id=?", postId, periodId);
     }
     recordAway(access, ActivityType.AWAY_SET, null, dates);
-    replan(access, dates.startsOn());
+    replan(access, dates.startsOn(), true);
     return statusOf(access);
   }
 
@@ -195,7 +195,8 @@ public class AwayModeService {
     }
     replan(
         access,
-        dates.startsOn().isBefore(existing.startsOn()) ? dates.startsOn() : existing.startsOn());
+        dates.startsOn().isBefore(existing.startsOn()) ? dates.startsOn() : existing.startsOn(),
+        !existing.startsOn().isAfter(access.today()));
     return statusOf(access);
   }
 
@@ -236,7 +237,7 @@ public class AwayModeService {
       levelReturned(householdId, access.today(), existing.id());
     }
     // Cancelled before it began: from what would have been the first day. Ended early: from today.
-    replan(access, existing.startsOn());
+    replan(access, existing.startsOn(), !existing.startsOn().isAfter(access.today()));
     return statusOf(access);
   }
 
@@ -254,7 +255,7 @@ public class AwayModeService {
     }
     remove(existing);
     recordAway(access, ActivityType.AWAY_CANCELLED, existing.dates(), null);
-    replan(access, existing.startsOn());
+    replan(access, existing.startsOn(), false);
   }
 
   // ---- Background ------------------------------------------------------------------------------
@@ -401,13 +402,19 @@ public class AwayModeService {
         details);
   }
 
-  /** Re-plans from {@code firstAffectedDay} on; turns before it keep their people. */
-  private void replan(Access access, LocalDate firstAffectedDay) {
+  /**
+   * Re-plans from {@code firstAffectedDay} on; turns before it keep their people. {@code begun}:
+   * the member was away already ({@link OccurrenceService.AwayChange}).
+   */
+  private void replan(Access access, LocalDate firstAffectedDay, boolean begun) {
     // Every away member's covers, not only this member's: the re-plan can also bring back a turn
     // covered for someone else who is still away.
     Map<UUID, List<MembershipNotices.Cover>> coversBefore = notices.allCovers(access.householdId());
     Map<UUID, AutomaticTurnChanges.Turn> turnsBefore = turnChanges.upcoming(access.householdId());
-    occurrenceService.replanForAway(access.householdId(), firstAffectedDay);
+    occurrenceService.replanForAway(
+        access.householdId(),
+        firstAffectedDay,
+        new OccurrenceService.AwayChange(access.targetId(), firstAffectedDay, begun));
     turnChanges.record(access.householdId(), turnsBefore, ActivityDetails.Reason.AWAY);
     cancelAwayReminders(access.householdId(), access.targetId());
     // Turn notices kept for their return go at the new return morning (or now, if back).

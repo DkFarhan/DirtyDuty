@@ -21,19 +21,26 @@ import org.springframework.stereotype.Component;
  * assignees, the first completion before a cutoff and who it is credited to. The week reader, the
  * month reader and Clean Sweep quests all read through this, so they always agree.
  *
- * <p>Read: occurrences due in the period (the local date of {@code due_at}, or {@code
- * scheduled_for} without one), not skipped or cancelled. A deadline-free When-needed copy only once
- * it is done before the cutoff: a month reads it on the day it was done (its {@code
- * scheduled_for}), a week in the Progress week that was open when it was done ({@link
- * ProgressWeeks#openWeek}, the week its points score into), so a Monday-morning one counts in the
- * week before and never in two weeks.
+ * <p>Read: occurrences due in the period (the local date of the {@link #DUE_AT deadline}, or {@code
+ * scheduled_for} without one), not skipped or cancelled. A week reads a finished When-needed copy
+ * in the week it was done, the one its points go to ({@link ProgressWeeks#scoringWeek}), and an
+ * unfinished one in the week of its deadline. A deadline-free copy counts only once it is done; a
+ * month reads it on the day it was done (its {@code scheduled_for}).
  */
 @Component
 public class OccurrenceCredits {
+  /**
+   * The deadline an occurrence aliased {@code a} is judged by: its own, or, when it was already
+   * overdue as it was moved, the one it missed ({@code lateDueAt}). Moving a late chore leaves it
+   * late, and in its old week.
+   */
+  public static final String DUE_AT =
+      "COALESCE(CAST(a.metadata->>'lateDueAt' AS timestamptz), a.due_at)";
+
   /** The columns every read selects, from {@code chore_assignments a}. */
   private static final String SELECT =
       """
-          SELECT a.id, a.status, a.title_snapshot, cat.name AS category, a.due_at,
+          SELECT a.id, a.status, a.title_snapshot, cat.name AS category, %s AS due_at,
                  a.scheduled_for,
                  ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
                        WHERE aa.assignment_id=a.id ORDER BY aa.user_id) AS assignees,
@@ -46,7 +53,8 @@ public class OccurrenceCredits {
           LEFT JOIN LATERAL (SELECT c.id, c.completed_at FROM chore_completions c
                              WHERE c.assignment_id=a.id AND c.completed_at < ?
                              ORDER BY c.completed_at, c.id LIMIT 1) first ON TRUE
-          """;
+          """
+          .formatted(DUE_AT);
 
   /** A deadline-free When-needed copy, on an occurrence aliased {@code a}. */
   private static final String UNDATED_COPY = "(a.kind_snapshot='AS_NEEDED' AND a.due_at IS NULL)";
@@ -74,43 +82,45 @@ public class OccurrenceCredits {
       Set<UUID> credited) {}
 
   /**
-   * The week starting {@code weekStart}: occurrences due in it, and deadline-free When-needed
-   * copies done while it was the open Progress week; completions strictly before {@code cutoff} (at
-   * most the week's close). In due order.
+   * The week starting {@code weekStart}: occurrences due in it, When-needed copies by the day they
+   * were done (or, unfinished, their deadline); completions strictly before {@code cutoff} (at most
+   * the week's close). In due order.
    */
   public List<Occurrence> loadWeek(
       UUID householdId, ZoneId zone, LocalDate weekStart, Instant cutoff) {
+    OffsetDateTime opens = utc(ProgressWeeks.opensAt(weekStart, zone));
+    OffsetDateTime nextOpens = utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone));
     return query(
         """
             WHERE a.household_id=?
               AND a.status NOT IN ('SKIPPED', 'CANCELLED')
-              -- The days alone first, from the row itself: the exact rule below also looks at the
-              -- completion, so PostgreSQL would look that up for the household's whole history.
-              AND ((a.due_at >= ? AND a.due_at < ?)
-                   OR (a.due_at IS NULL AND a.scheduled_for BETWEEN ? AND ?))
-              AND ((a.due_at IS NOT NULL AND a.due_at >= ? AND a.due_at < ?)
-                   OR (a.due_at IS NULL AND NOT %1$s AND a.scheduled_for BETWEEN ? AND ?)
-                   OR (%1$s AND a.scheduled_for BETWEEN ? AND ? AND first.completed_at >= ?))
-            ORDER BY a.due_at NULLS LAST, a.scheduled_for, a.id
+              -- From the row itself first: the last rule also looks at the completion, so
+              -- PostgreSQL would look that up for the household's whole history.
+              AND ((%1$s >= ? AND %1$s < ?)
+                   OR (%1$s IS NULL AND a.kind_snapshot IS DISTINCT FROM 'AS_NEEDED'
+                       AND a.scheduled_for BETWEEN ? AND ?)
+                   OR (a.kind_snapshot='AS_NEEDED'
+                       AND a.id = ANY(ARRAY(SELECT done.assignment_id FROM chore_completions done
+                                            WHERE done.household_id=? AND done.completed_at >= ?
+                                              AND done.completed_at < ? AND done.completed_at < ?))))
+              AND (a.kind_snapshot IS DISTINCT FROM 'AS_NEEDED'
+                   OR (first.id IS NULL AND a.due_at IS NOT NULL)
+                   OR (first.completed_at >= ? AND first.completed_at < ?))
+            ORDER BY %1$s NULLS LAST, a.scheduled_for, a.id
             """
-            .formatted(UNDATED_COPY),
+            .formatted(DUE_AT),
         utc(cutoff),
         householdId,
-        utc(ProgressWeeks.opensAt(weekStart, zone)),
-        utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
-        weekStart.minusDays(1),
-        weekStart.plusDays(8),
-        utc(ProgressWeeks.opensAt(weekStart, zone)),
-        utc(ProgressWeeks.opensAt(weekStart.plusWeeks(1), zone)),
+        opens,
+        nextOpens,
         weekStart,
         weekStart.plusDays(6),
-        // A copy is dated the day it was done, so one done in this week's open stretch (Monday
-        // noon to Monday noon) is dated within it, give or take a day for the schedule's zone.
-        weekStart.minusDays(1),
-        weekStart.plusDays(8),
-        // The previous week's close: from then on this is the open week (until its own close,
-        // which bounds the cutoff).
-        utc(ProgressWeeks.closesAt(weekStart.minusWeeks(1), zone)));
+        householdId,
+        opens,
+        nextOpens,
+        utc(cutoff),
+        opens,
+        nextOpens);
   }
 
   /**
@@ -129,12 +139,12 @@ public class OccurrenceCredits {
         """
             WHERE a.household_id=?
               AND a.status NOT IN ('SKIPPED', 'CANCELLED')
-              AND (NOT %s OR first.id IS NOT NULL)
-              AND ((a.due_at IS NOT NULL AND a.due_at >= ? AND a.due_at < ?)
-                   OR (a.due_at IS NULL AND a.scheduled_for BETWEEN ? AND ?))
-            ORDER BY a.due_at NULLS LAST, a.scheduled_for, a.id
+              AND (NOT %1$s OR first.id IS NOT NULL)
+              AND ((%2$s >= ? AND %2$s < ?)
+                   OR (%2$s IS NULL AND a.scheduled_for BETWEEN ? AND ?))
+            ORDER BY %2$s NULLS LAST, a.scheduled_for, a.id
             """
-            .formatted(UNDATED_COPY),
+            .formatted(UNDATED_COPY, DUE_AT),
         utc(cutoff),
         householdId,
         utc(opens),
@@ -154,8 +164,9 @@ public class OccurrenceCredits {
     return query(
         """
             WHERE a.household_id=? AND a.id = ANY(CAST(? AS uuid[]))
-            ORDER BY a.due_at NULLS LAST, a.scheduled_for, a.id
-            """,
+            ORDER BY %s NULLS LAST, a.scheduled_for, a.id
+            """
+            .formatted(DUE_AT),
         utc(cutoff),
         householdId,
         ThanksService.uuidArray(ids));

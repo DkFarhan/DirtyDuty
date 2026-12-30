@@ -58,7 +58,13 @@ function Probe() {
       </button>
       <button
         onClick={() =>
-          completionStarted({ id: "late-1", difficulty: 3, dueAt: "2020-01-01T00:00:00Z" })
+          completionStarted({
+            id: "late-1",
+            difficulty: 3,
+            // Moved to a later day when it was already overdue.
+            dueAt: "2999-01-01T00:00:00Z",
+            lateFrom: "2020-01-01T00:00:00Z",
+          })
         }
         type="button"
       >

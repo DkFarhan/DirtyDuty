@@ -47,6 +47,10 @@ import java.util.UUID;
  * <p>{@code deadlineFromFlag} (F53) is set on an open When needed job someone asked for before it
  * was late, with "Needs doing" ({@link com.dirtyduty.app.service.FlagDeadline}): clients label it
  * "Needs doing" from the tap on, until it is {@code overdue}.
+ *
+ * <p>{@code lateFrom} is the moment after which finishing it is late (half points): its deadline,
+ * the one it missed if it was moved while overdue, or the close of its week without one. Null is
+ * never.
  */
 public record AssignmentResponse(
     UUID id,
@@ -85,7 +89,8 @@ public record AssignmentResponse(
     ThanksSummary thanks,
     List<Person> credited,
     List<UUID> awayAssigneeIds,
-    String recurrenceRule) {
+    String recurrenceRule,
+    OffsetDateTime lateFrom) {
 
   /** This occurrence with its thanks summary (null leaves it without one). */
   public AssignmentResponse withThanks(ThanksSummary summary) {
@@ -126,7 +131,8 @@ public record AssignmentResponse(
         summary,
         credited,
         awayAssigneeIds,
-        recurrenceRule);
+        recurrenceRule,
+        lateFrom);
   }
 
   /**
@@ -223,7 +229,8 @@ public record AssignmentResponse(
         thanks,
         credited,
         awayAssigneeIds,
-        recurrenceRule);
+        recurrenceRule,
+        lateFrom);
   }
 
   public record Flag(OffsetDateTime at, UUID byUserId, String byDisplayName) {}

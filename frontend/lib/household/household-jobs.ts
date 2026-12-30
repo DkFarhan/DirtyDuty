@@ -37,7 +37,7 @@ export type HouseholdJobViewModel = {
   /** "Last done 2 days ago by Sam", or "Not done yet". */
   lastDoneLabel: string
   /**
-   * "Due by 8:00 PM today", "Due Sun, Nov 16 by 8:00 PM", "Needs doing" once asked for
+   * "Due by 8:00 PM today", "Due Sun by 8:00 PM", "Needs doing by 8:50 AM tomorrow" once asked for
    * and until that deadline, or null without a deadline.
    */
   deadlineLabel: string | null
@@ -150,12 +150,17 @@ export function timeAgo(iso: string, now: number = Date.now()) {
   return `${weeks} weeks ago`
 }
 
+/** The day {@link days} after a "2026-12-04" key. */
+function laterDay(key: string, days: number) {
+  const [year, month, day] = key.split("-").map(Number)
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
+
 /**
- * When a chore is due, for "Due …" lines. A "When needed" job's backstop is a day, never a clock
- * time (its deadline rolls from the moment it was last done, so the time would look arbitrary):
- * "today", "tomorrow", "by Wed" within the coming week, "by Wed, Dec 16" further out, and
- * "Mon, Dec 14" once the day has passed. A timed chore keeps its time: "by 6:00 PM today",
- * "by 6:00 PM tomorrow", "Sun, Nov 16 by 6:00 PM"; an all-day one gives just its day.
+ * When a chore is due, for "Due …" lines: "by 6:00 PM today", "by 6:00 PM tomorrow", "Sun, Nov 16
+ * by 6:00 PM". A "When needed" job within the coming week gives the weekday alone: "Fri by 8:49 PM".
+ * Without a time (none was set) it is just the day: "today", "tomorrow", "by Wed" within the coming
+ * week, "by Wed, Dec 16" further out, and "Mon, Dec 14" once the day has passed.
  */
 export function deadlineWords(
   iso: string,
@@ -167,19 +172,74 @@ export function deadlineWords(
   if (Number.isNaN(due.getTime())) return ""
   const dueDay = dayKeyIn(due, timeZone)
   const today = dayKeyIn(now, timeZone)
-  const tomorrow = dayKeyIn(now + 86_400_000, timeZone)
-  const time = kind === "AS_NEEDED" ? null : dueClockTime(due, timeZone, kind)
+  const tomorrow = laterDay(today, 1)
+  const thisWeek = dueDay > today && dueDay <= laterDay(today, 6)
+  const time = dueClockTime(due, timeZone, kind)
   if (time) {
     if (dueDay === today) return `by ${time} today`
     if (dueDay === tomorrow) return `by ${time} tomorrow`
-    return `${formatWeekdayDate(due, timeZone)} by ${time}`
+    const day =
+      kind === "AS_NEEDED" && thisWeek
+        ? formatWeekdayShort(due, timeZone)
+        : formatWeekdayDate(due, timeZone)
+    return `${day} by ${time}`
   }
   if (dueDay === today) return "today"
   if (dueDay === tomorrow) return "tomorrow"
   if (dueDay < today) return formatWeekdayDate(due, timeZone)
-  if (dueDay <= dayKeyIn(now + 6 * 86_400_000, timeZone))
-    return `by ${formatWeekdayShort(due, timeZone)}`
+  if (thisWeek) return `by ${formatWeekdayShort(due, timeZone)}`
   return `by ${formatWeekdayDate(due, timeZone)}`
+}
+
+/** "Needs doing by 8:50 AM tomorrow": a job asked for, and until when (F53). */
+export function needsDoingLabel(
+  assignment: Pick<AssignmentDTO, "dueAt" | "kind"> & Partial<Pick<AssignmentDTO, "flag">>,
+  timeZone: string,
+  now: number = Date.now(),
+) {
+  if (!assignment.dueAt) return "Needs doing"
+  // Asked at 11:59 AM: a real 11:59 PM, not the end of a day without a time.
+  const twelveHours =
+    assignment.flag &&
+    Date.parse(assignment.dueAt) - Date.parse(assignment.flag.at) === NEEDS_DOING_TIME_MS
+  const kind = twelveHours ? "CALENDAR" : assignment.kind
+  return `Needs doing ${deadlineWords(assignment.dueAt, timeZone, now, kind)}`
+}
+
+/** "Maya asked 5 min ago", "You asked just now"; null when nobody has. */
+export function askedLabel(
+  assignment: Pick<AssignmentDTO, "flag">,
+  viewerId: string,
+  now: number = Date.now(),
+) {
+  const flag = assignment.flag
+  if (!flag) return null
+  const who = flag.byUserId === viewerId ? "You" : firstName(flag.byDisplayName)
+  return `${who} asked ${timeAgo(flag.at, now)}`
+}
+
+/**
+ * The one rule for when an open "When needed" job on the viewer's turn is part of their day: its
+ * deadline day is today in the household's time zone, someone tapped "Needs doing" (also when that
+ * gives until tomorrow), or it is overdue. Until then it only waits in "Household jobs", and
+ * without a deadline it is never due before someone asks. Home's summary line, "Due today", "N
+ * left", "Yours today" and "Household jobs" all follow this.
+ */
+export function isMyJobToday(
+  assignment: AssignmentDTO,
+  viewerId: string,
+  timeZone: string,
+  now: number = Date.now(),
+) {
+  return (
+    isHouseholdJob(assignment) &&
+    assignment.status === "PENDING" &&
+    isViewersTurn(assignment, viewerId) &&
+    (Boolean(assignment.flag) ||
+      isPastDeadline(assignment, now) ||
+      (assignment.dueAt !== null &&
+        dayKeyIn(assignment.dueAt, timeZone) === dayKeyIn(now, timeZone)))
+  )
 }
 
 export function householdJobView(
@@ -212,13 +272,11 @@ export function householdJobView(
       ? `Last done ${timeAgo(lastDone.at, now)} by ${byName(lastDone.byUserId, lastDone.byDisplayName)}`
       : "Not done yet",
     deadlineLabel: needsDoing
-      ? "Needs doing"
+      ? needsDoingLabel(assignment, timeZone, now)
       : open && assignment.dueAt
         ? `${overdue ? "Was due" : "Due"} ${deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)}`
         : null,
-    flagLabel: flag
-      ? `${flag.byUserId === viewerId ? "You" : firstName(flag.byDisplayName)} asked ${timeAgo(flag.at, now)}`
-      : null,
+    flagLabel: open ? askedLabel(assignment, viewerId, now) : null,
     flagged: Boolean(flag),
     flaggedAt: flag?.at ?? null,
     overdue,

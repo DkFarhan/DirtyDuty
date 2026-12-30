@@ -154,6 +154,8 @@ export type AssignmentDTO = {
   title: string
   scheduledFor: string
   dueAt: string | null
+  /** Finishing it after this is late: its deadline, or the one it missed before it was moved. */
+  lateFrom?: string | null
   status: "PENDING" | "COMPLETED" | "CANCELLED" | "SKIPPED"
   priority: ChorePriority
   difficulty: number

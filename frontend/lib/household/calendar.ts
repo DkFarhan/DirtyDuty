@@ -1,7 +1,8 @@
 import { api } from "@/lib/auth/api"
-import { dueClockTime } from "@/lib/datetime"
+import { dayKeyIn, dueClockTime, formatWeekdayShort } from "@/lib/datetime"
 import { getLocalDateKey } from "@/components/chore-sync/week-summary"
 import { householdPath } from "./chores"
+import { needsDoingLabel } from "./household-jobs"
 
 /** The household calendar (6c): one request per Week or Month view. */
 
@@ -337,10 +338,16 @@ export function personCounts(calendar: CalendarDTO | null, filter: CalendarFilte
     .sort((a, b) => b.count - a.count || a.member.colorIndex - b.member.colorIndex)
 }
 
-/** The right-hand time ("9:00 PM"), or null when it is done, all-day or a job's backstop. */
+/**
+ * The right-hand time ("9:00 PM"), or null when it is done or has none. A "When needed" job asked
+ * for today can have until tomorrow: then the time names its day ("Thu 8:50 AM").
+ */
 export function itemTime(item: CalendarItem, timeZone: string) {
   if (item.status === "COMPLETED") return null
-  return dueClockTime(item.dueAt, timeZone, item.kind)
+  const time = dueClockTime(item.dueAt, timeZone, item.kind)
+  return time && item.kind === "AS_NEEDED" && dayKeyIn(item.dueAt!, timeZone) !== item.date
+    ? `${formatWeekdayShort(item.dueAt!, timeZone)} ${time}`
+    : time
 }
 
 /** Month view dots: up to three people's colours, then "+N". Projected days use hollow dots. */
@@ -361,10 +368,13 @@ export function isUndatedLate(item: CalendarUndated, now: number = Date.now()) {
   return Boolean(item.dueAt) && Date.parse(item.dueAt!) < now
 }
 
-/** "Overdue", "Anyone · needs doing", "Sam's turn", "No deadline". */
-export function undatedSubtitle(item: CalendarUndated, now: number = Date.now()) {
+/** "Overdue", "Anyone · needs doing by 8:50 AM tomorrow", "Sam's turn", "No deadline". */
+export function undatedSubtitle(item: CalendarUndated, timeZone: string, now: number = Date.now()) {
   if (isUndatedLate(item, now)) return "Overdue"
-  if (item.flagged) return "Anyone · needs doing"
+  if (item.flagged) {
+    const label = needsDoingLabel({ dueAt: item.dueAt ?? null, kind: "AS_NEEDED" }, timeZone, now)
+    return `Anyone · ${label.charAt(0).toLowerCase()}${label.slice(1)}`
+  }
   if (item.turn.length > 0) return `${firstName(item.turn[0].displayName)}'s turn`
   return "No deadline"
 }

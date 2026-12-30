@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Bell, Check, ChevronDown, Ellipsis, List, Plus, ShoppingCart, X } from "lucide-react"
 import type { BoardList, BoardListItem } from "@/lib/board/api"
 import { itemSuggestions } from "@/lib/board/item-suggestions"
@@ -233,6 +233,10 @@ export function BoardListsView({
   const returnFocus = useRef<HTMLElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const { lists, selected, items, boughtToday } = state
+  const openListId = useRef(selected?.id)
+  useEffect(() => {
+    openListId.current = selected?.id
+  }, [selected?.id])
   /** The button that opened the sheet, or the field when its row is gone meanwhile. */
   const focusAfterSheet = () =>
     returnFocus.current?.isConnected ? returnFocus.current : inputRef.current
@@ -255,9 +259,14 @@ export function BoardListsView({
     const trimmed = name.trim()
     if (!trimmed) return
     setTyped("")
+    const from = document.activeElement
     const added = await state.addItem({ name: trimmed, note: null })
-    if (!added) setTyped(trimmed)
-    inputRef.current?.focus()
+    // The answer can take a while: whatever the reader does by then goes first.
+    if (!added && openListId.current === selected?.id) {
+      setTyped((current) => current || trimmed)
+    }
+    const active = document.activeElement
+    if (active === from || active === document.body) inputRef.current?.focus()
   }
 
   if (state.status === "loading" && !lists) {

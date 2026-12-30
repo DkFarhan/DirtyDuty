@@ -31,6 +31,7 @@ import {
   whenLabel,
   type ChoreRequestDTO,
 } from "@/lib/household/requests"
+import { householdJobView } from "@/lib/household/household-jobs"
 import { firstName } from "@/lib/names"
 import { HandoffPanel, SwapPanel } from "./requests/request-panels"
 import { useDialogFocus } from "./use-dialog-focus"
@@ -196,6 +197,11 @@ export function OccurrenceActionSheet({
       : names
         ? `${names}'s`
         : "this"
+  // A "When needed" job says its deadline as its card does, not the day it was planned for.
+  const job =
+    assignment.kind === "AS_NEEDED" && assignment.status === "PENDING"
+      ? householdJobView(assignment, viewerId ?? "", householdTimezone)
+      : null
   const moved = movedFromLabel(assignment)
   const moveOnly =
     actions.canMove &&
@@ -281,7 +287,9 @@ export function OccurrenceActionSheet({
           </>
         ) : (
           <>
-            <p className={styles.eyebrow}>{dayLabel(assignment.scheduledFor)}</p>
+            <p className={styles.eyebrow}>
+              {job ? (job.deadlineLabel ?? "When needed") : dayLabel(assignment.scheduledFor)}
+            </p>
             <h2 className={styles.title} id={titleId}>
               {assignment.title}
             </h2>
@@ -292,6 +300,7 @@ export function OccurrenceActionSheet({
                   ? `Assigned to ${names}`
                   : "No one is assigned"}
               {moved ? `. ${moved}` : ""}
+              {job?.needsDoing && job.flagLabel ? `. ${job.flagLabel}` : ""}
             </p>
           </>
         )}

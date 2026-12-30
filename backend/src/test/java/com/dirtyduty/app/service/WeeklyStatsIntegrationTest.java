@@ -169,7 +169,7 @@ class WeeklyStatsIntegrationTest {
   }
 
   @Test
-  void aWhenNeededCopyDueNextWeekCountsInTheWeekItIsDueEvenWhenDoneToday() {
+  void aWhenNeededCopyDueNextWeekCountsInTheWeekItIsDone() {
     UUID chore = whenNeeded("Recycling", 2, List.of(ana, ben));
     UUID open = openOf(chore);
     LocalDate nextTuesday = monday.plusDays(8);
@@ -188,7 +188,7 @@ class WeeklyStatsIntegrationTest {
     assertThat(householdBefore.totalCount()).isZero();
 
     occurrenceService.complete(householdId, open, auth(other));
-    // The copy keeps its planned day next week, so it counts in that week, like Progress.
+    // The copy keeps its planned day next week, but counts this week, like its points.
     assertThat(column(open, "scheduled_for", LocalDate.class)).isEqualTo(nextTuesday);
     // Keep the next copy out of this week whatever weekday the test runs on.
     jdbc.update(
@@ -199,15 +199,15 @@ class WeeklyStatsIntegrationTest {
         openOf(chore));
 
     Map<UUID, HouseholdMemberStatsResponse> after = stats();
-    assertThat(after.get(other).completedThisWeek()).isZero();
-    assertThat(after.get(other).assignedThisWeek()).isZero();
+    assertThat(after.get(other).completedThisWeek()).isOne();
+    assertThat(after.get(other).assignedThisWeek()).isOne();
     assertThat(after.get(turn).completedThisWeek()).isZero();
     assertThat(after.get(turn).assignedThisWeek()).isZero();
     assertNeverMoreCompletedThanAssigned(after);
     DashboardResponse.WeekSummary household = dashboard(owner).weekSummary();
-    assertThat(household.completedCount()).isZero();
-    assertThat(household.totalCount()).isZero();
-    assertThat(dashboard(other).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(0, 0));
+    assertThat(household.completedCount()).isOne();
+    assertThat(household.totalCount()).isOne();
+    assertThat(dashboard(other).personalWeek()).isEqualTo(new DashboardResponse.PersonalWeek(1, 1));
   }
 
   @Test

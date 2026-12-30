@@ -561,8 +561,8 @@ export function MyChoresScreen({ theme = "dark" }: { theme?: HomeVisualTheme }) 
     })
   }, [displayed, targetAssignmentId, visibleStatus])
 
-  // A chore turns Overdue the moment its deadline passes, while the screen stays open.
-  useDeadlineClock(openDeadlines(upcoming))
+  // A chore turns Overdue the moment its deadline passes, and a new day begins at midnight, while the screen stays open.
+  useDeadlineClock(openDeadlines(upcoming), household?.timezone ?? "UTC")
   const viewModel = createMyChoresApplicationViewModel({
     hasChores,
     weekDone,

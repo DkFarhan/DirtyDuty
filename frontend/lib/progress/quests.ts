@@ -173,7 +173,9 @@ export function recapQuestsCopy(quests: RecapQuests) {
   return {
     headline:
       quests.done === quests.total
-        ? `All ${quests.total} done`
+        ? quests.total === 1
+          ? "Done"
+          : `All ${quests.total} done`
         : `${quests.done} of ${quests.total} done`,
     points: `+${quests.points} points`,
     next:

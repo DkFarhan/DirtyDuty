@@ -3,11 +3,13 @@ import { doneByLine } from "@/lib/household/credits"
 import type { AssignmentDTO } from "@/lib/household/chores"
 import type { CardSurface } from "@/lib/household/card-feedback"
 import {
+  askedLabel,
   categoryWithRepeat,
   deadlineWords,
-  isViewersTurn,
+  isMyJobToday,
   jobReminder,
   jobTurn,
+  needsDoingLabel,
   timeAgo,
   type JobReminderView,
 } from "@/lib/household/household-jobs"
@@ -37,7 +39,7 @@ export interface HomeYoursChore {
   tone: HomeStatusTone
   /** "Due 6:00 PM · Kitchen", "Overdue · was due Wed, Dec 2", "Sam reminded you 5 min ago". */
   statusText: string
-  /** Small neutral extra: "Last done 2 days ago by Sam", "Covering for Sam". */
+  /** Small neutral extra: "Last done 2 days ago by Sam", "Maya asked 5 min ago", "Covering for Sam". */
   detail: string | null
   /** A job's last completion: its Thank pill goes after "Last done … by …" (Figma 525:36). */
   lastDoneThanks?: { summary: ThanksSummary | null; detail: string } | null
@@ -203,14 +205,6 @@ function askedBySomeoneElse(assignment: AssignmentDTO, viewerId: string) {
     : null
 }
 
-/** "Needs doing · you asked 5 min ago", "Needs doing · Sam asked 2 hours ago", "Needs doing". */
-function needsDoingText(assignment: AssignmentDTO, viewerId: string, now: number) {
-  const flag = assignment.flag
-  if (!flag) return "Needs doing"
-  const who = flag.byUserId === viewerId ? "you" : firstName(flag.byDisplayName)
-  return `Needs doing · ${who} asked ${timeAgo(flag.at, now)}`
-}
-
 function doneLabel(
   assignment: AssignmentDTO,
   byViewer: boolean,
@@ -256,22 +250,22 @@ export function yoursChore(
   let statusText: string
   const needsDoing = isNeedsDoingDue(assignment, now)
   if (asked && !(job && overdue)) {
-    // Someone else asked: amber and first, unless it's a job that is late: that reads Overdue. With "Needs doing" it reads as the housemate sheet
-    // does: "Needs doing · Kazi asked 5 min ago" (F53).
+    // Someone else asked: amber and first, unless it's a job that is late: that reads Overdue. With
+    // "Needs doing" it says until when; who asked is the line below (F53).
     tone = "asked"
     statusText = needsDoing
-      ? needsDoingText(assignment, viewerId, now)
+      ? needsDoingLabel(assignment, timeZone, now)
       : job
         ? `${firstName(asked.byDisplayName)} asked ${timeAgo(asked.at, now)}`
         : `${firstName(asked.byDisplayName)} reminded you ${timeAgo(asked.at, now)}`
   } else if (needsDoing) {
     tone = "needs"
-    statusText = needsDoingText(assignment, viewerId, now)
+    statusText = needsDoingLabel(assignment, timeZone, now)
   } else if (overdue) {
     tone = "overdue"
     statusText = `Overdue · was due ${
       job && assignment.dueAt
-        ? deadlineWords(assignment.dueAt, timeZone, now, assignment.kind).replace(/^by /, "")
+        ? deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)
         : assignmentDate(assignment, timeZone)
     }`
   } else if (job) {
@@ -282,7 +276,9 @@ export function yoursChore(
     const time = assignmentTime(assignment, timeZone)
     statusText = `Due ${time ?? "today"} · ${category}`
   }
-  const lastDone = job && assignment.lastDone ? assignment.lastDone : null
+  // While it needs doing, who asked takes the place of the last completion and its thanks.
+  const askedLine = needsDoing ? askedLabel(assignment, viewerId, now) : null
+  const lastDone = job && !needsDoing && assignment.lastDone ? assignment.lastDone : null
   const covering =
     assignment.awayFrom && assignment.awayFrom.userId !== viewerId
       ? `Covering for ${firstName(assignment.awayFrom.displayName)}`
@@ -299,7 +295,7 @@ export function yoursChore(
         ? { summary: lastDone.thanks ?? null, detail: input.thanksDetail(assignment) }
         : null,
     detail:
-      covering ??
+      [covering, askedLine].filter(Boolean).join(" · ") ||
       (lastDone
         ? `Last done ${timeAgo(lastDone.at, now)} by ${
             lastDone.byUserId === viewerId ? "you" : firstName(lastDone.byDisplayName)
@@ -333,8 +329,8 @@ function rank(item: HomeYoursItem) {
 }
 
 /**
- * Yours today: the viewer's chores due today or overdue, "When needed" jobs on their turn, and
- * requests to them. Waiting on you first, then overdue, then by due time, then done.
+ * Yours today: the viewer's chores due today or overdue, "When needed" jobs on their turn that are
+ * part of their day ({@link isMyJobToday}), and requests to them. Waiting on you first, then overdue, then by due time, then done.
  */
 export function yoursToday(input: HomeTodayInput): HomeYoursToday {
   const seen = new Set<string>()
@@ -363,7 +359,7 @@ export function yoursToday(input: HomeTodayInput): HomeYoursToday {
   for (const assignment of input.jobs) {
     // A completed job only shows here between the viewer's "I did it" and the next refresh.
     if (
-      (assignment.status === "PENDING" && isViewersTurn(assignment, input.viewerId)) ||
+      isMyJobToday(assignment, input.viewerId, input.timeZone, input.now) ||
       assignment.status === "COMPLETED"
     ) {
       add(assignment, "job")
@@ -538,15 +534,24 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
   }
 }
 
-/** One collapsed row for the open jobs that aren't already in Yours today; null when none wait. */
+/**
+ * One collapsed row for the open jobs that aren't already in Yours today, the viewer's own turn
+ * included ("Garbage (your turn)"); null when there are none.
+ */
 export function jobsSummary(input: HomeTodayInput): HomeJobsSummary | null {
   const open = input.jobs.filter((assignment) => assignment.status === "PENDING")
-  const others = open.filter((assignment) => !isViewersTurn(assignment, input.viewerId))
+  const others = open.filter(
+    (assignment) => !isMyJobToday(assignment, input.viewerId, input.timeZone, input.now),
+  )
   if (others.length === 0) return null
   const waiting = others.filter((assignment) => jobWaiting(assignment, input.now))
   const first = waiting[0] ?? others[0]
   const turn = jobTurn(first)
-  const whose = !turn ? "nobody's turn" : firstName(turn.displayName)
+  const whose = !turn
+    ? "nobody's turn"
+    : turn.userId === input.viewerId
+      ? "your turn"
+      : firstName(turn.displayName)
   return {
     count: others.length,
     label:
@@ -584,10 +589,12 @@ export interface HousemateSheetView {
   sub: string
   tone: "due" | "overdue" | "needs"
   /**
-   * "Overdue · was due Wed, Dec 2 by 11:00 PM" / "Due by 7:00 PM today" / "Needs doing · Sam asked
-   * 5 min ago" (a job asked for with "Needs doing", F53).
+   * "Overdue · was due Wed, Dec 2 by 11:00 PM" / "Due by 7:00 PM today" / "Needs doing by 8:50 AM
+   * tomorrow" (a job asked for with "Needs doing", F53).
    */
   statusText: string
+  /** "Sam asked 5 min ago" while it needs doing; it takes the place of the last completion. */
+  asked: string | null
   /** "2 of 6 steps", for a chore with a checklist (View steps opens it). */
   stepsLabel: string | null
   /** "Last done Sun by Kazi" with its thanks, for a job that has been done before. */
@@ -639,7 +646,7 @@ export function housemateSheetView(
     : null
   const canRemind = Boolean(assignment.actions?.canFlag) && !yours && people.length > 0
   const reminder = canRemind ? jobReminder(assignment.flag?.at ?? null, timeZone, now) : null
-  const lastDone = assignment.lastDone ?? null
+  const lastDone = needsDoing ? null : (assignment.lastDone ?? null)
   const steps = assignment.steps && assignment.steps.total > 0 ? assignment.steps : null
   let footnote: string | null = null
   if (reminder?.state === "reminder-sent") footnote = `${reminder.remindAgainLabel}.`
@@ -664,10 +671,11 @@ export function housemateSheetView(
         : choreOwners(people),
     sub: job ? "When needed · turns rotate" : categoryWithRepeat(assignment),
     tone: needsDoing ? "needs" : overdue ? "overdue" : "due",
+    asked: needsDoing ? askedLabel(assignment, viewerId, now) : null,
     statusText: needsDoing
-      ? needsDoingText(assignment, viewerId, now)
+      ? needsDoingLabel(assignment, timeZone, now)
       : overdue
-        ? `Overdue · was due ${due ? due.replace(/^by /, "") : assignmentDate(assignment, timeZone)}`
+        ? `Overdue · was due ${due ? (job ? due : due.replace(/^by /, "")) : assignmentDate(assignment, timeZone)}`
         : due
           ? `Due ${due}`
           : job

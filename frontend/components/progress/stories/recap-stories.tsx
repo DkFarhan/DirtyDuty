@@ -24,6 +24,7 @@ import {
   recordsCopy,
   recordTag,
   thisWeekCopy,
+  lateChoresLine,
   yourWeekCopy,
   yourWeekStats,
   type RecapCardKind,
@@ -241,6 +242,7 @@ function Card({
     case "week": {
       const week = recap.yourWeek
       const copy = yourWeekCopy(week)
+      const late = lateChoresLine(week)
       const orb = orbForWeeks(week.streakAfter).current?.orb ?? "spark"
       const next = week.nextOrb ? nextOrbLine(week.nextOrb) : null
       return (
@@ -267,6 +269,7 @@ function Card({
             </Line>
             <Line i={3}>
               <Stats stats={yourWeekStats(week)} />
+              {late && <p className={styles.lateNote}>{late}</p>}
             </Line>
             {week.quests && (
               <Line i={4}>

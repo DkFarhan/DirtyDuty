@@ -136,8 +136,9 @@ describe("dueClockTime", () => {
     expect(dueClockTime("2026-12-17T07:59:00Z", zone)).toBe("11:59 PM")
   })
 
-  it("shows no time for a When needed backstop", () => {
-    expect(dueClockTime("2026-12-16T19:47:00Z", zone, "AS_NEEDED")).toBeNull()
+  it("shows a When needed deadline's time, unless it's only the end of its day", () => {
+    expect(dueClockTime("2026-12-16T19:47:00Z", zone, "AS_NEEDED")).toBe("11:47 AM")
+    expect(dueClockTime("2026-12-17T07:59:00Z", zone, "AS_NEEDED")).toBeNull()
   })
 })
 

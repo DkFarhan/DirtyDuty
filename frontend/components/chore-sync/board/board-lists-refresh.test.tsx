@@ -23,7 +23,13 @@ vi.mock("@/lib/board/api", () => ({ boardListApi: api }))
 
 import { GIVE_UP_MS } from "@/lib/use-foreground-refresh"
 import { BoardListsView } from "./board-lists-view"
-import { ITEMS_REFRESH_MS, LISTS_REFRESH_MS, UNDO_MS, useBoardLists } from "./use-board-lists"
+import {
+  ANSWER_MS,
+  ITEMS_REFRESH_MS,
+  LISTS_REFRESH_MS,
+  UNDO_MS,
+  useBoardLists,
+} from "./use-board-lists"
 
 /** What the server has now; the calls below answer with a copy of it. */
 let server: { lists: { id: string; name: string }[]; items: BoardListItem[] }
@@ -77,6 +83,7 @@ function later<T>() {
 
 function Lists({ householdId = "home" }: { householdId?: string }) {
   const state = useBoardLists(householdId, {
+    viewerId: "me",
     active: true,
     requestedListId: null,
     onChanged: () => undefined,
@@ -301,12 +308,146 @@ describe("Lists that update by themselves", () => {
     const claimed = later<unknown>()
     api.claim.mockReturnValueOnce(claimed.promise)
     await click("I'll get it: Eggs")
-    await wait(2 * ITEMS_REFRESH_MS)
+    await wait(ANSWER_MS - 1)
     expect(api.items).toHaveBeenCalledTimes(1)
     server.items[0] = item("Eggs", { claimedByUserId: "me", claimedByDisplayName: "Me" })
     await claimed.answer(server.items[0])
     expect(screen.getByText("You're getting it")).toBeTruthy()
     expect(api.items).toHaveBeenCalledTimes(2)
+  })
+
+  it("asks the server after 15 seconds without an answer, and puts back what it doesn't have", async () => {
+    await open()
+    const added = later<unknown>()
+    api.add.mockReturnValueOnce(added.promise)
+    fireEvent.change(field(), { target: { value: "Milk" } })
+    await act(async () => void fireEvent.submit(field().closest("form")!))
+    server.items.push(item("Bread"))
+    await wait(ANSWER_MS - 1)
+    expect(api.items).toHaveBeenCalledTimes(1)
+    expect(field().value).toBe("")
+    await wait(1)
+    expect(names()).toEqual(["eggs", "bread"])
+    expect(screen.getByRole("alert").textContent).toBe("That didn't go through. Please try again.")
+    expect(field().value).toBe("Milk")
+
+    // It arrives after all: the next refresh shows it, and the answer to it, later still, nothing.
+    server.items.push(item("Milk"))
+    await wait(ITEMS_REFRESH_MS)
+    expect(names()).toEqual(["eggs", "bread", "milk"])
+    server.items = server.items.filter((one) => one.id !== "milk")
+    await wait(ITEMS_REFRESH_MS)
+    await added.answer({ item: item("Milk"), existing: false })
+    expect(names()).toEqual(["eggs", "bread"])
+    expect(button(/^Shopping\s?2$/)).toBeTruthy()
+  })
+
+  it("says nothing when the server has the change whose answer is lost", async () => {
+    await open()
+    api.add.mockImplementationOnce(() => {
+      server.items.push(item("Milk"))
+      return later().promise
+    })
+    fireEvent.change(field(), { target: { value: " milk " } })
+    await act(async () => void fireEvent.submit(field().closest("form")!))
+    await wait(ANSWER_MS)
+    expect(names()).toEqual(["eggs", "milk"])
+    expect(button(/^Shopping\s?2$/)).toBeTruthy()
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(field().value).toBe("")
+  })
+
+  it("takes a purchase back that never reached the server, also when nothing answers", async () => {
+    await open()
+    api.buy.mockReturnValue(later().promise)
+    await click("Mark bought: Eggs")
+    expect(names()).toEqual([])
+    await wait(ANSWER_MS)
+    expect(names()).toEqual(["eggs"])
+    expect(button(/^Shopping\s?1$/)).toBeTruthy()
+    expect(screen.getByRole("alert")).toBeTruthy()
+
+    await click("Mark bought: Eggs")
+    api.items.mockReturnValue(later().promise)
+    await wait(ANSWER_MS)
+    expect(names()).toEqual([])
+    await wait(ANSWER_MS)
+    expect(names()).toEqual(["eggs"])
+    expect(button(/^Shopping\s?1$/)).toBeTruthy()
+    // And it goes on by itself.
+    api.items.mockImplementation(async (_home: string, id: string) => itemsNow(id))
+    server.items.push(item("Milk"))
+    await wait(GIVE_UP_MS)
+    expect(names()).toEqual(["eggs", "milk"])
+  })
+
+  it("keeps what I type meanwhile, and leaves a list I have gone to alone", async () => {
+    server.lists.push({ id: "party", name: "Party" })
+    server.items.push(item("Cups", { listId: "party" }))
+    await open()
+    api.add.mockReturnValue(later().promise)
+    fireEvent.change(field(), { target: { value: "Milk" } })
+    await act(async () => void fireEvent.submit(field().closest("form")!))
+    fireEvent.change(field(), { target: { value: "Bre" } })
+    await wait(ANSWER_MS)
+    expect(field().value).toBe("Bre")
+
+    await act(async () => void fireEvent.submit(field().closest("form")!))
+    await click(/^Party/)
+    await wait(ANSWER_MS)
+    expect(names()).toEqual(["cups"])
+    expect(field().value).toBe("")
+  })
+
+  it("puts the count of a list I left back when its purchase never arrived", async () => {
+    server.lists.push({ id: "party", name: "Party" })
+    await open()
+    api.buy.mockReturnValue(later().promise)
+    await click("Mark bought: Eggs")
+    expect(button(/^Shopping\s?0$/)).toBeTruthy()
+    await click(/^Party/)
+    await wait(ANSWER_MS)
+    expect(button(/^Shopping\s?1$/)).toBeTruthy()
+    expect(button(/^Party/).getAttribute("aria-pressed")).toBe("true")
+  })
+
+  it("says so when I didn't get to take an item over, or to delete one bought meanwhile", async () => {
+    server.items = [item("Eggs", { claimedByUserId: "sam", claimedByDisplayName: "Sam" })]
+    await open()
+    const failure = "That didn't go through. Please try again."
+    api.claim.mockReturnValue(later().promise)
+    await click("More actions for Eggs")
+    await click(/^I'll get it instead/)
+    await wait(ANSWER_MS)
+    expect(screen.getByRole("alert").textContent).toBe(failure)
+
+    api.remove.mockReturnValue(later().promise)
+    await click("More actions for Eggs")
+    await click("Delete")
+    expect(screen.queryByRole("alert")).toBeNull()
+    server.items = [item("Eggs", { boughtAt: "2026-11-21T10:05:00Z", boughtByUserId: "sam" })]
+    await wait(ANSWER_MS)
+    expect(screen.getByRole("alert").textContent).toBe(failure)
+  })
+
+  it("asks for the lists when a new list has no answer", async () => {
+    await open()
+    const create = async () => {
+      await click("List")
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Party" } })
+      await click("Create list")
+      await wait(ANSWER_MS)
+    }
+    api.create.mockReturnValue(later().promise)
+    await create()
+    expect(screen.getByRole("alert").textContent).toBe("That didn't go through. Please try again.")
+    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Party")
+    // This time only the answer gets lost.
+    await click("Create list")
+    server.lists.push({ id: "party", name: "Party" })
+    await wait(ANSWER_MS)
+    expect(button(/^Party\s?0$/).getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getAllByRole("button", { name: /^Party/ })).toHaveLength(1)
   })
 
   it("keeps a list I made, renamed or archived over an older answer about the lists", async () => {

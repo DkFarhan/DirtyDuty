@@ -190,7 +190,8 @@ export const helpAnswers: HelpAnswer[] = [
       { text: "Tap Needs doing.", picture: "no-fixed-day-7" },
     ],
     goodToKnow: [
-      "The person has 12 hours. After that it shows as overdue. Tapping again doesn’t give more time.",
+      "The person has 12 hours, or less if the chore’s own deadline comes sooner. After that it shows as overdue. Tapping again doesn’t give more time.",
+      "On your turn it’s in Yours today only once someone asks, on the day it’s due, or when it’s late. Until then it’s under Household jobs.",
     ],
     searchWords: "when needed flag ask on demand irregular bin full",
   },
@@ -268,6 +269,9 @@ export const helpAnswers: HelpAnswer[] = [
       { text: "Tap Move to another day.", picture: "move-a-chore-2" },
       { text: "Pick the day.", picture: "move-a-chore-3" },
       { text: "Tap Move.", picture: "move-a-chore-4" },
+    ],
+    goodToKnow: [
+      "A chore that was already overdue stays late when you move it. It earns half points and still counts in its old week.",
     ],
     searchWords: "reschedule postpone later earlier date change",
   },
@@ -382,6 +386,7 @@ export const helpAnswers: HelpAnswer[] = [
     ],
     goodToKnow: [
       "Turns before your first day away stay yours.",
+      "Whoever covers one of your turns keeps it, also when others swap turns in the meantime.",
       "Away mode can last up to 90 days.",
       "Board posts still reach you.",
     ],
@@ -397,6 +402,9 @@ export const helpAnswers: HelpAnswer[] = [
       { text: "Tap your picture at the top.", picture: "back-early-1" },
       { text: "Tap Away mode.", picture: "back-early-2" },
       { text: "Tap I’m back now.", picture: "back-early-3" },
+    ],
+    goodToKnow: [
+      "If someone already took over your next turn of a chore, they keep that one. The turns after it are planned with you again.",
     ],
     searchWords: "return home end stop",
   },
@@ -428,7 +436,11 @@ export const helpAnswers: HelpAnswer[] = [
       { term: "A quest", text: "10 to 30" },
     ],
     picture: "how-points-work-1",
-    goodToKnow: ["Whoever does the chore gets the points, not whoever it was first given to."],
+    goodToKnow: [
+      "Whoever does the chore gets the points, not whoever it was first given to.",
+      "The points count in the week the chore is due, also when you do it early. A When needed chore counts in the week you do it.",
+      "A week closes on Monday at noon. A chore you finish after that stays unfinished in its old week, and its points go to the week you do it.",
+    ],
     searchWords: "score level ranking earn difficulty effort late",
   },
   {

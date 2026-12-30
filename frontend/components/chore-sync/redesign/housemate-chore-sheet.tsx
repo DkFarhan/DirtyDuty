@@ -2,7 +2,16 @@
 
 import { useId, useRef } from "react"
 import { createPortal } from "react-dom"
-import { Bell, BellRing, Check, CircleAlert, Clock, History, ListChecks } from "lucide-react"
+import {
+  Bell,
+  BellRing,
+  Check,
+  CircleAlert,
+  Clock,
+  History,
+  ListChecks,
+  UserRound,
+} from "lucide-react"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import { useDialogFocus } from "../use-dialog-focus"
@@ -102,6 +111,12 @@ export function HousemateChoreSheet({
                 View steps
               </button>
             )}
+          </div>
+        )}
+        {view.asked && (
+          <div className={styles.info}>
+            <UserRound aria-hidden="true" size={16} strokeWidth={2} />
+            <span>{view.asked}</span>
           </div>
         )}
         {view.lastDone && (

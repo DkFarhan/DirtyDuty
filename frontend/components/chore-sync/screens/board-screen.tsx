@@ -40,6 +40,7 @@ function HouseholdBoard({ theme }: { theme: BoardTheme }) {
   const { board, status, error, retry, invalidate, replacePost, markSeenLocally } =
     useBoard(householdId)
   const listsState = useBoardLists(householdId, {
+    viewerId: appState.currentUser.id,
     active: boardTab === "lists",
     requestedListId: requestedBoardListId,
     // To buy and Home's Shopping row come with the board.

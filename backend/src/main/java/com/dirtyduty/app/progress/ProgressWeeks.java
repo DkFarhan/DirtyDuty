@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
 
 /**
@@ -21,6 +22,8 @@ public final class ProgressWeeks {
 
   /** Clutch Save opens at this time on the Sunday of the chore's week. */
   public static final LocalTime CLUTCH_OPENS = LocalTime.of(18, 0);
+
+  private static final String AS_NEEDED = "AS_NEEDED";
 
   private ProgressWeeks() {}
 
@@ -46,6 +49,41 @@ public final class ProgressWeeks {
   /** The local date of {@code dueAt}, or {@code scheduledFor} when there is no deadline. */
   public static LocalDate dueDate(OffsetDateTime dueAt, LocalDate scheduledFor, ZoneId zone) {
     return dueAt == null ? scheduledFor : dueAt.atZoneSameInstant(zone).toLocalDate();
+  }
+
+  /**
+   * The week a finished chore and its points count in, always the same one for both:
+   *
+   * <ul>
+   *   <li>The week of its due date, whether it is done early (then that week may not have begun) or
+   *       late, as long as that week hasn't closed.
+   *   <li>The calendar week it is done in when its own week has closed: there it stays unfinished,
+   *       and only its points come here.
+   *   <li>A "When needed" job has no week of its own: always the calendar week it is done in.
+   * </ul>
+   *
+   * @param dueAt the deadline it is judged by ({@link OccurrenceCredits#DUE_AT})
+   */
+  public static LocalDate scoringWeek(
+      Instant doneAt, OffsetDateTime dueAt, LocalDate scheduledFor, String kind, ZoneId zone) {
+    LocalDate doneWeek = mondayOf(doneAt.atZone(zone).toLocalDate());
+    if (AS_NEEDED.equals(kind)) {
+      return doneWeek;
+    }
+    LocalDate choreWeek = mondayOf(dueDate(dueAt, scheduledFor, zone));
+    return doneAt.isBefore(closesAt(choreWeek, zone)) ? choreWeek : doneWeek;
+  }
+
+  /**
+   * After this moment a chore is done late: its deadline, or without one the close of its week. A
+   * "When needed" job without a deadline is never late (null).
+   */
+  public static OffsetDateTime lateFrom(
+      OffsetDateTime dueAt, LocalDate scheduledFor, String kind, ZoneId zone) {
+    if (dueAt != null || AS_NEEDED.equals(kind)) {
+      return dueAt;
+    }
+    return closesAt(mondayOf(scheduledFor), zone).minusMillis(1).atOffset(ZoneOffset.UTC);
   }
 
   /**

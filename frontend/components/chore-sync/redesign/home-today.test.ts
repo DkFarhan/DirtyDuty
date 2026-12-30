@@ -89,7 +89,7 @@ describe("Yours today", () => {
       dueAt: "2026-12-04T23:30:00Z",
       flag: { at: "2026-12-04T18:30:00Z", byUserId: "sam", byDisplayName: "Sam Lee" },
     })
-    const myJob = a("job", { kind: "AS_NEEDED", dueAt: null, turn: ME })
+    const myJob = a("job", { kind: "AS_NEEDED", dueAt: "2026-12-04T23:59:00Z", turn: ME })
     const theirJob = a("their-job", { kind: "AS_NEEDED", dueAt: null, turn: SAM, assignees: [SAM] })
     const housemate = a("housemate", { assignees: [SAM] })
 
@@ -108,8 +108,8 @@ describe("Yours today", () => {
       "late",
       "noon",
       "evening",
-      "no-time",
       "job",
+      "no-time",
       "done",
     ])
     expect(yours.label).toBe("7 LEFT")
@@ -274,20 +274,22 @@ describe("one time and date format on Home", () => {
 
 describe("Household jobs", () => {
   it("summarises the jobs waiting on others in one row, and lists every open job", () => {
-    const mine = a("mine", { kind: "AS_NEEDED", turn: ME, title: "Recycling" })
+    const mine = a("mine", { kind: "AS_NEEDED", turn: ME, title: "Recycling", dueAt: null })
     const kazi = a("kazi", { kind: "AS_NEEDED", turn: KAZI, assignees: [KAZI], title: "Bins" })
     const summary = jobsSummary(input({ jobs: [kazi, mine] }))!
     // F55: a fresh job isn't waiting on anyone until it's asked for or past its backstop.
     expect(summary).toMatchObject({
-      count: 1,
-      label: "1 JOB",
-      line: "1 when needed · Bins (Kazi)",
+      count: 2,
+      label: "2 JOBS",
+      line: "2 when needed · Bins (Kazi)",
     })
     expect(summary.rows.map((row) => [row.id, row.meta])).toEqual([
       ["kazi", "When needed"],
       ["mine", "When needed"],
     ])
-    expect(jobsSummary(input({ jobs: [mine] }))).toBeNull()
+    // The viewer's own turn is here too until it is part of their day; then it's in Yours today.
+    expect(jobsSummary(input({ jobs: [mine] }))?.line).toBe("1 when needed · Recycling (your turn)")
+    expect(jobsSummary(input({ jobs: [{ ...mine, dueAt: "2026-12-04T23:00:00Z" }] }))).toBeNull()
 
     const asked = {
       ...kazi,
@@ -421,10 +423,32 @@ describe("a job whose deadline came from Needs doing (F53)", () => {
     const later = a("later", { dueAt: "2026-12-04T23:00:00Z" })
     const items = yoursToday(input({ overdue: [late], today: [later], jobs: [job] })).items
     const card = items.find((item) => item.id === "bins")
-    expect(card).toMatchObject({ tone: "needs", statusText: "Needs doing · you asked 30 min ago" })
+    expect(card).toMatchObject({
+      tone: "needs",
+      statusText: "Needs doing by 6:30 AM tomorrow",
+      detail: "You asked 30 min ago",
+    })
     expect(card?.kind === "chore" && card.statusText).not.toContain("Overdue")
     // Same rank as overdue: by due time among the overdue ones, before today's.
     expect(items.map((item) => item.id)).toEqual(["late", "bins", "later"])
+  })
+
+  it("says who asked in place of the last completion, and brings that back once it's late", () => {
+    const job: AssignmentDTO = {
+      ...flagged(KAZI, true),
+      lastDone: { at: "2026-12-02T19:00:00Z", byUserId: "sam", byDisplayName: "Sam Lee" },
+    }
+    const card = (assignment: AssignmentDTO, now = NOW) =>
+      yoursToday(input({ jobs: [assignment], now })).items[0]
+    expect(card(job)).toMatchObject({ detail: "Kazi asked 30 min ago", lastDoneThanks: null })
+    expect(card({ ...job, awayFrom: { userId: "leo", displayName: "Leo Roy" } })).toMatchObject({
+      detail: "Covering for Leo · Kazi asked 30 min ago",
+    })
+    expect(card(job, afterwards)).toMatchObject({
+      tone: "overdue",
+      detail: "Last done 3 days ago by Sam",
+    })
+    expect(card({ ...job, flag: null, deadlineFromFlag: false })).toBeUndefined()
   })
 
   it("says Needs doing when a housemate asked, keeping asked first on Home and the sheet", () => {
@@ -438,14 +462,16 @@ describe("a job whose deadline came from Needs doing (F53)", () => {
     expect(items[0]).toMatchObject({
       id: "bins",
       tone: "asked",
-      statusText: "Needs doing · Kazi asked 30 min ago",
+      statusText: "Needs doing by 6:30 AM tomorrow",
+      detail: "Kazi asked 30 min ago",
     })
     expect(items.map((item) => item.id)).toEqual(["bins", "late"])
     // The housemate sheet says the same of a job a housemate flagged.
     const theirs = { ...job, assignees: [SAM], turn: SAM }
     expect(housemateSheetView(theirs, ME.userId, "UTC", NOW, (item) => item.title)).toMatchObject({
       tone: "needs",
-      statusText: "Needs doing · Kazi asked 30 min ago",
+      statusText: "Needs doing by 6:30 AM tomorrow",
+      asked: "Kazi asked 30 min ago",
     })
   })
 
@@ -510,8 +536,11 @@ describe("a job whose deadline came from Needs doing (F53)", () => {
       housemateSheetView(theirs(fromFlag), ME.userId, "UTC", NOW, (item) => item.title)
     expect(sheet(true)).toMatchObject({
       tone: "needs",
-      statusText: "Needs doing · Sam asked 30 min ago",
+      statusText: "Needs doing by 6:30 AM tomorrow",
+      asked: "Sam asked 30 min ago",
+      lastDone: null,
     })
+    expect(sheet(false).asked).toBeNull()
     expect(sheet(false).tone).toBe("overdue")
     expect(sheet(false).statusText).toMatch(/^Overdue · was due/)
   })

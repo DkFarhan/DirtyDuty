@@ -41,10 +41,9 @@ public class WeekCloseService {
   static final String WEEKLY_RESULT = "WEEKLY_RESULT";
 
   /**
-   * Completions whose points can land in the week being closed or an earlier one: chores due in or
-   * before it (late ones included), and anything done before the week closes (a chore scores into
-   * the week open when it is done: done early, the week it was done in; done on Monday morning, the
-   * week before). Parameters: next week's opening instant, the week's Sunday, the week's close.
+   * Completions whose points can land in the week being closed or an earlier one ({@link
+   * ProgressWeeks#scoringWeek}): chores due in or before it, and anything else done before the week
+   * closes. Parameters: next week's opening instant, the week's Sunday, the week's close.
    */
   private static final String MAY_SCORE_INTO_WEEK =
       """
@@ -286,9 +285,10 @@ public class WeekCloseService {
             """
                 SELECT c.id FROM chore_completions c
                 JOIN chore_assignments a ON a.id=c.assignment_id
-                WHERE c.household_id=? AND a.due_at >= ? AND a.due_at < ?
-                  AND c.completed_at > a.due_at AND c.completed_at >= ? AND c.completed_at < ?
+                WHERE c.household_id=? AND %1$s >= ? AND %1$s < ?
+                  AND c.completed_at > %1$s AND c.completed_at >= ? AND c.completed_at < ?
                   AND """
+                    .formatted(OccurrenceCredits.DUE_AT)
                 + ProgressScoringService.CREDITS_A_HELPER
                 + """
                   AND EXISTS (SELECT 1 FROM progress_events e
@@ -554,25 +554,36 @@ public class WeekCloseService {
   }
 
   /**
-   * The first week to close: the earlier of the week of the household's earliest counted-kind chore
-   * (not skipped or cancelled, not a deadline-free When-needed copy) and the week its earliest
-   * completion scores into ({@link ProgressScoringService#weekStartFor}: a Monday-morning
-   * completion scores into the week before, which can be before any chore's week). Null when it has
-   * neither.
+   * The first week to close: the earliest of the week of the household's earliest counted-kind
+   * chore (not skipped or cancelled, not a deadline-free When-needed copy), the week its earliest
+   * When-needed job was done and the earliest week that has points. Null when it has none of them.
    */
   LocalDate firstWeekWithChores(UUID householdId, ZoneId zone) {
     LocalDate first = firstChoreDay(householdId, zone);
     LocalDate week = first == null ? null : ProgressWeeks.mondayOf(first);
-    OffsetDateTime firstDone =
+    OffsetDateTime firstJobDone =
         jdbc.queryForObject(
-            "SELECT MIN(completed_at) FROM chore_completions WHERE household_id=?",
+            """
+                SELECT MIN(c.completed_at) FROM chore_completions c
+                JOIN chore_assignments a ON a.id=c.assignment_id
+                WHERE c.household_id=? AND a.kind_snapshot='AS_NEEDED'
+                """,
             OffsetDateTime.class,
             householdId);
-    if (firstDone != null) {
-      LocalDate scored = ProgressScoringService.weekStartFor(firstDone.toInstant(), zone);
-      week = week == null || scored.isBefore(week) ? scored : week;
+    if (firstJobDone != null) {
+      week =
+          earlier(week, ProgressWeeks.mondayOf(firstJobDone.atZoneSameInstant(zone).toLocalDate()));
     }
-    return week;
+    return earlier(
+        week,
+        jdbc.queryForObject(
+            "SELECT MIN(week_start) FROM progress_events WHERE household_id=?",
+            LocalDate.class,
+            householdId));
+  }
+
+  private static LocalDate earlier(LocalDate a, LocalDate b) {
+    return a == null || (b != null && b.isBefore(a)) ? b : a;
   }
 
   /**
@@ -583,12 +594,13 @@ public class WeekCloseService {
     Map<String, Object> earliest =
         jdbc.queryForMap(
             """
-                SELECT MIN(a.due_at) AS first_due_at,
-                       MIN(a.scheduled_for) FILTER (WHERE a.due_at IS NULL) AS first_day
+                SELECT MIN(%1$s) AS first_due_at,
+                       MIN(a.scheduled_for) FILTER (WHERE %1$s IS NULL) AS first_day
                 FROM chore_assignments a
                 WHERE a.household_id=? AND a.status NOT IN ('SKIPPED', 'CANCELLED')
                   AND NOT (a.kind_snapshot='AS_NEEDED' AND a.due_at IS NULL)
-                """,
+                """
+                .formatted(OccurrenceCredits.DUE_AT),
             householdId);
     LocalDate first = localDate(earliest.get("first_day"));
     Object firstDueAt = earliest.get("first_due_at");

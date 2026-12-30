@@ -521,7 +521,7 @@ function Undated(props: BodyProps) {
               <span className={styles.undatedText}>
                 <strong>{item.title}</strong>
                 <small data-late={isUndatedLate(item, props.now) || undefined}>
-                  {undatedSubtitle(item, props.now)}
+                  {undatedSubtitle(item, props.timeZone, props.now)}
                 </small>
               </span>
             </button>

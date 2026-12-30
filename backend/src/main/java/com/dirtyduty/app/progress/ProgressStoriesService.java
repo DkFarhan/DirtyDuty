@@ -234,7 +234,8 @@ public class ProgressStoriesService {
             (BigDecimal) mine.get("on_time_rate"),
             streakAfter,
             nextOrb(streakAfter),
-            questService.recap(householdId, userId, week));
+            questService.recap(householdId, userId, week),
+            afterTheClose(householdId, userId, week));
 
     return new ProgressRecapResponse(
         new ProgressRecapResponse.Recap(
@@ -243,6 +244,26 @@ public class ProgressStoriesService {
             house(householdId, week, results),
             ranking(householdId, userId, zone, week, results, mine),
             records(householdId, userId, zone, now, week, mine)));
+  }
+
+  /**
+   * The chores of weeks that had already closed that the viewer finished in {@code week}: their
+   * points are in it, the chores aren't. Null without any.
+   */
+  private ProgressRecapResponse.Late afterTheClose(UUID householdId, UUID userId, LocalDate week) {
+    return jdbc.queryForObject(
+        """
+            SELECT COUNT(*) AS chores, COALESCE(SUM(points), 0) AS points FROM progress_events
+            WHERE household_id=? AND user_id=? AND week_start=? AND event_type='CHORE_COMPLETED'
+              AND details->>'choreWeek' IS NOT NULL
+            """,
+        (rs, row) ->
+            rs.getInt("chores") == 0
+                ? null
+                : new ProgressRecapResponse.Late(rs.getInt("chores"), rs.getInt("points")),
+        householdId,
+        userId,
+        week);
   }
 
   /** Card 2, or null in a solo home (one member present that week). */
@@ -429,15 +450,16 @@ public class ProgressStoriesService {
     return jdbc
         .query(
             """
-                SELECT a.due_at, a.scheduled_for FROM chore_assignments a
+                SELECT %1$s AS due_at, a.scheduled_for FROM chore_assignments a
                 JOIN chore_assignment_assignees aa ON aa.assignment_id=a.id
                 WHERE a.household_id=? AND aa.user_id=?
                   AND a.status NOT IN ('SKIPPED', 'CANCELLED')
                   AND NOT (a.kind_snapshot='AS_NEEDED' AND a.due_at IS NULL)
-                  AND ((a.due_at IS NOT NULL AND a.due_at >= ? AND a.due_at < ?)
-                       OR (a.due_at IS NULL AND a.scheduled_for BETWEEN ? AND ?))
+                  AND ((%1$s >= ? AND %1$s < ?)
+                       OR (%1$s IS NULL AND a.scheduled_for BETWEEN ? AND ?))
                   AND NOT EXISTS (SELECT 1 FROM chore_completions c WHERE c.assignment_id=a.id)
-                """,
+                """
+                .formatted(OccurrenceCredits.DUE_AT),
             (rs, row) ->
                 ProgressWeeks.dueDate(
                     rs.getObject("due_at", OffsetDateTime.class),

@@ -262,9 +262,9 @@ class ProgressControllerIntegrationTest {
   }
 
   @Test
-  void aMondayChoreDoneOnMondayMorningCountsForTheWeekStillOpenUntilNoon() throws Exception {
+  void aMondayChoreDoneOnMondayMorningCountsForItsOwnWeekFromNoonOn() throws Exception {
     // Monday 2026-11-30 10:00 in Halifax (14:00 UTC): last week is open until its Monday-noon
-    // close, so "this week" is still last week's, and the completion counts there (one week).
+    // close, so "this week" is still last week's; the chore and its points are the new week's.
     LocalDate monday = LocalDate.of(2026, 11, 30);
     Instant mondayMorning =
         LocalDateTime.of(monday, java.time.LocalTime.of(10, 0)).atZone(HALIFAX).toInstant();
@@ -278,7 +278,17 @@ class ProgressControllerIntegrationTest {
     mockMvc
         .perform(get(path).cookie(session))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalPoints").value(20))
         .andExpect(jsonPath("$.thisWeek.weekStart").value(monday.minusWeeks(1).toString()))
+        .andExpect(jsonPath("$.thisWeek.done").value(0))
+        .andExpect(jsonPath("$.thisWeek.points").value(0));
+
+    CLOCK_NOW.set(mondayMorning.plusSeconds(2 * 60 * 60));
+    mockMvc
+        .perform(get(path).cookie(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.thisWeek.weekStart").value(monday.toString()))
+        .andExpect(jsonPath("$.thisWeek.done").value(1))
         .andExpect(jsonPath("$.thisWeek.points").value(20))
         .andExpect(jsonPath("$.thisWeek.onTimeCount").value(1))
         .andExpect(jsonPath("$.thisWeek.lateCount").value(0));

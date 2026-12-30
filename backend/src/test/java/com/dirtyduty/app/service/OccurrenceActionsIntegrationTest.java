@@ -15,6 +15,7 @@ import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.ProgressWeeks;
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -48,6 +49,7 @@ class OccurrenceActionsIntegrationTest {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private ChoreService choreService;
   @Autowired private OccurrenceService occurrenceService;
+  @Autowired private com.dirtyduty.app.progress.WeekSnapshotReader weekSnapshots;
   @Autowired private OccurrenceGenerationScheduler generationScheduler;
   @Autowired private NotificationScheduler notificationScheduler;
   @Autowired private HouseholdService householdService;
@@ -168,6 +170,96 @@ class OccurrenceActionsIntegrationTest {
     assertMessage(
         () -> move(soonOccurrence, today.minusDays(1), home.ana()), "Choose today or a later day.");
     assertThat(move(soonOccurrence, today, home.ana()).scheduledFor()).isEqualTo(today);
+  }
+
+  @Test
+  void anOverdueChoreThatIsMovedStaysLateInItsOldWeekAndOneMovedInTimeDoesNot() {
+    LocalDate monday = ProgressWeeks.mondayOf(today);
+    LocalDate sunday = monday.minusDays(1);
+    jdbc.update(
+        "UPDATE household_memberships SET joined_at=NOW() - INTERVAL '30 days'"
+            + " WHERE household_id=?",
+        home.householdId());
+    pinAt(sunday.atTime(9, 0));
+    for (String rule : List.of("FREQ=ONCE", yearlyOn(sunday))) {
+      UUID overdue = occurrenceOn(fixedChore("Bins " + rule, rule, sunday, home.ana()), sunday);
+      UUID inTime = occurrenceOn(fixedChore("Bath " + rule, rule, sunday, home.ana()), sunday);
+
+      pinAt(sunday.atTime(10, 0));
+      move(inTime, monday, home.ana());
+      pinAt(sunday.atTime(13, 0)); // an hour late
+      move(overdue, monday, home.ana());
+      AssignmentResponse again = move(overdue, monday.plusDays(1), home.ana());
+      assertThat(again.overdue()).isFalse();
+      assertThat(again.lateFrom()).isEqualTo(sunday.atTime(NOON).atOffset(ZoneOffset.UTC));
+
+      pinAt(monday.atTime(9, 0));
+      occurrenceService.complete(home.householdId(), overdue, auth(home.ana()));
+      occurrenceService.complete(home.householdId(), inTime, auth(home.ana()));
+      assertThat(scored(overdue)).isEqualTo(List.of(5, monday.minusWeeks(1)));
+      assertThat(scored(inTime)).isEqualTo(List.of(10, monday));
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT metadata->>'onTime' FROM activity_events WHERE household_id=?"
+                      + " AND event_type='CHORE_COMPLETED' AND metadata::text LIKE '%' || ? || '%'",
+                  String.class, home.householdId(), "Bins " + rule))
+          .isEqualTo("false");
+
+      // Undone, it is still late.
+      occurrenceService.uncomplete(home.householdId(), overdue, auth(home.ana()));
+      assertThat(view(overdue, home.ana()).lateFrom()).isEqualTo(again.lateFrom());
+      occurrenceService.complete(home.householdId(), overdue, auth(home.ana()));
+      pinAt(sunday.atTime(9, 0));
+    }
+    com.dirtyduty.app.progress.WeekSnapshotReader.MemberWeek last =
+        weekSnapshots
+            .read(home.householdId(), ZoneOffset.UTC, monday.minusWeeks(1), Instant.MAX)
+            .member(home.ana());
+    assertThat(List.of(last.counted(), last.done(), last.onTime())).containsExactly(2, 2, 0);
+  }
+
+  @Test
+  void aLateChoreWithoutATimeCountsInItsOldWeekOnlyWhenItsDayChanges() {
+    LocalDate monday = ProgressWeeks.mondayOf(today);
+    LocalDate sunday = monday.minusDays(1);
+    jdbc.update(
+        "UPDATE household_memberships SET joined_at=NOW() - INTERVAL '30 days'"
+            + " WHERE household_id=?",
+        home.householdId());
+    pinAt(sunday.atTime(9, 0));
+    // All day, moved after its week closed; and with a time, edited late to have none.
+    UUID allDay = occurrenceOn(fixedChore("Bins", yearlyOn(sunday), sunday, home.ana()), sunday);
+    UUID edited = occurrenceOn(fixedChore("Bath", "FREQ=ONCE", sunday, home.ana()), sunday);
+    jdbc.update("UPDATE chore_assignments SET due_at=NULL WHERE id=?", allDay);
+    pinAt(monday.atTime(13, 0));
+    move(allDay, monday.plusDays(1), home.ana());
+    move(edited, monday.plusDays(1), home.ana());
+    jdbc.update("UPDATE chore_assignments SET due_at=NULL WHERE id IN (?, ?)", allDay, edited);
+
+    for (int week = 0; week < 2; week++) {
+      com.dirtyduty.app.progress.WeekSnapshotReader.MemberWeek counted =
+          weekSnapshots
+              .read(home.householdId(), ZoneOffset.UTC, monday.minusWeeks(week), Instant.MAX)
+              .member(home.ana());
+      assertThat(counted.counted()).isEqualTo(week == 0 ? 0 : 2);
+    }
+    occurrenceService.complete(home.householdId(), allDay, auth(home.ana()));
+    assertThat(scored(allDay)).isEqualTo(List.of(5, monday));
+  }
+
+  /** The points of the occurrence's completion, and the week they count in. */
+  private List<Object> scored(UUID occurrence) {
+    return jdbc.queryForObject(
+        """
+            SELECT e.points, e.week_start FROM progress_events e
+            JOIN chore_completions c ON c.id=e.source_id WHERE c.assignment_id=?
+            """,
+        (rs, row) -> List.of(rs.getInt("points"), rs.getObject("week_start", LocalDate.class)),
+        occurrence);
+  }
+
+  private void pinAt(java.time.LocalDateTime utc) {
+    occurrenceService.useClock(Clock.fixed(utc.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
   }
 
   @Test
