@@ -261,7 +261,10 @@ describe("Lists that update by themselves", () => {
     expect(names()).toEqual(["eggs"])
   })
 
-  it("counts an item once when I add it twice in a row", async () => {
+  it.each([
+    ["in order", [0, 1]],
+    ["the other way round", [1, 0]],
+  ])("counts an item once when I add it twice in a row, answered %s", async (_, order) => {
     await open()
     const answers = [later<unknown>(), later<unknown>()]
     for (const { promise } of answers) {
@@ -269,8 +272,9 @@ describe("Lists that update by themselves", () => {
       fireEvent.change(field(), { target: { value: "Milk" } })
       await act(async () => void fireEvent.submit(field().closest("form")!))
     }
-    await answers[0].answer({ item: item("Milk"), existing: false })
-    await answers[1].answer({ item: item("Milk"), existing: true })
+    for (const index of order) {
+      await answers[index].answer({ item: item("Milk"), existing: index === 1 })
+    }
     expect(names()).toEqual(["eggs", "milk"])
     expect(button(/^Shopping\s?2$/)).toBeTruthy()
   })

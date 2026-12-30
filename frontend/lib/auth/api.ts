@@ -739,7 +739,12 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
   }
 
   if (SESSION_CHANGING_PATHS.has(path)) authGeneration += 1
-  return (await readPayload(response)) as T
+  const answer = await readPayload(response)
+  // Cancelled halfway through the answer: that is no answer, not an empty one.
+  if (options.signal?.aborted) {
+    throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+  }
+  return answer as T
 }
 
 export async function getCsrfToken(): Promise<CsrfResponse> {

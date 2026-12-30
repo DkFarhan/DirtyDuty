@@ -321,7 +321,7 @@ export function useBoardLists(
           // Someone else may have added it a moment ago: then it isn't on screen yet. Or the reader,
           // twice in a row: then it is there since this one was sent.
           const shown = detailNow.current?.items.find((item) => item.id === added.item.id)
-          place(added.existing ? (shown ?? find(added.item.id)) : null, added.item)
+          place(shown ?? (added.existing ? find(added.item.id) : null), added.item)
           return added
         })
         if (result.existing) {
