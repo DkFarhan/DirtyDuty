@@ -293,6 +293,7 @@ public class QuestService {
               .anyMatch(m -> !m.userId().equals(userId) && m.unfinished() > 0);
       thankable = thankableHousemates(householdId, userId, zone, week, now);
     }
+    int thanked = new Progress(householdId, userId, zone, week).thanked();
     Map<String, Long> totals = new HashMap<>();
     titleService
         .state(userId)
@@ -319,6 +320,7 @@ public class QuestService {
                 housemates,
                 housematesHaveChores,
                 thankable,
+                thanked,
                 daysSinceRoomDone(householdId, now),
                 totals,
                 lastWeek));
@@ -338,7 +340,13 @@ public class QuestService {
     if (hasQuests(householdId, userId, week)) {
       return;
     }
+    // Something may have been finished since the read above: a quest it reaches isn't offered.
+    List<QuestRules.Credit> creditsNow = credits(householdId, userId, week, closes);
+    int thankedNow = new Progress(householdId, userId, zone, week).thanked();
     for (QuestRules.Candidate quest : picked) {
+      if (QuestRules.met(quest, creditsNow, thankedNow, zone)) {
+        continue;
+      }
       jdbc.update(
           """
               INSERT INTO quests

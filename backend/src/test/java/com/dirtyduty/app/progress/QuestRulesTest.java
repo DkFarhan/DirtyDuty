@@ -241,6 +241,80 @@ class QuestRulesTest {
         .isEqualTo("Finish 1 chore at least 12 hours early");
   }
 
+  /** Whatever is already done raises the target, or the quest isn't offered: never met at once. */
+  @Test
+  void aQuestThatIsAlreadyMetIsNeverOffered() {
+    Credit dishes = credit("dishes", WEEK.plusDays(1));
+    Credit early =
+        new Credit(
+            WEEK.atTime(9, 0).toInstant(ZoneOffset.UTC),
+            WEEK.plusDays(2).atTime(9, 0).toInstant(ZoneOffset.UTC),
+            true,
+            "trash");
+
+    // The one early chore was done on Monday, and nothing else can still be early.
+    List<Chore> noDeadline = List.of(open("floors", null, WEEK.plusDays(3)));
+    assertThat(QuestRules.ahead(inputs(noDeadline, List.of(early), 0, 0, Map.of()))).isNull();
+    // Three early already: one more is asked for.
+    Candidate ahead =
+        QuestRules.ahead(
+            inputs(List.of(chore("floors", 2)), List.of(early, early, early), 0, 0, Map.of()));
+    assertThat(ahead.target()).isEqualTo(4);
+    assertThat(ahead.rule()).isEqualTo("Finish 4 chores at least 12 hours early");
+
+    // The dishes are done for the week: another room.
+    assertThat(
+            QuestRules.roomDuty(
+                    inputs(noDeadline, List.of(dishes), 0, 0, Map.of("dishes", 20L, "floors", 1L)))
+                .params())
+        .containsEntry("speciality", "floors");
+    assertThat(QuestRules.roomDuty(inputs(List.of(), List.of(dishes), 0, 0, Map.of()))).isNull();
+
+    Candidate hand = QuestRules.lendAHand(inputs(noDeadline, List.of(early), 2, 0, Map.of()));
+    assertThat(hand.target()).isEqualTo(2);
+    assertThat(hand.rule()).isEqualTo("Cover 2 chores for housemates");
+
+    // Chores on four days already, and one more day to come; or none.
+    List<Credit> fourDays =
+        List.of(
+            dishes,
+            credit("trash", WEEK),
+            credit("trash", WEEK.plusDays(2)),
+            credit("trash", WEEK.minusDays(1)));
+    assertThat(QuestRules.steady(inputs(noDeadline, fourDays, 0, 0, Map.of())).target())
+        .isEqualTo(5);
+    assertThat(QuestRules.steady(inputs(List.of(), fourDays, 0, 0, Map.of()))).isNull();
+
+    assertThat(QuestRules.thanks(thanked(1, 1, 1))).isNull();
+    assertThat(QuestRules.thanks(thanked(3, 3, 1)).target()).isEqualTo(2);
+    assertThat(QuestRules.thanks(thanked(3, 3, 2)).rule()).isEqualTo("Thank 3 housemates");
+    assertThat(QuestRules.thanks(thanked(3, 2, 2))).isNull();
+
+    // Every chore of a light week is done: no clean sweep, but a housemate can be helped.
+    List<Chore> allDone = List.of(done(chore("dishes", 1)));
+    assertThat(QuestRules.generate(inputs(allDone, List.of(dishes), 0, 0, Map.of()))).isEmpty();
+    assertThat(QuestRules.generate(inputs(allDone, List.of(dishes), 2, 0, Map.of())))
+        .extracting(Candidate::type)
+        .containsExactly(Type.LEND_A_HAND);
+  }
+
+  private static QuestRules.Inputs thanked(int housemates, int thankable, int thanked) {
+    return new QuestRules.Inputs(
+        USER,
+        WEEK,
+        NOW,
+        ZoneOffset.UTC,
+        busyChores(),
+        List.of(),
+        housemates,
+        true,
+        thankable,
+        thanked,
+        Map.of(),
+        Map.of(),
+        Set.of());
+  }
+
   @Test
   void cleanSweepKeepsTheChoresItCovers() {
     List<Chore> chores = busyChores().subList(0, 2);
