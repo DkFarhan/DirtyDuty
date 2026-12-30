@@ -95,7 +95,7 @@ export const LIST_IN_WORDS =
 export const WORDS = [
   {
     word: "Remind.",
-    line: "Trash is full? Tap Needs doing. The reminder comes from the app, not from you.",
+    line: "Trash is full? Tap Needs doing, and the app sends the reminder.",
     picture: `${PICTURES}/remind.webp`,
     alt: "The button Needs doing, which sends a reminder",
     /** Which part of the picture shows, from the top (0) to the bottom (100). */
@@ -127,7 +127,7 @@ export const QUESTIONS = [
   {
     question: "Will it keep score of us?",
     answer:
-      "Only if you want to look. Points and a weekly ranking live in a tab of their own, for couples who like a race. Everything else works without them.",
+      "There are points and a weekly ranking, for couples who like a race. The ranking has a tab of its own, and nothing else depends on it.",
   },
   {
     question: "Do we both have to install something?",
