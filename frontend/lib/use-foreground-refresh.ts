@@ -19,7 +19,8 @@ const canAsk = () => document.visibilityState === "visible" && navigator.onLine
  * front or online. Never two at the same time, and none in the background or offline. After
  * failures it waits longer each time. The first run comes after `everyMs`: opening loads by itself.
  *
- * `wanted` says whether the answer is still of use; `returned` that the app has just come back.
+ * `wanted` says whether the answer is still of use; `returned` that the app has just come back;
+ * `signal` ends the requests of a run that took too long, before the next one starts.
  */
 export function useForegroundRefresh({
   active,
@@ -28,7 +29,7 @@ export function useForegroundRefresh({
 }: {
   active: boolean
   everyMs: number
-  refresh: (wanted: () => boolean, returned: boolean) => Promise<RefreshResult>
+  refresh: (wanted: () => boolean, returned: boolean, signal: AbortSignal) => Promise<RefreshResult>
 }) {
   const latest = useRef(refresh)
   useEffect(() => {
@@ -43,6 +44,7 @@ export function useForegroundRefresh({
     let failures = 0
     let startedAt = Date.now()
     let timer = 0
+    let requests = new AbortController()
     const wanted = () => !ended && canAsk()
     const plan = () => {
       window.clearTimeout(timer)
@@ -56,14 +58,16 @@ export function useForegroundRefresh({
       startedAt = Date.now()
       let over = false
       let giveUp = 0
+      requests = new AbortController()
       const result = await Promise.race([
-        latest.current(() => !over && wanted(), returned),
+        latest.current(() => !over && wanted(), returned, requests.signal),
         new Promise<RefreshResult>((resolve) => {
           giveUp = window.setTimeout(() => resolve("failed"), GIVE_UP_MS)
         }),
       ])
       window.clearTimeout(giveUp)
       over = true
+      requests.abort()
       running = false
       if (result === "refused") ended = true
       failures = result === "failed" ? failures + 1 : 0
@@ -83,6 +87,7 @@ export function useForegroundRefresh({
     for (const type of ["focus", "online", "offline"]) window.addEventListener(type, onChange)
     return () => {
       ended = true
+      requests.abort()
       window.clearTimeout(timer)
       document.removeEventListener("visibilitychange", onChange)
       for (const type of ["focus", "online", "offline"]) window.removeEventListener(type, onChange)

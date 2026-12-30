@@ -197,21 +197,23 @@ export const boardApi = {
 }
 
 export const boardListApi = {
-  lists: (householdId: string) => api.get<BoardLists>(`${base(householdId)}/lists`),
+  lists: (householdId: string, signal?: AbortSignal) =>
+    api.get<BoardLists>(`${base(householdId)}/lists`, { signal }),
   create: (householdId: string, name: string) =>
     api.post<BoardList>(`${base(householdId)}/lists`, { name }),
   rename: (householdId: string, listId: string, name: string) =>
     api.put<BoardList>(`${base(householdId)}/lists/${listId}`, { name }),
   archive: (householdId: string, listId: string) =>
     api.post<void>(`${base(householdId)}/lists/${listId}/archive`),
-  items: (householdId: string, listId: string) =>
-    api.get<BoardListItems>(`${base(householdId)}/lists/${listId}/items`),
+  items: (householdId: string, listId: string, signal?: AbortSignal) =>
+    api.get<BoardListItems>(`${base(householdId)}/lists/${listId}/items`, { signal }),
   add: (householdId: string, listId: string, input: BoardListItemInput) =>
     api.post<{ item: BoardListItem; existing: boolean }>(
       `${base(householdId)}/lists/${listId}/items`,
       input,
     ),
-  recentNames: (householdId: string) => api.get<string[]>(`${base(householdId)}/list-items/recent`),
+  recentNames: (householdId: string, signal?: AbortSignal) =>
+    api.get<string[]>(`${base(householdId)}/list-items/recent`, { signal }),
   update: (householdId: string, itemId: string, input: BoardListItemInput) =>
     api.put<BoardListItem>(listItem(householdId, itemId), input),
   remove: (householdId: string, itemId: string) => api.delete<void>(listItem(householdId, itemId)),

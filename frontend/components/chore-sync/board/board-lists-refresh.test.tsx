@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/board/api", () => ({ boardListApi: api }))
 
+import { GIVE_UP_MS } from "@/lib/use-foreground-refresh"
 import { BoardListsView } from "./board-lists-view"
 import { ITEMS_REFRESH_MS, LISTS_REFRESH_MS, UNDO_MS, useBoardLists } from "./use-board-lists"
 
@@ -236,6 +237,44 @@ describe("Lists that update by themselves", () => {
     expect(api.items).toHaveBeenCalledTimes(5)
   })
 
+  it("ends a refresh that takes too long before it asks again", async () => {
+    await open()
+    api.items.mockReturnValueOnce(new Promise(() => undefined))
+    await wait(ITEMS_REFRESH_MS)
+    const signal = api.items.mock.lastCall![2] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    await wait(GIVE_UP_MS)
+    expect(signal.aborted).toBe(true)
+    expect(api.items).toHaveBeenCalledTimes(2)
+    server.items.push(item("Milk"))
+    await wait(2 * ITEMS_REFRESH_MS)
+    expect(names()).toEqual(["eggs", "milk"])
+  })
+
+  it("updates by itself although the first load never ends", async () => {
+    api.items.mockReturnValueOnce(new Promise(() => undefined))
+    render(<Lists />)
+    await wait(0)
+    await wait(GIVE_UP_MS - 1000)
+    expect(api.items).toHaveBeenCalledTimes(1)
+    await wait(1000 + ITEMS_REFRESH_MS)
+    expect(names()).toEqual(["eggs"])
+  })
+
+  it("counts an item once when I add it twice in a row", async () => {
+    await open()
+    const answers = [later<unknown>(), later<unknown>()]
+    for (const { promise } of answers) {
+      api.add.mockReturnValueOnce(promise)
+      fireEvent.change(field(), { target: { value: "Milk" } })
+      await act(async () => void fireEvent.submit(field().closest("form")!))
+    }
+    await answers[0].answer({ item: item("Milk"), existing: false })
+    await answers[1].answer({ item: item("Milk"), existing: true })
+    expect(names()).toEqual(["eggs", "milk"])
+    expect(button(/^Shopping\s?2$/)).toBeTruthy()
+  })
+
   it("doesn't ask while my change is on its way", async () => {
     await open()
     const claimed = later<unknown>()
@@ -363,6 +402,8 @@ describe("Lists that update by themselves", () => {
     )
     await click("Save")
     expect(screen.getByRole("alert").textContent).toBe("This item is no longer on the list.")
+    // The row that opened the sheet is gone: the keyboard goes on at the field.
+    expect(document.activeElement).toBe(field())
   })
 
   it("shows nothing of the household before after switching", async () => {

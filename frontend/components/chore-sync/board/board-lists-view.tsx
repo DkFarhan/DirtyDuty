@@ -233,6 +233,9 @@ export function BoardListsView({
   const returnFocus = useRef<HTMLElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const { lists, selected, items, boughtToday } = state
+  /** The button that opened the sheet, or the field when its row is gone meanwhile. */
+  const focusAfterSheet = () =>
+    returnFocus.current?.isConnected ? returnFocus.current : inputRef.current
 
   const suggestions = useMemo(
     () =>
@@ -494,7 +497,7 @@ export function BoardListsView({
             setMenuItem(null)
             void state.neededToday(menuItem.id, on)
           }}
-          returnFocusTo={() => returnFocus.current}
+          returnFocusTo={focusAfterSheet}
           theme={theme}
           viewerId={viewerId}
         />
@@ -507,7 +510,7 @@ export function BoardListsView({
             setEditItem(null)
             void state.editItem(editItem.id, { name, note })
           }}
-          returnFocusTo={() => returnFocus.current}
+          returnFocusTo={focusAfterSheet}
           theme={theme}
         />
       )}
@@ -523,7 +526,7 @@ export function BoardListsView({
           onArchive={() => state.archiveList(optionsFor.id)}
           onClose={() => setOptionsFor(null)}
           onRename={(name) => state.renameList(optionsFor.id, name)}
-          returnFocusTo={() => returnFocus.current}
+          returnFocusTo={focusAfterSheet}
           theme={theme}
         />
       )}

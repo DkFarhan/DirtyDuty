@@ -17,7 +17,7 @@ import {
   withItemCounts,
 } from "@/lib/board/list-view"
 import { ALL_LISTS, createOwnChanges } from "@/lib/board/own-changes"
-import { useForegroundRefresh, type RefreshResult } from "@/lib/use-foreground-refresh"
+import { GIVE_UP_MS, useForegroundRefresh, type RefreshResult } from "@/lib/use-foreground-refresh"
 
 /** How long "Undo" stays next to an item that was just marked bought. */
 export const UNDO_MS = 5000
@@ -68,10 +68,30 @@ export function useBoardLists(
   const listsAt = useRef(0)
   /** First loads on their way: a refresh would only ask the same again. */
   const loading = useRef(0)
+  /** Counts one, until it has its answer, isn't wanted any more or has taken too long. */
+  const startLoading = useCallback(() => {
+    const requests = new AbortController()
+    let done = false
+    loading.current += 1
+    const end = () => {
+      if (done) return
+      done = true
+      loading.current -= 1
+      window.clearTimeout(timer)
+    }
+    const stop = () => {
+      requests.abort()
+      end()
+    }
+    const timer = window.setTimeout(stop, GIVE_UP_MS)
+    return { signal: requests.signal, end, stop }
+  }, [])
   const selectedNow = useRef(selectedId)
+  const detailNow = useRef(detail)
   useLayoutEffect(() => {
     selectedNow.current = selectedId
-  }, [selectedId])
+    detailNow.current = detail
+  }, [detail, selectedId])
   const changed = useRef(onChanged)
   useEffect(() => {
     changed.current = onChanged
@@ -94,14 +114,14 @@ export function useBoardLists(
   useEffect(() => {
     if (!householdId || !active) return
     let cancelled = false
-    loading.current += 1
+    const load = startLoading()
     Promise.all([
       own.ask(
         ALL_LISTS,
         () => !cancelled,
-        () => boardListApi.lists(householdId),
+        () => boardListApi.lists(householdId, load.signal),
       ),
-      boardListApi.recentNames(householdId),
+      boardListApi.recentNames(householdId, load.signal),
     ])
       .then(([loaded, names]) => {
         if (cancelled || !loaded) return
@@ -121,22 +141,23 @@ export function useBoardLists(
         setError(failure(cause, "Lists are unavailable right now. Please try again."))
         setStatus((current) => (current === "loaded" ? current : "error"))
       })
-      .finally(() => (loading.current -= 1))
+      .finally(load.end)
     return () => {
       cancelled = true
+      load.stop()
     }
-  }, [active, attempt, householdId, own, requestedListId])
+  }, [active, attempt, householdId, own, requestedListId, startLoading])
 
   // The selected list's items.
   useEffect(() => {
     if (!householdId || !active || !selectedId) return
     let cancelled = false
-    loading.current += 1
+    const load = startLoading()
     own
       .ask(
         selectedId,
         () => !cancelled,
-        () => boardListApi.items(householdId, selectedId),
+        () => boardListApi.items(householdId, selectedId, load.signal),
       )
       .then((loaded) => {
         if (loaded) showItems(selectedId, loaded)
@@ -151,18 +172,23 @@ export function useBoardLists(
         loadFailure.current = { itemId: null, message: failure(cause) }
         setFeedback(loadFailure.current)
       })
-      .finally(() => (loading.current -= 1))
+      .finally(load.end)
     return () => {
       cancelled = true
+      load.stop()
     }
-  }, [active, householdId, own, selectedId, showItems])
+  }, [active, householdId, own, selectedId, showItems, startLoading])
 
   // Others' changes. A failure shows nothing and changes nothing.
-  const refresh = async (wanted: () => boolean, returned: boolean): Promise<RefreshResult> => {
+  const refresh = async (
+    wanted: () => boolean,
+    returned: boolean,
+    signal: AbortSignal,
+  ): Promise<RefreshResult> => {
     if (!householdId || loading.current > 0) return "done"
     /** False when another list is chosen now: its items load by themselves. */
     const refreshLists = async () => {
-      const loaded = await own.ask(ALL_LISTS, wanted, () => boardListApi.lists(householdId))
+      const loaded = await own.ask(ALL_LISTS, wanted, () => boardListApi.lists(householdId, signal))
       if (!loaded) return false
       listsAt.current = Date.now()
       setLists((current) => unlessSame<BoardList[] | null>(current, loaded.lists))
@@ -179,7 +205,7 @@ export function useBoardLists(
       const stillSelected = () => wanted() && selectedNow.current === listId
       try {
         const loaded = await own.ask(listId, stillSelected, () =>
-          boardListApi.items(householdId, listId),
+          boardListApi.items(householdId, listId, signal),
         )
         if (loaded) showItems(listId, loaded)
       } catch (cause) {
@@ -292,8 +318,10 @@ export function useBoardLists(
       try {
         const result = await own.during(selectedId, async () => {
           const added = await boardListApi.add(householdId, selectedId, input)
-          // Someone else may have added it a moment ago: then it isn't on screen yet.
-          place(added.existing ? find(added.item.id) : null, added.item)
+          // Someone else may have added it a moment ago: then it isn't on screen yet. Or the reader,
+          // twice in a row: then it is there since this one was sent.
+          const shown = detailNow.current?.items.find((item) => item.id === added.item.id)
+          place(added.existing ? (shown ?? find(added.item.id)) : null, added.item)
           return added
         })
         if (result.existing) {
