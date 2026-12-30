@@ -703,6 +703,32 @@ class AwayModeIntegrationTest {
   }
 
   @Test
+  void aTurnForTwoIsForTwoAgainWhenTheOtherIsBackEarly() {
+    for (AssignmentStrategy strategy :
+        List.of(
+            AssignmentStrategy.ROUND_ROBIN,
+            AssignmentStrategy.BALANCED,
+            AssignmentStrategy.RANDOM)) {
+      UUID chore = calendar("Bins " + strategy, strategy, null, List.of(ana, ben), 2);
+      away(ana, ana, today, today.plusDays(12));
+      assertThat(assignees(occurrenceOn(chore, today.plusDays(6)))).containsExactly(ben);
+      occurrenceService.generateHousehold(householdId);
+      assertThat(assignees(occurrenceOn(chore, today.plusDays(6)))).containsExactly(ben);
+
+      useClocks(now.plusDays(2));
+      awayModeService.endNow(householdId, ana, auth(ana));
+
+      for (int day = 3; day <= 12; day++) {
+        assertThat(assignees(occurrenceOn(chore, today.plusDays(day))))
+            .as("%s, day %d", strategy, day)
+            .containsExactlyInAnyOrder(ana, ben);
+      }
+      jdbc.update("DELETE FROM member_away_periods WHERE household_id=?", householdId);
+      useClocks(now);
+    }
+  }
+
+  @Test
   void aTurnMovedToAnotherDayKeepsItsPersonWhenTheyAreAwayOnTheOldDayOnly() {
     UUID chore = calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana), 1);
     // Every week from the day after tomorrow, so that the turn can move to a free day.

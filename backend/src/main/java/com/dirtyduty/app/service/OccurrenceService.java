@@ -5804,8 +5804,14 @@ public class OccurrenceService {
     if (schedule.getAssignmentStrategy() == AssignmentStrategy.RANDOM) {
       // Away members are simply left out of the draw.
       List<UUID> drawn = selectedAssignees(schedule, date, away);
-      boolean anyone = !selectedAssignees(schedule, date, Set.of()).isEmpty();
-      return new Selection(drawn, null, drawn.isEmpty() && anyone);
+      List<UUID> usual = selectedAssignees(schedule, date, Set.of());
+      // A turn for several that is short of a person says whose place is empty, so that it is
+      // filled again when someone is back early.
+      UUID awayFrom =
+          drawn.isEmpty() || drawn.size() >= usual.size()
+              ? null
+              : usual.stream().filter(away::contains).findFirst().orElse(null);
+      return new Selection(drawn, awayFrom, drawn.isEmpty() && !usual.isEmpty());
     }
     List<UUID> usual = selectedAssignees(schedule, date, Set.of(), exclude);
     UUID awayFrom = usual.stream().filter(away::contains).findFirst().orElse(null);
