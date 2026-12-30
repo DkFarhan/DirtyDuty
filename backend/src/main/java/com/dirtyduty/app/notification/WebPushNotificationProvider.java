@@ -60,6 +60,9 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
   /** A grouped morning push that keeps going back unsent is dropped after this long. */
   private static final java.time.Duration DIGEST_RETRY_FOR = java.time.Duration.ofHours(2);
 
+  private static final java.time.Duration DIGEST_RETRY_AFTER = java.time.Duration.ofMinutes(5);
+  private static final int DIGEST_RETRIES = 4;
+
   /** Records send results in a short transaction of their own, after the caller's has ended. */
   private final TransactionTemplate records;
 
@@ -372,7 +375,22 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
         recipientUserId,
         sends(subscriptions, payload, notAfter),
         // One at a time, as everything else that takes these rows does.
-        results -> about.forEach(claimed -> recordResults(claimed.notificationId(), results)));
+        results -> recordEach(about, results));
+  }
+
+  /** One that can't be recorded is tried again later, alone: the others keep their result. */
+  private void recordEach(List<Claimed> about, List<PushResult> results) {
+    RuntimeException failed = null;
+    for (Claimed claimed : about) {
+      try {
+        recordResults(claimed.notificationId(), results);
+      } catch (RuntimeException exception) {
+        failed = exception;
+      }
+    }
+    if (failed != null) {
+      throw failed;
+    }
   }
 
   /** {@code notAfter}: a "due soon" is never sent, nor kept for a phone, past its deadline. */
@@ -577,6 +595,7 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
         results.stream().anyMatch(PushResult::accepted)
             ? "SENT"
             : results.stream().anyMatch(PushResult::isReleased) && stillDue ? "PENDING" : "FAILED";
+    boolean refused = results.stream().anyMatch(result -> "FAILED".equals(result.status()));
     records.executeWithoutResult(
         status -> {
           for (PushResult result : results) {
@@ -589,8 +608,24 @@ public class WebPushNotificationProvider implements NotificationDeliveryProvider
                   "UPDATE push_subscriptions SET active=FALSE WHERE id=?", result.subscriptionId());
             }
           }
-          recordDigest(digestId, sendAt, outcome);
+          if (!("FAILED".equals(outcome) && refused && tryDigestAgain(digestId))) {
+            recordDigest(digestId, sendAt, outcome);
+          }
         });
+  }
+
+  /** The push service refused it or didn't answer: again a little later, a few times. */
+  private boolean tryDigestAgain(UUID digestId) {
+    return jdbc.update(
+            """
+                UPDATE notification_push_digests
+                SET send_at=?, last_error=COALESCE(last_error, '') || 'Not accepted. '
+                WHERE id=? AND LENGTH(COALESCE(last_error, '')) < ?
+                """,
+            quietHours.now().plus(DIGEST_RETRY_AFTER),
+            digestId,
+            DIGEST_RETRIES * "Not accepted. ".length())
+        == 1;
   }
 
   private List<Subscription> digestSubscriptions(UUID recipientUserId) {

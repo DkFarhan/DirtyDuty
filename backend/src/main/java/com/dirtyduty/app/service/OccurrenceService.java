@@ -995,13 +995,13 @@ public class OccurrenceService {
   private List<UUID> pickWithNobodyAway(ChoreSchedule schedule, LocalDate day, UUID exclude) {
     if (schedule.getAssignmentStrategy() == AssignmentStrategy.BALANCED) {
       int count = schedule.getKind() == ScheduleKind.CALENDAR ? peopleNeeded(schedule) : 1;
-      return workloadsWithNobodyAway(schedule)
-          .pick(
-              freeParticipants(schedule, Set.of()),
-              day,
-              count,
-              lastCompletions(schedule.getId()),
-              exclude);
+      EffortLedger.Workloads workloads = workloadsWithNobodyAway(schedule);
+      return workloads.pick(
+          freeParticipants(schedule, Set.of()),
+          day,
+          count,
+          workloads.lastDone(schedule.getId(), this::lastCompletions),
+          exclude);
     }
     if (schedule.getAssignmentStrategy() != AssignmentStrategy.ROUND_ROBIN) {
       return null;

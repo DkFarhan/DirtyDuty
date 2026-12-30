@@ -829,8 +829,20 @@ public class MembershipExitCleanupService {
     List<OverdueTurn> oneTime = new ArrayList<>();
     List<OverdueTurn> closed = new ArrayList<>();
 
+    Set<UUID> closing =
+        closeOverdue(
+            departingUserId,
+            rows.stream()
+                .filter(row -> row.overdue() && !row.oneTime())
+                .map(row -> row.turn().id())
+                .toList());
+
     for (Row pending : rows) {
       UUID assignmentId = pending.turn().id();
+      if (closing.contains(assignmentId)) {
+        closed.add(pending.turn());
+        continue;
+      }
       UUID primaryUserId =
           jdbc.queryForObject(
               "SELECT assigned_to_user_id FROM chore_assignments WHERE id=?",
@@ -862,19 +874,6 @@ public class MembershipExitCleanupService {
 
       if (remaining.isEmpty() && pending.overdue()) {
         cancelTimedReminders(uuidArray(List.of(assignmentId)));
-        if (!pending.oneTime()) {
-          // Closed, not done. It keeps its person, as the turn it was.
-          jdbc.update(
-              """
-              UPDATE chore_assignments
-              SET status='CANCELLED', cancelled_by_membership_exit=TRUE,
-                  metadata=metadata || '{"closedAtExit": true}'::jsonb, updated_at=NOW()
-              WHERE id=? AND status='PENDING'
-              """,
-              assignmentId);
-          closed.add(pending.turn());
-          continue;
-        }
         oneTime.add(pending.turn());
       }
       jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", assignmentId);
@@ -913,6 +912,39 @@ public class MembershipExitCleanupService {
       }
     }
     return new Overdue(oneTime, closed);
+  }
+
+  /**
+   * Of these overdue turns of repeating chores, closes those nobody else shares, all at once (there
+   * may be months of them): not done, and each keeps its person, as the turn it was.
+   */
+  private Set<UUID> closeOverdue(UUID departingUserId, List<UUID> overdue) {
+    if (overdue.isEmpty()) {
+      return Set.of();
+    }
+    List<UUID> closed =
+        jdbc.queryForList(
+            """
+            UPDATE chore_assignments a
+            SET status='CANCELLED', cancelled_by_membership_exit=TRUE,
+                metadata=a.metadata || '{"closedAtExit": true}'::jsonb, updated_at=NOW()
+            WHERE a.id = ANY(CAST(? AS uuid[])) AND a.status='PENDING'
+              AND NOT EXISTS (
+                SELECT 1 FROM household_memberships m
+                WHERE m.household_id=a.household_id AND m.status='ACTIVE' AND m.user_id<>?
+                  AND (m.user_id=a.assigned_to_user_id OR EXISTS (
+                    SELECT 1 FROM chore_assignment_assignees aa
+                    WHERE aa.assignment_id=a.id AND aa.household_id=a.household_id
+                      AND aa.user_id=m.user_id)))
+            RETURNING a.id
+            """,
+            UUID.class,
+            uuidArray(overdue),
+            departingUserId);
+    if (!closed.isEmpty()) {
+      cancelTimedReminders(uuidArray(closed));
+    }
+    return Set.copyOf(closed);
   }
 
   /** An overdue turn only the leaver had, with the time of day it was due. */

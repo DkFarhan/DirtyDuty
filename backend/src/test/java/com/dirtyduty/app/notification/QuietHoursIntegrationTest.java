@@ -671,6 +671,29 @@ class QuietHoursIntegrationTest {
     assertThat(lastPushPayload()).contains("Dishes and 2 more today").doesNotContain("organic");
   }
 
+  /** The push service refuses the grouped push once: it goes a little later, once. */
+  @Test
+  void aGroupedPushThatIsRefusedIsTriedAgain() throws Exception {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    for (String title : List.of("Dishes", "Vacuum", "Floors")) {
+      publish("CHORE_ASSIGNED", "CHORE_ASSIGNMENT", assignment(title, ana, null), ana);
+    }
+    morning();
+    when(webPushClient.send(any(), any(), any(), any(), any(), any(), any())).thenReturn(503);
+    release.sendDue(List.of(ana));
+    assertThat(digests(ana)).extracting(row -> row.get("status")).containsExactly("PENDING");
+
+    when(webPushClient.send(any(), any(), any(), any(), any(), any(), any())).thenReturn(201);
+    release.sendDue(List.of(ana));
+    assertThat(digests(ana)).extracting(row -> row.get("status")).containsExactly("PENDING");
+    at(LocalDateTime.of(2030, 3, 14, 8, 6), TORONTO);
+    release.sendDue(List.of(ana));
+    release.sendDue(List.of(ana));
+    assertThat(digests(ana)).extracting(row -> row.get("status")).containsExactly("SENT");
+    assertThat(pushesSent()).isEqualTo(2);
+  }
+
   /** The same for a grouped push that was already written, but not sent before the job stopped. */
   @Test
   void aGroupedPushLeftOverUntilTheNextNightIsGroupedAgainInTheMorning() {

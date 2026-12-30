@@ -344,7 +344,7 @@ public class QuestService {
     List<QuestRules.Credit> creditsNow = credits(householdId, userId, week, closes);
     int thankedNow = new Progress(householdId, userId, zone, week).thanked();
     for (QuestRules.Candidate quest : picked) {
-      if (QuestRules.met(quest, creditsNow, thankedNow, zone)) {
+      if (QuestRules.met(quest, creditsNow, thankedNow, zone) || nothingLeft(quest)) {
         continue;
       }
       jdbc.update(
@@ -371,6 +371,17 @@ public class QuestService {
           quest.rule(),
           quest.reason());
     }
+  }
+
+  /** Whether all the chores a clean sweep is about were finished (or went) in the meantime. */
+  private boolean nothingLeft(QuestRules.Candidate quest) {
+    return quest.type() == QuestRules.Type.CLEAN_SWEEP
+        && !Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM chore_assignments"
+                    + " WHERE id = ANY(CAST(? AS uuid[])) AND status='PENDING')",
+                Boolean.class,
+                ThanksService.uuidArray(quest.occurrences())));
   }
 
   private boolean hasQuests(UUID householdId, UUID userId, LocalDate week) {

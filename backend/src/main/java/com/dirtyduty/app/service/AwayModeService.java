@@ -133,6 +133,9 @@ public class AwayModeService {
           "There are already away dates set. Change those instead.");
     }
     Dates dates = validate(request, access.today(), null);
+    // Days that ended since the last hourly pass are settled first: what turns remember about them
+    // must not mix with these new ones.
+    levelReturned(householdId, access.today(), null);
     UUID periodId = UUID.randomUUID();
     jdbc.update(
         """

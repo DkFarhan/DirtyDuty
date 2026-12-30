@@ -254,6 +254,19 @@ class BackEarlyIntegrationTest {
     assertSame(daily, before, today.plusDays(5), today.plusDays(30));
   }
 
+  /** Days that ended by themselves, and new ones set before the hourly pass has seen the end. */
+  @Test
+  void newAwayDaysSetRightAfterTheLastOnesAreRememberedOnTheirOwn() {
+    UUID daily = chore("Dishes", "FREQ=DAILY", AssignmentStrategy.RANDOM, 1, ana, ben, cy);
+    away(ana, today, today.plusDays(1));
+    at(2);
+    Map<LocalDate, List<UUID>> before = plan(daily);
+    away(ana, today.plusDays(2), today.plusDays(15));
+    awayModeService.maintain(householdId);
+    awayModeService.endNow(householdId, ana, auth(ana));
+    assertSame(daily, before, today.plusDays(5), today.plusDays(30));
+  }
+
   @Test
   void shorteningCountsTheThreeDaysFromTheChange() {
     UUID daily = chore("Dishes", "FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, 1, ana, ben, cy);
