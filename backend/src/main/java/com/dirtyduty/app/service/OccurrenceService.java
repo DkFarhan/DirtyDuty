@@ -593,7 +593,10 @@ public class OccurrenceService {
         // Away mode re-picks an occurrence whose people include someone away that day, or that
         // was covered for someone; a manual override (date or people) is never changed.
         boolean awayRelevant =
-            !keepAssignees && !keepDate && !coverStays && awayRelevant(occurrenceId, date);
+            !keepAssignees
+                && !keepDate
+                && !coverStays
+                && (awayRelevant(occurrenceId, date) || shortOfPeople(schedule, turn, date));
         if (!keepAssignees
             && (repick
                 || exitCancelled
@@ -700,7 +703,30 @@ public class OccurrenceService {
   /** As {@link #awayRelevant(UUID, LocalDate)}, for a turn already read. */
   private boolean awayRelevant(ChoreSchedule schedule, PlannedTurns.Turn turn, LocalDate day) {
     return turn.awayFrom() != null
-        || !Collections.disjoint(turn.people(), awayOn(schedule.getHousehold().getId(), day));
+        || !Collections.disjoint(turn.people(), awayOn(schedule.getHousehold().getId(), day))
+        || shortOfPeople(schedule, turn, day);
+  }
+
+  /**
+   * Whether a Random turn for several, not late yet, has fewer people than could do it: someone was
+   * away when it was drawn and is back early. (The draw leaves people who are away out, so nothing
+   * on the turn says whose place is empty.)
+   */
+  private boolean shortOfPeople(ChoreSchedule schedule, PlannedTurns.Turn turn, LocalDate day) {
+    if (schedule.getAssignmentStrategy() != AssignmentStrategy.RANDOM
+        || !turn.pending()
+        || turn.people().isEmpty()
+        || turn.people().size() >= peopleNeeded(schedule)
+        || (turn.dueAt() != null && !turn.dueAt().isAfter(OffsetDateTime.now(clock)))) {
+      return false;
+    }
+    Set<UUID> away = awayOn(schedule.getHousehold().getId(), day);
+    List<UUID> members = activeMembers(schedule.getHousehold().getId());
+    long free =
+        participantIds(schedule).stream()
+            .filter(person -> members.contains(person) && !away.contains(person))
+            .count();
+    return turn.people().size() < Math.min(peopleNeeded(schedule), free);
   }
 
   /**
@@ -1335,7 +1361,7 @@ public class OccurrenceService {
         }
         continue;
       }
-      if (!awayRelevant(id, day)) {
+      if (!awayRelevant(id, day) && !shortOfPeople(schedule, plannedTurns.one(id), day)) {
         continue;
       }
       if (!userInitiatedEdit && coverStays(schedule, plannedTurns.one(id), day)) {
@@ -5804,14 +5830,8 @@ public class OccurrenceService {
     if (schedule.getAssignmentStrategy() == AssignmentStrategy.RANDOM) {
       // Away members are simply left out of the draw.
       List<UUID> drawn = selectedAssignees(schedule, date, away);
-      List<UUID> usual = selectedAssignees(schedule, date, Set.of());
-      // A turn for several that is short of a person says whose place is empty, so that it is
-      // filled again when someone is back early.
-      UUID awayFrom =
-          drawn.isEmpty() || drawn.size() >= usual.size()
-              ? null
-              : usual.stream().filter(away::contains).findFirst().orElse(null);
-      return new Selection(drawn, awayFrom, drawn.isEmpty() && !usual.isEmpty());
+      boolean anyone = !selectedAssignees(schedule, date, Set.of()).isEmpty();
+      return new Selection(drawn, null, drawn.isEmpty() && anyone);
     }
     List<UUID> usual = selectedAssignees(schedule, date, Set.of(), exclude);
     UUID awayFrom = usual.stream().filter(away::contains).findFirst().orElse(null);
