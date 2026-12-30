@@ -63,6 +63,7 @@ class AwayModeIntegrationTest {
   @Autowired private ChoreService choreService;
   @Autowired private OccurrenceService occurrenceService;
   @Autowired private AwayModeService awayModeService;
+  @Autowired private HouseholdSettingsService settingsService;
   @Autowired private BoardPostService boardPostService;
   @Autowired private NotificationScheduler notificationScheduler;
   @MockitoBean private WebPushClient webPushClient;
@@ -681,6 +682,23 @@ class AwayModeIntegrationTest {
 
       jdbc.update("DELETE FROM member_away_periods WHERE household_id=?", householdId);
       useClocks(now);
+    }
+  }
+
+  @Test
+  void aCoveredTurnForTwoIsFilledAgainWhenOneOfThemLeavesTheHome() {
+    UUID dee = createUser("Dee");
+    addMember(dee, "MEMBER");
+    UUID chore =
+        calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana, ben, cy, dee), 2);
+    away(ana, ana, today.plusDays(1), today.plusDays(12));
+    Map<LocalDate, List<UUID>> covered = coveredTurns(chore);
+    assertThat(covered.values()).anyMatch(people -> people.contains(cy));
+
+    settingsService.leave(householdId, null, auth(cy));
+
+    for (LocalDate day : covered.keySet()) {
+      assertThat(assignees(occurrenceOn(chore, day))).containsExactlyInAnyOrder(ben, dee);
     }
   }
 

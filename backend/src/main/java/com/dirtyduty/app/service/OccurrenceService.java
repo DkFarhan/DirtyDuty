@@ -701,8 +701,9 @@ public class OccurrenceService {
   /**
    * Whether whoever covers this turn for someone away keeps it: they do as long as they can do it,
    * also when the counts it was picked by have changed since. When the other is back early, only
-   * the chore's next turn stays; the later ones are planned with them again. Not in a fixed group:
-   * there nobody took it over, the others only went on without the one away.
+   * the chore's next turn stays; the later ones are planned with them again. Not a turn that is
+   * short of a person since one left, and not in a fixed group: there nobody took it over, the
+   * others only went on without the one away.
    */
   private boolean coverStays(ChoreSchedule schedule, PlannedTurns.Turn turn, LocalDate day) {
     UUID awayFrom = turn.awayFrom();
@@ -719,6 +720,13 @@ public class OccurrenceService {
         || !members.contains(awayFrom)
         || !Collections.disjoint(turn.people(), away)) {
       return false;
+    }
+    long free =
+        participantIds(schedule).stream()
+            .filter(person -> members.contains(person) && !away.contains(person))
+            .count();
+    if (turn.people().size() < Math.min(peopleNeeded(schedule), free)) {
+      return false; // One of them left the home: the turn is short of a person.
     }
     PlanningRun run = planningRun.get();
     AwayChange change = run == null ? null : run.awayChange;
