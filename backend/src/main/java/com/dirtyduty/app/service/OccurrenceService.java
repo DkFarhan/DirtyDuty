@@ -602,6 +602,10 @@ public class OccurrenceService {
           Selection selection = pick.get();
           List<UUID> assignees = selection.assignees();
           List<UUID> before = currentAssignees(occurrenceId);
+          if (selection.paused() && keepDate && !before.isEmpty()) {
+            // Moved by hand to another day: nobody is free on its old one, but that doesn't matter.
+            continue;
+          }
           jdbc.update("DELETE FROM chore_assignment_assignees WHERE assignment_id=?", occurrenceId);
           jdbc.update(
               "UPDATE chore_assignments SET assigned_to_user_id=?, away_from_user_id=? WHERE id=?",

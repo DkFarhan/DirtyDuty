@@ -702,6 +702,31 @@ class AwayModeIntegrationTest {
     }
   }
 
+  @Test
+  void aTurnMovedToAnotherDayKeepsItsPersonWhenTheyAreAwayOnTheOldDayOnly() {
+    UUID chore = calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana), 1);
+    // Every week from the day after tomorrow, so that the turn can move to a free day.
+    LocalDate old = today.plusDays(2);
+    jdbc.update(
+        "DELETE FROM chore_assignment_assignees WHERE assignment_id IN"
+            + " (SELECT id FROM chore_assignments WHERE chore_id=? AND scheduled_for<>?)",
+        chore,
+        old);
+    jdbc.update("DELETE FROM chore_assignments WHERE chore_id=? AND scheduled_for<>?", chore, old);
+    jdbc.update(
+        "UPDATE chore_schedules SET recurrence_rule=?, starts_on=? WHERE chore_id=?",
+        "FREQ=WEEKLY;BYDAY=" + old.getDayOfWeek().name().substring(0, 2),
+        old,
+        chore);
+    UUID turn = occurrenceOn(chore, old);
+    occurrenceService.move(householdId, turn, today.plusDays(4), null, auth(owner));
+
+    away(ana, ana, today.plusDays(1), old);
+
+    assertThat(status(turn)).isEqualTo("PENDING");
+    assertThat(assignees(turn)).containsExactly(ana);
+  }
+
   /** The people of each turn that is covered for someone. */
   private Map<LocalDate, List<UUID>> coveredTurns(UUID chore) {
     Map<LocalDate, List<UUID>> covered = plan(chore);
