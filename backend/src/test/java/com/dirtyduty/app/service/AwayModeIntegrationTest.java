@@ -578,6 +578,25 @@ class AwayModeIntegrationTest {
     }
   }
 
+  /** Overdue already when they leave: it waits for the return, however often someone looks. */
+  @Test
+  void anOverdueDeadlineWaitsForTheReturnDayToo() {
+    UUID chore = afterChore("Vacuum", ana, day(0));
+    UUID open = openOf(chore);
+    useClocks(now.plusDays(2));
+    away(ana, ana, day(2), day(9));
+    for (int visit = 0; visit < 3; visit++) {
+      assertWaitsFor(open, ana, day(10));
+      occurrenceService.generateHousehold(householdId);
+    }
+    useClocks(now.plusDays(4));
+    occurrenceService.generateHousehold(householdId);
+    assertWaitsFor(open, ana, day(10));
+    awayModeService.endNow(householdId, ana, auth(ana));
+    occurrenceService.generateHousehold(householdId);
+    assertWaitsFor(open, ana, day(4));
+  }
+
   private LocalDate day(int days) {
     return today.plusDays(days);
   }

@@ -3067,21 +3067,19 @@ public class OccurrenceService {
           open.id());
     }
 
-    // Only them (or everyone away): the deadline waits for the return day. One that waits already
-    // is counted from its planned day, so it stays on the return day once that has come.
+    // Only them (or everyone away): the deadline waits for the return day.
     ZoneId zone = ZoneId.of(schedule.getTimezone());
     boolean waited =
         shiftedDue != null
             && schedule.getKind() == ScheduleKind.AFTER_COMPLETION
             && open.plannedFor().isBefore(today);
-    LocalDate waitsFrom = waited ? open.plannedFor() : day;
     LocalDate returnsOn =
         current.stream()
-            .map(holder -> backOn(householdId, holder, waitsFrom))
-            .filter(waitsFrom::isBefore)
+            .map(holder -> backOn(householdId, holder, day))
+            .filter(day::isBefore)
             .max(java.util.Comparator.naturalOrder())
             .orElse(null);
-    if (waited && (returnsOn == null || !returnsOn.isAfter(today))) {
+    if (waited && returnsOn == null) {
       // The wait is over: due today at the latest, never on the day it was planned for.
       if (open.dueAt() != null
           && open.dueAt().atZoneSameInstant(zone).toLocalDate().isAfter(today)) {
