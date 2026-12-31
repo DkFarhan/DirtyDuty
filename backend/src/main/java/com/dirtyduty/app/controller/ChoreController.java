@@ -235,7 +235,7 @@ public class ChoreController {
   public ResponseEntity<ChoreResponse> createChore(
       @PathVariable UUID householdId,
       @Valid @RequestBody ChoreRequest request,
-      @RequestParam(defaultValue = "false") boolean again,
+      @RequestParam(required = false) Integer again,
       Authentication authentication) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(choreService.createChore(householdId, request, authentication, again));
@@ -253,7 +253,7 @@ public class ChoreController {
   public ResponseEntity<List<ChoreResponse>> createChores(
       @PathVariable UUID householdId,
       @Valid @RequestBody ChoreBatchRequest request,
-      @RequestParam(defaultValue = "false") boolean again,
+      @RequestParam(required = false) Integer again,
       Authentication authentication) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(choreService.createChores(householdId, request.chores(), authentication, again));

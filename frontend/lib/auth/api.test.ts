@@ -47,7 +47,7 @@ describe("auth API client", () => {
     }
   })
 
-  it("says so when it sends something new again after no answer came", async () => {
+  it("says how long ago it first sent something new when no answer came", async () => {
     const answer = (body: unknown) =>
       new Response(JSON.stringify(body), {
         status: 200,
@@ -62,10 +62,13 @@ describe("auth API client", () => {
       return answer({ id: "saved" })
     })
     const post = (title: string) => api.post("/api/households/h/board/posts", { title })
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100_000)
 
     await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    clock.mockReturnValue(103_500)
     await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
     answers = true
+    clock.mockReturnValue(160_000)
     await expect(post("Tap drips")).resolves.toEqual({ id: "saved" })
     // Answered: the same words are a new post again, and so are other words after a lost answer.
     await post("Tap drips")
@@ -74,8 +77,10 @@ describe("auth API client", () => {
     answers = true
     await post("Another one")
 
-    const [first, again] = ["/households/h/board/posts", "/households/h/board/posts?again=true"]
-    expect(posts).toEqual([first, again, again, first, first, first])
+    clock.mockRestore()
+
+    const first = "/households/h/board/posts"
+    expect(posts).toEqual([first, `${first}?again=4`, `${first}?again=60`, first, first, first])
   })
 
   it("reports a call refused until the policies are reviewed, but no other 403", async () => {

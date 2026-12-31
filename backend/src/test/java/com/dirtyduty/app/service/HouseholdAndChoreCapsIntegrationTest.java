@@ -159,11 +159,10 @@ class HouseholdAndChoreCapsIntegrationTest {
     CreateHouseholdRequest home = new CreateHouseholdRequest(" Our home ", "UTC", null);
 
     // Not saved the first time: "again" saves it. Saved: "again" answers with what is there.
-    UUID household = households.createHousehold(home, auth, true).id();
-    assertThat(households.createHousehold(home, auth, true).id()).isEqualTo(household);
-    UUID bins = chores.createChore(household, chore("Bins", null), auth, true).id();
-    assertThat(chores.createChore(household, chore(" Bins ", null), auth, true).id())
-        .isEqualTo(bins);
+    UUID household = households.createHousehold(home, auth, 5).id();
+    assertThat(households.createHousehold(home, auth, 5).id()).isEqualTo(household);
+    UUID bins = chores.createChore(household, chore("Bins", null), auth, 5).id();
+    assertThat(chores.createChore(household, chore(" Bins ", null), auth, 5).id()).isEqualTo(bins);
     BoardPostRequest tap =
         new BoardPostRequest(
             "PROBLEM",
@@ -179,13 +178,31 @@ class HouseholdAndChoreCapsIntegrationTest {
             null,
             null,
             null);
-    UUID post = board.create(household, tap, auth, true).id();
-    assertThat(board.create(household, tap, auth, true).id()).isEqualTo(post);
+    UUID post = board.create(household, tap, auth, 5).id();
+    assertThat(board.create(household, tap, auth, 5).id()).isEqualTo(post);
+
+    // Several at once: all of them, or none of them were saved.
+    List<ChoreRequest> basics = List.of(chore("Dishes", null), chore("Dishes", null));
+    List<UUID> dishes = ids(chores.createChores(household, basics, auth, 5));
+    assertThat(dishes).doesNotHaveDuplicates();
+    assertThat(ids(chores.createChores(household, basics, auth, 5)))
+        .containsExactlyInAnyOrderElementsOf(dishes);
+
+    // Saved before this one was first sent: another chore or post that has the same name.
+    jdbc.update("UPDATE chores SET created_at=created_at - interval '1 minute' WHERE id=?", bins);
+    jdbc.update(
+        "UPDATE board_posts SET created_at=created_at - interval '1 minute' WHERE id=?", post);
+    assertThat(chores.createChore(household, chore("Bins", null), auth, 5).id()).isNotEqualTo(bins);
+    assertThat(board.create(household, tap, auth, 5).id()).isNotEqualTo(post);
 
     // The same words sent as something new are something new.
     assertThat(chores.createChore(household, chore("Bins", null), auth).id()).isNotEqualTo(bins);
     assertThat(board.create(household, tap, auth).id()).isNotEqualTo(post);
     assertThat(households.createHousehold(home, auth).id()).isNotEqualTo(household);
+  }
+
+  private static List<UUID> ids(List<ChoreResponse> chores) {
+    return chores.stream().map(ChoreResponse::id).toList();
   }
 
   private static ChoreRequest chore(String title, String description) {

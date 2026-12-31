@@ -679,21 +679,24 @@ export function registerFieldErrors(error: unknown): Partial<Record<RegisterFiel
 const CREATING_PATHS = /^\/api\/households(\/[^/]+\/(chores|chores\/batch|board\/posts))?$/
 
 /**
- * The last of those that got no proper answer. It may have been saved all the same, so sending it
- * once more says "again" and the server answers with what it saved, instead of saving it twice.
+ * The last of those that got no proper answer, and when it was first sent. It may have been saved
+ * all the same, so sending it once more says how many seconds ago that was, and the server answers
+ * with what it has saved since then instead of saving it twice.
  */
-let unanswered: string | null = null
+let unanswered: { sent: string; at: number } | null = null
 
 async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   if (options.method !== "POST" || !CREATING_PATHS.test(path)) return send<T>(path, options)
   const sent = `${path} ${JSON.stringify(options.body)}`
-  const again = unanswered === sent
+  const before = unanswered?.sent === sent ? unanswered : null
+  const at = before?.at ?? Date.now()
   unanswered = null
   try {
-    return await send<T>(path, options, again ? "?again=true" : "")
+    const again = before ? `?again=${Math.ceil((Date.now() - at) / 1000)}` : ""
+    return await send<T>(path, options, again)
   } catch (cause) {
     const unsure = cause instanceof ApiError && ["network", "server"].includes(cause.kind)
-    if (unsure || (again && cause instanceof ApiError)) unanswered = sent
+    if (unsure || (before && cause instanceof ApiError)) unanswered = { sent, at }
     throw cause
   }
 }

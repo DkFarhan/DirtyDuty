@@ -64,7 +64,7 @@ public class HouseholdController {
   @PostMapping
   public ResponseEntity<HouseholdResponse> createHousehold(
       @Valid @RequestBody CreateHouseholdRequest request,
-      @RequestParam(defaultValue = "false") boolean again,
+      @RequestParam(required = false) Integer again,
       Authentication authentication) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(householdService.createHousehold(request, authentication, again));

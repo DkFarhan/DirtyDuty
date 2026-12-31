@@ -62,7 +62,7 @@ public class BoardController {
   public BoardPostResponse create(
       @PathVariable UUID householdId,
       @RequestBody BoardPostRequest request,
-      @RequestParam(defaultValue = "false") boolean again,
+      @RequestParam(required = false) Integer again,
       Authentication authentication) {
     return boardPostService.create(householdId, request, authentication, again);
   }

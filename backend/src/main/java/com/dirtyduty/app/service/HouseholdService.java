@@ -117,16 +117,16 @@ public class HouseholdService {
   @Transactional
   public HouseholdResponse createHousehold(
       CreateHouseholdRequest request, Authentication authentication) {
-    return createHousehold(request, authentication, false);
+    return createHousehold(request, authentication, null);
   }
 
   /**
-   * As above. {@code again}: the same request was sent a moment ago and its answer never arrived.
-   * If it was saved after all, that household is the answer, not a second one.
+   * As above. {@code again}: the same request was first sent that many seconds ago and its answer
+   * never arrived. If it was saved after all, that household is the answer, not a second one.
    */
   @Transactional
   public HouseholdResponse createHousehold(
-      CreateHouseholdRequest request, Authentication authentication, boolean again) {
+      CreateHouseholdRequest request, Authentication authentication, Integer again) {
     User user = resolveUser(authentication);
     if (!membershipExitCleanupService.lockActiveUser(user.getId())) {
       throw new HouseholdAccessDeniedException("Authenticated user is unavailable.");
@@ -140,7 +140,7 @@ public class HouseholdService {
       throw new InvalidHouseholdException("A valid IANA timezone is required.");
     }
 
-    if (again) {
+    if (again != null) {
       List<UUID> saved =
           jdbc.queryForList(
               """
@@ -148,12 +148,13 @@ public class HouseholdService {
                   JOIN household_memberships m ON m.household_id=h.id AND m.user_id=?
                   WHERE h.created_by_user_id=m.user_id AND h.name=?
                     AND m.role='OWNER' AND m.status='ACTIVE'
-                    AND h.created_at > now() - interval '10 minutes'
+                    AND h.created_at>?
                   ORDER BY h.created_at DESC LIMIT 1
                   """,
               UUID.class,
               user.getId(),
-              name);
+              name,
+              SentAgain.firstSentAt(again, OffsetDateTime.now()));
       if (!saved.isEmpty()) {
         return HouseholdMapper.toResponse(
             householdRepository.findById(saved.getFirst()).orElseThrow(), HouseholdRole.OWNER);
