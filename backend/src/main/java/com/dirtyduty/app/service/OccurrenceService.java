@@ -135,14 +135,7 @@ public class OccurrenceService {
    * now, null when they had none.
    */
   record AwayChange(
-      UUID userId, boolean back, List<AwayPeriods.Period> periods, AwayModeService.Dates earlier) {
-
-    /** Whether days were added and {@code day} wasn't one of theirs until now. */
-    boolean adds(LocalDate day) {
-      return !back
-          && (earlier == null || day.isBefore(earlier.startsOn()) || day.isAfter(earlier.endsOn()));
-    }
-  }
+      UUID userId, boolean back, List<AwayPeriods.Period> periods, AwayModeService.Dates earlier) {}
 
   /** Back early: today and the next two days stay as they are, the rest goes back. */
   static final int DAYS_KEPT_ON_RETURN = 3;
@@ -536,6 +529,7 @@ public class OccurrenceService {
           continue;
         }
         String occurrenceStatus = status(occurrenceId);
+        boolean resumedNow = false;
         if ("SKIPPED".equals(occurrenceStatus)) {
           // Paused because everyone was away: it comes back once someone can do it.
           if (isAwayPaused(occurrenceId) && !pick.get().paused()) {
@@ -548,6 +542,7 @@ public class OccurrenceService {
             }
             // The chore was edited while the turn was paused: it takes that over now.
             occurrenceStatus = "PENDING";
+            resumedNow = true;
           } else {
             if (back == null) {
               rememberBefore(schedule, turn, date, null);
@@ -606,9 +601,10 @@ public class OccurrenceService {
                 && (previousDueAt == null
                     ? dueAt != null
                     : dueAt == null || !previousDueAt.isEqual(dueAt));
-        // Changing the deadline doesn't make a late turn on time again, as in move.
+        // Changing the deadline doesn't make a late turn on time again, as in move. (One that was
+        // paused at the time missed nothing.)
         OffsetDateTime missed =
-            deadlineChanged && !reviving
+            deadlineChanged && !reviving && !resumedNow
                 ? missedDeadline(previousDueAt, date, ZoneId.of(schedule.getTimezone()))
                 : null;
         if (deadlineChanged) {
@@ -1208,21 +1204,26 @@ public class OccurrenceService {
    * in it. When their away days get longer that is how those turns were before.
    */
   private void rememberPlannedForTheirReturn(UUID householdId, AwayChange change) {
-    String theirs = change.userId().toString();
+    AwayModeService.Dates earlier = change.earlier();
+    LocalDate from = earlier == null ? null : earlier.startsOn();
     jdbc.queryForList(
             """
                 SELECT id FROM chore_assignments
                 WHERE household_id=? AND status='PENDING'
                   AND EXISTS(SELECT 1 FROM jsonb_array_elements(metadata->'awayPlan'->'before') e
                              WHERE e->>'away'=? AND NOT jsonb_exists(e, 'people'))
+                  AND (?::date IS NULL OR planned_for<?::date OR planned_for>?::date)
                 """,
             UUID.class,
             householdId,
-            theirs)
+            change.userId().toString(),
+            from,
+            from,
+            earlier == null ? null : earlier.endsOn())
         .forEach(
             id -> {
               PlannedTurns.Turn turn = plannedTurns.one(id);
-              if (change.adds(turn.plannedFor()) && !turn.people().isEmpty()) {
+              if (!turn.people().isEmpty()) {
                 AwayPlan plan = turn.awayPlan();
                 savePlan(
                     id,
