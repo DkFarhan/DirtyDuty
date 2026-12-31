@@ -95,6 +95,9 @@ export function SiteFooter({
             </nav>
             <nav aria-label="DirtyDuty">
               <h3>DirtyDuty</h3>
+              <a aria-current={current("/about")} data-web="" href="/about">
+                About
+              </a>
               <a href="/privacy">Privacy Policy</a>
               <a href="/terms">Terms of Service</a>
             </nav>
