@@ -851,11 +851,12 @@ public class OccurrenceService {
     AwayPlan plan = turn.awayPlan().undo(person);
     List<UUID> free = freeParticipants(schedule, away);
     boolean held = turn.pending() && !turn.people().isEmpty() && free.containsAll(turn.people());
+    if (schedule.getAssignmentStrategy() == AssignmentStrategy.FIXED) {
+      // Nobody took it over: they are one of the group again, also when it has been started.
+      return new BackEarly(false, selectionOnce(schedule, day, turn.id()), plan);
+    }
     if (held && hasTickedSteps(turn.id())) {
       return new BackEarly(true, null, plan);
-    }
-    if (schedule.getAssignmentStrategy() == AssignmentStrategy.FIXED) {
-      return new BackEarly(false, selectionOnce(schedule, day, turn.id()), plan);
     }
     int wanted = Math.min(peopleNeeded(schedule), free.size());
     List<UUID> had = before == null || before.people() == null ? List.of() : before.people();

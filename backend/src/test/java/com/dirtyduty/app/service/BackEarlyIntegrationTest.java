@@ -348,7 +348,7 @@ class BackEarlyIntegrationTest {
   void aCoveredPeriodDoesntMakeTwoInARow() {
     UUID chore = weekByWeek("Bathroom", ana, ben, cy, owner);
     Map<LocalDate, List<UUID>> before = plan(chore);
-    LocalDate second = today.minusDays(2).plusWeeks(1);
+    LocalDate second = RotationConfig.monday(today).plusWeeks(1);
     UUID holder = before.get(second).getFirst();
     UUID previous = before.get(second.minusDays(1)).getFirst();
     UUID next = before.get(second.plusWeeks(1)).getFirst();
@@ -374,7 +374,7 @@ class BackEarlyIntegrationTest {
   @Test
   void withNobodyElseFreeTheSamePersonCoversThePeriod() {
     UUID chore = weekByWeek("Bathroom", ana, ben);
-    LocalDate second = today.minusDays(2).plusWeeks(1);
+    LocalDate second = RotationConfig.monday(today).plusWeeks(1);
     UUID holder = plan(chore).get(second).getFirst();
     away(holder, second, second.plusDays(6));
     assertThat(plan(chore).get(second)).containsExactly(holder.equals(ana) ? ben : ana);
@@ -412,6 +412,28 @@ class BackEarlyIntegrationTest {
     assertThat(assignees(started)).isEqualTo(starter);
     assertThat(plan(daily).get(hers.get(2))).containsExactly(ana);
     assertThat(plan(daily).get(hers.get(3))).containsExactly(ana);
+  }
+
+  /** In a fixed group nobody took over: whoever is back is one of them again, at once. */
+  @Test
+  void aStartedTurnOfAFixedGroupHasThemBackAtOnce() {
+    UUID daily = chore("Dishes", "FREQ=DAILY", AssignmentStrategy.FIXED, 2, ana, ben);
+    away(ana, today, today.plusDays(10));
+    UUID step = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO chore_steps (id, chore_id, position, text) VALUES (?, ?, 0, 'Rinse')",
+        step,
+        daily);
+    UUID started = occurrenceOn(daily, today.plusDays(5));
+    jdbc.update(
+        "INSERT INTO chore_step_ticks (occurrence_id, step_id, ticked_by_user_id) VALUES (?, ?, ?)",
+        started,
+        step,
+        ben);
+
+    awayModeService.endNow(householdId, ana, auth(ana));
+
+    assertThat(assignees(started)).containsExactlyInAnyOrder(ana, ben);
   }
 
   @Test
@@ -543,7 +565,7 @@ class BackEarlyIntegrationTest {
                 || jsonb_build_object('rotationWeeks', 1, 'rotationStartsOn', ?::text)
             WHERE chore_id=?
             """,
-        today.minusDays(2).toString(),
+        RotationConfig.monday(today).toString(),
         chore);
     jdbc.update(
         "DELETE FROM chore_assignment_assignees WHERE assignment_id IN"
