@@ -202,7 +202,7 @@ export function ProfileScreenView({
             )}
           </div>
           <div className={styles.identityCopy}>
-            <h1>{profile?.displayName ?? "Loading profile…"}</h1>
+            <h1>{profile?.displayName ?? (error ? "Profile" : "Loading profile…")}</h1>
             <p>{profile?.email ?? " "}</p>
             {profile?.householdName && (
               <p className={styles.householdName}>

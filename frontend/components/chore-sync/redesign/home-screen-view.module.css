@@ -916,6 +916,10 @@
   animation: pulse 1.4s ease-in-out infinite;
 }
 
+.lightTheme .loadingState span {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 .loadingState span:nth-child(2) {
   animation-delay: 120ms;
 }

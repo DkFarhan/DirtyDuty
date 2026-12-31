@@ -698,7 +698,27 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
   }
 }
 
+/** How long a screen waits for what it shows: then it says so and offers to try again. */
+const PATIENCE_MS = 30_000
+
 async function send<T>(path: string, options: ApiRequestOptions, query = ""): Promise<T> {
+  // Only reading gives up. A change may well have been saved, so its answer is waited for.
+  if (options.method && options.method !== "GET") return exchange<T>(path, options, query)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const patience = new Promise<never>((_, giveUp) => {
+    timer = setTimeout(() => giveUp(noAnswer()), PATIENCE_MS)
+  })
+  try {
+    return await Promise.race([exchange<T>(path, options, query), patience])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const noAnswer = () =>
+  new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+
+async function exchange<T>(path: string, options: ApiRequestOptions, query: string): Promise<T> {
   const generation = authGeneration
   const method = options.method ?? "GET"
   const headers = new Headers(options.headers)
@@ -719,7 +739,7 @@ async function send<T>(path: string, options: ApiRequestOptions, query = ""): Pr
         signal: options.signal,
       })
     } catch {
-      throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+      throw noAnswer()
     }
   }
 
@@ -765,7 +785,7 @@ async function send<T>(path: string, options: ApiRequestOptions, query = ""): Pr
   const answer = await readPayload(response)
   // Cancelled halfway through the answer: that is no answer, not an empty one.
   if (options.signal?.aborted) {
-    throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+    throw noAnswer()
   }
   return answer as T
 }
@@ -777,7 +797,7 @@ export async function getCsrfToken(): Promise<CsrfResponse> {
   try {
     response = await fetch(apiUrl("/api/auth/csrf"), { credentials: "include" })
   } catch {
-    throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+    throw noAnswer()
   }
 
   const payload = response.ok ? await readPayload(response) : null

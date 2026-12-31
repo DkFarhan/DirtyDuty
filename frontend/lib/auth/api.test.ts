@@ -187,6 +187,18 @@ describe("auth API client", () => {
     }
   })
 
+  it("stops waiting for a server that never answers", async () => {
+    vi.useFakeTimers()
+    try {
+      fetchMock.mockReturnValueOnce(new Promise(() => undefined))
+      const answer = expect(api.get("/api/households")).rejects.toMatchObject({ kind: "network" })
+      await vi.advanceTimersByTimeAsync(30_000)
+      await answer
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("does not attach CSRF to GET requests", async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }))
 

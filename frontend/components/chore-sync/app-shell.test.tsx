@@ -1213,6 +1213,26 @@ describe("app shell full-page states", () => {
     expect(callsTo("/api/households")).toBe(1)
   })
 
+  it("offline at the start: opens the asked-for screen once the connection is back", async () => {
+    window.history.replaceState({}, "", "/?screen=help-support")
+    let meAttempts = 0
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).endsWith("/api/auth/me")) {
+        meAttempts += 1
+        if (meAttempts === 1) throw new TypeError("offline")
+        return jsonResponse(user)
+      }
+      if (String(input).endsWith("/api/households")) return jsonResponse([])
+      return jsonResponse({}, 404)
+    })
+
+    render(<AppShell />)
+    await waitForSplashToFinish()
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+
+    expect(await screen.findByRole("heading", { name: "Help & support" })).toBeTruthy()
+  })
+
   it("keeps the session message when the server answers but can't confirm the session", async () => {
     fetchMock.mockImplementation(async (input) => {
       if (String(input).endsWith("/api/auth/me")) return jsonResponse({}, 500)

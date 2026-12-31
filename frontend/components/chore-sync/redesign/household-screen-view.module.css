@@ -114,7 +114,7 @@
 .householdHeader {
   position: relative;
   box-sizing: border-box;
-  height: calc(101px + var(--tab-header-top));
+  min-height: calc(101px + var(--tab-header-top));
   overflow: hidden;
   padding: var(--tab-header-top) 24px 12px;
   border-bottom: 1px solid var(--rule);
