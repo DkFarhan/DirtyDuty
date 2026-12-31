@@ -386,7 +386,7 @@ export const helpAnswers: HelpAnswer[] = [
     ],
     goodToKnow: [
       "Turns before your first day away stay yours.",
-      "Whoever covers one of your turns keeps it while you’re away. If you’re back early, that’s only so for the first three days.",
+      "Whoever covers one of your turns keeps it while you’re away. If you’re back early, that’s only so for the first three days, or when they had already started.",
       "Away mode can last up to 90 days.",
       "Board posts still reach you.",
     ],
@@ -397,7 +397,7 @@ export const helpAnswers: HelpAnswer[] = [
     topic: "away",
     question: "I came back early. What now?",
     answer:
-      "Open Away mode and end it. Today and the next two days stay as they are. After that, everyone has the turns they had before you set your dates.",
+      "Open Away mode and end it. Turns someone covers for you today and in the next two days stay with them. After that, everyone has the turns they had before you set your dates.",
     steps: [
       { text: "Tap your picture at the top.", picture: "back-early-1" },
       { text: "Tap Away mode.", picture: "back-early-2" },
@@ -405,8 +405,9 @@ export const helpAnswers: HelpAnswer[] = [
     ],
     goodToKnow: [
       "You don’t have to catch up on the turns you missed.",
-      "Chores only you do start again the same day.",
-      "The same happens when you make your away days shorter.",
+      "Chores only you do start again the same day, and in a chore you always do together you’re back at once.",
+      "Turns of someone else who is still away stay covered.",
+      "When you make your away days shorter, the same happens with the days you’re home again.",
       "Turns you swapped or changed by hand stay as they are.",
     ],
     searchWords: "return home end stop",

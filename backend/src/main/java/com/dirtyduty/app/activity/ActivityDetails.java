@@ -85,6 +85,8 @@ public final class ActivityDetails {
     AWAY,
     MEMBER_JOINED,
     MEMBER_LEFT,
+    /** An overdue turn was closed for good because the person who had it left. */
+    CLOSED_AT_EXIT,
     /** A request's time ran out. */
     EXPIRED,
     /** A request's turn changed, was done or went to someone else. */

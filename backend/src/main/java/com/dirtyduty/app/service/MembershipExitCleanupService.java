@@ -1030,7 +1030,7 @@ public class MembershipExitCleanupService {
               ActivityDetails.titled(first.title())
                   .turn(first.id(), first.day(), first.dueAt())
                   .turns(turns.size(), turns.getLast().day())
-                  .because(ActivityDetails.Reason.MEMBER_LEFT));
+                  .because(ActivityDetails.Reason.CLOSED_AT_EXIT));
         });
   }
 

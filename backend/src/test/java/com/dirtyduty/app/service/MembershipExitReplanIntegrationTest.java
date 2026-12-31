@@ -617,7 +617,7 @@ class MembershipExitReplanIntegrationTest {
     assertThat(occurrenceService.myChores(householdId, "UPCOMING", auth(ana)))
         .extracting(turn -> turn.id())
         .doesNotContain(overdue);
-    assertThat(activity("TURN_SKIPPED")).containsExactly("Dishes MEMBER_LEFT");
+    assertThat(activity("TURN_SKIPPED")).containsExactly("Dishes CLOSED_AT_EXIT");
     // Neither the hourly pass nor an edit opens it again.
     occurrenceService.generateHousehold(householdId);
     assertThat(statusOf(overdue)).isEqualTo("CANCELLED true");

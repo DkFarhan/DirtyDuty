@@ -173,6 +173,24 @@ class GroupedRemindersIntegrationTest {
     assertThat(bodies(tablet).getLast()).startsWith("Trash and floors are ");
   }
 
+  /** "Due now" held for quiet hours goes as overdue afterwards; a second try says the same. */
+  @Test
+  void aRetryStaysOverdueWhenThatIsHowItWent() throws Exception {
+    answers(503);
+    due("CHORE_DUE_NOW", "Dishes");
+    due("CHORE_DUE_NOW", "Trash");
+    scheduler.run();
+    jdbc.update(
+        "UPDATE notifications SET title='Chore overdue' WHERE recipient_user_id"
+            + " IN (SELECT user_id FROM push_subscriptions WHERE endpoint=?)",
+        phone);
+
+    answers(201);
+    makeRetriesDue();
+    scheduler.run();
+    assertThat(pushes().getLast().get("title").asText()).isEqualTo("Chores overdue");
+  }
+
   /** Stopped after claiming, before the push went: the next pass sends it, once. */
   @Test
   void aRestartInTheMiddleLosesNothing() {

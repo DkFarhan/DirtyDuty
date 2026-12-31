@@ -350,7 +350,7 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
             </h2>
             <p>
               {upcoming
-                ? `${self ? "Your" : "Their"} turns from the fourth day on are ${self ? "yours" : "theirs"} again. Today and the next two days stay as they are.`
+                ? `${self ? "Your" : "Their"} turns from the fourth day on are ${self ? "yours" : "theirs"} again. Turns someone covers today and in the next two days stay with them.`
                 : `Whoever covers today and the next two days keeps those turns. After that, ${self ? "your" : "their"} turns are ${self ? "yours" : "theirs"} again.`}
             </p>
             <div className={formStyles.dialogButtons}>

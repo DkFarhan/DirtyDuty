@@ -694,6 +694,31 @@ class QuietHoursIntegrationTest {
     assertThat(pushesSent()).isEqualTo(2);
   }
 
+  /** A chore done before the second try is not in it any more. */
+  @Test
+  void aRefusedGroupedPushIsGroupedAgainWhenAChoreIsDoneMeanwhile() throws Exception {
+    quiet(ana, "22:00", "08:00");
+    at(LocalDateTime.of(2030, 3, 13, 23, 0), TORONTO);
+    UUID organic = assignment("Take out organic", ana, null);
+    publish("CHORE_OVERDUE", "CHORE_ASSIGNMENT", organic, ana);
+    for (String title : List.of("Dishes", "Vacuum", "Floors")) {
+      publish("CHORE_ASSIGNED", "CHORE_ASSIGNMENT", assignment(title, ana, null), ana);
+    }
+    morning();
+    pushServiceAnswers(503);
+    release.sendDue(List.of(ana));
+    assertThat(lastPushPayload()).contains("organic");
+
+    pushServiceAnswers(201);
+    jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", organic);
+    at(LocalDateTime.of(2030, 3, 14, 8, 6), TORONTO);
+    release.sendDue(List.of(ana));
+    release.releaseDue(List.of(ana));
+    release.sendDue(List.of(ana));
+    assertThat(pushesSent()).isEqualTo(2);
+    assertThat(lastPushPayload()).contains("and 2 more today").doesNotContain("organic");
+  }
+
   /** The same for a grouped push that was already written, but not sent before the job stopped. */
   @Test
   void aGroupedPushLeftOverUntilTheNextNightIsGroupedAgainInTheMorning() {

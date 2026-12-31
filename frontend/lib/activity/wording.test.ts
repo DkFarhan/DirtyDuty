@@ -124,8 +124,12 @@ const LINES: Record<ActivityType, [Partial<ActivityEvent>, string][]> = {
       "DirtyDuty paused 3 turns of Bins | While someone is away",
     ],
     [
-      { ...bins, ...auto, turns: 2, reason: "MEMBER_LEFT", ...awayCause("MEMBER_LEFT") },
+      { ...bins, ...auto, turns: 2, reason: "CLOSED_AT_EXIT", ...awayCause("MEMBER_LEFT") },
       "DirtyDuty closed 2 turns of Bins | Not done, because Salman left",
+    ],
+    [
+      { ...bins, ...auto, reason: "MEMBER_LEFT", ...awayCause("MEMBER_LEFT") },
+      "DirtyDuty paused Bins | Salman left",
     ],
   ],
   TURN_UNSKIPPED: [

@@ -205,8 +205,9 @@ public class NotificationScheduler {
         }
         pushSender.settle(recipients);
         long lockStarted = System.nanoTime();
-        writes.executeWithoutResult(
-            status -> processHousehold(householdId, plan, scope, acrossHomes));
+        TogetherAcrossHomes here = acrossHomes.oneHome();
+        writes.executeWithoutResult(status -> processHousehold(householdId, plan, scope, here));
+        acrossHomes.addAll(here);
         longestLock = Math.max(longestLock, millisSince(lockStarted));
         written++;
       } catch (RuntimeException exception) {
@@ -367,12 +368,27 @@ public class NotificationScheduler {
     private static final TogetherAcrossHomes NOBODY =
         new TogetherAcrossHomes(new LiveNotifications(Map.of(), Map.of()));
 
-    private final Set<UUID> people = new HashSet<>();
+    private final Set<UUID> people;
 
     /** The reminders whose push waits, by person. */
     private final Map<UUID, List<UUID>> reminders = new LinkedHashMap<>();
 
+    private TogetherAcrossHomes(Set<UUID> people) {
+      this.people = people;
+    }
+
+    /** For one home's write: what waits there counts only once that write is committed. */
+    TogetherAcrossHomes oneHome() {
+      return new TogetherAcrossHomes(people);
+    }
+
+    void addAll(TogetherAcrossHomes home) {
+      home.reminders.forEach(
+          (person, ids) -> reminders.computeIfAbsent(person, key -> new ArrayList<>()).addAll(ids));
+    }
+
     TogetherAcrossHomes(LiveNotifications live) {
+      this(new HashSet<>());
       Set<UUID> seen = new HashSet<>();
       live.byHousehold()
           .values()
@@ -1023,7 +1039,8 @@ public class NotificationScheduler {
         return true;
       }
       groups
-          .computeIfAbsent(new Key(item.recipientUserId(), item.type()), key -> new ArrayList<>())
+          .computeIfAbsent(
+              new Key(item.recipientUserId(), message.type()), key -> new ArrayList<>())
           .add(new NotificationDeliveryProvider.Outgoing(message, item.eventId()));
       return true;
     }
@@ -1136,7 +1153,7 @@ public class NotificationScheduler {
       if (retry == null) {
         continue;
       }
-      if (!reminders.add(item, retry)) {
+      if (!reminders.add(item, QuietHoursRelease.asItWent(retry))) {
         webPush.forEach(provider -> provider.deliver(retry, item.eventId()));
       }
     }

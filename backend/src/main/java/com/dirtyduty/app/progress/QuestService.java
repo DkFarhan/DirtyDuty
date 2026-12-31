@@ -290,7 +290,8 @@ public class QuestService {
     if (housemates > 0) {
       housematesHaveChores =
           weekSnapshots.read(householdId, zone, week, now).members().stream()
-              .anyMatch(m -> !m.userId().equals(userId) && m.unfinished() > 0);
+                  .anyMatch(m -> !m.userId().equals(userId) && m.unfinished() > 0)
+              && someoneElseHasAnOpenTurn(householdId, userId, week);
       thankable = thankableHousemates(householdId, userId, zone, week, now);
     }
     int thanked = new Progress(householdId, userId, zone, week).thanked();
@@ -404,6 +405,25 @@ public class QuestService {
    * can count. Only sources from the quest week count, and only those still in the Thanks window
    * (until the end of the day after they were done).
    */
+  /** Missed turns count as unfinished too, but nobody can take those over any more. */
+  private boolean someoneElseHasAnOpenTurn(UUID householdId, UUID userId, LocalDate week) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            """
+                SELECT EXISTS(
+                    SELECT 1 FROM chore_assignments a
+                    WHERE a.household_id=? AND a.status='PENDING' AND a.scheduled_for<?
+                      AND EXISTS(SELECT 1 FROM chore_assignment_assignees x
+                                 WHERE x.assignment_id=a.id)
+                      AND NOT EXISTS(SELECT 1 FROM chore_assignment_assignees x
+                                     WHERE x.assignment_id=a.id AND x.user_id=?))
+                """,
+            Boolean.class,
+            householdId,
+            week.plusWeeks(1),
+            userId));
+  }
+
   private int thankableHousemates(
       UUID householdId, UUID userId, ZoneId zone, LocalDate week, Instant now) {
     Instant opens = ProgressWeeks.opensAt(week, zone);
