@@ -77,7 +77,12 @@ export function AdminScreen({
     const { top, bottom } = button.getBoundingClientRect()
     const below = window.innerHeight - bottom
     // 18px: the gap under the button, and some air at the screen's edge.
-    setOpenMenuPlacement(menu.offsetHeight + 18 > below && top > below ? "above" : "below")
+    const needed = menu.offsetHeight + 18
+    setOpenMenuPlacement(needed > below && top > below ? "above" : "below")
+    if (needed <= Math.max(below, top)) return
+    // It fits on neither side (a phone on its side): the page moves until all of it shows.
+    const frame = requestAnimationFrame(() => menu.scrollIntoView?.({ block: "nearest" }))
+    return () => cancelAnimationFrame(frame)
   }, [openMenuId])
 
   const loadChores = useCallback(async () => {
