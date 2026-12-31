@@ -762,12 +762,14 @@ public class OccurrenceService {
   }
 
   /**
-   * Whether a Random turn for several, not late yet, has fewer people than could do it: someone was
-   * away when it was drawn and is back early. (The draw leaves people who are away out, so nothing
-   * on the turn says whose place is empty.)
+   * Whether a Random or fixed turn for several, not late yet, has fewer people than could do it:
+   * someone was away and is back early. (The draw leaves people who are away out, and a fixed group
+   * notes only one of them, who may have left the home since: nothing on the turn says whose place
+   * is empty.)
    */
   private boolean shortOfPeople(ChoreSchedule schedule, PlannedTurns.Turn turn, LocalDate day) {
-    if (schedule.getAssignmentStrategy() != AssignmentStrategy.RANDOM
+    if ((schedule.getAssignmentStrategy() != AssignmentStrategy.RANDOM
+            && schedule.getAssignmentStrategy() != AssignmentStrategy.FIXED)
         || !turn.pending()
         || turn.people().isEmpty()
         || turn.people().size() >= peopleNeeded(schedule)

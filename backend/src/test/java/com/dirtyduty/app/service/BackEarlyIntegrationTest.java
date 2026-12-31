@@ -414,6 +414,21 @@ class BackEarlyIntegrationTest {
     assertThat(plan(daily).get(hers.get(3))).containsExactly(ana);
   }
 
+  /** Two of a fixed group are away and one of them leaves the home: the other one still returns. */
+  @Test
+  void aFixedGroupHasThemBackAlsoWhenSomeoneElseAwayLeft() {
+    UUID daily = chore("Dishes", "FREQ=DAILY", AssignmentStrategy.FIXED, 3, cy, ben, ana);
+    away(cy, today, today.plusDays(10));
+    away(ana, today, today.plusDays(10));
+    settingsService.leave(householdId, null, auth(cy));
+
+    awayModeService.endNow(householdId, ana, auth(ana));
+
+    for (int day = 1; day < 20; day++) {
+      assertThat(plan(daily).get(today.plusDays(day))).containsExactlyInAnyOrder(ana, ben);
+    }
+  }
+
   /** In a fixed group nobody took over: whoever is back is one of them again, at once. */
   @Test
   void aStartedTurnOfAFixedGroupHasThemBackAtOnce() {
