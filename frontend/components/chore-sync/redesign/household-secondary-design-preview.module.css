@@ -374,6 +374,8 @@
 
 .choreList {
   display: grid;
+  /* Never wider than the screen, however long a word in a chore's name is. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 11px;
 }
 
@@ -796,9 +798,9 @@
 }
 
 .dark .primaryButton {
-  border-color: #167f78;
-  background: #167f78;
-  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--button-text);
 }
 
 .primaryButton:hover,
@@ -2157,8 +2159,9 @@
 }
 
 .dark .tonePrimary {
-  border-color: #167f78;
-  background: #167f78;
+  border-color: #7ae8da;
+  background: #7ae8da;
+  color: #061923;
 }
 
 .tonePrimary:hover:not(:disabled) {
@@ -2166,7 +2169,7 @@
 }
 
 .dark .tonePrimary:hover:not(:disabled) {
-  background: color-mix(in srgb, #167f78 88%, #000);
+  background: color-mix(in srgb, #7ae8da 88%, #000);
 }
 
 /* Destructive only (delete a category, archive a chore): the page's coral danger button. */

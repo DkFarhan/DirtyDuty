@@ -61,7 +61,8 @@
 
 .atmosphereOrb {
   top: 160px;
-  left: 50%;
+  /* Never past the edge: what sticks out of the screen lets a focused button push it sideways. */
+  left: min(50%, calc(100% - 200px));
   width: 260px;
   height: 280px;
   margin-left: -60px;
@@ -677,6 +678,13 @@
   font-weight: 600;
   line-height: 17px;
   white-space: nowrap;
+}
+
+/* A name too long for its place ends in "…". */
+.nameText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .podiumPoints,

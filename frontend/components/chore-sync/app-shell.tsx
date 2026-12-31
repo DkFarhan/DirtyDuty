@@ -71,6 +71,7 @@ import { ProgressStoriesProvider } from "@/lib/progress/stories-context"
 import { ThanksProvider } from "@/lib/progress/thanks-context"
 import { ProgressMomentLayer } from "@/components/progress/moments/moment-layer"
 import { ProgressStoryLayer } from "@/components/progress/stories/story-layer"
+import { KeepPlace } from "@/components/site-footer/keep-place"
 
 const screenTargets = new Map<string, Screen>([
   ["dashboard", "dashboard"],
@@ -523,6 +524,7 @@ export function AppShell({
                               </div>
                               <ProgressMomentLayer />
                               <ProgressStoryLayer />
+                              <KeepPlace />
                             </div>
                           </BoardUnseenProvider>
                         </PushSubscriptionHealthProvider>

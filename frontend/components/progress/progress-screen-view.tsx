@@ -686,7 +686,7 @@ function Podium({
                 <Face first={first} member={member} size={first ? 66 : 54} />
               )}
               <span className={styles.podiumName}>
-                {member.name}
+                <span className={styles.nameText}>{member.name}</span>
                 {member.isYou && <YouChip />}
               </span>
               <span className={cn(styles.podiumPoints, first && styles.gold)}>
@@ -723,7 +723,7 @@ function RankRow({
       <Face member={member} size={38} />
       <span className={styles.rowWho}>
         <span className={styles.rowName}>
-          {member.name}
+          <span className={styles.nameText}>{member.name}</span>
           {member.isYou && <YouChip />}
         </span>
         {member.title && (

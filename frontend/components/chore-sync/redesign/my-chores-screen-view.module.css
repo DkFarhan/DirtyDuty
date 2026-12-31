@@ -178,8 +178,9 @@
 
 .headerBloom {
   top: calc(var(--tab-header-top) + 6px);
-  right: -26px;
-  width: 178px;
+  /* Ends at the edge: what sticks out of the screen lets a focused button push it sideways. */
+  right: 0;
+  width: 152px;
   height: 166px;
   overflow: visible;
 }
@@ -187,9 +188,10 @@
 .headerBloom::before {
   position: absolute;
   top: -59px;
+  right: 0;
   left: -59px;
   display: block;
-  width: 296px;
+  max-width: 296px;
   height: 284px;
   background: url("./assets/my-chores/dark-header-bloom.svg") no-repeat;
   content: "";
@@ -230,15 +232,14 @@
 
 .lightTheme .headerBloom {
   top: calc(var(--tab-header-top) - 13px);
-  right: -31px;
-  width: clamp(205px, calc(17.5vw + 136.75px), 212px);
+  width: clamp(174px, calc(17.5vw + 105.75px), 181px);
   height: 210px;
 }
 
 .lightTheme .headerBloom::before {
   top: -49px;
   left: -49px;
-  width: 303px;
+  max-width: 303px;
   height: 308px;
   background-image: url("./assets/my-chores/light-header-bloom.svg");
 }
@@ -764,6 +765,11 @@
   line-height: 18px;
 }
 
+/* The basics card, with the same room around it as the empty panel it stands in for. */
+.basics {
+  margin: 38px 18px 0;
+}
+
 .emptyPanel,
 .errorPanel {
   position: relative;
@@ -1028,7 +1034,7 @@
   }
 
   .header h1 {
-    font-size: 36px;
+    font-size: 30px;
   }
 
   .upNextHeading {
@@ -1134,6 +1140,7 @@
   .completedSection > h2,
   .completedList,
   .completedFootnote,
+  .basics,
   .emptyPanel,
   .errorPanel,
   .stateFootnote,
@@ -1146,8 +1153,11 @@
   }
 
   /* The glow stays behind the ring, as on phones. */
-  .headerBloom,
+  .headerBloom {
+    width: calc(var(--content-inset) + 132px);
+  }
+
   .lightTheme .headerBloom {
-    right: calc(var(--content-inset) - 46px);
+    width: calc(var(--content-inset) + 166px);
   }
 }

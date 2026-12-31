@@ -165,3 +165,11 @@
     transition: none;
   }
 }
+
+@media (max-width: 359px) {
+  .label {
+    max-width: 100%;
+    font-size: 9.5px;
+    letter-spacing: -0.1px;
+  }
+}

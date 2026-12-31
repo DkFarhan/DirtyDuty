@@ -11,6 +11,7 @@ import {
 } from "react"
 import { AUTH_OFFLINE_ERROR, useAuth } from "@/lib/auth/auth-context"
 import { screenOpened } from "@/lib/chore-sync/reload-visit"
+import { startAtTop } from "@/lib/chore-sync/start-at-top"
 import { ChoreSyncScope, useChoreSync } from "@/lib/chore-sync/store"
 import { useHouseholds } from "@/lib/household/household-context"
 import type { Screen } from "@/lib/chore-sync/types"
@@ -98,6 +99,11 @@ function useScreenFile(screen: LazyScreen | null, reload: () => boolean) {
   return { trouble: screen ? trouble : null, tryAgain }
 }
 
+function StartAtTop() {
+  useLayoutEffect(startAtTop, [])
+  return null
+}
+
 /** Keeps showing what it showed when {@link held} began. */
 const Held = memo(
   function Held({ children }: { held: boolean; children: React.ReactNode }) {
@@ -166,6 +172,8 @@ export function ScreenSlot({ children }: { children: ReactElement }) {
     <>
       <div className={styles.slot} inert={!loaded && keeps}>
         <Held held={!loaded && keeps}>
+          {/* Before the screen, so a screen that keeps its own place still has the last word. */}
+          <StartAtTop key={app.screen} />
           <ChoreSyncScope value={app}>{children}</ChoreSyncScope>
         </Held>
       </div>

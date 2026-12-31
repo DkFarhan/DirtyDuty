@@ -215,13 +215,15 @@ export function MyChoresScreenView({
   undoToast,
 }: MyChoresScreenViewProps) {
   const basics = viewModel.basics ? (
-    <StartWithBasics
-      adding={viewModel.basics.adding}
-      canManage={viewModel.basics.canManage}
-      error={viewModel.basics.error}
-      onAdd={onAddBasics}
-      onMakeOwn={onMakeOwnChore}
-    />
+    <div className={styles.basics}>
+      <StartWithBasics
+        adding={viewModel.basics.adding}
+        canManage={viewModel.basics.canManage}
+        error={viewModel.basics.error}
+        onAdd={onAddBasics}
+        onMakeOwn={onMakeOwnChore}
+      />
+    </div>
   ) : null
   const jobs = viewModel.householdJobs ?? []
   const upcomingCount =

@@ -101,6 +101,13 @@
   cursor: pointer;
 }
 
+/* A finger's height around the thin handle. */
+.handle::after {
+  position: absolute;
+  inset: -12px 0;
+  content: "";
+}
+
 .handle span {
   width: 40px;
   height: 4px;

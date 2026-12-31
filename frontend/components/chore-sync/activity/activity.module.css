@@ -412,9 +412,13 @@
   font-weight: 600;
 }
 
+/* Stays in reach while a long sheet scrolls under it. */
 .apply {
+  position: sticky;
+  bottom: -12px;
   min-height: 50px;
   flex: 0 0 auto;
+  box-shadow: 0 14px 0 8px var(--n-sheet);
 }
 
 .month {

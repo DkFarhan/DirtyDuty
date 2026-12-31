@@ -222,6 +222,11 @@
   color: var(--text-secondary);
 }
 
+.householdName span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .householdName img {
   display: block;
   flex: 0 0 auto;
