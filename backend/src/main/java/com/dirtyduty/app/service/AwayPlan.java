@@ -20,14 +20,15 @@ import java.util.UUID;
  * @param slot the person the planner has somebody stand in for, kept only when that isn't who the
  *     turn is shown as covered for: while someone is away a rotation keeps coming back to them, but
  *     only the turns that would have been theirs anyway are covers
- * @param credit who was back early but left the turn with whoever covered it: it counts as had, so
- *     they get no extra turn for it
+ * @param credit everyone who was back early but left the turn with whoever covered it: it counts as
+ *     had, so they get no extra turn for it
  * @param putBack the turn is with the people it had before away days that ended early; it stays
  *     there when somebody else's away days end
  */
-record AwayPlan(List<Before> before, List<UUID> usual, Slot slot, UUID credit, boolean putBack) {
+record AwayPlan(
+    List<Before> before, List<UUID> usual, Slot slot, List<UUID> credit, boolean putBack) {
   static final String KEY = "awayPlan";
-  static final AwayPlan NONE = new AwayPlan(List.of(), null, null, null, false);
+  static final AwayPlan NONE = new AwayPlan(List.of(), null, null, List.of(), false);
 
   /** For an UPDATE that sets away_from_user_id: from then on the planner reads that one. */
   static final String NO_SLOT = "metadata=metadata #- '{awayPlan,slot}'";
@@ -146,8 +147,18 @@ record AwayPlan(List<Before> before, List<UUID> usual, Slot slot, UUID credit, b
     return new AwayPlan(before, usual, value, credit, putBack);
   }
 
-  AwayPlan withCredit(UUID person) {
-    return new AwayPlan(before, usual, slot, person, putBack);
+  /** Also for {@code person}; whoever has it already keeps it. */
+  AwayPlan addCredit(UUID person) {
+    if (credit.contains(person)) {
+      return this;
+    }
+    List<UUID> people = new ArrayList<>(credit);
+    people.add(person);
+    return new AwayPlan(before, usual, slot, List.copyOf(people), putBack);
+  }
+
+  AwayPlan withoutCredit() {
+    return new AwayPlan(before, usual, slot, List.of(), putBack);
   }
 
   AwayPlan withPutBack(boolean value) {
@@ -169,7 +180,7 @@ record AwayPlan(List<Before> before, List<UUID> usual, Slot slot, UUID credit, b
           List.copyOf(before),
           people(node.path("usual")),
           node.has("slot") ? new Slot(uuid(node.path("slot"))) : null,
-          uuid(node.path("credit")),
+          credit(node.path("credit")),
           node.path("putBack").asBoolean(false));
     } catch (JsonProcessingException exception) {
       throw new IllegalStateException("A turn's away plan can't be read.", exception);
@@ -202,8 +213,11 @@ record AwayPlan(List<Before> before, List<UUID> usual, Slot slot, UUID credit, b
     if (slot != null) {
       node.put("slot", slot.person() == null ? "" : slot.person().toString());
     }
-    if (credit != null) {
-      node.put("credit", credit.toString());
+    if (credit.size() == 1) {
+      node.put("credit", credit.getFirst().toString());
+    } else if (!credit.isEmpty()) {
+      ArrayNode people = node.putArray("credit");
+      credit.forEach(person -> people.add(person.toString()));
     }
     if (putBack) {
       node.put("putBack", true);
@@ -218,6 +232,15 @@ record AwayPlan(List<Before> before, List<UUID> usual, Slot slot, UUID credit, b
     List<UUID> people = new ArrayList<>();
     node.forEach(person -> people.add(UUID.fromString(person.asText())));
     return List.copyOf(people);
+  }
+
+  /** Kept as one person until several could have it. */
+  private static List<UUID> credit(JsonNode node) {
+    if (node.isArray()) {
+      return people(node);
+    }
+    UUID person = uuid(node);
+    return person == null ? List.of() : List.of(person);
   }
 
   private static UUID uuid(JsonNode node) {

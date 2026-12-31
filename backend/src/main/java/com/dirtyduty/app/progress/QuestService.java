@@ -71,6 +71,7 @@ public class QuestService {
 
   private final JdbcTemplate jdbc;
   private final ProgressService progressService;
+  private final ProgressScoringService scoringService;
   private final WeekSnapshotReader weekSnapshots;
   private final OccurrenceCredits occurrenceCredits;
   private final TitleService titleService;
@@ -82,6 +83,7 @@ public class QuestService {
   public QuestService(
       JdbcTemplate jdbc,
       ProgressService progressService,
+      ProgressScoringService scoringService,
       WeekSnapshotReader weekSnapshots,
       OccurrenceCredits occurrenceCredits,
       TitleService titleService,
@@ -90,6 +92,7 @@ public class QuestService {
       Clock clock) {
     this.jdbc = jdbc;
     this.progressService = progressService;
+    this.scoringService = scoringService;
     this.weekSnapshots = weekSnapshots;
     this.occurrenceCredits = occurrenceCredits;
     this.titleService = titleService;
@@ -203,9 +206,13 @@ public class QuestService {
 
   // ---- Generation ----------------------------------------------------------------------------
 
-  /** {@link #ensure} in its own transaction; a failure is logged and the caller goes on. */
+  /**
+   * {@link #ensure} in its own transaction, once the member's finished chores have their points, so
+   * that no quest starts already reached; a failure is logged and the caller goes on.
+   */
   public void ensureQuietly(UUID householdId, UUID userId) {
     try {
+      scoreFinished(householdId, userId);
       newTransaction.executeWithoutResult(status -> ensure(householdId, userId));
     } catch (RuntimeException exception) {
       log.warn("Quest generation failed: {}", exception.getClass().getSimpleName());
@@ -217,9 +224,10 @@ public class QuestService {
    * Generates the member's quests for the week now open, unless they already have some. The inputs
    * are read without locks; only the re-check and the inserts run under the household row (FOR KEY
    * SHARE) and the member's generation lock, so a second caller waits briefly and then finds them
-   * (the unique key backs it up), and the weekly close's FOR UPDATE never waits on the reads.
-   * Nothing while Progress is off, for a member who isn't active, or with no counted chores (a
-   * later read tries again, so chores added mid-week still bring quests).
+   * (the unique key backs it up), and the weekly close's FOR UPDATE never waits on the reads. Only
+   * when a quest was reached in between are they read once more, under the locks. Nothing while
+   * Progress is off, for a member who isn't active, or with no counted chores (a later read tries
+   * again, so chores added mid-week still bring quests).
    */
   void ensure(UUID householdId, UUID userId) {
     List<Map<String, Object>> households =
@@ -235,6 +243,118 @@ public class QuestService {
     if (hasQuests(householdId, userId, week)) {
       return;
     }
+    List<QuestRules.Candidate> picked = pick(householdId, userId, zone, week, now);
+    if (picked.isEmpty()) {
+      return;
+    }
+    // Now the locks: the household row first (as every household write), then the member's.
+    if (jdbc.queryForList(
+            "SELECT id FROM households WHERE id=? FOR KEY SHARE", UUID.class, householdId)
+        .isEmpty()) {
+      return;
+    }
+    jdbc.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+        rs -> {},
+        "quests:" + householdId + ":" + userId + ":" + week);
+    if (hasQuests(householdId, userId, week)) {
+      return;
+    }
+    // Something may have been finished since the read above: a quest it reaches gets a higher
+    // target
+    // or gives way to another one.
+    if (!allOpen(picked, householdId, userId, zone, week)) {
+      picked = pick(householdId, userId, zone, week, now);
+    }
+    for (QuestRules.Candidate quest : picked) {
+      jdbc.update(
+          """
+              INSERT INTO quests
+                  (household_id, user_id, week_start, quest_type, params, target, reward, title,
+                   rule, reason)
+              VALUES (?, ?, ?, ?,
+                      jsonb_strip_nulls(jsonb_build_object(
+                          'speciality', ?::text,
+                          'occurrences', to_jsonb(CAST(? AS uuid[])))),
+                      ?, ?, ?, ?, ?)
+              ON CONFLICT (household_id, user_id, week_start, quest_type) DO NOTHING
+              """,
+          householdId,
+          userId,
+          week,
+          quest.type().name(),
+          quest.params().get("speciality"),
+          quest.occurrences().isEmpty() ? null : ThanksService.uuidArray(quest.occurrences()),
+          quest.target(),
+          quest.reward(),
+          quest.title(),
+          quest.rule(),
+          quest.reason());
+    }
+  }
+
+  /**
+   * The member's finished chores of the open week that have no points yet get them now, if the
+   * week's quests are still to come. One transaction each: a chore that can't be scored holds back
+   * neither the others nor the quests.
+   */
+  private void scoreFinished(UUID householdId, UUID userId) {
+    List<String> zones =
+        jdbc.queryForList(
+            "SELECT timezone FROM households WHERE id=? AND progress_enabled",
+            String.class,
+            householdId);
+    if (zones.isEmpty()) {
+      return;
+    }
+    ZoneId zone = ProgressScoringService.zone(zones.getFirst());
+    LocalDate week = ProgressWeeks.openWeek(clock.instant(), zone);
+    if (hasQuests(householdId, userId, week)) {
+      return;
+    }
+    jdbc.queryForList(
+            """
+                SELECT c.id FROM chore_completions c
+                JOIN completion_credits mine ON mine.completion_id=c.id AND mine.user_id=?
+                WHERE c.household_id=? AND c.completed_at>=? AND c.completed_at<? AND
+                """
+                + ProgressScoringService.UNSCORED
+                + " ORDER BY c.completed_at, c.id",
+            UUID.class,
+            userId,
+            householdId,
+            utc(ProgressWeeks.opensAt(week, zone)),
+            utc(ProgressWeeks.closesAt(week, zone)))
+        .forEach(this::scoreQuietly);
+  }
+
+  private void scoreQuietly(UUID completionId) {
+    try {
+      newTransaction.executeWithoutResult(status -> scoringService.scoreCompletion(completionId));
+    } catch (RuntimeException exception) {
+      log.warn("Scoring before quests failed: {}", exception.getClass().getSimpleName());
+      log.debug("Scoring failure for completion {}", completionId, exception);
+    }
+  }
+
+  /** Whether there is still something to do for each of these quests. */
+  private boolean allOpen(
+      List<QuestRules.Candidate> quests,
+      UUID householdId,
+      UUID userId,
+      ZoneId zone,
+      LocalDate week) {
+    Progress progress = new Progress(householdId, userId, zone, week);
+    return quests.stream()
+        .noneMatch(
+            quest ->
+                QuestRules.met(quest, progress.credits(), progress.thanked(), zone)
+                    || nothingLeft(quest));
+  }
+
+  /** The quests for the member's week as it is now; none for a member who isn't active. */
+  private List<QuestRules.Candidate> pick(
+      UUID householdId, UUID userId, ZoneId zone, LocalDate week, Instant now) {
     List<OffsetDateTime> joined =
         jdbc.queryForList(
             """
@@ -245,7 +365,7 @@ public class QuestService {
             householdId,
             userId);
     if (joined.isEmpty()) {
-      return;
+      return List.of();
     }
     // Credits first, then the chores, both up to the week's close (not this server's "now": a
     // completion is stamped by its own clock): anything the credit read saw is committed and done
@@ -262,7 +382,7 @@ public class QuestService {
       counted = counted.stream().filter(c -> c.open() && !c.dueDate().isBefore(joinDay)).toList();
     }
     if (counted.isEmpty()) {
-      return;
+      return List.of();
     }
 
     List<QuestRules.Chore> chores =
@@ -309,69 +429,21 @@ public class QuestService {
             week.minusWeeks(1))
         .forEach(type -> lastWeek.add(QuestRules.Type.valueOf(type)));
 
-    List<QuestRules.Candidate> picked =
-        QuestRules.generate(
-            new QuestRules.Inputs(
-                userId,
-                week,
-                now,
-                zone,
-                chores,
-                credits,
-                housemates,
-                housematesHaveChores,
-                thankable,
-                thanked,
-                daysSinceRoomDone(householdId, now),
-                totals,
-                lastWeek));
-    if (picked.isEmpty()) {
-      return;
-    }
-    // Now the locks: the household row first (as every household write), then the member's.
-    if (jdbc.queryForList(
-            "SELECT id FROM households WHERE id=? FOR KEY SHARE", UUID.class, householdId)
-        .isEmpty()) {
-      return;
-    }
-    jdbc.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
-        rs -> {},
-        "quests:" + householdId + ":" + userId + ":" + week);
-    if (hasQuests(householdId, userId, week)) {
-      return;
-    }
-    // Something may have been finished since the read above: a quest it reaches isn't offered.
-    List<QuestRules.Credit> creditsNow = credits(householdId, userId, week, closes);
-    int thankedNow = new Progress(householdId, userId, zone, week).thanked();
-    for (QuestRules.Candidate quest : picked) {
-      if (QuestRules.met(quest, creditsNow, thankedNow, zone) || nothingLeft(quest)) {
-        continue;
-      }
-      jdbc.update(
-          """
-              INSERT INTO quests
-                  (household_id, user_id, week_start, quest_type, params, target, reward, title,
-                   rule, reason)
-              VALUES (?, ?, ?, ?,
-                      jsonb_strip_nulls(jsonb_build_object(
-                          'speciality', ?::text,
-                          'occurrences', to_jsonb(CAST(? AS uuid[])))),
-                      ?, ?, ?, ?, ?)
-              ON CONFLICT (household_id, user_id, week_start, quest_type) DO NOTHING
-              """,
-          householdId,
-          userId,
-          week,
-          quest.type().name(),
-          quest.params().get("speciality"),
-          quest.occurrences().isEmpty() ? null : ThanksService.uuidArray(quest.occurrences()),
-          quest.target(),
-          quest.reward(),
-          quest.title(),
-          quest.rule(),
-          quest.reason());
-    }
+    return QuestRules.generate(
+        new QuestRules.Inputs(
+            userId,
+            week,
+            now,
+            zone,
+            chores,
+            credits,
+            housemates,
+            housematesHaveChores,
+            thankable,
+            thanked,
+            daysSinceRoomDone(householdId, now),
+            totals,
+            lastWeek));
   }
 
   /** Whether all the chores a clean sweep is about were finished (or went) in the meantime. */

@@ -296,6 +296,29 @@ class WeekByWeekAndEveryoneIntegrationTest {
     assertOwner(chore, MON_8, MON_15.minusDays(1), ben);
   }
 
+  /** Ben's next week: Home names whoever really does most of it. */
+  @Test
+  void homeNamesWhoReallyHasTheNextPeriodWhenItsOwnerIsAway() {
+    UUID chore = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(ana, ben, cy0()), 1);
+    awayModeService.set(
+        householdId, ben, new AwayPeriodRequest(MON_8, MON_8.plusDays(1), false, false), auth(ben));
+    assertThat(people(chore, MON_8)).doesNotContain(ben);
+    assertThat(nextOnHome()).isEqualTo(ben);
+
+    awayModeService.endNow(householdId, ben, auth(ben));
+    awayModeService.set(
+        householdId,
+        ben,
+        new AwayPeriodRequest(MON_8, MON_15.minusDays(1), false, false),
+        auth(ben));
+    assertThat(people(chore, MON_8.plusDays(3))).containsExactly(cy);
+    assertThat(nextOnHome()).isEqualTo(cy);
+  }
+
+  private UUID nextOnHome() {
+    return occurrenceService.dashboard(householdId, auth(ana)).myWeeks().getFirst().next().userId();
+  }
+
   @Test
   void changingTheLengthReplansFromTheNextBoundaryAndKeepsAHandMadeChange() {
     UUID chore = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(ana, ben, cy0()), 1);

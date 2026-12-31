@@ -283,9 +283,10 @@ class PlannedTurns {
       for (Entry entry : entries) {
         if (entry.plannedFor().isBefore(date)) {
           entry.people().forEach(userId -> turns.merge(userId, 1, Integer::sum));
-          UUID credit = entry.awayPlan().credit();
-          if (credit != null && !entry.people().contains(credit)) {
-            turns.merge(credit, 1, Integer::sum);
+          for (UUID credit : entry.awayPlan().credit()) {
+            if (!entry.people().contains(credit)) {
+              turns.merge(credit, 1, Integer::sum);
+            }
           }
         }
       }
@@ -393,6 +394,29 @@ class PlannedTurns {
     private List<UUID> owners(LocalDate from, LocalDate until) {
       return days(from, until).map(Entry::owner).filter(Objects::nonNull).toList();
     }
+  }
+
+  /** Who does each of these calendar chores' days from {@code from} on, by schedule. */
+  Map<UUID, NavigableMap<LocalDate, UUID>> doers(Collection<UUID> scheduleIds, LocalDate from) {
+    Map<UUID, NavigableMap<LocalDate, UUID>> doers = new HashMap<>();
+    jdbc.query(
+        """
+            SELECT a.schedule_id, a.planned_for, a.assigned_to_user_id
+            FROM chore_assignments a
+            WHERE a.schedule_id IN (SELECT unnest(CAST(? AS uuid[]))) AND a.kind_snapshot='CALENDAR'
+              AND a.planned_for>=? AND a.status NOT IN ('CANCELLED', 'SKIPPED')
+              AND a.assigned_to_user_id IS NOT NULL
+            """,
+        rs -> {
+          doers
+              .computeIfAbsent(rs.getObject("schedule_id", UUID.class), id -> new TreeMap<>())
+              .put(
+                  rs.getObject("planned_for", LocalDate.class),
+                  rs.getObject("assigned_to_user_id", UUID.class));
+        },
+        array(scheduleIds),
+        from);
+    return doers;
   }
 
   /**

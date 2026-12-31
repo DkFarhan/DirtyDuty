@@ -276,6 +276,16 @@ export function effectLine(effect: AwayEffect, self = true) {
   }
 }
 
+/** What happens to the turns when away days are ended early, or cancelled before they start. */
+export function endAwayText({ upcoming, self }: { upcoming: boolean; self: boolean }) {
+  const [you, yours, your] = self ? ["you", "yours", "your"] : ["they", "theirs", "their"]
+  const atOnce = `Paused chores, and chores ${you} always do alone or together,`
+  const covered = "Turns someone covers today and in the next two days stay with them."
+  return upcoming
+    ? `${atOnce} are ${yours} again right away. ${covered} After that, ${your} turns are ${yours} again.`
+    : `${atOnce} start again today. ${covered} After that, ${your} turns are ${yours} again.`
+}
+
 /** The Profile row's value: "Off", or "Until Sun, Nov 30". */
 export function awayRowValue(period: AwayPeriod | null) {
   if (!period) return "Off"

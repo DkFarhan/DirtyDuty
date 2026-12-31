@@ -93,7 +93,8 @@ public class EffortLedger {
 
   /**
    * With {@code nobodyAway}: as if the away days that aren't over had never been set. Each turn
-   * they touched counts for whoever would have it then ({@link AwayPlan#usual}).
+   * they touched counts for whoever would have it then ({@link AwayPlan#usual}), also one that is
+   * paused because everyone is away.
    */
   Workloads workloads(
       UUID householdId, ZoneId zone, LocalDate today, OffsetDateTime now, boolean nobodyAway) {
@@ -106,35 +107,97 @@ public class EffortLedger {
     Map<UUID, PendingWork> pending = new HashMap<>();
     jdbc.query(
         """
-            SELECT a.id, a.scheduled_for, a.difficulty_snapshot, a.metadata->>'awayPlan' away_plan,
+            SELECT a.id, a.scheduled_for, a.difficulty_snapshot,
                    ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
                          WHERE aa.assignment_id=a.id ORDER BY aa.user_id) users
             FROM chore_assignments a
             WHERE a.household_id=? AND a.status='PENDING' AND a.scheduled_for>=?
             """,
         rs -> {
-          List<UUID> users = uuids(rs.getArray("users"));
           pending.put(
               rs.getObject("id", UUID.class),
               new PendingWork(
                   rs.getObject("scheduled_for", LocalDate.class),
                   rs.getInt("difficulty_snapshot"),
-                  nobodyAway
-                      ? AwayPlan.parse(rs.getString("away_plan")).peopleWithNobodyAway(users)
-                      : users));
+                  uuids(rs.getArray("users"))));
         },
         householdId,
         today);
     Snapshot presence = presence(householdId);
     if (nobodyAway) {
+      List<AwayPeriods.Period> notOver =
+          presence.periods().stream()
+              .filter(period -> !period.levelled() && !period.endsOn().isBefore(today))
+              .toList();
+      giveToUsualPeople(householdId, windowStart, today, notOver, pending, completed);
       presence =
           new Snapshot(
               presence.joinedOn(),
-              presence.periods().stream()
-                  .filter(period -> period.levelled() || period.endsOn().isBefore(today))
-                  .toList());
+              presence.periods().stream().filter(period -> !notOver.contains(period)).toList());
     }
     return new Workloads(householdId, today, windowStart, completed, pending, presence);
+  }
+
+  /**
+   * The turns away days touched, for whoever would have them with nobody away: the covered ones,
+   * the ones paused because everyone is away, and those of a fixed chore, whose people are always
+   * the same. One that was paused on a day gone by would have been done.
+   */
+  private void giveToUsualPeople(
+      UUID householdId,
+      LocalDate from,
+      LocalDate today,
+      List<AwayPeriods.Period> notOver,
+      Map<UUID, PendingWork> pending,
+      Map<UUID, Integer> completed) {
+    jdbc.query(
+        """
+            SELECT a.id, a.scheduled_for, a.difficulty_snapshot, a.metadata->>'awayPlan' away_plan,
+                   ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
+                         WHERE aa.assignment_id=a.id ORDER BY aa.user_id) users,
+                   CASE WHEN s.assignment_strategy='FIXED' AND NOT a.assignees_overridden THEN
+                       COALESCE(
+                           ARRAY(SELECT person::uuid
+                                 FROM jsonb_array_elements_text(
+                                     s.strategy_config->'participantUserIds')
+                                     WITH ORDINALITY AS people(person, place)
+                                 ORDER BY place
+                                 LIMIT GREATEST(1, COALESCE(
+                                     (s.strategy_config->>'peopleNeeded')::int, 1))),
+                           ARRAY[]::uuid[])
+                   END fixed_people,
+                   s.fixed_assignee_user_id
+            FROM chore_assignments a LEFT JOIN chore_schedules s ON s.id=a.schedule_id
+            WHERE a.household_id=?
+              AND ((a.status='PENDING' AND a.scheduled_for>=?)
+                   OR (a.status='SKIPPED' AND a.away_paused AND a.scheduled_for>=?))
+            """,
+        rs -> {
+          LocalDate day = rs.getObject("scheduled_for", LocalDate.class);
+          int effort = rs.getInt("difficulty_snapshot");
+          List<UUID> people =
+              AwayPlan.parse(rs.getString("away_plan"))
+                  .peopleWithNobodyAway(uuids(rs.getArray("users")));
+          if (rs.getArray("fixed_people") != null) {
+            people = uuids(rs.getArray("fixed_people"));
+            UUID only = rs.getObject("fixed_assignee_user_id", UUID.class);
+            if (people.isEmpty() && only != null) {
+              people = List.of(only);
+            }
+          }
+          if (!day.isBefore(today)) {
+            pending.put(rs.getObject("id", UUID.class), new PendingWork(day, effort, people));
+            return;
+          }
+          for (UUID person : people) {
+            if (notOver.stream().anyMatch(p -> p.userId().equals(person) && p.covers(day))) {
+              completed.merge(person, effort, Integer::sum);
+            }
+          }
+        },
+        householdId,
+        today,
+        from);
   }
 
   /** Moves what was done of the turns away days touched to whoever would have had them. */

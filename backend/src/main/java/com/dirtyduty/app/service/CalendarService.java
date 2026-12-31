@@ -975,9 +975,10 @@ public class CalendarService {
         for (Turn turn : turns) {
           if (turn.plannedFor().isBefore(day)) {
             turn.assignees().forEach(userId -> counts.merge(userId, 1, Integer::sum));
-            UUID credit = turn.awayPlan().credit();
-            if (credit != null && !turn.assignees().contains(credit)) {
-              counts.merge(credit, 1, Integer::sum);
+            for (UUID credit : turn.awayPlan().credit()) {
+              if (!turn.assignees().contains(credit)) {
+                counts.merge(credit, 1, Integer::sum);
+              }
             }
           }
         }
