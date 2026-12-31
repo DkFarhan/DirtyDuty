@@ -3,6 +3,7 @@ package com.dirtyduty.app.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dirtyduty.app.dto.board.BoardPostRequest;
 import com.dirtyduty.app.dto.chore.ChoreRequest;
 import com.dirtyduty.app.dto.chore.ChoreResponse;
 import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
@@ -32,6 +33,7 @@ import org.springframework.security.core.Authentication;
 class HouseholdAndChoreCapsIntegrationTest {
   @Autowired private HouseholdService households;
   @Autowired private ChoreService chores;
+  @Autowired private BoardPostService board;
   @Autowired private UserRepository users;
   @Autowired private JdbcTemplate jdbc;
 
@@ -47,6 +49,7 @@ class HouseholdAndChoreCapsIntegrationTest {
               "chores",
               "chore_categories",
               "household_memberships",
+              "board_posts",
               "board_lists")) {
         jdbc.update("DELETE FROM " + table + " WHERE household_id" + owned, id);
       }
@@ -147,6 +150,42 @@ class HouseholdAndChoreCapsIntegrationTest {
                 chores.updateChore(
                     household, saved.id(), chore("Bins out", "b".repeat(2001)), auth))
         .isInstanceOf(InvalidHouseholdException.class);
+  }
+
+  @Test
+  void sentAgainAfterALostAnswerNothingIsSavedTwice() {
+    User owner = createUser();
+    Authentication auth = signedIn(owner);
+    CreateHouseholdRequest home = new CreateHouseholdRequest(" Our home ", "UTC", null);
+
+    // Not saved the first time: "again" saves it. Saved: "again" answers with what is there.
+    UUID household = households.createHousehold(home, auth, true).id();
+    assertThat(households.createHousehold(home, auth, true).id()).isEqualTo(household);
+    UUID bins = chores.createChore(household, chore("Bins", null), auth, true).id();
+    assertThat(chores.createChore(household, chore(" Bins ", null), auth, true).id())
+        .isEqualTo(bins);
+    BoardPostRequest tap =
+        new BoardPostRequest(
+            "PROBLEM",
+            "Tap drips",
+            null,
+            null,
+            null,
+            null,
+            false,
+            "NONE",
+            null,
+            false,
+            null,
+            null,
+            null);
+    UUID post = board.create(household, tap, auth, true).id();
+    assertThat(board.create(household, tap, auth, true).id()).isEqualTo(post);
+
+    // The same words sent as something new are something new.
+    assertThat(chores.createChore(household, chore("Bins", null), auth).id()).isNotEqualTo(bins);
+    assertThat(board.create(household, tap, auth).id()).isNotEqualTo(post);
+    assertThat(households.createHousehold(home, auth).id()).isNotEqualTo(household);
   }
 
   private static ChoreRequest chore(String title, String description) {

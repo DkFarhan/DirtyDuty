@@ -47,6 +47,37 @@ describe("auth API client", () => {
     }
   })
 
+  it("says so when it sends something new again after no answer came", async () => {
+    const answer = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    const posts: string[] = []
+    let answers = false
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return answer({ token: "t", headerName: "X-CSRF-TOKEN" })
+      posts.push(url.replace(/^.*\/api/, ""))
+      if (!answers) throw new TypeError("Failed to fetch")
+      return answer({ id: "saved" })
+    })
+    const post = (title: string) => api.post("/api/households/h/board/posts", { title })
+
+    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    answers = true
+    await expect(post("Tap drips")).resolves.toEqual({ id: "saved" })
+    // Answered: the same words are a new post again, and so are other words after a lost answer.
+    await post("Tap drips")
+    answers = false
+    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    answers = true
+    await post("Another one")
+
+    const [first, again] = ["/households/h/board/posts", "/households/h/board/posts?again=true"]
+    expect(posts).toEqual([first, again, again, first, first, first])
+  })
+
   it("reports a call refused until the policies are reviewed, but no other 403", async () => {
     const reviewDue = vi.fn()
     setReviewDueHandler(reviewDue)

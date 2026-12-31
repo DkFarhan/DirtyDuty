@@ -282,8 +282,38 @@ public class ChoreService {
   @Transactional
   public ChoreResponse createChore(
       UUID householdId, ChoreRequest request, Authentication authentication) {
+    return createChore(householdId, request, authentication, false);
+  }
+
+  /**
+   * As above. {@code again}: the same request was sent a moment ago and its answer never arrived.
+   * If it was saved after all, that chore is the answer, not a second one.
+   */
+  @Transactional
+  public ChoreResponse createChore(
+      UUID householdId, ChoreRequest request, Authentication authentication, boolean again) {
     lockHousehold(householdId);
     HouseholdMembership actorMembership = authorize(householdId, authentication);
+    if (again) {
+      Optional<UUID> saved =
+          jdbc
+              .queryForList(
+                  """
+                      SELECT id FROM chores
+                      WHERE household_id=? AND created_by_user_id=? AND title=? AND archived_at IS NULL
+                        AND created_at > now() - interval '10 minutes'
+                      ORDER BY created_at DESC LIMIT 1
+                      """,
+                  UUID.class,
+                  householdId,
+                  actorMembership.getUser().getId(),
+                  request.title().strip())
+              .stream()
+              .findFirst();
+      if (saved.isPresent()) {
+        return toResponse(findChore(householdId, saved.get()));
+      }
+    }
     Household household = actorMembership.getHousehold();
     requireRoomForAnotherChore(householdId);
     choreSteps.validate(request.steps());
@@ -315,6 +345,13 @@ public class ChoreService {
   @Transactional
   public List<ChoreResponse> createChores(
       UUID householdId, List<ChoreRequest> requests, Authentication authentication) {
+    return createChores(householdId, requests, authentication, false);
+  }
+
+  /** As above; {@code again} as for a single one. */
+  @Transactional
+  public List<ChoreResponse> createChores(
+      UUID householdId, List<ChoreRequest> requests, Authentication authentication, boolean again) {
     lockHousehold(householdId);
     authorize(householdId, authentication);
     if (requests == null || requests.isEmpty() || requests.size() > MAX_BATCH) {
@@ -322,7 +359,7 @@ public class ChoreService {
     }
     List<ChoreResponse> created = new ArrayList<>();
     for (ChoreRequest request : requests) {
-      created.add(createChore(householdId, request, authentication));
+      created.add(createChore(householdId, request, authentication, again));
     }
     return created;
   }

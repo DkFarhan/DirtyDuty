@@ -675,7 +675,30 @@ export function registerFieldErrors(error: unknown): Partial<Record<RegisterFiel
   return result
 }
 
+/** Requests that make something new: a chore or several, a Board post, a household. */
+const CREATING_PATHS = /^\/api\/households(\/[^/]+\/(chores|chores\/batch|board\/posts))?$/
+
+/**
+ * The last of those that got no proper answer. It may have been saved all the same, so sending it
+ * once more says "again" and the server answers with what it saved, instead of saving it twice.
+ */
+let unanswered: string | null = null
+
 async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  if (options.method !== "POST" || !CREATING_PATHS.test(path)) return send<T>(path, options)
+  const sent = `${path} ${JSON.stringify(options.body)}`
+  const again = unanswered === sent
+  unanswered = null
+  try {
+    return await send<T>(path, options, again ? "?again=true" : "")
+  } catch (cause) {
+    const unsure = cause instanceof ApiError && ["network", "server"].includes(cause.kind)
+    if (unsure || (again && cause instanceof ApiError)) unanswered = sent
+    throw cause
+  }
+}
+
+async function send<T>(path: string, options: ApiRequestOptions, query = ""): Promise<T> {
   const generation = authGeneration
   const method = options.method ?? "GET"
   const headers = new Headers(options.headers)
@@ -686,9 +709,9 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
     headers.set(csrf.headerName, csrf.token)
   }
 
-  const send = async () => {
+  const once = async () => {
     try {
-      return await fetch(apiUrl(path), {
+      return await fetch(apiUrl(path + query), {
         method,
         credentials: "include",
         headers,
@@ -700,7 +723,7 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
     }
   }
 
-  let response = await send()
+  let response = await once()
   let payload = response.ok ? null : await readPayload(response)
   if (
     SIGNED_OUT_PATHS.test(path) &&
@@ -712,7 +735,7 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
     csrfState = null
     const csrf = await getCsrfToken()
     headers.set(csrf.headerName, csrf.token)
-    response = await send()
+    response = await once()
     payload = response.ok ? null : await readPayload(response)
   }
 

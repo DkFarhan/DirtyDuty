@@ -62,8 +62,9 @@ public class BoardController {
   public BoardPostResponse create(
       @PathVariable UUID householdId,
       @RequestBody BoardPostRequest request,
+      @RequestParam(defaultValue = "false") boolean again,
       Authentication authentication) {
-    return boardPostService.create(householdId, request, authentication);
+    return boardPostService.create(householdId, request, authentication, again);
   }
 
   @GetMapping("/posts/{postId}")
