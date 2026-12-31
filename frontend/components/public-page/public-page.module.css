@@ -1,5 +1,5 @@
-/* What the pages for one kind of home share (/roommates, /couples,
-   /families): the header, buttons, questions.
+/* What the pages for one kind of home (/roommates, /couples, /families) and
+   /about share: the header, buttons, questions.
    A page puts .page on its own wrapper beside its own class. */
 .page {
   -webkit-text-size-adjust: 100%;
