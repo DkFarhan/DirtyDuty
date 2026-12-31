@@ -7,6 +7,7 @@ import com.dirtyduty.app.dto.chore.ChoreRequest;
 import com.dirtyduty.app.dto.chore.ChoreScheduleRequest;
 import com.dirtyduty.app.dto.household.AwayPeriodRequest;
 import com.dirtyduty.app.entity.enums.AssignmentStrategy;
+import com.dirtyduty.app.entity.enums.IntervalUnit;
 import com.dirtyduty.app.entity.enums.ScheduleKind;
 import com.dirtyduty.app.exception.ChoreEditConflictException;
 import com.dirtyduty.app.notification.WebPushClient;
@@ -590,6 +591,140 @@ class MembershipExitReplanIntegrationTest {
                 UUID.class,
                 moved))
         .containsExactly(ana);
+  }
+
+  /** An overdue turn of a repeating chore is closed, not done, and counts against nobody. */
+  @ParameterizedTest
+  @EnumSource(Exit.class)
+  void anOverdueTurnOfARepeatingChoreIsClosedWhenItsPersonLeaves(Exit exit) {
+    UUID dishes = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(ben, ana), 1);
+    UUID floors = daily("Floors", AssignmentStrategy.ROUND_ROBIN, List.of(ben, ana), 2);
+    UUID overdue = turnPlannedFor(dishes, WED);
+    UUID shared = turnPlannedFor(floors, WED);
+    assertThat(people(dishes, WED)).containsExactly(ben);
+    pin(THU.atTime(14, 0).atOffset(ZoneOffset.UTC));
+
+    exit(exit);
+
+    assertThat(statusOf(overdue)).isEqualTo("CANCELLED true");
+    // Whoever shared a turn keeps it.
+    assertThat(statusOf(shared)).isEqualTo("PENDING false");
+    assertThat(people(floors, WED)).containsExactly(ana);
+    assertThat(people(dishes, THU)).containsExactly(ana);
+    assertThat(occurrenceService.dashboard(householdId, auth(ana)).overdue())
+        .extracting(turn -> turn.id())
+        .containsExactly(shared);
+    assertThat(occurrenceService.myChores(householdId, "UPCOMING", auth(ana)))
+        .extracting(turn -> turn.id())
+        .doesNotContain(overdue);
+    assertThat(activity("TURN_SKIPPED")).containsExactly("Dishes CLOSED_AT_EXIT");
+    // Neither the hourly pass nor an edit opens it again.
+    occurrenceService.generateHousehold(householdId);
+    assertThat(statusOf(overdue)).isEqualTo("CANCELLED true");
+  }
+
+  @Test
+  void aTurnOverdueSinceThisMorningIsClosedTooAndNobodyIsLateForIt() {
+    UUID dishes = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(ben, ana), 1);
+    UUID overdue = turnPlannedFor(dishes, WED);
+    // 11 PM in Halifax, two hours after it was due.
+    pin(THU.atTime(3, 0).atOffset(ZoneOffset.UTC));
+    exit(Exit.LEAVE);
+    assertThat(statusOf(overdue)).isEqualTo("CANCELLED true");
+    occurrenceService.generateHousehold(householdId);
+    assertThat(statusOf(overdue)).isEqualTo("CANCELLED true");
+  }
+
+  @ParameterizedTest
+  @EnumSource(Exit.class)
+  void anOverdueOneTimeChoreGoesToSomeoneElseDueTomorrow(Exit exit) {
+    UUID parcel =
+        choreService
+            .createChore(
+                householdId,
+                request(
+                    "Return the parcel",
+                    oneOff(WED, AssignmentStrategy.ROUND_ROBIN, List.of(ben, ana))),
+                auth(owner))
+            .id();
+    UUID errand =
+        choreService
+            .createChore(
+                householdId,
+                request("Fix the lamp", oneOff(WED, AssignmentStrategy.FIXED, List.of(ben))),
+                auth(owner))
+            .id();
+    UUID turn = turnPlannedFor(parcel, WED);
+    // Ana had it first and handed it to Ben: it is news to Ana all the same.
+    occurrenceService.reassign(householdId, turn, List.of(ana), auth(owner));
+    occurrenceService.reassign(householdId, turn, List.of(ben), auth(owner));
+    jdbc.update("DELETE FROM notification_events WHERE household_id=?", householdId);
+    pin(WED.plusDays(3).atTime(14, 0).atOffset(ZoneOffset.UTC));
+    LocalDate tomorrow = WED.plusDays(4);
+
+    exit(exit);
+
+    assertThat(statusOf(turn)).isEqualTo("PENDING false");
+    assertThat(people(parcel, tomorrow)).containsExactly(ana);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT due_at FROM chore_assignments WHERE id=?", OffsetDateTime.class, turn))
+        .isEqualTo(
+            tomorrow
+                .atTime(NINE_PM)
+                .atZone(java.time.ZoneId.of("America/Halifax"))
+                .toInstant()
+                .atOffset(ZoneOffset.UTC));
+    assertThat(notices("CHORE_ASSIGNED", ana)).hasSize(1);
+    assertThat(activity("TURN_REASSIGNED")).contains("Return the parcel MEMBER_LEFT");
+    assertThat(occurrenceService.dashboard(householdId, auth(ana)).overdue()).isEmpty();
+    // Only Ben did this one: it needs someone, and is there for whoever is chosen.
+    assertThat(needsSomeone(errand)).isTrue();
+    assertThat(statusOf(turnPlannedFor(errand, tomorrow))).isEqualTo("CANCELLED true");
+  }
+
+  /** An "After it's done" chore goes on with the others, who aren't late for it. */
+  @Test
+  void anOverdueAfterItsDoneChoreIsClosedAndDueTomorrowForTheNextPerson() {
+    UUID vacuum =
+        choreService
+            .createChore(
+                householdId,
+                request(
+                    "Vacuum",
+                    new ChoreScheduleRequest(
+                        null,
+                        null,
+                        WED,
+                        null,
+                        NINE_PM,
+                        AssignmentStrategy.ROUND_ROBIN,
+                        null,
+                        List.of(ben, ana),
+                        1,
+                        ScheduleKind.AFTER_COMPLETION,
+                        3,
+                        IntervalUnit.DAY,
+                        null,
+                        null)),
+                auth(owner))
+            .id();
+    UUID overdue = turnPlannedFor(vacuum, WED);
+    pin(WED.plusDays(3).atTime(14, 0).atOffset(ZoneOffset.UTC));
+    exit(Exit.LEAVE);
+    assertThat(statusOf(overdue)).isEqualTo("CANCELLED true");
+    assertThat(people(vacuum, WED.plusDays(4))).containsExactly(ana);
+    assertThat(statusOf(turnPlannedFor(vacuum, WED.plusDays(4)))).isEqualTo("PENDING false");
+  }
+
+  /** What Activity says about a type of change: the chore and why. */
+  private List<String> activity(String type) {
+    return jdbc.queryForList(
+        "SELECT (metadata->>'title') || ' ' || COALESCE(metadata->>'reason', '-')"
+            + " FROM activity_events WHERE household_id=? AND event_type=?",
+        String.class,
+        householdId,
+        type);
   }
 
   /** Item 3: the exit re-plan leaves a turn moved to a day already past (overdue) alone. */

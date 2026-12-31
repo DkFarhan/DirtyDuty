@@ -88,30 +88,88 @@ public class EffortLedger {
    * now}, the pending occurrences dated from today on, membership start days and away periods.
    */
   public Workloads workloads(UUID householdId, ZoneId zone, LocalDate today, OffsetDateTime now) {
+    return workloads(householdId, zone, today, now, false);
+  }
+
+  /**
+   * With {@code nobodyAway}: as if the away days that aren't over had never been set. Each turn
+   * they touched counts for whoever would have it then ({@link AwayPlan#usual}).
+   */
+  Workloads workloads(
+      UUID householdId, ZoneId zone, LocalDate today, OffsetDateTime now, boolean nobodyAway) {
     LocalDate windowStart = today.minusDays(WINDOW_DAYS);
-    Map<UUID, Integer> completed =
-        completedEffort(householdId, windowStart.atStartOfDay(zone).toOffsetDateTime(), now);
+    OffsetDateTime since = windowStart.atStartOfDay(zone).toOffsetDateTime();
+    Map<UUID, Integer> completed = completedEffort(householdId, since, now);
+    if (nobodyAway) {
+      creditUsualPeople(householdId, since, now, completed);
+    }
     Map<UUID, PendingWork> pending = new HashMap<>();
     jdbc.query(
         """
-            SELECT a.id, a.scheduled_for, a.difficulty_snapshot,
+            SELECT a.id, a.scheduled_for, a.difficulty_snapshot, a.metadata->>'awayPlan' away_plan,
                    ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
                          WHERE aa.assignment_id=a.id ORDER BY aa.user_id) users
             FROM chore_assignments a
             WHERE a.household_id=? AND a.status='PENDING' AND a.scheduled_for>=?
             """,
         rs -> {
+          List<UUID> users = uuids(rs.getArray("users"));
           pending.put(
               rs.getObject("id", UUID.class),
               new PendingWork(
                   rs.getObject("scheduled_for", LocalDate.class),
                   rs.getInt("difficulty_snapshot"),
-                  uuids(rs.getArray("users"))));
+                  nobodyAway
+                      ? AwayPlan.parse(rs.getString("away_plan")).peopleWithNobodyAway(users)
+                      : users));
         },
         householdId,
         today);
-    return new Workloads(
-        householdId, today, windowStart, completed, pending, presence(householdId));
+    Snapshot presence = presence(householdId);
+    if (nobodyAway) {
+      presence =
+          new Snapshot(
+              presence.joinedOn(),
+              presence.periods().stream()
+                  .filter(period -> period.levelled() || period.endsOn().isBefore(today))
+                  .toList());
+    }
+    return new Workloads(householdId, today, windowStart, completed, pending, presence);
+  }
+
+  /** Moves what was done of the turns away days touched to whoever would have had them. */
+  private void creditUsualPeople(
+      UUID householdId, OffsetDateTime from, OffsetDateTime to, Map<UUID, Integer> completed) {
+    jdbc.query(
+        """
+            SELECT a.metadata->>'awayPlan' away_plan, last.effort_points,
+                   ARRAY(SELECT cr.user_id FROM completion_credits cr
+                         WHERE cr.completion_id=last.id) users
+            FROM chore_assignments a
+            JOIN LATERAL (SELECT id, completed_at, effort_points
+                          FROM chore_completions c WHERE c.assignment_id=a.id
+                          ORDER BY c.completed_at DESC, c.attempt_number DESC LIMIT 1) last ON TRUE
+            WHERE a.id IN (SELECT w.assignment_id FROM chore_completions w
+                           WHERE w.household_id=? AND w.completed_at>=? AND w.completed_at<=?)
+              AND a.status='COMPLETED' AND last.completed_at>=? AND last.completed_at<=?
+              AND jsonb_array_length(a.metadata->'awayPlan'->'before')>0
+            """,
+        rs -> {
+          int effort = rs.getInt("effort_points");
+          List<UUID> users = uuids(rs.getArray("users"));
+          for (UUID person : users) {
+            completed.merge(person, -effort, Integer::sum);
+          }
+          for (UUID person :
+              AwayPlan.parse(rs.getString("away_plan")).peopleWithNobodyAway(users)) {
+            completed.merge(person, effort, Integer::sum);
+          }
+        },
+        householdId,
+        from,
+        to,
+        from,
+        to);
   }
 
   private Snapshot presence(UUID householdId) {

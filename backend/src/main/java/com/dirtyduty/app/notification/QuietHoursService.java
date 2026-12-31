@@ -83,6 +83,28 @@ public class QuietHoursService {
     return end == null ? null : end.toOffsetDateTime().withOffsetSameInstant(ZoneOffset.UTC);
   }
 
+  /** The end of the quiet hours this person is in now, in their own zone; null outside them. */
+  public OffsetDateTime holdUntilFor(UUID recipientId) {
+    return jdbc
+        .query(
+            """
+                SELECT quiet_hours_start, quiet_hours_end FROM notification_preferences
+                WHERE user_id=? AND quiet_hours_enabled
+                  AND quiet_hours_start IS NOT NULL AND quiet_hours_end IS NOT NULL
+                """,
+            (rs, row) ->
+                windowEnd(
+                    rs.getObject("quiet_hours_start", LocalTime.class),
+                    rs.getObject("quiet_hours_end", LocalTime.class),
+                    now().atZoneSameInstant(personalZone(recipientId))),
+            recipientId)
+        .stream()
+        .filter(java.util.Objects::nonNull)
+        .findFirst()
+        .map(end -> end.toOffsetDateTime().withOffsetSameInstant(ZoneOffset.UTC))
+        .orElse(null);
+  }
+
   /**
    * The end of the quiet window containing {@code now}, or null when {@code now} is outside it. The
    * window is [start, end) in local wall time; start after end crosses midnight.

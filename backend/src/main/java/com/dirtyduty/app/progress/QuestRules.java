@@ -21,7 +21,8 @@ import java.util.UUID;
  *
  * <p>Generation and progress share one definition of what counts for the quest week: the member's
  * {@link Credit}s (their CHORE_COMPLETED ledger rows for the week) plus, at generation only, the
- * open chores that can still become one. A quest is offered only with a target those can reach.
+ * open chores that can still become one. A quest is offered only with a target those can reach and
+ * that isn't reached yet: what is already done raises the target, or another quest is offered.
  */
 public final class QuestRules {
   public enum Type {
@@ -148,6 +149,8 @@ public final class QuestRules {
    * @param housemates other active members
    * @param housematesHaveChores whether anyone else has counted chores this week
    * @param thankableHousemates housemates the member can still thank, or already thanked, this week
+   * @param thanked housemates the member already thanked this week (also in {@code
+   *     thankableHousemates})
    * @param daysSinceRoomDone per speciality, whole days since anyone here last finished one; absent
    *     when never
    * @param specialityTotals the member's completions per speciality, over all households
@@ -162,9 +165,41 @@ public final class QuestRules {
       int housemates,
       boolean housematesHaveChores,
       int thankableHousemates,
+      int thanked,
       Map<String, Long> daysSinceRoomDone,
       Map<String, Long> specialityTotals,
-      Set<Type> lastWeek) {}
+      Set<Type> lastWeek) {
+
+    /** For a member who hasn't thanked anyone yet this week. */
+    public Inputs(
+        UUID userId,
+        LocalDate weekStart,
+        Instant now,
+        ZoneId zone,
+        List<Chore> chores,
+        List<Credit> credits,
+        int housemates,
+        boolean housematesHaveChores,
+        int thankableHousemates,
+        Map<String, Long> daysSinceRoomDone,
+        Map<String, Long> specialityTotals,
+        Set<Type> lastWeek) {
+      this(
+          userId,
+          weekStart,
+          now,
+          zone,
+          chores,
+          credits,
+          housemates,
+          housematesHaveChores,
+          thankableHousemates,
+          0,
+          daysSinceRoomDone,
+          specialityTotals,
+          lastWeek);
+    }
+  }
 
   // ---- Progress, shared with generation ------------------------------------------------------
 
@@ -201,7 +236,10 @@ public final class QuestRules {
       return List.of();
     }
     if (count == 1) {
-      return List.of(cleanSweep(in, LIGHT_WEEK));
+      Candidate sweep = cleanSweep(in, LIGHT_WEEK);
+      if (sweep != null) {
+        return List.of(sweep);
+      }
     }
     List<Candidate> offered = new ArrayList<>();
     addIfPresent(offered, roomDuty(in));
@@ -214,7 +252,7 @@ public final class QuestRules {
             .thenComparingInt(c -> tieBreak(in.userId(), in.weekStart(), c.type())));
     List<Candidate> picked = new ArrayList<>(offered.subList(0, Math.min(count, offered.size())));
     if (picked.size() < count) {
-      picked.add(cleanSweep(in, CLEAN_SWEEP_REASON));
+      addIfPresent(picked, cleanSweep(in, CLEAN_SWEEP_REASON));
     }
     picked.sort(Comparator.comparingInt(c -> c.type().ordinal()));
     return picked;
@@ -234,6 +272,32 @@ public final class QuestRules {
     return (userId + "|" + weekStart + "|" + type.name()).hashCode();
   }
 
+  /**
+   * The target for something the member has {@code done} so many of this week and can bring to
+   * {@code possible}: usually at most {@code usual}, one more than is done when that is reached
+   * already, and 0 when there is nothing left to do for it.
+   */
+  static int target(int done, int possible, int usual) {
+    if (possible <= done) {
+      return 0;
+    }
+    return Math.max(Math.min(usual, possible), done + 1);
+  }
+
+  /** Whether what is done so far already reaches the quest's target. */
+  static boolean met(Candidate quest, Collection<Credit> credits, int thanked, ZoneId zone) {
+    int progress =
+        switch (quest.type()) {
+          case ROOM_DUTY -> roomProgress(credits, quest.params().get("speciality"));
+          case AHEAD -> aheadProgress(credits);
+          case LEND_A_HAND -> lendAHandProgress(credits);
+          case STEADY -> steadyDays(credits, zone).size();
+          case THANKS -> thanked;
+          case CLEAN_SWEEP -> 0;
+        };
+    return progress >= quest.target();
+  }
+
   private static void addIfPresent(List<Candidate> list, Candidate candidate) {
     if (candidate != null) {
       list.add(candidate);
@@ -244,18 +308,20 @@ public final class QuestRules {
    * The room the household has gone longest without (7+ days), else the member's speciality closest
    * to its next title tier (reachable this week), else the room with most of their chores. A room
    * counts the member's open chores in it plus what they already got credited there this week,
-   * never a chore a housemate finished: only those can move its progress.
+   * never a chore a housemate finished: only those can move its progress. A room with nothing left
+   * to do isn't offered.
    */
   static Candidate roomDuty(Inputs in) {
     Map<String, Integer> perRoom = new LinkedHashMap<>();
     for (String key : ROOMS.keySet()) {
-      int reachable = roomProgress(in.credits(), key);
+      int done = roomProgress(in.credits(), key);
+      int reachable = done;
       for (Chore chore : in.chores()) {
         if (chore.open() && key.equals(chore.speciality())) {
           reachable++;
         }
       }
-      if (reachable > 0) {
+      if (reachable > done) {
         perRoom.put(key, reachable);
       }
     }
@@ -278,7 +344,8 @@ public final class QuestRules {
       for (Map.Entry<String, Integer> room : perRoom.entrySet()) {
         long total = in.specialityTotals().getOrDefault(room.getKey(), 0L);
         Integer next = nextThreshold(total);
-        int target = Math.min(room.getValue(), 3);
+        int done = roomProgress(in.credits(), room.getKey());
+        int target = target(done, room.getValue(), 3) - done;
         if (next != null && next - total <= target && next - total < closest) {
           closest = next - total;
           pick = room.getKey();
@@ -304,7 +371,7 @@ public final class QuestRules {
           "You have " + most + " " + (most == 1 ? room.singular() : room.plural()) + " this week.";
     }
     Room room = ROOMS.get(pick);
-    int target = Math.min(perRoom.get(pick), 3);
+    int target = target(roomProgress(in.credits(), pick), perRoom.get(pick), 3);
     return new Candidate(
         Type.ROOM_DUTY,
         Map.of("speciality", pick),
@@ -327,16 +394,17 @@ public final class QuestRules {
 
   /** Open chores that can still be finished 12+ hours early, plus credits that already were. */
   static Candidate ahead(Inputs in) {
-    int possible = aheadProgress(in.credits());
+    int done = aheadProgress(in.credits());
+    int possible = done;
     for (Chore chore : in.chores()) {
       if (chore.open() && chore.dueAt() != null && in.now().isBefore(chore.dueAt().minus(EARLY))) {
         possible++;
       }
     }
-    if (possible == 0) {
+    int target = target(done, possible, 3);
+    if (target == 0) {
       return null;
     }
-    int target = Math.min(3, possible);
     return new Candidate(
         Type.AHEAD,
         Map.of(),
@@ -352,14 +420,17 @@ public final class QuestRules {
     if (in.housemates() < 1 || !in.housematesHaveChores()) {
       return null;
     }
+    int target = lendAHandProgress(in.credits()) + 1;
     return new Candidate(
         Type.LEND_A_HAND,
         Map.of(),
         List.of(),
-        1,
+        target,
         LEND_A_HAND_REWARD,
         "Lend a hand",
-        "Cover 1 chore for a housemate",
+        target == 1
+            ? "Cover 1 chore for a housemate"
+            : "Cover " + target + " chores for housemates",
         LEND_A_HAND_REASON);
   }
 
@@ -375,10 +446,10 @@ public final class QuestRules {
         days.add(chore.dueDate());
       }
     }
-    if (days.size() < 3) {
+    int target = target(steadyDays(in.credits(), in.zone()).size(), days.size(), 4);
+    if (target < 3) {
       return null;
     }
-    int target = Math.min(4, days.size());
     return new Candidate(
         Type.STEADY,
         Map.of(),
@@ -392,7 +463,10 @@ public final class QuestRules {
 
   /** One recipient per housemate the member can thank (or already thanked) this week, at most 2. */
   static Candidate thanks(Inputs in) {
-    int target = Math.min(2, Math.min(in.housemates(), in.thankableHousemates()));
+    int target =
+        in.thanked() > 0
+            ? target(in.thanked(), in.thankableHousemates(), 2)
+            : Math.min(2, Math.min(in.housemates(), in.thankableHousemates()));
     if (target < 1) {
       return null;
     }
@@ -400,8 +474,8 @@ public final class QuestRules {
     String reason;
     // "Helped out recently", not "finished chores this week": a fixed Board problem counts, one
     // chore is enough, and so is someone already thanked for yesterday's chore on a Monday.
-    if (target == 2) {
-      rule = "Thank 2 housemates";
+    if (target >= 2) {
+      rule = "Thank " + target + " housemates";
       reason = "Your housemates helped out recently.";
     } else if (in.housemates() == 1) {
       rule = "Thank your housemate";
@@ -414,8 +488,14 @@ public final class QuestRules {
         Type.THANKS, Map.of(), List.of(), target, THANKS_REWARD, "Spread the thanks", rule, reason);
   }
 
-  /** Every chore the member has this week; progress counts exactly these occurrences. */
+  /**
+   * Every chore the member has this week; progress counts exactly these occurrences. Null when none
+   * of them is left to do.
+   */
   static Candidate cleanSweep(Inputs in, String reason) {
+    if (in.chores().stream().noneMatch(Chore::open)) {
+      return null;
+    }
     return new Candidate(
         Type.CLEAN_SWEEP,
         Map.of(),

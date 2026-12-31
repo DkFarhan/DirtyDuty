@@ -242,12 +242,17 @@ describe("HomeScreenView", () => {
       within(within(jobs).getByRole("list"))
         .getAllByRole("button")
         .map((row) => row.getAttribute("aria-label")?.split(",")[0]),
-    ).toEqual(["Take out garbage", "Bins to the curb", "Recycling"])
+    ).toEqual(["Bins to the curb", "Recycling"]) // "Take out garbage" is in Yours today
     expect(
       screen.getByText("Tap a job to do it yourself or remind whoever's turn it is."),
     ).toBeTruthy()
     fireEvent.click(within(jobs).getByRole("button", { name: /^Bins to the curb, Kazi's turn/ }))
     expect(onOpenHouseChore).toHaveBeenLastCalledWith("bins", "job")
+  })
+
+  it("keeps the notification notice off the cards around it, in dark too", () => {
+    const css = readFileSync("components/chore-sync/redesign/home-screen-view.module.css", "utf8")
+    expect(css).toMatch(/\.pushNotice,\s*\.feedbackNotices \{[^}]*margin: 14px 16px;/)
   })
 
   it("offers Undo in the toast", () => {

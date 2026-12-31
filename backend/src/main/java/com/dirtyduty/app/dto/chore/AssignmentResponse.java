@@ -48,6 +48,9 @@ import java.util.UUID;
  * was late, with "Needs doing" ({@link com.dirtyduty.app.service.FlagDeadline}): clients label it
  * "Needs doing" from the tap on, until it is {@code overdue}.
  *
+ * <p>{@code dueTimeFromFlag}: that tap gave the time of its deadline (12 hours), so clients show it
+ * even at 23:59, which on an open copy otherwise stands for a day without a time.
+ *
  * <p>{@code lateFrom} is the moment after which finishing it is late (half points): its deadline,
  * the one it missed if it was moved while overdue, or the close of its week without one. Null is
  * never.
@@ -69,6 +72,7 @@ public record AssignmentResponse(
     boolean canComplete,
     boolean overdue,
     boolean deadlineFromFlag,
+    boolean dueTimeFromFlag,
     OffsetDateTime completedAt,
     String completedByDisplayName,
     UUID completedByUserId,
@@ -111,6 +115,7 @@ public record AssignmentResponse(
         canComplete,
         overdue,
         deadlineFromFlag,
+        dueTimeFromFlag,
         completedAt,
         completedByDisplayName,
         completedByUserId,
@@ -209,6 +214,7 @@ public record AssignmentResponse(
         canComplete,
         overdue,
         deadlineFromFlag,
+        dueTimeFromFlag,
         completedAt,
         completedByDisplayName,
         completedByUserId,

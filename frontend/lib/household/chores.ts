@@ -172,6 +172,11 @@ export type AssignmentDTO = {
    * it "Needs doing" until its deadline (see isNeedsDoingDue).
    */
   deadlineFromFlag?: boolean
+  /**
+   * That tap gave its deadline's time, so 11:59 PM is a real time and not the end of a day without
+   * one. Absent from an older server.
+   */
+  dueTimeFromFlag?: boolean
   /** The day it was originally due, when it has been moved to another day. */
   originalDate?: string | null
   /** Moved to another day or time. */

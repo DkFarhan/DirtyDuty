@@ -65,18 +65,21 @@ public class QuietHoursRelease {
   private final WebPushNotificationProvider webPush;
   private final AwayPeriods awayPeriods;
   private final ProgressPushService progressPushes;
+  private final NotificationTemplateResolver templates;
 
   public QuietHoursRelease(
       JdbcTemplate jdbc,
       QuietHoursService quietHours,
       WebPushNotificationProvider webPush,
       AwayPeriods awayPeriods,
-      ProgressPushService progressPushes) {
+      ProgressPushService progressPushes,
+      NotificationTemplateResolver templates) {
     this.jdbc = jdbc;
     this.quietHours = quietHours;
     this.webPush = webPush;
     this.awayPeriods = awayPeriods;
     this.progressPushes = progressPushes;
+    this.templates = templates;
   }
 
   /** Releases the pushes held for these people whose window has ended (or who turned it off). */
@@ -102,20 +105,7 @@ public class QuietHoursRelease {
                 FOR UPDATE OF d SKIP LOCKED
                 """
                 .formatted(String.join(",", recipientIds.stream().map(id -> "?").toList())),
-            (rs, row) ->
-                new Held(
-                    rs.getObject("id", UUID.class),
-                    rs.getObject("recipient_user_id", UUID.class),
-                    rs.getString("type"),
-                    rs.getString("category"),
-                    rs.getString("title"),
-                    rs.getString("reference_type"),
-                    rs.getObject("reference_id", UUID.class),
-                    rs.getString("status"),
-                    rs.getObject("expires_at", OffsetDateTime.class),
-                    rs.getObject("created_at", OffsetDateTime.class),
-                    rs.getObject("quiet_held_until", OffsetDateTime.class),
-                    rs.getObject("event_id", UUID.class)),
+            QuietHoursRelease::held,
             args.toArray());
     Map<UUID, List<Held>> byRecipient =
         held.stream()
@@ -127,6 +117,13 @@ public class QuietHoursRelease {
   private void releaseFor(UUID recipient, List<Held> items, OffsetDateTime now) {
     List<Held> live = new ArrayList<>();
     for (Held item : items) {
+      // Released late (the job was off since the morning), it may be quiet again by now: then it
+      // waits for the end of these quiet hours and is worded from how things are then.
+      OffsetDateTime quietAgain = quietHours.holdUntil(item.id());
+      if (quietAgain != null) {
+        hold(item.id(), quietAgain);
+        continue;
+      }
       if ("PENDING".equals(item.status())) {
         // Not in the app yet (e.g. held back by a reminder cooldown): it isn't this morning's to
         // send. It goes back to the normal flow, which delivers it once it's live (and checks
@@ -162,6 +159,15 @@ public class QuietHoursRelease {
     if (remaining.isEmpty()) {
       return;
     }
+    if (remaining.size() == 2 && reminderKind(remaining.getFirst().item(), now) != null) {
+      Held first = remaining.getFirst().item();
+      Held second = remaining.get(1).item();
+      if (reminderKind(first, now).equals(reminderKind(second, now))) {
+        // Two reminders of the same kind are one push, as at any other time.
+        webPush.deliverTogether(List.of(readyNow(first, now), readyNow(second, now)));
+        return;
+      }
+    }
     if (remaining.size() == 2) {
       // The second goes later as itself through the retry path, which reads the row: word it now.
       reword(remaining.get(1).item(), now);
@@ -187,30 +193,35 @@ public class QuietHoursRelease {
     List<Held> others =
         remaining.stream().map(Ranked::item).filter(item -> !isChore(item)).toList();
     OffsetDateTime next = now;
+    UUID choresPush = null;
+    UUID othersPush = null;
     if (!chores.isEmpty()) {
-      digest(
-          recipient,
-          "CHORES",
-          "Your chores",
-          choresMessage(chores),
-          "/?screen=my-chores",
-          windowEnd,
-          next);
+      choresPush =
+          digest(
+              recipient,
+              "CHORES",
+              "Your chores",
+              GroupedReminderTexts.afterQuietHours(
+                  templates.style(recipient, household(chores.getFirst())), choresMessage(chores)),
+              "/?screen=my-chores",
+              windowEnd,
+              next);
       next = now.plus(SECOND_PUSH_DELAY);
     }
     if (!others.isEmpty()) {
       boolean board = others.stream().anyMatch(QuietHoursRelease::isBoard);
-      digest(
-          recipient,
-          "OTHER",
-          board ? "On the Board" : "Household updates",
-          othersMessage(others, board),
-          board ? "/?screen=board" : "/?screen=notifications",
-          windowEnd,
-          next);
+      othersPush =
+          digest(
+              recipient,
+              "OTHER",
+              board ? "On the Board" : "Household updates",
+              othersMessage(others, board),
+              board ? "/?screen=board" : "/?screen=notifications",
+              windowEnd,
+              next);
     }
     for (Ranked ranked : remaining) {
-      finish(ranked.item(), "Grouped into the morning push.");
+      finish(ranked.item(), groupedInto(isChore(ranked.item()) ? choresPush : othersPush));
     }
   }
 
@@ -225,7 +236,8 @@ public class QuietHoursRelease {
     List<Digest> due =
         jdbc.query(
             """
-                SELECT id, send_at, recipient_user_id, title, message, target_path
+                SELECT id, send_at, recipient_user_id, title, message, target_path,
+                       last_error IS NOT NULL refused
                 FROM notification_push_digests
                 WHERE status='PENDING' AND send_at<=? AND recipient_user_id IN (%s)
                 ORDER BY send_at, created_at
@@ -239,11 +251,15 @@ public class QuietHoursRelease {
                     rs.getObject("recipient_user_id", UUID.class),
                     rs.getString("title"),
                     rs.getString("message"),
-                    rs.getString("target_path")),
+                    rs.getString("target_path"),
+                    rs.getBoolean("refused")),
             args.toArray());
     // Each goes once this transaction commits (no lock held while it's on its way); the
     // provider records how it went.
     for (Digest digest : due) {
+      if (quietAgain(digest) || (digest.refused() && groupedAgain(digest))) {
+        continue;
+      }
       webPush.sendDigest(
           digest.id(),
           digest.sendAt(),
@@ -252,6 +268,105 @@ public class QuietHoursRelease {
           digest.message(),
           digest.targetPath());
     }
+  }
+
+  /**
+   * A grouped push whose time came (or came again) while the person is in quiet hours: it doesn't
+   * go. What it stood for is held until they end, and grouped and worded again then.
+   */
+  private boolean quietAgain(Digest digest) {
+    List<UUID> grouped = partsOf(digest).stream().map(Held::id).toList();
+    if (grouped.isEmpty()) {
+      // Made before its parts were remembered: it waits as it is.
+      OffsetDateTime until = quietHours.holdUntilFor(digest.recipientId());
+      if (until != null) {
+        jdbc.update(
+            "UPDATE notification_push_digests SET send_at=? WHERE id=?", until, digest.id());
+      }
+      return until != null;
+    }
+    Map<UUID, OffsetDateTime> until = new LinkedHashMap<>();
+    grouped.forEach(id -> until.put(id, quietHours.holdUntil(id)));
+    if (until.values().stream().allMatch(java.util.Objects::isNull)) {
+      return false;
+    }
+    OffsetDateTime now = quietHours.now();
+    until.forEach((id, end) -> hold(id, end == null ? now : end));
+    cancel(digest, "Quiet hours had started again.");
+    return true;
+  }
+
+  /**
+   * A grouped push that is tried again after it was refused, while something in it no longer goes
+   * (a chore was done meanwhile): the next run groups and words what is left.
+   */
+  private boolean groupedAgain(Digest digest) {
+    OffsetDateTime now = quietHours.now();
+    List<Held> parts = partsOf(digest);
+    if (parts.stream().noneMatch(part -> isStale(part, now))) {
+      return false;
+    }
+    parts.forEach(part -> hold(part.id(), now));
+    cancel(digest, "Something in it had changed.");
+    return true;
+  }
+
+  private void cancel(Digest digest, String why) {
+    jdbc.update(
+        "UPDATE notification_push_digests SET status='CANCELLED', last_error=? WHERE id=?",
+        why,
+        digest.id());
+  }
+
+  /** What a grouped push stands for; empty when that wasn't remembered. */
+  private List<Held> partsOf(Digest digest) {
+    return jdbc.query(
+        """
+            SELECT n.id, n.recipient_user_id, n.type, n.category, n.title, n.reference_type,
+                   n.reference_id, n.status, n.expires_at, n.created_at, d.quiet_held_until,
+                   n.event_id
+            FROM notification_deliveries d
+            JOIN notifications n ON n.id=d.notification_id
+            WHERE n.recipient_user_id=? AND d.channel='WEB_PUSH' AND d.status='CANCELLED'
+              AND d.last_error=?
+            ORDER BY d.notification_id
+            """,
+        QuietHoursRelease::held,
+        digest.recipientId(),
+        groupedInto(digest.id()));
+  }
+
+  private static Held held(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+    return new Held(
+        rs.getObject("id", UUID.class),
+        rs.getObject("recipient_user_id", UUID.class),
+        rs.getString("type"),
+        rs.getString("category"),
+        rs.getString("title"),
+        rs.getString("reference_type"),
+        rs.getObject("reference_id", UUID.class),
+        rs.getString("status"),
+        rs.getObject("expires_at", OffsetDateTime.class),
+        rs.getObject("created_at", OffsetDateTime.class),
+        rs.getObject("quiet_held_until", OffsetDateTime.class),
+        rs.getObject("event_id", UUID.class));
+  }
+
+  private static String groupedInto(UUID digestId) {
+    return "Grouped into the push " + digestId + " after quiet hours.";
+  }
+
+  private void hold(UUID notificationId, OffsetDateTime until) {
+    jdbc.update(
+        """
+            UPDATE notification_deliveries
+            SET status='PENDING', quiet_held_until=?, next_attempt_at=?,
+                last_error='Held for quiet hours.'
+            WHERE notification_id=? AND channel='WEB_PUSH'
+            """,
+        until,
+        until,
+        notificationId);
   }
 
   // ---- Clean up and collapse -------------------------------------------------------------------
@@ -518,6 +633,37 @@ public class QuietHoursRelease {
    * ({@link #currentWording}).
    */
   private void sendNow(Held item, OffsetDateTime now) {
+    NotificationDeliveryProvider.Outgoing outgoing = readyNow(item, now);
+    webPush.deliver(outgoing.message(), outgoing.eventId());
+  }
+
+  /** What kind of chore reminder it is by now ("due soon" may be overdue), or null. */
+  private String reminderKind(Held item, OffsetDateTime now) {
+    if (!"CHORE_ASSIGNMENT".equals(item.referenceType())
+        || !Set.of("CHORE_DUE_SOON", "CHORE_DUE_NOW", "CHORE_OVERDUE").contains(item.type())) {
+      return null;
+    }
+    return currentWording(item, now) == null ? item.type() : "CHORE_OVERDUE";
+  }
+
+  private UUID household(Held item) {
+    return jdbc
+        .queryForList(
+            """
+                SELECT household_id FROM chore_assignments WHERE id=?
+                UNION ALL SELECT household_id FROM chore_schedules WHERE id=?
+                """,
+            UUID.class,
+            item.referenceId(),
+            item.referenceId())
+        .stream()
+        .findFirst()
+        .orElse(null);
+  }
+
+  /** No longer held, its row worded as things are now, and its kind too. */
+  private NotificationDeliveryProvider.Outgoing readyNow(Held item, OffsetDateTime now) {
+    String kind = reminderKind(item, now);
     // Stored on the row, so a retry of this push (which reads the row) says the same.
     reword(item, now);
     jdbc.update(
@@ -527,29 +673,28 @@ public class QuietHoursRelease {
             WHERE notification_id=? AND channel='WEB_PUSH'
             """,
         item.id());
-    jdbc.query(
-            """
+    return jdbc.queryForObject(
+        """
                 SELECT recipient_user_id, type, category, priority, title, message, reference_type,
                        reference_id, scheduled_at, expires_at, deduplication_key, event_id
                 FROM notifications WHERE id=?
                 """,
-            (rs, row) ->
-                Map.entry(
-                    new NotificationMessage(
-                        rs.getObject("recipient_user_id", UUID.class),
-                        rs.getString("type"),
-                        rs.getString("category"),
-                        rs.getString("priority"),
-                        rs.getString("title"),
-                        rs.getString("message"),
-                        rs.getString("reference_type"),
-                        rs.getObject("reference_id", UUID.class),
-                        rs.getObject("scheduled_at", OffsetDateTime.class),
-                        rs.getObject("expires_at", OffsetDateTime.class),
-                        rs.getString("deduplication_key")),
-                    java.util.Optional.ofNullable(rs.getObject("event_id", UUID.class))),
-            item.id())
-        .forEach(entry -> webPush.deliver(entry.getKey(), entry.getValue().orElse(null)));
+        (rs, row) ->
+            new NotificationDeliveryProvider.Outgoing(
+                new NotificationMessage(
+                    rs.getObject("recipient_user_id", UUID.class),
+                    kind == null ? rs.getString("type") : kind,
+                    rs.getString("category"),
+                    rs.getString("priority"),
+                    rs.getString("title"),
+                    rs.getString("message"),
+                    rs.getString("reference_type"),
+                    rs.getObject("reference_id", UUID.class),
+                    rs.getObject("scheduled_at", OffsetDateTime.class),
+                    rs.getObject("expires_at", OffsetDateTime.class),
+                    rs.getString("deduplication_key")),
+                rs.getObject("event_id", UUID.class)),
+        item.id());
   }
 
   /** Push-only wording for a held chore reminder, from the chore's state at release. */
@@ -575,7 +720,17 @@ public class QuietHoursRelease {
     String title = (String) chore.get("title_snapshot");
     return "CHORE_OVERDUE".equals(item.type())
         ? null
-        : new Wording("Chore overdue", title + " is overdue.");
+        : new Wording(OVERDUE_BY_NOW, title + " is overdue.");
+  }
+
+  private static final String OVERDUE_BY_NOW = "Chore overdue";
+
+  /** A retried reminder that had become overdue while it was held is still of that kind. */
+  static NotificationMessage asItWent(NotificationMessage message) {
+    boolean overdue =
+        OVERDUE_BY_NOW.equals(message.title())
+            && Set.of("CHORE_DUE_SOON", "CHORE_DUE_NOW").contains(message.type());
+    return overdue ? message.withType("CHORE_OVERDUE") : message;
   }
 
   /** Stores the current wording on a push that will be sent later from its row. */
@@ -657,7 +812,8 @@ public class QuietHoursRelease {
         item.id());
   }
 
-  private void digest(
+  /** Writes the grouped push; its id. */
+  private UUID digest(
       UUID recipient,
       String kind,
       String title,
@@ -665,20 +821,31 @@ public class QuietHoursRelease {
       String targetPath,
       OffsetDateTime windowEnd,
       OffsetDateTime sendAt) {
-    jdbc.update(
-        """
-            INSERT INTO notification_push_digests
-                (recipient_user_id, kind, title, message, target_path, window_end, send_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (recipient_user_id, window_end, kind) DO NOTHING
-            """,
-        recipient,
-        kind,
-        title,
-        message,
-        targetPath,
-        windowEnd,
-        sendAt);
+    // One of each kind per window. A window released twice (quiet hours were changed in between)
+    // is named by the moment instead, so what is in the second one isn't lost.
+    for (OffsetDateTime window : List.of(windowEnd, quietHours.now())) {
+      List<UUID> written =
+          jdbc.query(
+              """
+                  INSERT INTO notification_push_digests
+                      (recipient_user_id, kind, title, message, target_path, window_end, send_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)
+                  ON CONFLICT (recipient_user_id, window_end, kind) DO NOTHING
+                  RETURNING id
+                  """,
+              (rs, row) -> rs.getObject("id", UUID.class),
+              recipient,
+              kind,
+              title,
+              message,
+              targetPath,
+              window,
+              sendAt);
+      if (!written.isEmpty()) {
+        return written.getFirst();
+      }
+    }
+    return null;
   }
 
   // ---- Grouped wording -------------------------------------------------------------------------
@@ -722,7 +889,7 @@ public class QuietHoursRelease {
 
   private ChoreLine choreLine(Held item, OffsetDateTime now) {
     Map<String, Object> chore = item.referenceId() == null ? Map.of() : chore(item);
-    String title =
+    String name =
         !chore.isEmpty()
             ? (String) chore.get("title_snapshot")
             : "CHORE_SCHEDULE".equals(item.referenceType()) && item.referenceId() != null
@@ -738,6 +905,8 @@ public class QuietHoursRelease {
                     .findFirst()
                     .orElse(item.title())
                 : item.title();
+    // Shortened, so what's said about it and the number after it always fit on a lock screen.
+    String title = name == null ? "" : GroupedReminders.shorten(name, 32);
     OffsetDateTime dueAt = chore.get("due_at") == null ? null : instant(chore.get("due_at"));
     // Worded from the chore as it is now: a reminder held overnight may be past its deadline.
     String type = item.type();
@@ -904,5 +1073,6 @@ public class QuietHoursRelease {
       UUID recipientId,
       String title,
       String message,
-      String targetPath) {}
+      String targetPath,
+      boolean refused) {}
 }

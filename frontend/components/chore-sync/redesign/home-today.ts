@@ -265,12 +265,18 @@ export function yoursChore(
     tone = "overdue"
     statusText = `Overdue · was due ${
       job && assignment.dueAt
-        ? deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)
+        ? deadlineWords(
+            assignment.dueAt,
+            timeZone,
+            now,
+            assignment.kind,
+            assignment.dueTimeFromFlag,
+          )
         : assignmentDate(assignment, timeZone)
     }`
   } else if (job) {
     statusText = assignment.dueAt
-      ? `Due ${deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)} · ${category}`
+      ? `Due ${deadlineWords(assignment.dueAt, timeZone, now, assignment.kind, assignment.dueTimeFromFlag)} · ${category}`
       : `When needed · ${category}`
   } else {
     const time = assignmentTime(assignment, timeZone)
@@ -536,7 +542,7 @@ function jobRow(assignment: AssignmentDTO, input: HomeTodayInput): HomeHouseRow 
 
 /**
  * One collapsed row for the open jobs that aren't already in Yours today, the viewer's own turn
- * included ("Garbage (your turn)"); null when there are none.
+ * included ("Garbage (your turn)"), and the list it opens; null when there are none.
  */
 export function jobsSummary(input: HomeTodayInput): HomeJobsSummary | null {
   const open = input.jobs.filter((assignment) => assignment.status === "PENDING")
@@ -562,7 +568,7 @@ export function jobsSummary(input: HomeTodayInput): HomeJobsSummary | null {
       waiting.length > 0
         ? `${waiting.length} waiting · ${first.title} (${whose})`
         : `${others.length} when needed · ${first.title} (${whose})`,
-    rows: open.map((assignment) => jobRow(assignment, input)),
+    rows: others.map((assignment) => jobRow(assignment, input)),
   }
 }
 
@@ -642,7 +648,7 @@ export function housemateSheetView(
   const overdue = isPastDeadline(assignment, now)
   const needsDoing = isNeedsDoingDue(assignment, now)
   const due = assignment.dueAt
-    ? deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)
+    ? deadlineWords(assignment.dueAt, timeZone, now, assignment.kind, assignment.dueTimeFromFlag)
     : null
   const canRemind = Boolean(assignment.actions?.canFlag) && !yours && people.length > 0
   const reminder = canRemind ? jobReminder(assignment.flag?.at ?? null, timeZone, now) : null

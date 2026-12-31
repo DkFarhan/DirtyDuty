@@ -290,9 +290,11 @@ public class QuestService {
     if (housemates > 0) {
       housematesHaveChores =
           weekSnapshots.read(householdId, zone, week, now).members().stream()
-              .anyMatch(m -> !m.userId().equals(userId) && m.unfinished() > 0);
+                  .anyMatch(m -> !m.userId().equals(userId) && m.unfinished() > 0)
+              && someoneElseHasAnOpenTurn(householdId, userId, week);
       thankable = thankableHousemates(householdId, userId, zone, week, now);
     }
+    int thanked = new Progress(householdId, userId, zone, week).thanked();
     Map<String, Long> totals = new HashMap<>();
     titleService
         .state(userId)
@@ -319,6 +321,7 @@ public class QuestService {
                 housemates,
                 housematesHaveChores,
                 thankable,
+                thanked,
                 daysSinceRoomDone(householdId, now),
                 totals,
                 lastWeek));
@@ -338,7 +341,13 @@ public class QuestService {
     if (hasQuests(householdId, userId, week)) {
       return;
     }
+    // Something may have been finished since the read above: a quest it reaches isn't offered.
+    List<QuestRules.Credit> creditsNow = credits(householdId, userId, week, closes);
+    int thankedNow = new Progress(householdId, userId, zone, week).thanked();
     for (QuestRules.Candidate quest : picked) {
+      if (QuestRules.met(quest, creditsNow, thankedNow, zone) || nothingLeft(quest)) {
+        continue;
+      }
       jdbc.update(
           """
               INSERT INTO quests
@@ -365,6 +374,17 @@ public class QuestService {
     }
   }
 
+  /** Whether all the chores a clean sweep is about were finished (or went) in the meantime. */
+  private boolean nothingLeft(QuestRules.Candidate quest) {
+    return quest.type() == QuestRules.Type.CLEAN_SWEEP
+        && !Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM chore_assignments"
+                    + " WHERE id = ANY(CAST(? AS uuid[])) AND status='PENDING')",
+                Boolean.class,
+                ThanksService.uuidArray(quest.occurrences())));
+  }
+
   private boolean hasQuests(UUID householdId, UUID userId, LocalDate week) {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
@@ -376,6 +396,25 @@ public class QuestService {
             householdId,
             userId,
             week));
+  }
+
+  /** Missed turns count as unfinished too, but nobody can take those over any more. */
+  private boolean someoneElseHasAnOpenTurn(UUID householdId, UUID userId, LocalDate week) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            """
+                SELECT EXISTS(
+                    SELECT 1 FROM chore_assignments a
+                    WHERE a.household_id=? AND a.status='PENDING' AND a.scheduled_for<?
+                      AND EXISTS(SELECT 1 FROM chore_assignment_assignees x
+                                 WHERE x.assignment_id=a.id)
+                      AND NOT EXISTS(SELECT 1 FROM chore_assignment_assignees x
+                                     WHERE x.assignment_id=a.id AND x.user_id=?))
+                """,
+            Boolean.class,
+            householdId,
+            week.plusWeeks(1),
+            userId));
   }
 
   /**

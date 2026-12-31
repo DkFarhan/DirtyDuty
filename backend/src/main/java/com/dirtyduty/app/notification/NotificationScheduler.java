@@ -23,6 +23,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -180,6 +181,7 @@ public class NotificationScheduler {
     Map<String, List<ReminderSchedulePlanner.ReminderRule>> rulesByMode = new HashMap<>();
     long longestLock = 0;
     int written = 0;
+    TogetherAcrossHomes acrossHomes = new TogetherAcrossHomes(live);
     Deque<UUID> households = new ArrayDeque<>(householdIds);
     Set<UUID> putOff = new HashSet<>();
     while (!households.isEmpty() && !Thread.currentThread().isInterrupted()) {
@@ -203,7 +205,9 @@ public class NotificationScheduler {
         }
         pushSender.settle(recipients);
         long lockStarted = System.nanoTime();
-        writes.executeWithoutResult(status -> processHousehold(householdId, plan, scope));
+        TogetherAcrossHomes here = acrossHomes.oneHome();
+        writes.executeWithoutResult(status -> processHousehold(householdId, plan, scope, here));
+        acrossHomes.addAll(here);
         longestLock = Math.max(longestLock, millisSince(lockStarted));
         written++;
       } catch (RuntimeException exception) {
@@ -212,7 +216,9 @@ public class NotificationScheduler {
       }
     }
     List<UUID> people = reads.execute(status -> peopleWithAccountLevelWork(live));
-    Deque<UUID> peopleLeft = new ArrayDeque<>(people);
+    Set<UUID> peopleToWrite = new LinkedHashSet<>(people);
+    peopleToWrite.addAll(acrossHomes.reminders.keySet());
+    Deque<UUID> peopleLeft = new ArrayDeque<>(peopleToWrite);
     putOff.clear();
     while (!peopleLeft.isEmpty() && !Thread.currentThread().isInterrupted()) {
       UUID userId = peopleLeft.remove();
@@ -224,7 +230,8 @@ public class NotificationScheduler {
         pushSender.settle(List.of(userId));
         List<UUID> accountLevel = live.accountLevelByUser().getOrDefault(userId, List.of());
         long lockStarted = System.nanoTime();
-        writes.executeWithoutResult(status -> processPerson(userId, accountLevel));
+        List<UUID> together = acrossHomes.reminders.getOrDefault(userId, List.of());
+        writes.executeWithoutResult(status -> processPerson(userId, accountLevel, together));
         longestLock = Math.max(longestLock, millisSince(lockStarted));
       } catch (RuntimeException exception) {
         log.warn("Notification run failed for user {}", userId, exception);
@@ -326,7 +333,10 @@ public class NotificationScheduler {
 
   /** The short write for one household: lock, re-check the plan, write, deliver what is due. */
   private void processHousehold(
-      UUID householdId, List<ReminderCandidate> plan, List<LiveNotification> scope) {
+      UUID householdId,
+      List<ReminderCandidate> plan,
+      List<LiveNotification> scope,
+      TogetherAcrossHomes acrossHomes) {
     if (membershipExitCleanupService.lockExistingHouseholds(List.of(householdId)).isEmpty()) {
       return;
     }
@@ -345,8 +355,63 @@ public class NotificationScheduler {
     ids.addAll(publishReminders(householdId, plan, lockedPeople));
     QueryScope locked = idScope(ids);
     cancelExpiredNotifications(locked);
-    dispatchPending(locked);
-    dispatchPushRetries(locked);
+    dispatchPending(locked, acrossHomes);
+    dispatchPushRetries(locked, acrossHomes);
+  }
+
+  /**
+   * Chore reminders of people with something to do in several homes in this pass. Their pushes wait
+   * for the person's own turn at the end of it, so one push can name chores of all their homes. If
+   * the pass stops before that, the next one sends them.
+   */
+  private static final class TogetherAcrossHomes {
+    private static final TogetherAcrossHomes NOBODY =
+        new TogetherAcrossHomes(new LiveNotifications(Map.of(), Map.of()));
+
+    private final Set<UUID> people;
+
+    /** The reminders whose push waits, by person. */
+    private final Map<UUID, List<UUID>> reminders = new LinkedHashMap<>();
+
+    private TogetherAcrossHomes(Set<UUID> people) {
+      this.people = people;
+    }
+
+    /** For one home's write: what waits there counts only once that write is committed. */
+    TogetherAcrossHomes oneHome() {
+      return new TogetherAcrossHomes(people);
+    }
+
+    void addAll(TogetherAcrossHomes home) {
+      home.reminders.forEach(
+          (person, ids) -> reminders.computeIfAbsent(person, key -> new ArrayList<>()).addAll(ids));
+    }
+
+    TogetherAcrossHomes(LiveNotifications live) {
+      this(new HashSet<>());
+      Set<UUID> seen = new HashSet<>();
+      live.byHousehold()
+          .values()
+          .forEach(
+              home ->
+                  home.stream()
+                      .map(LiveNotification::recipientId)
+                      .distinct()
+                      .filter(person -> !seen.add(person))
+                      .forEach(people::add));
+    }
+
+    boolean waits(PendingNotification reminder) {
+      if (!people.contains(reminder.recipientUserId())) {
+        return false;
+      }
+      List<UUID> waiting =
+          reminders.computeIfAbsent(reminder.recipientUserId(), key -> new ArrayList<>());
+      if (!waiting.contains(reminder.id())) {
+        waiting.add(reminder.id());
+      }
+      return true;
+    }
   }
 
   /**
@@ -384,10 +449,12 @@ public class NotificationScheduler {
    * pushes held for quiet hours, grouped pushes, then push retries for what was released. The
    * households of the held pushes are locked first (the release checks those chores and posts).
    */
-  private void processPerson(UUID userId, List<UUID> accountLevel) {
+  private void processPerson(UUID userId, List<UUID> accountLevel, List<UUID> together) {
     OffsetDateTime now = quietHours.now();
+    List<UUID> inHouseholds = new ArrayList<>(heldPushes(userId, now));
+    inHouseholds.addAll(together);
     List<UUID> lockedHouseholds =
-        membershipExitCleanupService.lockExistingHouseholds(householdsOf(heldPushes(userId, now)));
+        membershipExitCleanupService.lockExistingHouseholds(householdsOf(inHouseholds));
     if (membershipExitCleanupService.lockExistingUsers(List.of(userId)).isEmpty()) {
       return;
     }
@@ -400,14 +467,15 @@ public class NotificationScheduler {
     QueryScope accountScope = idScope(accountLevel);
     cancelInactiveAssignmentReminders(accountScope);
     cancelExpiredNotifications(accountScope);
-    dispatchPending(accountScope);
+    dispatchPending(accountScope, TogetherAcrossHomes.NOBODY);
     // Pushes held for quiet hours: at the end of the window, clean up, collapse and group them;
     // the one or two that go as themselves are then picked up by the retry pass below.
     quietHoursRelease.releaseDue(List.of(userId));
     quietHoursRelease.sendDue(List.of(userId));
     List<UUID> retries = new ArrayList<>(accountLevel);
     retries.addAll(held);
-    dispatchPushRetries(idScope(retries));
+    retries.addAll(together);
+    dispatchPushRetries(idScope(retries), TogetherAcrossHomes.NOBODY);
   }
 
   private List<UUID> heldPushes(UUID userId, OffsetDateTime now) {
@@ -499,7 +567,6 @@ public class NotificationScheduler {
     }
     Map<UUID, List<UUID>> recipients = recipientsByAssignment(householdId);
     Set<UUID> members = activeMembers(householdId);
-    Map<UUID, Integer> completions = completionsThisWeek(householdId);
     Map<ReminderGroup, List<ExistingReminder>> existing = existingReminders(assignments.keySet());
     Map<String, Boolean> wanted = new HashMap<>();
     OffsetDateTime planningTime = OffsetDateTime.now(ZoneOffset.UTC);
@@ -525,13 +592,7 @@ public class NotificationScheduler {
             continue;
           }
           plan.add(
-              new ReminderCandidate(
-                  assignment.id(),
-                  assignment.dueAt(),
-                  mode,
-                  planned,
-                  recipient,
-                  completions.getOrDefault(recipient, 0)));
+              new ReminderCandidate(assignment.id(), assignment.dueAt(), mode, planned, recipient));
         }
       }
     }
@@ -636,7 +697,6 @@ public class NotificationScheduler {
     variables.put("scheduled_at", scheduledAt.withOffsetSameInstant(ZoneOffset.UTC).toString());
     variables.put(
         "expires_at", planned.expiresAt().withOffsetSameInstant(ZoneOffset.UTC).toString());
-    variables.put("completion_count", Integer.toString(candidate.completionCount()));
     if (revision > 1) {
       variables.put(DefaultNotificationGenerator.DEDUPLICATION_REVISION, "r" + revision);
     }
@@ -732,22 +792,6 @@ public class NotificationScheduler {
             "SELECT user_id FROM household_memberships WHERE household_id=? AND status='ACTIVE'",
             UUID.class,
             householdId));
-  }
-
-  private Map<UUID, Integer> completionsThisWeek(UUID householdId) {
-    Map<UUID, Integer> completions = new HashMap<>();
-    jdbc.query(
-        """
-            SELECT cr.user_id, COUNT(*) AS completions
-            FROM chore_completions c
-            JOIN completion_credits cr ON cr.completion_id=c.id
-            WHERE c.household_id=? AND c.completed_at >= date_trunc('week', NOW())
-            GROUP BY cr.user_id
-            """,
-        (RowCallbackHandler)
-            rs -> completions.put(rs.getObject("user_id", UUID.class), rs.getInt("completions")),
-        householdId);
-    return completions;
   }
 
   /** Every reminder row so far for these assignments, by assignment, recipient and type. */
@@ -875,7 +919,7 @@ public class NotificationScheduler {
         scope.args().toArray());
   }
 
-  private void dispatchPending(QueryScope scope) {
+  private void dispatchPending(QueryScope scope, TogetherAcrossHomes acrossHomes) {
     List<PendingNotification> pending =
         jdbc.query(
             NOTIFICATION_SCOPE_CTE
@@ -910,6 +954,7 @@ public class NotificationScheduler {
                     rs.getString("deduplication_key")),
             scope.args().toArray());
 
+    ReminderGroups reminders = new ReminderGroups(acrossHomes);
     for (PendingNotification item : pending) {
       NotificationMessage message = item.toMessage();
       // A notice kept for someone's return (F32) whose away period was extended waits for the new
@@ -954,9 +999,54 @@ public class NotificationScheduler {
                     """,
           now,
           item.id());
+      if (reminders.add(item, message)) {
+        continue;
+      }
       for (NotificationDeliveryProvider provider : providers) {
         provider.deliver(message, item.eventId());
       }
+    }
+    reminders.deliver(providers);
+  }
+
+  /** Reminders of one kind for one person that go out in the same pass: one push. */
+  private final class ReminderGroups {
+    private record Key(UUID recipientId, String type) {}
+
+    private final TogetherAcrossHomes acrossHomes;
+
+    private final Map<Key, List<NotificationDeliveryProvider.Outgoing>> groups =
+        new LinkedHashMap<>();
+
+    ReminderGroups(TogetherAcrossHomes acrossHomes) {
+      this.acrossHomes = acrossHomes;
+    }
+
+    /** Whether it waits here for the others of its kind. */
+    boolean add(PendingNotification item, NotificationMessage message) {
+      if (!isChoreReminder(item.type())
+          || !"CHORE_ASSIGNMENT".equals(item.referenceType())
+          || item.referenceId() == null) {
+        return false;
+      }
+      if (acrossHomes.waits(item)) {
+        jdbc.update(
+            """
+                INSERT INTO notification_deliveries (notification_id, channel, status)
+                VALUES (?, 'WEB_PUSH', 'PENDING') ON CONFLICT (notification_id, channel) DO NOTHING
+                """,
+            item.id());
+        return true;
+      }
+      groups
+          .computeIfAbsent(
+              new Key(item.recipientUserId(), message.type()), key -> new ArrayList<>())
+          .add(new NotificationDeliveryProvider.Outgoing(message, item.eventId()));
+      return true;
+    }
+
+    void deliver(List<NotificationDeliveryProvider> to) {
+      groups.values().forEach(group -> to.forEach(provider -> provider.deliverTogether(group)));
     }
   }
 
@@ -1002,7 +1092,7 @@ public class NotificationScheduler {
         scope.args().toArray());
   }
 
-  private void dispatchPushRetries(QueryScope scope) {
+  private void dispatchPushRetries(QueryScope scope, TogetherAcrossHomes acrossHomes) {
     List<PendingNotification> retries =
         jdbc.query(
             NOTIFICATION_SCOPE_CTE
@@ -1044,6 +1134,9 @@ public class NotificationScheduler {
                     rs.getObject("expires_at", OffsetDateTime.class),
                     rs.getString("deduplication_key")),
             scope.args().toArray());
+    List<NotificationDeliveryProvider> webPush =
+        providers.stream().filter(provider -> "WEB_PUSH".equals(provider.channel())).toList();
+    ReminderGroups reminders = new ReminderGroups(acrossHomes);
     for (PendingNotification item : retries) {
       NotificationMessage message = item.toMessage();
       if (!isEnabled(item)
@@ -1060,10 +1153,11 @@ public class NotificationScheduler {
       if (retry == null) {
         continue;
       }
-      providers.stream()
-          .filter(provider -> "WEB_PUSH".equals(provider.channel()))
-          .forEach(provider -> provider.deliver(retry, item.eventId()));
+      if (!reminders.add(item, QuietHoursRelease.asItWent(retry))) {
+        webPush.forEach(provider -> provider.deliver(retry, item.eventId()));
+      }
     }
+    reminders.deliver(webPush);
   }
 
   /**
@@ -1139,10 +1233,15 @@ public class NotificationScheduler {
             """
                 SELECT EXISTS(SELECT 1 FROM chore_assignments
                               WHERE id=? AND status IN ('PENDING', 'SUBMITTED')
+                                -- "Due soon" is never said once the deadline has passed, also when
+                                -- the deadline was moved after the reminder was planned.
+                                AND (?<>'CHORE_DUE_SOON' OR due_at IS NULL OR due_at>?)
                 )
                 """,
             Boolean.class,
-            item.referenceId());
+            item.referenceId(),
+            item.type(),
+            OffsetDateTime.now(ZoneOffset.UTC));
     if (!Boolean.TRUE.equals(active) || !isChoreReminder(item.type())) {
       return Boolean.TRUE.equals(active);
     }
@@ -1393,8 +1492,7 @@ public class NotificationScheduler {
       OffsetDateTime dueAt,
       String reminderMode,
       ReminderSchedulePlanner.PlannedReminder planned,
-      UUID recipientId,
-      int completionCount) {}
+      UUID recipientId) {}
 
   private record ReminderGroup(UUID assignmentId, UUID recipientId, String type) {}
 

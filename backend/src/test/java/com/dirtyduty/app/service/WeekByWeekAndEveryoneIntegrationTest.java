@@ -271,8 +271,10 @@ class WeekByWeekAndEveryoneIntegrationTest {
   }
 
   @Test
-  void awayDaysInsideAPeriodGoToTheNextPersonAndTheOwnerKeepsTheRest() {
-    UUID chore = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(ana, ben, cy0()), 1);
+  void awayDaysInsideAPeriodGoToSomeoneWithoutTheNextOneAndTheOwnerKeepsTheRest() {
+    UUID cy = cy0();
+    UUID chore = daily("Dishes", AssignmentStrategy.ROUND_ROBIN, List.of(ana, ben, cy), 1);
+    // The next week is Ben's, so Cy covers.
     awayModeService.set(
         householdId,
         ana,
@@ -281,8 +283,8 @@ class WeekByWeekAndEveryoneIntegrationTest {
 
     assertThat(people(chore, WED)).containsExactly(ana);
     assertThat(people(chore, WED.plusDays(1))).containsExactly(ana);
-    assertThat(people(chore, WED.plusDays(2))).containsExactly(ben);
-    assertThat(people(chore, WED.plusDays(3))).containsExactly(ben);
+    assertThat(people(chore, WED.plusDays(2))).containsExactly(cy);
+    assertThat(people(chore, WED.plusDays(3))).containsExactly(cy);
     assertThat(people(chore, WED.plusDays(4))).containsExactly(ana);
     assertThat(
             jdbc.queryForObject(

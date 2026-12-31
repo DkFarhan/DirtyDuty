@@ -88,6 +88,25 @@ public class NotificationTemplateResolver {
         message == null ? render(template.message(), variables) : message);
   }
 
+  /** The person's own style, else their home's, as {@link #resolve} picks it. */
+  public String style(UUID recipientUserId, UUID householdId) {
+    return jdbc.queryForObject(
+        """
+            SELECT COALESCE(p.notification_style_override,
+                       CASE WHEN COALESCE(p.funny_notifications_enabled, FALSE) THEN 'FUNNY' END,
+                       h.notification_style, 'NORMAL')
+            FROM users u
+            LEFT JOIN notification_preferences p ON p.user_id=u.id
+            LEFT JOIN household_memberships hm
+                ON hm.user_id=u.id AND hm.household_id=? AND hm.status='ACTIVE'
+            LEFT JOIN households h ON h.id=hm.household_id
+            WHERE u.id=?
+            """,
+        String.class,
+        householdId,
+        recipientUserId);
+  }
+
   public boolean hasEnabledTemplate(String eventType, UUID householdId, UUID recipientUserId) {
     Boolean exists =
         jdbc.queryForObject(

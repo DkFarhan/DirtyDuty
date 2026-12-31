@@ -14,6 +14,8 @@ import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.repository.ChoreScheduleRepository;
 import com.dirtyduty.app.repository.HouseholdMembershipRepository;
 import com.dirtyduty.app.repository.UserRepository;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -230,7 +232,8 @@ public class CalendarService {
         """
             SELECT a.id, a.chore_id, a.title_snapshot, c.name category_name,
                    c.icon_key category_icon, COALESCE(a.kind_snapshot,'CALENDAR') kind, a.status,
-                   a.scheduled_for, a.due_at
+                   a.scheduled_for, a.due_at, a.flagged_at,
+                   a.metadata->>'flagGaveDueAt' flag_gave_due_at
             FROM chore_assignments a
             JOIN chores ch ON ch.id=a.chore_id
             LEFT JOIN chore_categories c ON c.id=ch.category_id
@@ -250,6 +253,7 @@ public class CalendarService {
               "COMPLETED".equals(rs.getString("status")) ? "COMPLETED" : "PENDING",
               rs.getObject("scheduled_for", LocalDate.class),
               rs.getObject("due_at", OffsetDateTime.class),
+              dueTimeFromFlag(rs, rs.getString("kind")),
               List.copyOf(assignees.getOrDefault(id, List.of())),
               false,
               false);
@@ -285,7 +289,8 @@ public class CalendarService {
     return jdbc.query(
         """
             SELECT a.id, a.chore_id, a.title_snapshot, a.kind_snapshot,
-                   a.flagged_at IS NOT NULL flagged, a.due_at
+                   a.flagged_at IS NOT NULL flagged, a.due_at, a.status, a.flagged_at,
+                   a.metadata->>'flagGaveDueAt' flag_gave_due_at
             FROM chore_assignments a
             LEFT JOIN chore_schedules s ON s.id=a.schedule_id
             WHERE %s
@@ -301,9 +306,19 @@ public class CalendarService {
               rs.getString("kind_snapshot"),
               rs.getBoolean("flagged"),
               rs.getObject("due_at", OffsetDateTime.class),
+              dueTimeFromFlag(rs, rs.getString("kind_snapshot")),
               List.copyOf(turns.getOrDefault(id, List.of())));
         },
         householdId);
+  }
+
+  private static boolean dueTimeFromFlag(ResultSet rs, String kind) throws SQLException {
+    return FlagDeadline.timeFromFlag(
+        kind,
+        rs.getString("status"),
+        rs.getObject("flagged_at", OffsetDateTime.class),
+        FlagDeadline.parse(rs.getString("flag_gave_due_at")),
+        rs.getObject("due_at", OffsetDateTime.class));
   }
 
   // ---- Away mode's covered turns ---------------------------------------------------------------
@@ -413,18 +428,26 @@ public class CalendarService {
       }
       Rotation rotation =
           new Rotation(schedule, rule, history.getOrDefault(schedule.getId(), List.of()), periods);
+      Rotation nobodyAway =
+          Rotation.withNobodyAway(
+              schedule, rule, history.getOrDefault(schedule.getId(), List.of()));
       boolean fixed = strategy == AssignmentStrategy.FIXED;
       for (LocalDate day : dates) {
         OccurrenceService.Selection selection = rotation.select(day);
-        if (day.isBefore(from) || selection.paused() || selection.awayFrom() == null) {
+        List<UUID> usual = nobodyAway.select(day).assignees();
+        if (day.isBefore(from) || selection.paused()) {
           continue;
         }
-        boolean away = own.stream().anyMatch(period -> period.covers(day));
-        if (userId.equals(selection.awayFrom())
-            || (fixed
-                && away
-                && !selection.assignees().contains(userId)
-                && rotation.usual(day).contains(userId))) {
+        // As a stored turn is shown: covered for the first of its people who is away.
+        Set<UUID> away = AwayPeriods.awayOn(periods, day);
+        UUID coveredFor =
+            usual.stream()
+                .filter(person -> away.contains(person))
+                .filter(person -> !selection.assignees().contains(person))
+                .findFirst()
+                .orElse(null);
+        if (userId.equals(coveredFor)
+            || (fixed && away.contains(userId) && usual.contains(userId))) {
           covered[0]++;
         }
       }
@@ -441,7 +464,8 @@ public class CalendarService {
       UUID assignedTo,
       UUID awayFrom,
       boolean overridden,
-      List<UUID> assignees) {}
+      List<UUID> assignees,
+      AwayPlan awayPlan) {}
 
   private List<CalendarResponse.Item> projectedItems(
       UUID householdId, LocalDate from, LocalDate to, Map<UUID, String> names) {
@@ -544,11 +568,12 @@ public class CalendarService {
     jdbc.query(
         """
             SELECT a.id, a.schedule_id, a.planned_for, a.kind_snapshot, a.assigned_to_user_id,
-                   a.away_from_user_id, a.assignees_overridden
+                   %s slot_user_id, a.assignees_overridden,
+                   a.metadata->>'awayPlan' away_plan
             FROM chore_assignments a
             WHERE %s
             """
-            .formatted(filter),
+            .formatted(PlannedTurns.SLOT, filter),
         rs -> {
           UUID id = rs.getObject("id", UUID.class);
           turns
@@ -558,9 +583,10 @@ public class CalendarService {
                       rs.getObject("planned_for", LocalDate.class),
                       "CALENDAR".equals(rs.getString("kind_snapshot")),
                       rs.getObject("assigned_to_user_id", UUID.class),
-                      rs.getObject("away_from_user_id", UUID.class),
+                      rs.getObject("slot_user_id", UUID.class),
                       rs.getBoolean("assignees_overridden"),
-                      people.getOrDefault(id, List.of())));
+                      people.getOrDefault(id, List.of()),
+                      AwayPlan.parse(rs.getString("away_plan"))));
         },
         householdId,
         householdId);
@@ -700,6 +726,7 @@ public class CalendarService {
         "PENDING",
         day,
         dueTime == null ? null : OccurrenceService.dueAt(day, dueTime, zone),
+        false,
         assignees,
         true,
         toBeDecided);
@@ -765,9 +792,27 @@ public class CalendarService {
       return pool.subList(0, Math.min(needed, pool.size()));
     }
 
-    /** Who would do it on {@code day} if nobody were away (doesn't record a turn). */
-    List<UUID> usual(LocalDate day) {
-      return pick(day, Set.of());
+    /** The picks if nobody were away, now or in the turns before. */
+    static Rotation withNobodyAway(
+        ChoreSchedule schedule, RecurrenceRule rule, List<Turn> history) {
+      List<Turn> turns =
+          history.stream()
+              .map(
+                  turn -> {
+                    List<UUID> usual = turn.awayPlan().usual();
+                    return usual == null || turn.overridden()
+                        ? turn
+                        : new Turn(
+                            turn.plannedFor(),
+                            turn.calendar(),
+                            usual.isEmpty() ? null : usual.getFirst(),
+                            null,
+                            false,
+                            usual,
+                            AwayPlan.NONE);
+                  })
+              .toList();
+      return new Rotation(schedule, rule, turns, List.of());
     }
 
     /** Who generation would pick on {@code day}, recorded so later days count it. */
@@ -799,7 +844,8 @@ public class CalendarService {
                 people.isEmpty() ? null : people.getFirst(),
                 selection.awayFrom(),
                 false,
-                people));
+                people,
+                AwayPlan.NONE));
       }
       return selection;
     }
@@ -836,14 +882,37 @@ public class CalendarService {
       if (!away.contains(owner)) {
         return List.of(owner);
       }
-      int start = pool.indexOf(owner);
-      for (int step = 1; step < pool.size(); step++) {
-        UUID candidate = pool.get(Math.floorMod(start + step, pool.size()));
-        if (!away.contains(candidate)) {
-          return List.of(candidate);
+      LocalDate start = RotationConfig.periodStart(anchor, weeks, day);
+      LocalDate next = start.plusWeeks(weeks);
+      Map<UUID, Integer> standing = new HashMap<>(standing(next, start));
+      if (!OccurrenceService.isAwayThroughout(owner, start, next, periods)) {
+        standing.merge(owner, 1, Integer::sum);
+      }
+      Set<UUID> before = new HashSet<>();
+      Turn covering = null;
+      for (Turn turn : turns) {
+        if (!turn.calendar() || turn.overridden() || !turn.plannedFor().isBefore(day)) {
+          continue;
+        }
+        if (!turn.plannedFor().isBefore(start)) {
+          if (owner.equals(turn.awayFrom())
+              && (covering == null || turn.plannedFor().isAfter(covering.plannedFor()))) {
+            covering = turn;
+          }
+        } else if (!turn.plannedFor().isBefore(start.minusWeeks(weeks))) {
+          before.addAll(turn.assignees());
         }
       }
-      return List.of();
+      return OccurrenceService.weekCover(
+          pool,
+          owner,
+          away,
+          day,
+          next,
+          periods,
+          covering == null ? null : covering.assignedTo(),
+          before,
+          byStanding(next, pool, standing));
     }
 
     private UUID weekOwner(LocalDate day, List<UUID> pool) {
@@ -866,7 +935,11 @@ public class CalendarService {
           return holder;
         }
       }
-      Map<UUID, Integer> standing = standing(start);
+      return byStanding(day, pool, standing(start));
+    }
+
+    /** Whose the period holding {@code day} is when nobody has a day of it yet. */
+    private UUID byStanding(LocalDate day, List<UUID> pool, Map<UUID, Integer> standing) {
       List<Integer> counts = pool.stream().map(userId -> standing.getOrDefault(userId, 0)).toList();
       int index = (int) RotationConfig.periodIndex(anchor, weeks, day);
       return OccurrenceService.rotate(pool, 1, index, counts, Map.of()).getFirst();
@@ -874,6 +947,11 @@ public class CalendarService {
 
     /** Turns before {@code day}, plus offsets, plus level-on-return credits not stored yet. */
     private Map<UUID, Integer> standing(LocalDate day) {
+      return standing(day, null);
+    }
+
+    /** As above, leaving out the period that starts on {@code without} (null: none). */
+    private Map<UUID, Integer> standing(LocalDate day, LocalDate without) {
       Map<UUID, Integer> credits = new HashMap<>();
       for (AwayPeriods.Period period : periods) {
         if (period.levelled()
@@ -881,21 +959,26 @@ public class CalendarService {
             || period.returnsOn().isAfter(day)) {
           continue;
         }
-        Map<UUID, Integer> atReturn = plus(turnCounts(period.returnsOn()), offsets, credits);
+        Map<UUID, Integer> atReturn =
+            plus(turnCounts(period.returnsOn(), without), offsets, credits);
         credits.merge(
             period.userId(),
             OccurrenceService.levelCredit(period, periods, participants, atReturn),
             Integer::sum);
       }
-      return plus(turnCounts(day), offsets, credits);
+      return plus(turnCounts(day, without), offsets, credits);
     }
 
-    private Map<UUID, Integer> turnCounts(LocalDate day) {
+    private Map<UUID, Integer> turnCounts(LocalDate day, LocalDate without) {
       Map<UUID, Integer> counts = new HashMap<>();
       if (weeks == null) {
         for (Turn turn : turns) {
           if (turn.plannedFor().isBefore(day)) {
             turn.assignees().forEach(userId -> counts.merge(userId, 1, Integer::sum));
+            UUID credit = turn.awayPlan().credit();
+            if (credit != null && !turn.assignees().contains(credit)) {
+              counts.merge(credit, 1, Integer::sum);
+            }
           }
         }
         return counts;
@@ -905,6 +988,9 @@ public class CalendarService {
       for (Turn turn : turns) {
         if (turn.calendar()
             && turn.plannedFor().isBefore(day)
+            && (without == null
+                || turn.plannedFor().isBefore(without)
+                || !turn.plannedFor().isBefore(without.plusWeeks(weeks)))
             && turn.awayFrom() == null
             && !turn.overridden()
             && turn.assignedTo() != null) {

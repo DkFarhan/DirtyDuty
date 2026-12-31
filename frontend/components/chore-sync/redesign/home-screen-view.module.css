@@ -633,7 +633,7 @@
 .feedbackNotices {
   position: relative;
   z-index: 1;
-  margin: 14px 16px 0;
+  margin: 14px 16px;
 }
 
 .pushNotice {
@@ -652,7 +652,6 @@
   border-color: #9a641f;
   background: #fff4dc;
   color: #243b3d;
-  margin-bottom: 14px;
 }
 
 .lightTheme .pushNotice > div {

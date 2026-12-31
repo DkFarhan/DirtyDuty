@@ -167,6 +167,7 @@ export function deadlineWords(
   timeZone: string,
   now: number = Date.now(),
   kind?: string | null,
+  timeFromFlag = false,
 ) {
   const due = new Date(iso)
   if (Number.isNaN(due.getTime())) return ""
@@ -174,7 +175,7 @@ export function deadlineWords(
   const today = dayKeyIn(now, timeZone)
   const tomorrow = laterDay(today, 1)
   const thisWeek = dueDay > today && dueDay <= laterDay(today, 6)
-  const time = dueClockTime(due, timeZone, kind)
+  const time = dueClockTime(due, timeZone, kind, timeFromFlag)
   if (time) {
     if (dueDay === today) return `by ${time} today`
     if (dueDay === tomorrow) return `by ${time} tomorrow`
@@ -193,17 +194,13 @@ export function deadlineWords(
 
 /** "Needs doing by 8:50 AM tomorrow": a job asked for, and until when (F53). */
 export function needsDoingLabel(
-  assignment: Pick<AssignmentDTO, "dueAt" | "kind"> & Partial<Pick<AssignmentDTO, "flag">>,
+  assignment: Pick<AssignmentDTO, "dueAt" | "kind" | "dueTimeFromFlag">,
   timeZone: string,
   now: number = Date.now(),
 ) {
   if (!assignment.dueAt) return "Needs doing"
-  // Asked at 11:59 AM: a real 11:59 PM, not the end of a day without a time.
-  const twelveHours =
-    assignment.flag &&
-    Date.parse(assignment.dueAt) - Date.parse(assignment.flag.at) === NEEDS_DOING_TIME_MS
-  const kind = twelveHours ? "CALENDAR" : assignment.kind
-  return `Needs doing ${deadlineWords(assignment.dueAt, timeZone, now, kind)}`
+  const { dueAt, kind, dueTimeFromFlag } = assignment
+  return `Needs doing ${deadlineWords(dueAt, timeZone, now, kind, dueTimeFromFlag)}`
 }
 
 /** "Maya asked 5 min ago", "You asked just now"; null when nobody has. */
@@ -274,7 +271,7 @@ export function householdJobView(
     deadlineLabel: needsDoing
       ? needsDoingLabel(assignment, timeZone, now)
       : open && assignment.dueAt
-        ? `${overdue ? "Was due" : "Due"} ${deadlineWords(assignment.dueAt, timeZone, now, assignment.kind)}`
+        ? `${overdue ? "Was due" : "Due"} ${deadlineWords(assignment.dueAt, timeZone, now, assignment.kind, assignment.dueTimeFromFlag)}`
         : null,
     flagLabel: open ? askedLabel(assignment, viewerId, now) : null,
     flagged: Boolean(flag),
@@ -307,13 +304,12 @@ export function optimisticFlag(
   const due = assignment.dueAt ? new Date(assignment.dueAt).getTime() : Number.POSITIVE_INFINITY
   const asked = assignment.kind === "AS_NEEDED" && due > now
   const limit = now + NEEDS_DOING_TIME_MS
+  const given = asked && !assignment.deadlineFromFlag && limit < due
   return {
     ...assignment,
     flag: { at, byUserId: viewer.userId, byDisplayName: viewer.displayName },
-    dueAt:
-      asked && !assignment.deadlineFromFlag && limit < due
-        ? new Date(limit).toISOString()
-        : assignment.dueAt,
+    dueAt: given ? new Date(limit).toISOString() : assignment.dueAt,
+    dueTimeFromFlag: given || assignment.dueTimeFromFlag,
     // It reads "Needs doing" at once, as the server will say (F53).
     deadlineFromFlag: asked || assignment.deadlineFromFlag,
   }

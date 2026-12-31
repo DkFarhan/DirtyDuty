@@ -161,15 +161,15 @@ class AwayModeIntegrationTest {
       UUID occurrence = occurrenceOn(chore, today.plusDays(day));
       assertThat(assignees(occurrence)).containsExactly(ben);
     }
-    // Each of those days would have been Ana's (she had the fewest turns): Ben covers, and the
-    // card can say so.
+    // Two of those days would have been Ana's: Ben covers them, and the card can say so. The other
+    // two are his own.
     assertThat(
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM chore_assignments WHERE chore_id=? AND away_from_user_id=?",
                 Integer.class,
                 chore,
                 ana))
-        .isEqualTo(4);
+        .isEqualTo(2);
     // Back level, not behind: the four missed turns are written off, so the two alternate again
     // instead of Ana doing the next four in a row.
     List<UUID> afterReturn =
@@ -309,10 +309,74 @@ class AwayModeIntegrationTest {
                 today.plusDays(59)))
         .isZero();
 
-    // Nothing is stored that far ahead, yet each away day after the first is hers (she has the
-    // fewest turns once Ben covers); the first is hers or Ben's by the rotation's tie-break.
-    assertThat(awayModeService.status(householdId, ana, auth(ana)).coveredTurns()).isIn(9, 10);
+    // Nothing is stored that far ahead, yet every other day of the ten is hers.
+    assertThat(awayModeService.status(householdId, ana, auth(ana)).coveredTurns()).isEqualTo(5);
     assertThat(awayModeService.status(householdId, ben, auth(ben)).coveredTurns()).isZero();
+  }
+
+  /** Only a turn that would have been Ana's is a cover, also among those planned while away. */
+  @Test
+  void onlyTheAwayMembersOwnTurnsAreCovered() {
+    UUID turns = calendar("Bins", AssignmentStrategy.ROUND_ROBIN, null, List.of(ana, ben, cy), 1);
+    UUID balanced = calendar("Pans", AssignmentStrategy.BALANCED, null, List.of(ana, ben, cy), 1);
+    Map<UUID, Map<LocalDate, List<UUID>>> before =
+        List.of(turns, balanced).stream()
+            .collect(java.util.stream.Collectors.toMap(chore -> chore, this::plan));
+    away(ana, ana, today, today.plusDays(50));
+
+    before.forEach(
+        (chore, plan) -> {
+          plan.values().removeIf(people -> !people.contains(ana));
+          assertThat(coveredTurns(chore).keySet()).isEqualTo(plan.keySet());
+        });
+
+    // Ten days on: what is planned meanwhile goes on as if Ana were there, every third turn hers.
+    useClocks(now.plusDays(10));
+    occurrenceService.generateHousehold(householdId);
+    LocalDate first = before.get(turns).keySet().iterator().next();
+    for (int day = 30; day < 40; day++) {
+      LocalDate date = today.plusDays(day);
+      boolean hers = first.until(date, java.time.temporal.ChronoUnit.DAYS) % 3 == 0;
+      UUID occurrence = occurrenceOn(turns, date);
+      assertThat(column(occurrence, "away_from_user_id", UUID.class))
+          .as("day %d", day)
+          .isEqualTo(hers ? ana : null);
+    }
+    long balancedCovers =
+        coveredTurns(balanced).keySet().stream()
+            .filter(date -> !date.isBefore(today.plusDays(30)))
+            .count();
+    assertThat(balancedCovers).isBetween(2L, 5L);
+    // Whoever covers keeps the turn, labelled or not.
+    Map<LocalDate, List<UUID>> planned = plan(turns);
+    occurrenceService.generateHousehold(householdId);
+    assertThat(plan(turns)).isEqualTo(planned);
+  }
+
+  /** A draw made while Ana is away was never hers. */
+  @Test
+  void aRandomTurnIsACoverOnlyWhenItWasDrawnBefore() {
+    UUID random = calendar("Lawn", AssignmentStrategy.RANDOM, null, List.of(ana, ben, cy), 1);
+    Map<LocalDate, List<UUID>> hers = plan(random);
+    hers.values().removeIf(people -> !people.contains(ana));
+    away(ana, ana, today, today.plusDays(50));
+    assertThat(coveredTurns(random).keySet()).isEqualTo(hers.keySet());
+    useClocks(now.plusDays(10));
+    occurrenceService.generateHousehold(householdId);
+    assertThat(coveredTurns(random).keySet()).allMatch(day -> hers.containsKey(day));
+  }
+
+  @Test
+  void anOpenCopyMadeWhileSomeoneIsAwayIsACoverOnlyInTheirTurn() {
+    UUID chore = whenNeeded("Recycling", List.of(ana, ben, cy));
+    UUID holder = assignees(openOf(chore)).getFirst();
+    away(holder, holder, today, today.plusDays(20));
+    List<Boolean> covers = new ArrayList<>();
+    for (int turn = 0; turn < 7; turn++) {
+      covers.add(holder.equals(column(openOf(chore), "away_from_user_id", UUID.class)));
+      completeOpenTurn(chore, now.plusHours(turn + 1));
+    }
+    assertThat(covers).containsExactly(true, false, false, true, false, false, true);
   }
 
   // ---- Open copies
@@ -464,6 +528,87 @@ class AwayModeIntegrationTest {
   }
 
   @Test
+  void withEveryoneAwayAnAfterItsDoneChoreWaitsForWhoeverIsBackFirst() {
+    for (AssignmentStrategy strategy :
+        List.of(
+            AssignmentStrategy.ROUND_ROBIN,
+            AssignmentStrategy.BALANCED,
+            AssignmentStrategy.RANDOM)) {
+      useClocks(now);
+      UUID chore = afterChore("Vacuum " + strategy, strategy, List.of(ana, ben, cy), day(1));
+      away(ana, ana, day(0), day(9));
+      away(cy, cy, day(1), day(9));
+      away(ben, ben, day(0), day(5));
+      UUID open = openOf(chore);
+      assertWaitsFor(open, ben, day(6));
+      // It stays there however often someone looks, also when it is a draw.
+      for (int visit = 0; visit < 5; visit++) {
+        occurrenceService.generateHousehold(householdId);
+        assertWaitsFor(open, ben, day(6));
+      }
+
+      // Cy will be back sooner: it is Cy's at once, and Ben's again when Cy isn't after all.
+      change(cy, day(1), day(3));
+      assertWaitsFor(open, cy, day(4));
+      change(cy, day(1), day(9));
+      assertWaitsFor(open, ben, day(6));
+
+      // Ana is back today already.
+      useClocks(now.plusDays(3));
+      awayModeService.endNow(householdId, ana, auth(ana));
+      assertWaitsFor(open, ana, day(3));
+
+      jdbc.update("DELETE FROM member_away_periods WHERE household_id=?", householdId);
+      choreService.pauseChore(householdId, chore, auth(owner));
+    }
+  }
+
+  /** On the return day it is due then, not late since the day it was planned for. */
+  @Test
+  void theDeadlineThatWaitedStaysOnTheReturnDay() {
+    UUID chore = afterChore("Vacuum", ana, today.plusDays(1));
+    away(ana, ana, day(0), day(3));
+    UUID open = openOf(chore);
+    assertWaitsFor(open, ana, day(4));
+    for (int after = 4; after <= 6; after++) {
+      useClocks(now.plusDays(after));
+      awayModeService.maintain(householdId);
+      occurrenceService.generateHousehold(householdId);
+      assertWaitsFor(open, ana, day(4));
+    }
+  }
+
+  /** Overdue already when they leave: it waits for the return, however often someone looks. */
+  @Test
+  void anOverdueDeadlineWaitsForTheReturnDayToo() {
+    UUID chore = afterChore("Vacuum", ana, day(0));
+    UUID open = openOf(chore);
+    useClocks(now.plusDays(2));
+    away(ana, ana, day(2), day(9));
+    for (int visit = 0; visit < 3; visit++) {
+      assertWaitsFor(open, ana, day(10));
+      occurrenceService.generateHousehold(householdId);
+    }
+    useClocks(now.plusDays(4));
+    occurrenceService.generateHousehold(householdId);
+    assertWaitsFor(open, ana, day(10));
+    awayModeService.endNow(householdId, ana, auth(ana));
+    occurrenceService.generateHousehold(householdId);
+    assertWaitsFor(open, ana, day(4));
+  }
+
+  private LocalDate day(int days) {
+    return today.plusDays(days);
+  }
+
+  private void assertWaitsFor(UUID open, UUID person, LocalDate day) {
+    assertThat(assignees(open)).containsExactly(person);
+    assertThat(column(open, "due_at", OffsetDateTime.class))
+        .isEqualTo(day.atTime(EIGHT_PM).atOffset(ZoneOffset.UTC));
+    assertThat(column(open, "scheduled_for", LocalDate.class)).isEqualTo(day);
+  }
+
+  @Test
   void aReminderOnTheirAfterItsDoneChoreDoesntStopItWaitingForTheReturnDay() {
     UUID chore = afterChore("Vacuum", ana, today.plusDays(1));
     UUID open = openOf(chore);
@@ -537,11 +682,14 @@ class AwayModeIntegrationTest {
     assertThat(status(occurrenceOn(plants, today))).isEqualTo("PENDING");
     assertThat(status(occurrenceOn(plants, today.plusDays(1)))).isEqualTo("PENDING");
     assertThat(assignees(occurrenceOn(plants, today.plusDays(1)))).containsExactly(ana);
-    // Level now: the two alternate from today.
+    // Ben keeps the three days he has; level after them, the two alternate.
+    for (int day = 0; day <= 2; day++) {
+      assertThat(assignees(occurrenceOn(bins, today.plusDays(day)))).containsExactly(ben);
+    }
     assertThat(
             List.of(
-                assignees(occurrenceOn(bins, today)).getFirst(),
-                assignees(occurrenceOn(bins, today.plusDays(1))).getFirst()))
+                assignees(occurrenceOn(bins, today.plusDays(3))).getFirst(),
+                assignees(occurrenceOn(bins, today.plusDays(4))).getFirst()))
         .containsExactlyInAnyOrder(ana, ben);
   }
 
@@ -652,7 +800,7 @@ class AwayModeIntegrationTest {
       covered.remove(today.plusDays(1));
       occurrenceService.generateHousehold(householdId);
       assertKeeps(chore, covered);
-      List<UUID> next = covered.get(today.plusDays(2));
+      List<UUID> next = plan(chore).get(today.plusDays(2));
 
       // Whoever covers goes away for that day too: someone else has to, for that one only.
       LocalDate day =
@@ -665,15 +813,15 @@ class AwayModeIntegrationTest {
       awayModeService.deleteUpcoming(householdId, coverer, auth(coverer));
       assertKeeps(chore, covered);
 
-      // Ana is back early, two days later: the next turn stays, the ones after it include Ana.
+      // Ana is back early, two days later: three days stay, the ones after them include Ana.
       useClocks(now.plusDays(2));
+      covered.keySet().removeIf(date -> date.isAfter(today.plusDays(4)));
       awayModeService.endNow(householdId, ana, auth(ana));
-      covered = coveredTurns(chore);
-      covered.keySet().removeIf(date -> date.isBefore(today.plusDays(2)));
-      assertThat(covered).hasSize(1).containsEntry(today.plusDays(2), next);
+      assertKeeps(chore, covered);
       occurrenceService.generateHousehold(householdId);
       assertKeeps(chore, covered);
-      assertThat(turnsOf(chore, ana, today.plusDays(3), today.plusDays(8))).isBetween(1L, 3L);
+      assertThat(plan(chore)).containsEntry(today.plusDays(2), next);
+      assertThat(turnsOf(chore, ana, today.plusDays(5), today.plusDays(10))).isBetween(1L, 3L);
 
       // Later dates of Ana's, set and taken back, have nothing to do with that turn.
       away(ana, ana, today.plusDays(15), today.plusDays(16));
@@ -1027,6 +1175,11 @@ class AwayModeIntegrationTest {
   }
 
   private UUID afterChore(String title, UUID person, LocalDate firstDue) {
+    return afterChore(title, AssignmentStrategy.FIXED, List.of(person), firstDue);
+  }
+
+  private UUID afterChore(
+      String title, AssignmentStrategy strategy, List<UUID> people, LocalDate firstDue) {
     ChoreScheduleRequest schedule =
         new ChoreScheduleRequest(
             null,
@@ -1034,9 +1187,9 @@ class AwayModeIntegrationTest {
             firstDue,
             null,
             EIGHT_PM,
-            AssignmentStrategy.FIXED,
-            person,
-            List.of(person),
+            strategy,
+            strategy == AssignmentStrategy.FIXED ? people.getFirst() : null,
+            people,
             1,
             ScheduleKind.AFTER_COMPLETION,
             3,

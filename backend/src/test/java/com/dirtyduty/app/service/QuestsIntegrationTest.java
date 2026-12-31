@@ -357,6 +357,32 @@ class QuestsIntegrationTest {
             "THANKS 1 Thank a housemate");
   }
 
+  /** A turn somebody missed is unfinished for them, but nobody can take it over any more. */
+  @Test
+  void lendAHandNeedsAnOpenTurnOfSomeoneElse() {
+    for (int i = 1; i <= 3; i++) {
+      occurrence("Misc item " + i, NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC), alex);
+    }
+    UUID missed = occurrence("Misc other", NOW.minusSeconds(86400).atOffset(ZoneOffset.UTC), bea);
+    jdbc.update("UPDATE chore_assignments SET status='COMPLETED' WHERE id=?", missed);
+    questService.ensureQuietly(householdId, alex);
+    assertThat(offered(alex)).containsExactly("CLEAN_SWEEP");
+
+    jdbc.update("DELETE FROM quests WHERE household_id=?", householdId);
+    occurrence("Misc third", NOW.plusSeconds(86400).atOffset(ZoneOffset.UTC), bea);
+    questService.ensureQuietly(householdId, alex);
+    assertThat(offered(alex)).contains("LEND_A_HAND");
+  }
+
+  private List<String> offered(UUID user) {
+    return jdbc.queryForList(
+        "SELECT quest_type FROM quests WHERE household_id=? AND user_id=? AND week_start=?",
+        String.class,
+        householdId,
+        user,
+        THIS_WEEK);
+  }
+
   @Test
   void theRoomLongestUndoneWinsEvenBeyondThreeMonths() {
     // Alex's three chores tonight: one dish chore and two bathroom ones. Nothing else can be

@@ -36,6 +36,7 @@ public record CalendarResponse(
   /**
    * @param id the stored occurrence, or null for a projected one
    * @param status PENDING or COMPLETED (projected items are PENDING)
+   * @param dueTimeFromFlag "Needs doing" gave its time (see {@link AssignmentResponse})
    */
   public record Item(
       UUID id,
@@ -47,6 +48,7 @@ public record CalendarResponse(
       String status,
       LocalDate date,
       OffsetDateTime dueAt,
+      boolean dueTimeFromFlag,
       List<AssigneeResponse> assignees,
       boolean projected,
       boolean toBeDecided) {}
@@ -62,6 +64,7 @@ public record CalendarResponse(
       String kind,
       boolean flagged,
       OffsetDateTime dueAt,
+      boolean dueTimeFromFlag,
       List<AssigneeResponse> turn) {}
 
   public record MemberCount(UUID userId, int count) {}

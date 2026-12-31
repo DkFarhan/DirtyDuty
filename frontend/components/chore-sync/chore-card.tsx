@@ -21,7 +21,12 @@ export function assignmentDate(assignment: AssignmentDTO, householdTimezone: str
 
 /** "6:00 PM"; null for no deadline or one without a time. */
 export function assignmentTime(assignment: AssignmentDTO, householdTimezone: string) {
-  return dueClockTime(assignment.dueAt, householdTimezone, assignment.kind)
+  return dueClockTime(
+    assignment.dueAt,
+    householdTimezone,
+    assignment.kind,
+    assignment.dueTimeFromFlag,
+  )
 }
 
 export function assignmentAssigneeNames(assignment: AssignmentDTO, currentUserId: string) {

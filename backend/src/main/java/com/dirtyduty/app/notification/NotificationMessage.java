@@ -31,4 +31,19 @@ public record NotificationMessage(
         expiresAt,
         deduplicationKey);
   }
+
+  NotificationMessage withType(String other) {
+    return new NotificationMessage(
+        recipientUserId,
+        other,
+        category,
+        priority,
+        title,
+        message,
+        referenceType,
+        referenceId,
+        scheduledAt,
+        expiresAt,
+        deduplicationKey);
+  }
 }

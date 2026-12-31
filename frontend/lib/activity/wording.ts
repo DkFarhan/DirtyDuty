@@ -164,6 +164,7 @@ export function automaticReason(event: ActivityEvent): string | null {
     }
     case "MEMBER_JOINED":
       return `${name ?? "someone"} joined`
+    case "CLOSED_AT_EXIT":
     case "MEMBER_LEFT": {
       const left = name ?? released?.fromPeople[0]?.name ?? "someone"
       return cause?.type === "MEMBER_REMOVED" ? `${left} was removed` : `${left} left`
@@ -390,6 +391,12 @@ export const WORDING: Record<ActivityType, Entry> = {
         return { sentence: say(actor(event), " skipped ", chore(context)), detail: forDay(event) }
       }
       const reason = automaticReason(event)
+      if (event.reason === "CLOSED_AT_EXIT") {
+        return {
+          sentence: say(actor(event), " closed ", turnsOf(event), chore(context)),
+          detail: `Not done, because ${reason?.replace(/^Someone/, "someone")}`,
+        }
+      }
       return {
         sentence: say(actor(event), " paused ", turnsOf(event), chore(context)),
         detail: reason?.endsWith(" is away")

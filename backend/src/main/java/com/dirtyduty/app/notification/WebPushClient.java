@@ -19,4 +19,23 @@ public interface WebPushClient {
           JoseException,
           ExecutionException,
           InterruptedException;
+
+  /** As above, for a push the service must not deliver later than this many seconds from now. */
+  default int sendWithin(
+      int seconds,
+      String publicKey,
+      String privateKey,
+      String subject,
+      String endpoint,
+      String subscriptionPublicKey,
+      String authSecret,
+      byte[] payload)
+      throws IOException,
+          GeneralSecurityException,
+          JoseException,
+          ExecutionException,
+          InterruptedException {
+    return send(
+        publicKey, privateKey, subject, endpoint, subscriptionPublicKey, authSecret, payload);
+  }
 }

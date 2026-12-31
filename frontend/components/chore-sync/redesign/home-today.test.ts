@@ -290,6 +290,9 @@ describe("Household jobs", () => {
     // The viewer's own turn is here too until it is part of their day; then it's in Yours today.
     expect(jobsSummary(input({ jobs: [mine] }))?.line).toBe("1 when needed · Recycling (your turn)")
     expect(jobsSummary(input({ jobs: [{ ...mine, dueAt: "2026-12-04T23:00:00Z" }] }))).toBeNull()
+    const both = input({ jobs: [kazi, { ...mine, dueAt: "2026-12-04T23:00:00Z" }] })
+    expect(yoursToday(both).items.map((item) => item.id)).toEqual(["mine"])
+    expect(jobsSummary(both)?.rows.map((row) => row.id)).toEqual(["kazi"])
 
     const asked = {
       ...kazi,

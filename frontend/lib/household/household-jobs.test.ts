@@ -248,10 +248,25 @@ describe("householdJobView: a deadline set by Needs doing (F53)", () => {
 
   it("names 11:59 PM when that is what the 12 hours gave", () => {
     const twelve = { ...flag, at: "2026-11-14T11:59:00Z" }
-    const asked = job({ dueAt: "2026-11-14T23:59:00Z", deadlineFromFlag: true, flag: twelve })
+    const asked = job({
+      dueAt: "2026-11-14T23:59:00Z",
+      deadlineFromFlag: true,
+      dueTimeFromFlag: true,
+      flag: twelve,
+    })
     expect(needsDoingLabel(asked, "UTC", now)).toBe("Needs doing by 11:59 PM today")
+    // A second reminder changes when it was asked for, not where the time came from.
+    const again = { ...asked, flag: { ...flag, at: "2026-11-14T14:00:00Z" } }
+    expect(householdJobView(again, "alex", "UTC", now).deadlineLabel).toBe(
+      "Needs doing by 11:59 PM today",
+    )
     // Its own deadline, a day without a time, came sooner than the 12 hours.
-    expect(needsDoingLabel({ ...asked, flag }, "UTC", now)).toBe("Needs doing today")
+    const own = { ...asked, dueTimeFromFlag: false }
+    expect(needsDoingLabel(own, "UTC", now)).toBe("Needs doing today")
+    // Tapped just now at 11:59 AM, before the server has answered.
+    const noon = Date.parse("2026-11-14T11:59:00Z")
+    const tapped = optimisticFlag(job(), { userId: "alex", displayName: "Alex" }, noon)
+    expect(needsDoingLabel(tapped, "UTC", noon)).toBe("Needs doing by 11:59 PM today")
   })
 
   it("keeps Was due when the planned deadline was earlier", () => {
