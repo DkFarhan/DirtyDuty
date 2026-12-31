@@ -52,9 +52,12 @@ let food: Promise<HTMLImageElement> | undefined
 /** The food, once it and the font of {@link word} are there. Fails if the picture can't load. */
 export async function loadFood(word: Element) {
   food ??= picture(FOOD_PICTURE)
+  // Only the page's own font: its stand-in is one of the device's, and asking for one that isn't
+  // there (Arial, on Android) fails. Without the font, the canvas has the page's stand-in too.
+  const [family] = getComputedStyle(word).fontFamily.split(",")
   const [sheet] = await Promise.all([
     food,
-    document.fonts.load(`700 ${READ}px ${getComputedStyle(word).fontFamily}`, "Dirty"),
+    document.fonts.load(`700 ${READ}px ${family}`, "Dirty").catch(() => []),
   ])
   return sheet
 }

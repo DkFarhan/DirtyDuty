@@ -109,6 +109,8 @@ export function runBath(
     (entries) => {
       if (!entries.at(-1)!.isIntersecting) return
       near.disconnect()
+      // It may come after the last scrolling: then the name is drawn once more, with it.
+      sponge.onload = () => (drawn = -1)
       sponge.src = SPONGE_PICTURE
       bits = readLetters(wordIn(box).word, { food: 3.8 }).bits
       fit()
@@ -146,6 +148,7 @@ export function runBath(
   })
   return () => {
     near.disconnect()
+    sponge.onload = null
     sizes.disconnect()
     stopFrames()
     cancelAnimationFrame(request)
