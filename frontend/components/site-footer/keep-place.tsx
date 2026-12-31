@@ -69,10 +69,12 @@ export function KeepPlace() {
     }
     // Once isn't enough: Safari can report the turn before it knows the new screen height, and in a
     // long list the browser only guesses how high the cards out of sight are.
+    let frame = 0
     const hold = () => {
+      cancelAnimationFrame(frame)
       if (signal.aborted || performance.now() - turned >= TURNED) return
       goBack()
-      requestAnimationFrame(hold)
+      frame = requestAnimationFrame(hold)
     }
     // Captured, because what scrolls inside the page tells only itself.
     for (const moved of ["scroll", "focusin"]) {

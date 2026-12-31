@@ -192,12 +192,15 @@ class HouseholdAndChoreCapsIntegrationTest {
     jdbc.update("UPDATE chores SET created_at=created_at - interval '1 minute' WHERE id=?", bins);
     jdbc.update(
         "UPDATE board_posts SET created_at=created_at - interval '1 minute' WHERE id=?", post);
-    assertThat(chores.createChore(household, chore("Bins", null), auth, 5).id()).isNotEqualTo(bins);
-    assertThat(board.create(household, tap, auth, 5).id()).isNotEqualTo(post);
+    UUID secondBins = chores.createChore(household, chore("Bins", null), auth, 5).id();
+    UUID secondPost = board.create(household, tap, auth, 5).id();
+    assertThat(secondBins).isNotEqualTo(bins);
+    assertThat(secondPost).isNotEqualTo(post);
 
     // The same words sent as something new are something new.
-    assertThat(chores.createChore(household, chore("Bins", null), auth).id()).isNotEqualTo(bins);
-    assertThat(board.create(household, tap, auth).id()).isNotEqualTo(post);
+    assertThat(chores.createChore(household, chore("Bins", null), auth).id())
+        .isNotIn(bins, secondBins);
+    assertThat(board.create(household, tap, auth).id()).isNotIn(post, secondPost);
     assertThat(households.createHousehold(home, auth).id()).isNotEqualTo(household);
   }
 

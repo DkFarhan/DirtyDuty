@@ -75,12 +75,26 @@ describe("auth API client", () => {
     answers = false
     await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
     answers = true
+    // Another one in between, answered, doesn't make the lost one certain.
     await post("Another one")
-
+    clock.mockReturnValue(170_000)
+    await post("Tap drips")
+    // Someone else signs in: what they send is their own.
+    answers = false
+    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    answers = true
+    await api.post("/api/auth/logout")
+    posts.pop()
+    await post("Tap drips")
     clock.mockRestore()
 
     const first = "/households/h/board/posts"
-    expect(posts).toEqual([first, `${first}?again=4`, `${first}?again=60`, first, first, first])
+    const again = (seconds: number) => `${first}?again=${seconds}`
+    expect(posts).toEqual([
+      ...[first, again(4), again(60)],
+      ...[first, first, first, again(10)],
+      ...[first, first],
+    ])
   })
 
   it("reports a call refused until the policies are reviewed, but no other 403", async () => {

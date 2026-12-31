@@ -294,10 +294,11 @@ public class ChoreService {
   @Transactional
   public ChoreResponse createChore(
       UUID householdId, ChoreRequest request, Authentication authentication, Integer again) {
+    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, OffsetDateTime.now());
     lockHousehold(householdId);
     HouseholdMembership actorMembership = authorize(householdId, authentication);
-    if (again != null) {
-      List<UUID> saved = savedSince(again, householdId, actorMembership, request.title());
+    if (firstSentAt != null) {
+      List<UUID> saved = savedSince(firstSentAt, householdId, actorMembership, request.title());
       if (!saved.isEmpty()) {
         return toResponse(findChore(householdId, saved.getFirst()));
       }
@@ -340,15 +341,16 @@ public class ChoreService {
   @Transactional
   public List<ChoreResponse> createChores(
       UUID householdId, List<ChoreRequest> requests, Authentication authentication, Integer again) {
+    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, OffsetDateTime.now());
     lockHousehold(householdId);
     HouseholdMembership actorMembership = authorize(householdId, authentication);
     if (requests == null || requests.isEmpty() || requests.size() > MAX_BATCH) {
       throw new InvalidHouseholdException(BATCH_SIZE);
     }
-    if (again != null) {
+    if (firstSentAt != null) {
       Set<UUID> saved = new LinkedHashSet<>();
       for (ChoreRequest request : requests) {
-        savedSince(again, householdId, actorMembership, request.title()).stream()
+        savedSince(firstSentAt, householdId, actorMembership, request.title()).stream()
             .filter(id -> !saved.contains(id))
             .findFirst()
             .ifPresent(saved::add);
@@ -368,7 +370,7 @@ public class ChoreService {
    * The chores this person made with this name since then, newest first (see {@link SentAgain}).
    */
   private List<UUID> savedSince(
-      int secondsAgo, UUID householdId, HouseholdMembership actor, String title) {
+      OffsetDateTime since, UUID householdId, HouseholdMembership actor, String title) {
     return jdbc.queryForList(
         """
             SELECT id FROM chores
@@ -380,7 +382,7 @@ public class ChoreService {
         householdId,
         actor.getUser().getId(),
         title.strip(),
-        SentAgain.firstSentAt(secondsAgo, OffsetDateTime.now()));
+        since);
   }
 
   // One snapshot: see listChores.

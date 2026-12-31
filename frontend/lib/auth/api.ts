@@ -679,24 +679,27 @@ export function registerFieldErrors(error: unknown): Partial<Record<RegisterFiel
 const CREATING_PATHS = /^\/api\/households(\/[^/]+\/(chores|chores\/batch|board\/posts))?$/
 
 /**
- * The last of those that got no proper answer, and when it was first sent. It may have been saved
- * all the same, so sending it once more says how many seconds ago that was, and the server answers
- * with what it has saved since then instead of saving it twice.
+ * Those that got no proper answer, by what was sent and by whom, and when each was first sent. It
+ * may have been saved all the same, so sending it once more says how many seconds ago that was, and
+ * the server answers with what it has saved since then instead of saving it twice.
  */
-let unanswered: { sent: string; at: number } | null = null
+const unanswered = new Map<string, number>()
+/** After this long the same words are taken for something new. */
+const FORGOTTEN_MS = 600_000
 
 async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   if (options.method !== "POST" || !CREATING_PATHS.test(path)) return send<T>(path, options)
-  const sent = `${path} ${JSON.stringify(options.body)}`
-  const before = unanswered?.sent === sent ? unanswered : null
-  const at = before?.at ?? Date.now()
-  unanswered = null
+  const sent = `${authGeneration} ${path} ${JSON.stringify(options.body)}`
+  const now = Date.now()
+  for (const [key, at] of unanswered) if (now - at > FORGOTTEN_MS) unanswered.delete(key)
+  const before = unanswered.get(sent)
   try {
-    const again = before ? `?again=${Math.ceil((Date.now() - at) / 1000)}` : ""
-    return await send<T>(path, options, again)
+    const answer = await send<T>(path, options, before)
+    unanswered.delete(sent)
+    return answer
   } catch (cause) {
     const unsure = cause instanceof ApiError && ["network", "server"].includes(cause.kind)
-    if (unsure || (before && cause instanceof ApiError)) unanswered = { sent, at }
+    if (unsure && before === undefined) unanswered.set(sent, now)
     throw cause
   }
 }
@@ -704,15 +707,15 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
 /** How long a screen waits for what it shows: then it says so and offers to try again. */
 const PATIENCE_MS = 30_000
 
-async function send<T>(path: string, options: ApiRequestOptions, query = ""): Promise<T> {
+async function send<T>(path: string, options: ApiRequestOptions, sentAt?: number): Promise<T> {
   // Only reading gives up. A change may well have been saved, so its answer is waited for.
-  if (options.method && options.method !== "GET") return exchange<T>(path, options, query)
+  if (options.method && options.method !== "GET") return exchange<T>(path, options, sentAt)
   let timer: ReturnType<typeof setTimeout> | undefined
   const patience = new Promise<never>((_, giveUp) => {
     timer = setTimeout(() => giveUp(noAnswer()), PATIENCE_MS)
   })
   try {
-    return await Promise.race([exchange<T>(path, options, query), patience])
+    return await Promise.race([exchange<T>(path, options, sentAt), patience])
   } finally {
     clearTimeout(timer)
   }
@@ -721,7 +724,8 @@ async function send<T>(path: string, options: ApiRequestOptions, query = ""): Pr
 const noAnswer = () =>
   new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
 
-async function exchange<T>(path: string, options: ApiRequestOptions, query: string): Promise<T> {
+/** {@link sentAt}: when the same request was first sent, if this isn't the first time. */
+async function exchange<T>(path: string, options: ApiRequestOptions, sentAt?: number): Promise<T> {
   const generation = authGeneration
   const method = options.method ?? "GET"
   const headers = new Headers(options.headers)
@@ -733,8 +737,10 @@ async function exchange<T>(path: string, options: ApiRequestOptions, query: stri
   }
 
   const once = async () => {
+    // Counted here, after any wait for the token.
+    const again = sentAt === undefined ? "" : `?again=${Math.ceil((Date.now() - sentAt) / 1000)}`
     try {
-      return await fetch(apiUrl(path + query), {
+      return await fetch(apiUrl(path + again), {
         method,
         credentials: "include",
         headers,

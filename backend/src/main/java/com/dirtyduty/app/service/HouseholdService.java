@@ -127,6 +127,7 @@ public class HouseholdService {
   @Transactional
   public HouseholdResponse createHousehold(
       CreateHouseholdRequest request, Authentication authentication, Integer again) {
+    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, OffsetDateTime.now());
     User user = resolveUser(authentication);
     if (!membershipExitCleanupService.lockActiveUser(user.getId())) {
       throw new HouseholdAccessDeniedException("Authenticated user is unavailable.");
@@ -140,7 +141,7 @@ public class HouseholdService {
       throw new InvalidHouseholdException("A valid IANA timezone is required.");
     }
 
-    if (again != null) {
+    if (firstSentAt != null) {
       List<UUID> saved =
           jdbc.queryForList(
               """
@@ -154,7 +155,7 @@ public class HouseholdService {
               UUID.class,
               user.getId(),
               name,
-              SentAgain.firstSentAt(again, OffsetDateTime.now()));
+              firstSentAt);
       if (!saved.isEmpty()) {
         return HouseholdMapper.toResponse(
             householdRepository.findById(saved.getFirst()).orElseThrow(), HouseholdRole.OWNER);

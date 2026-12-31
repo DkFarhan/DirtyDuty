@@ -3857,7 +3857,7 @@ public class OccurrenceService {
           periodDoer(
               schedule,
               // Planned only in part, its first days say nothing about the rest of it.
-              end.minusDays(1).isAfter(today.plusDays(horizonDays))
+              end.isAfter(today.plusDays(horizonDays))
                   ? List.of()
                   : doers
                       .getOrDefault(schedule.getId(), Collections.emptyNavigableMap())

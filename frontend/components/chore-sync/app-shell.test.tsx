@@ -1222,7 +1222,17 @@ describe("app shell full-page states", () => {
         if (meAttempts === 1) throw new TypeError("offline")
         return jsonResponse(user)
       }
-      if (String(input).endsWith("/api/households")) return jsonResponse([])
+      if (String(input).endsWith("/api/households")) {
+        return jsonResponse([
+          {
+            id: "home-1",
+            name: "Apartment 305",
+            timezone: "America/Sao_Paulo",
+            currentUserRole: "OWNER",
+            createdAt: "2026-09-25T12:00:00Z",
+          },
+        ])
+      }
       return jsonResponse({}, 404)
     })
 
@@ -1231,6 +1241,7 @@ describe("app shell full-page states", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }))
 
     expect(await screen.findByRole("heading", { name: "Help & support" })).toBeTruthy()
+    expect(callsTo("/api/households")).toBe(1)
   })
 
   it("keeps the session message when the server answers but can't confirm the session", async () => {

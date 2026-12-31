@@ -249,10 +249,11 @@ public class BoardPostService {
   @Transactional
   public BoardPostResponse create(
       UUID householdId, BoardPostRequest request, Authentication authentication, Integer again) {
+    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, now());
     Actor actor = writeActor(householdId, authentication);
     OffsetDateTime now = now();
     // Before the checks: a date that was fine then may have passed since.
-    if (again != null && request != null && request.title() != null) {
+    if (firstSentAt != null && request != null && request.title() != null) {
       List<UUID> saved =
           jdbc.queryForList(
               """
@@ -264,7 +265,7 @@ public class BoardPostService {
               householdId,
               actor.userId(),
               request.title().strip(),
-              SentAgain.firstSentAt(again, now));
+              firstSentAt);
       if (!saved.isEmpty()) {
         return get(householdId, saved.getFirst(), authentication);
       }

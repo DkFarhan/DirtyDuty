@@ -18,14 +18,20 @@ test("turning the phone keeps the chore in the middle; Edit chore opens at its t
   await openScreen(page, "my-chores")
   const card = page.getByRole("button", { name: /^I did it: / }).nth(12)
   await card.evaluate((button) => button.scrollIntoView({ block: "center" }))
+  // How far down the screen it stands, as a share of its height.
+  const place = () =>
+    card.evaluate((button) => {
+      const { top, height } = button.getBoundingClientRect()
+      return (top + height / 2) / innerHeight
+    })
+  const before = await place()
   // Longer than the pause after which the place is noted.
   await page.waitForTimeout(400)
-  await page.setViewportSize(SIDEWAYS)
-  await expect(card).toBeInViewport()
-  await page.waitForTimeout(700)
-  await expect(card).toBeInViewport()
-  await page.setViewportSize(UPRIGHT)
-  await expect(card).toBeInViewport()
+  for (const size of [SIDEWAYS, UPRIGHT]) {
+    await page.setViewportSize(size)
+    await page.waitForTimeout(700)
+    expect(Math.abs((await place()) - before)).toBeLessThan(0.15)
+  }
 
   await openScreen(page, "admin")
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
