@@ -108,16 +108,19 @@ record AwayPlan(List<Before> before, List<UUID> usual, Slot slot, UUID credit, b
   }
 
   /**
-   * Whose turn this is, done by {@code people} while they are {@code away}: theirs in the plan with
-   * nobody away, or before their dates were set. Of several, whoever's dates came first. Null when
-   * it is an ordinary turn.
+   * Whose turn this is, done by {@code people} while they are {@code away}: theirs before their
+   * dates were set or, planned only since then, theirs in the plan with nobody away. Of several,
+   * whoever's dates came first. Null when it is an ordinary turn.
    */
   UUID coveredFor(List<UUID> people, Set<UUID> away) {
     List<UUID> theirs = usual == null ? List.of() : usual;
     for (Before entry : before) {
       UUID person = entry.away();
-      boolean had = entry.people() != null && entry.people().contains(person);
-      if ((had || theirs.contains(person)) && away.contains(person) && !people.contains(person)) {
+      boolean theirTurn =
+          entry.people() == null
+              ? theirs.contains(person)
+              : entry.people().contains(person) || person.equals(entry.awayFrom());
+      if (theirTurn && away.contains(person) && !people.contains(person)) {
         return person;
       }
     }

@@ -541,10 +541,19 @@ public class OccurrenceService {
           if (isAwayPaused(occurrenceId) && !pick.get().paused()) {
             resumeAwayPaused(schedule, occurrenceId, date, pick.get());
             noteAssigned(schedule, occurrenceId, date, pick.get().assignees());
-          } else if (back == null) {
-            rememberBefore(schedule, turn, date, null);
+            PlannedTurns.Turn resumed = plannedTurns.one(occurrenceId);
+            if (resumed.dateOverridden()
+                || settled(schedule, resumed, dueAt, false, exitCancelledReturn, true, pick)) {
+              continue;
+            }
+            // The chore was edited while the turn was paused: it takes that over now.
+            occurrenceStatus = "PENDING";
+          } else {
+            if (back == null) {
+              rememberBefore(schedule, turn, date, null);
+            }
+            continue;
           }
-          continue;
         }
         if (!"PENDING".equals(occurrenceStatus)
             && !"SUBMITTED".equals(occurrenceStatus)

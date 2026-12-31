@@ -269,6 +269,59 @@ class BackEarlyIntegrationTest {
     assertSame(daily, before, today.plusDays(4), today.plusDays(28));
   }
 
+  /** Somebody else's away days moved the turns first: only those Ana had by then are covers. */
+  @Test
+  void onlyTurnsTheyHadWhenTheirDatesWereSetAreCovers() {
+    UUID daily = chore("Dishes", "FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, 1, ana, ben, cy);
+    away(ben, today, today.plusDays(4));
+    Map<LocalDate, List<UUID>> before = plan(daily);
+    away(ana, today.plusDays(1), today.plusDays(20));
+    for (int day = 1; day <= 20; day++) {
+      LocalDate date = today.plusDays(day);
+      if (!before.get(date).contains(ana)) {
+        assertThat(awayFrom(occurrenceOn(daily, date))).as("day " + day).isNotEqualTo(ana);
+      }
+    }
+  }
+
+  /** The chore's time was changed while its turns were paused: they come back with the new one. */
+  @Test
+  void pausedTurnsComeBackWithTheTimeTheChoreHasNow() {
+    UUID daily = chore("Dishes", "FREQ=DAILY", AssignmentStrategy.FIXED, 1, ana);
+    away(ana, today.plusDays(1), today.plusDays(10));
+    choreService.updateChore(
+        householdId,
+        daily,
+        new ChoreRequest(
+            "Dishes",
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            new ChoreScheduleRequest(
+                "FREQ=DAILY",
+                null,
+                today,
+                null,
+                EIGHT_PM.minusHours(1),
+                AssignmentStrategy.FIXED,
+                ana,
+                List.of(ana),
+                1)),
+        auth(owner));
+    awayModeService.endNow(householdId, ana, auth(ana));
+    assertThat(
+            jdbc.queryForList(
+                "SELECT DISTINCT (due_at AT TIME ZONE 'UTC')::time::text FROM chore_assignments"
+                    + " WHERE chore_id=? AND planned_for>? AND status='PENDING'",
+                String.class,
+                daily,
+                today))
+        .containsExactly(EIGHT_PM.minusHours(1) + ":00");
+  }
+
   /** Days that ended by themselves, and new ones set before the hourly pass has seen the end. */
   @Test
   void newAwayDaysSetRightAfterTheLastOnesAreRememberedOnTheirOwn() {
@@ -644,6 +697,11 @@ class BackEarlyIntegrationTest {
         UUID.class,
         chore,
         day);
+  }
+
+  private UUID awayFrom(UUID occurrence) {
+    return jdbc.queryForObject(
+        "SELECT away_from_user_id FROM chore_assignments WHERE id=?", UUID.class, occurrence);
   }
 
   private List<UUID> assignees(UUID occurrence) {
