@@ -9,16 +9,26 @@ const word = (page: Page) => page.locator("[data-word]").first()
 /** The food is there: from here on the first word is only a shape under it. */
 const foodStarted = (page: Page) => expect(page.locator("section[data-filled]")).toBeVisible()
 
-/** A swipe that starts in the middle of the first word. */
-async function swipe(page: Page, way: { xDistance?: number; yDistance?: number }) {
+/**
+ * A swipe that starts in the middle of the first word; {@link before} runs before the finger is
+ * lifted. Single touches, because Input.synthesizeScrollGesture scrolls no page in Linux.
+ */
+async function swipe(
+  page: Page,
+  { x = 0, y = 0 }: { x?: number; y?: number },
+  before?: () => Promise<void>,
+) {
   const box = (await word(page).boundingBox())!
   const client = await page.context().newCDPSession(page)
-  await client.send("Input.synthesizeScrollGesture", {
-    x: box.x + box.width / 2,
-    y: box.y + box.height / 2,
-    gestureSourceType: "touch",
-    ...way,
-  })
+  const touch = (type: "touchStart" | "touchMove", part: number) =>
+    client.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: [{ x: box.x + box.width / 2 + x * part, y: box.y + box.height / 2 + y * part }],
+    })
+  await touch("touchStart", 0)
+  for (let step = 1; step <= 10; step++) await touch("touchMove", step / 10)
+  await before?.()
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
 }
 
 test("a visitor finds the about page in the footer and can read all of it", async ({
@@ -62,12 +72,10 @@ test("swiping across the letters wipes them, and up from them scrolls the page",
   await foodStarted(page)
   const sponge = page.locator("section img")
   await expect(sponge).toHaveCSS("opacity", "0")
-  const wiping = swipe(page, { xDistance: -120 })
-  await expect(sponge).toHaveCSS("opacity", "1")
-  await wiping
+  await swipe(page, { x: -120 }, () => expect(sponge).toHaveCSS("opacity", "1"))
   expect(await page.evaluate(() => scrollY)).toBe(0)
 
-  await swipe(page, { yDistance: -300 })
+  await swipe(page, { y: -150 })
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100)
 })
 
