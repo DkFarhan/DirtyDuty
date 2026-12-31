@@ -65,10 +65,8 @@
 .help .wrap,
 .help .top,
 .column {
-  width: min(
-    1180px,
-    100% - max(24px, env(safe-area-inset-left)) - max(24px, env(safe-area-inset-right))
-  );
+  /* Centred, so the wider side counts for both (a camera cut-out on one side only). */
+  width: min(1180px, 100% - 2 * max(24px, env(safe-area-inset-left), env(safe-area-inset-right)));
   margin-inline: auto;
 }
 
