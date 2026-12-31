@@ -42,6 +42,7 @@ export function startLanding(root: HTMLElement) {
 
   const header = byId("hdr")
   const end = byId("end")
+  const footer = end.querySelector("footer")!
   const drawLogo = footerLogo()
   const questions = byId("qs")
   const page = document.documentElement
@@ -121,6 +122,7 @@ export function startLanding(root: HTMLElement) {
 
     drawLogo(calm.matches)
     header.classList.toggle("sc", y > G.U * 0.55)
+    header.classList.toggle("ov", footer.getBoundingClientRect().top < header.offsetHeight)
     frame = requestAnimationFrame(loop)
   }
 
