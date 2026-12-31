@@ -62,6 +62,22 @@ record AwayPlan(List<Before> before, List<UUID> usual, Slot slot, UUID credit, b
     return new AwayPlan(List.copyOf(entries), usual, slot, credit, putBack);
   }
 
+  /** Fills in who had the turn when it is only known that {@code away} was away already. */
+  AwayPlan rememberFirst(UUID away, List<UUID> people, UUID awayFrom) {
+    return new AwayPlan(
+        before.stream()
+            .map(
+                entry ->
+                    entry.away().equals(away) && entry.people() == null
+                        ? new Before(away, List.copyOf(people), awayFrom)
+                        : entry)
+            .toList(),
+        usual,
+        slot,
+        credit,
+        putBack);
+  }
+
   /**
    * As if {@code away}'s dates had never been set: whoever's dates came next then found the turn as
    * it was before them.

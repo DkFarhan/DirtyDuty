@@ -131,9 +131,18 @@ public class OccurrenceService {
   /**
    * A change to someone's away dates, planned with these {@code periods} of the household. {@code
    * back}: some of their days are no longer away days. Otherwise days were added, and each turn
-   * that changes remembers who had it before ({@link AwayPlan}).
+   * that changes remembers who had it before ({@link AwayPlan}). {@code earlier}: their dates until
+   * now, null when they had none.
    */
-  record AwayChange(UUID userId, boolean back, List<AwayPeriods.Period> periods) {}
+  record AwayChange(
+      UUID userId, boolean back, List<AwayPeriods.Period> periods, AwayModeService.Dates earlier) {
+
+    /** Whether days were added and {@code day} wasn't one of theirs until now. */
+    boolean adds(LocalDate day) {
+      return !back
+          && (earlier == null || day.isBefore(earlier.startsOn()) || day.isAfter(earlier.endsOn()));
+    }
+  }
 
   /** Back early: today and the next two days stay as they are, the rest goes back. */
   static final int DAYS_KEPT_ON_RETURN = 3;
@@ -1183,6 +1192,35 @@ public class OccurrenceService {
               AND jsonb_array_length(metadata->'awayPlan'->'before')>0
             """,
         scheduleId);
+  }
+
+  /**
+   * Turns planned while someone was away, but for days they were to be back, are a plan with them
+   * in it. When their away days get longer that is how those turns were before.
+   */
+  private void rememberPlannedForTheirReturn(UUID householdId, AwayChange change) {
+    String theirs = change.userId().toString();
+    jdbc.queryForList(
+            """
+                SELECT id FROM chore_assignments
+                WHERE household_id=? AND status='PENDING'
+                  AND EXISTS(SELECT 1 FROM jsonb_array_elements(metadata->'awayPlan'->'before') e
+                             WHERE e->>'away'=? AND NOT jsonb_exists(e, 'people'))
+                """,
+            UUID.class,
+            householdId,
+            theirs)
+        .forEach(
+            id -> {
+              PlannedTurns.Turn turn = plannedTurns.one(id);
+              if (change.adds(turn.plannedFor()) && !turn.people().isEmpty()) {
+                AwayPlan plan = turn.awayPlan();
+                savePlan(
+                    id,
+                    plan,
+                    plan.rememberFirst(change.userId(), turn.peopleInOrder(), turn.awayFrom()));
+              }
+            });
   }
 
   /** After {@code userId}'s away days are over: no turn needs to remember anything of them. */
@@ -5724,6 +5762,10 @@ public class OccurrenceService {
   private void replanForAwayInRun(
       UUID householdId, LocalDate firstAffectedDay, boolean rotationsAnew) {
     lockHousehold(householdId);
+    AwayChange change = planningRun.get().awayChange;
+    if (change != null && !change.back()) {
+      rememberPlannedForTheirReturn(householdId, change);
+    }
     List<UUID> scheduleIds =
         jdbc.queryForList(
             "SELECT id FROM chore_schedules WHERE household_id=? AND is_active=TRUE "

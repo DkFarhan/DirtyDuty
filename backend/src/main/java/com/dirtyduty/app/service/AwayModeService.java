@@ -421,11 +421,13 @@ public class AwayModeService {
       List<AwayPeriods.Period> shortened =
           firstAdded == null ? periods : withOnly(periods, member, before, after);
       occurrenceService.replanForAway(
-          householdId, null, new OccurrenceService.AwayChange(member, true, shortened));
+          householdId, null, new OccurrenceService.AwayChange(member, true, shortened, before));
     }
     if (firstAdded != null) {
       occurrenceService.replanForAway(
-          householdId, firstAdded, new OccurrenceService.AwayChange(member, false, periods));
+          householdId,
+          firstAdded,
+          new OccurrenceService.AwayChange(member, false, periods, before));
     }
     if (after == null) {
       occurrenceService.forgetAwayDays(householdId, member);

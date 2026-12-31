@@ -254,6 +254,21 @@ class BackEarlyIntegrationTest {
     assertSame(daily, before, today.plusDays(5), today.plusDays(30));
   }
 
+  /** A chore made while someone is away, for days they were to be back: those turns are a plan. */
+  @Test
+  void aChoreMadeWhileSomeoneIsAwayGoesBackToItsPlanAfterTheirDaysWereExtended() {
+    UUID dee = createUser("Dee");
+    addMember(dee, "MEMBER");
+    away(dee, today, today.plusDays(2));
+    UUID daily =
+        chore("Dishes", "FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, 1, ana, ben, dee, cy);
+    Map<LocalDate, List<UUID>> before = plan(daily);
+    at(1);
+    change(dee, today, today.plusDays(9));
+    awayModeService.endNow(householdId, dee, auth(dee));
+    assertSame(daily, before, today.plusDays(4), today.plusDays(28));
+  }
+
   /** Days that ended by themselves, and new ones set before the hourly pass has seen the end. */
   @Test
   void newAwayDaysSetRightAfterTheLastOnesAreRememberedOnTheirOwn() {
