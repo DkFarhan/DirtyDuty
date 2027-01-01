@@ -866,7 +866,8 @@
   color: var(--state-title);
   font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
   /* One line on a 320 px phone too: the text below stands at a fixed place. */
-  font-size: min(20px, 5.2vw);
+  font-size: clamp(15px, calc(15px + (100vw - 320px) * 0.08), 20px);
+  white-space: nowrap;
   font-weight: 400;
   line-height: 26px;
   text-align: center;
