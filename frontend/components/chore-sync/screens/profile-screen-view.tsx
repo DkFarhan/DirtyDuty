@@ -332,7 +332,7 @@ export function ProfileScreenView({
         </div>
 
         <footer className={styles.footer}>
-          <p>© 2026 DirtyDuty</p>
+          <p>© DirtyDuty</p>
         </footer>
       </main>
       {!onBack && <BottomNav active="profile" navigate={onPrimaryNavigate} theme={theme} />}

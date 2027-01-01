@@ -463,7 +463,7 @@
     --f: min(24vw, 36svh);
   }
   .page .first > .wrap {
-    gap: 12px;
+    gap: 9px;
     padding: 86px 0 56px;
   }
   .page .first .name {
@@ -473,12 +473,13 @@
   .page h1 {
     font-size: 40px;
   }
+  /* Clear of the headline's j, with the button still in view. */
   .page .first .lead {
-    margin-top: 0;
+    margin-top: 6px;
     font-size: 15px;
   }
   .page .intro > div {
-    margin-top: 10px;
+    margin-top: 7px;
   }
   .page .intro a,
   .page .who > div + div a {
