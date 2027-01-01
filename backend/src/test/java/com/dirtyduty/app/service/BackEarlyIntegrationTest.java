@@ -49,6 +49,7 @@ class BackEarlyIntegrationTest {
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private ChoreService choreService;
+  @Autowired private EffortLedger effortLedger;
   @Autowired private OccurrenceService occurrenceService;
   @Autowired private AwayModeService awayModeService;
   @Autowired private HouseholdSettingsService settingsService;
@@ -303,6 +304,90 @@ class BackEarlyIntegrationTest {
       assertThat(assignees(occurrenceOn(balanced, date))).as("day " + day).containsExactly(ben);
       assertThat(awayFrom(occurrenceOn(balanced, date))).as("day " + day).isNull();
     }
+  }
+
+  /** What Balanced counts as if nobody were away, for a fixed chore's turn moved by hand. */
+  @Test
+  void aMovedFixedTurnCountsForThePeopleSavedOnItAndForThoseMissingBecauseTheyAreAway() {
+    UUID bins = chore("Bins", weekly(), AssignmentStrategy.FIXED, 1, ana);
+    UUID windows = chore("Windows", weekly(), AssignmentStrategy.FIXED, 2, ben, cy);
+    UUID mop = chore("Mop", weekly(), AssignmentStrategy.FIXED, 1, owner);
+    away(cy, today, today.plusDays(10));
+    move(occurrenceOn(bins, today), today.plusDays(2), ana);
+    move(occurrenceOn(windows, today), today.plusDays(2), ben);
+    assertThat(assignees(occurrenceOn(windows, today))).containsExactly(ben);
+
+    // The day after, Bins goes to Oli: the moved turn stays with Ana.
+    at(1);
+    fixTo(bins, "Bins", owner);
+    assertThat(assignees(occurrenceOn(bins, today))).containsExactly(ana);
+    away(ana, today.plusDays(1), today.plusDays(10));
+
+    assertThat(effortBy(today.plusDays(2), ana)).isEqualTo(1);
+    assertThat(effortBy(today.plusDays(2), owner)).isZero();
+    // Cy is only missing because of the away days.
+    assertThat(effortBy(today.plusDays(2), ben)).isEqualTo(1);
+    assertThat(effortBy(today.plusDays(2), cy)).isEqualTo(1);
+    // On its own day, a turn follows the chore.
+    assertThat(assignees(occurrenceOn(mop, today.plusDays(7)))).containsExactly(owner);
+    assertThat(effortBy(today.plusDays(7), owner)).isEqualTo(2);
+    assertThat(effortBy(today.plusDays(7), ana)).isEqualTo(1);
+  }
+
+  @Test
+  void whoseAFixedTurnIsWithNobodyAway() {
+    List<UUID> both = List.of(ana, ben);
+    assertThat(EffortLedger.fixedWithNobodyAway(List.of(), both, true, p -> true)).isEqualTo(both);
+    assertThat(EffortLedger.fixedWithNobodyAway(List.of(cy), both, false, p -> false))
+        .isEqualTo(both);
+    assertThat(EffortLedger.fixedWithNobodyAway(List.of(cy), both, true, p -> true))
+        .containsExactly(cy);
+    assertThat(EffortLedger.fixedWithNobodyAway(List.of(ana), both, true, ben::equals))
+        .isEqualTo(both);
+    assertThat(EffortLedger.fixedWithNobodyAway(List.of(ana), both, true, p -> false))
+        .containsExactly(ana);
+  }
+
+  /** Once a week, on today's day of the week. */
+  private String weekly() {
+    return "FREQ=WEEKLY;BYDAY=" + today.getDayOfWeek().name().substring(0, 2);
+  }
+
+  private void move(UUID occurrence, LocalDate day, UUID by) {
+    occurrenceService.move(householdId, occurrence, day, EIGHT_PM, auth(by));
+  }
+
+  private void fixTo(UUID chore, String title, UUID person) {
+    choreService.updateChore(
+        householdId,
+        chore,
+        new ChoreRequest(
+            title,
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            new ChoreScheduleRequest(
+                weekly(),
+                null,
+                today,
+                null,
+                EIGHT_PM,
+                AssignmentStrategy.FIXED,
+                person,
+                List.of(person),
+                1)),
+        auth(owner));
+  }
+
+  private long effortBy(LocalDate day, UUID person) {
+    OffsetDateTime tomorrow = now.plusDays(1);
+    return effortLedger
+        .workloads(householdId, ZoneOffset.UTC, today.plusDays(1), tomorrow, true)
+        .workload(person, day, null)
+        .effort();
   }
 
   /** Somebody else's away days moved the turns first: only those Ana had by then are covers. */

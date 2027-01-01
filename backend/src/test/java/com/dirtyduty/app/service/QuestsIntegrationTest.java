@@ -13,6 +13,7 @@ import com.dirtyduty.app.notification.WebPushClient;
 import com.dirtyduty.app.progress.BadgeService;
 import com.dirtyduty.app.progress.MonthSnapshotReader;
 import com.dirtyduty.app.progress.ProgressMomentsService;
+import com.dirtyduty.app.progress.ProgressScoringService;
 import com.dirtyduty.app.progress.ProgressService;
 import com.dirtyduty.app.progress.ProgressStoriesService;
 import com.dirtyduty.app.progress.QuestService;
@@ -29,6 +30,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +46,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Weekly quests end to end. The clock is pinned to Wednesday Nov 25 2026 15:00 UTC: the open week
@@ -71,6 +77,8 @@ class QuestsIntegrationTest {
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private QuestService questService;
+  @Autowired private ProgressScoringService scoringService;
+  @Autowired private PlatformTransactionManager transactionManager;
   @Autowired private OccurrenceService occurrenceService;
   @Autowired private ThanksService thanksService;
   @Autowired private ProgressService progressService;
@@ -500,6 +508,88 @@ class QuestsIntegrationTest {
                 householdId,
                 alex))
         .isEqualTo("2 Do 2 dish chores ACTIVE");
+  }
+
+  /** Scored while the quests are being made: they wait for its points and then ask for more. */
+  @Test
+  void aQuestIsNeverStoredAlreadyReachedByAChoreScoredAtThatMoment() throws Exception {
+    finishWhileQuestsAreMade(
+        dish -> {
+          done(dish, alex, NOW.minusSeconds(60).atOffset(ZoneOffset.UTC));
+          scoringService.scoreCompletion(completionOf(dish));
+        });
+  }
+
+  /** Finished while the quests are being made, its points still to come. */
+  @Test
+  void aQuestIsNeverStoredAlreadyReachedByAChoreFinishedAtThatMoment() throws Exception {
+    finishWhileQuestsAreMade(
+        dish -> {
+          jdbc.queryForList("SELECT id FROM households WHERE id=? FOR UPDATE", householdId);
+          done(dish, alex, NOW.minusSeconds(60).atOffset(ZoneOffset.UTC));
+        });
+  }
+
+  /** Finishes two dish chores in a transaction that ends once quest making waits for it. */
+  private void finishWhileQuestsAreMade(Consumer<UUID> finish) throws Exception {
+    OffsetDateTime tonight = NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC);
+    List<UUID> dishes =
+        List.of(
+            occurrence("Wash the dishes", tonight, alex),
+            occurrence("Wash the dishes", tonight, alex));
+    for (String title : List.of("Clean the bathroom", "Vacuum the floor", "Water plants")) {
+      occurrence(title, tonight, alex);
+    }
+    completion("Wash the dishes", bea, NOW.minusSeconds(86400L * 100));
+
+    var executor = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> making =
+          new TransactionTemplate(transactionManager)
+              .execute(
+                  status -> {
+                    dishes.forEach(finish);
+                    Future<?> generation =
+                        executor.submit(() -> questService.ensureQuietly(householdId, alex));
+                    // Until it has read everything and wants to store them (or has stored them).
+                    for (int i = 0; i < 400; i++) {
+                      if (generation.isDone() || someoneWaitsForALock()) break;
+                      LockSupport.parkNanos(50_000_000);
+                    }
+                    return generation;
+                  });
+      making.get(20, TimeUnit.SECONDS);
+    } finally {
+      executor.shutdownNow();
+    }
+
+    // Whatever was reached when it was stored would be done as soon as the points are there.
+    dishes.forEach(dish -> scoringService.scoreCompletion(completionOf(dish)));
+    questService.settleQuietly(householdId, alex);
+    assertThat(
+            jdbc.queryForList(
+                "SELECT status FROM quests WHERE household_id=? AND user_id=?",
+                String.class,
+                householdId,
+                alex))
+        .isNotEmpty()
+        .containsOnly("ACTIVE");
+  }
+
+  private UUID completionOf(UUID occurrence) {
+    return jdbc.queryForObject(
+        "SELECT id FROM chore_completions WHERE assignment_id=?", UUID.class, occurrence);
+  }
+
+  private boolean someoneWaitsForALock() {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            """
+                SELECT EXISTS (SELECT 1 FROM pg_locks l WHERE NOT l.granted
+                    AND l.pid IN (SELECT pid FROM pg_stat_activity
+                                  WHERE datname=current_database()))
+                """,
+            Boolean.class));
   }
 
   @Test

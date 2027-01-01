@@ -114,9 +114,11 @@ public class ProgressScoringService {
             ? null
             : completion.dueAt().withOffsetSameInstant(ZoneOffset.UTC).toString();
     // A closed week's row is locked before any event goes in: every scorer takes household (FOR
-    // KEY SHARE), then this row, then the ledger, so a batch scoring several completions into
+    // KEY SHARE), then this row, then the quest locks, then the ledger, so a batch scoring several
+    // completions into
     // one closed week can't deadlock with a single scoring of another.
     boolean closedWeek = lockClosedWeek(completion.householdId(), weekStart);
+    lockOutQuestGeneration(completion, weekStart);
     int inserted = 0;
     for (Credit credit : completion.credits()) {
       boolean onTime = CreditRules.onTime(credit.wasAssigned(), completion.completedAt(), lateFrom);
@@ -252,6 +254,29 @@ public class ProgressScoringService {
           row.id(),
           Math.toIntExact(row.points()),
           rank);
+    }
+  }
+
+  /**
+   * The lock a member's quests for a week are made under (a transaction advisory lock). Generation
+   * takes it alone, scoring shares it: points never appear between the moment generation last reads
+   * them and the moment it stores a quest, so no quest is stored already reached, and scorings
+   * never wait for each other. Thanks are sent under the sender's shared lock for the same reason.
+   */
+  static String questLock(UUID householdId, UUID userId, LocalDate week) {
+    return "quests:" + householdId + ":" + userId + ":" + week;
+  }
+
+  /**
+   * In the order of the credits (by person), so two scorings take them in the same order. A batch
+   * that scores several completions keeps them until it commits; generation only waits for it.
+   */
+  private void lockOutQuestGeneration(Completion completion, LocalDate week) {
+    for (Credit credit : completion.credits()) {
+      jdbc.query(
+          "SELECT pg_advisory_xact_lock_shared(hashtextextended(?, 0))",
+          rs -> {},
+          questLock(completion.householdId(), credit.userId(), week));
     }
   }
 

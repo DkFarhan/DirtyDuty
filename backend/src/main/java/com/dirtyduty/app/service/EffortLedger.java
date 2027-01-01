@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -125,10 +126,7 @@ public class EffortLedger {
         today);
     Snapshot presence = presence(householdId);
     if (nobodyAway) {
-      List<AwayPeriods.Period> notOver =
-          presence.periods().stream()
-              .filter(period -> !period.levelled() && !period.endsOn().isBefore(today))
-              .toList();
+      List<AwayPeriods.Period> notOver = notOver(presence.periods(), today);
       giveToUsualPeople(householdId, windowStart, today, notOver, pending, completed);
       presence =
           new Snapshot(
@@ -140,8 +138,8 @@ public class EffortLedger {
 
   /**
    * The turns away days touched, for whoever would have them with nobody away: the covered ones,
-   * the ones paused because everyone is away, and those of a fixed chore, whose people are always
-   * the same. One that was paused on a day gone by would have been done.
+   * the ones paused because everyone is away, and those of a fixed chore ({@link
+   * #fixedWithNobodyAway}). One that was paused on a day gone by would have been done.
    */
   private void giveToUsualPeople(
       UUID householdId,
@@ -152,7 +150,8 @@ public class EffortLedger {
       Map<UUID, Integer> completed) {
     jdbc.query(
         """
-            SELECT a.id, a.scheduled_for, a.difficulty_snapshot, a.metadata->>'awayPlan' away_plan,
+            SELECT a.id, a.scheduled_for, a.planned_for, a.date_overridden, a.difficulty_snapshot,
+                   a.metadata->>'awayPlan' away_plan,
                    ARRAY(SELECT aa.user_id FROM chore_assignment_assignees aa
                          WHERE aa.assignment_id=a.id ORDER BY aa.user_id) users,
                    CASE WHEN s.assignment_strategy='FIXED' AND NOT a.assignees_overridden THEN
@@ -175,15 +174,23 @@ public class EffortLedger {
         rs -> {
           LocalDate day = rs.getObject("scheduled_for", LocalDate.class);
           int effort = rs.getInt("difficulty_snapshot");
-          List<UUID> people =
-              AwayPlan.parse(rs.getString("away_plan"))
-                  .peopleWithNobodyAway(uuids(rs.getArray("users")));
+          List<UUID> saved = uuids(rs.getArray("users"));
+          List<UUID> people = AwayPlan.parse(rs.getString("away_plan")).peopleWithNobodyAway(saved);
           if (rs.getArray("fixed_people") != null) {
-            people = uuids(rs.getArray("fixed_people"));
+            List<UUID> chosen = uuids(rs.getArray("fixed_people"));
             UUID only = rs.getObject("fixed_assignee_user_id", UUID.class);
-            if (people.isEmpty() && only != null) {
-              people = List.of(only);
+            if (chosen.isEmpty() && only != null) {
+              chosen = List.of(only);
             }
+            LocalDate planned = rs.getObject("planned_for", LocalDate.class);
+            people =
+                fixedWithNobodyAway(
+                    saved,
+                    chosen,
+                    rs.getBoolean("date_overridden"),
+                    person ->
+                        notOver.stream()
+                            .anyMatch(p -> p.userId().equals(person) && p.covers(planned)));
           }
           if (!day.isBefore(today)) {
             pending.put(rs.getObject("id", UUID.class), new PendingWork(day, effort, people));
@@ -198,6 +205,31 @@ public class EffortLedger {
         householdId,
         today,
         from);
+  }
+
+  /** The away days that "nobody away" leaves out: those still to come or running. */
+  static List<AwayPeriods.Period> notOver(List<AwayPeriods.Period> periods, LocalDate today) {
+    return periods.stream()
+        .filter(period -> !period.levelled() && !period.endsOn().isBefore(today))
+        .toList();
+  }
+
+  /**
+   * Whose turn of a fixed chore this is with nobody away. {@code chosen} are the people the chore
+   * has now, {@code awayThen} whether someone is away on the day it was planned for. A turn on its
+   * own day follows the chore, and so does one without people (paused). One moved by hand stays
+   * with the people {@code saved} on it, also after the chore went to somebody else, and with those
+   * of the group who are only missing because they are away.
+   */
+  static List<UUID> fixedWithNobodyAway(
+      List<UUID> saved, List<UUID> chosen, boolean moved, Predicate<UUID> awayThen) {
+    if (!moved || saved.isEmpty()) {
+      return chosen;
+    }
+    if (!chosen.containsAll(saved)) {
+      return saved;
+    }
+    return chosen.stream().filter(p -> saved.contains(p) || awayThen.test(p)).toList();
   }
 
   /** Moves what was done of the turns away days touched to whoever would have had them. */
