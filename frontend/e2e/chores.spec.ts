@@ -1,6 +1,7 @@
 import { expect, test } from "./support/fixtures"
-import { createChore, createHousehold, join, signUp } from "./support/api"
+import { createChore, createHousehold, join, signUp, today } from "./support/api"
 import { expectAccessible, openScreen } from "./support/app"
+import { zoneOffset } from "./support/time-zone"
 
 test("quick-create a chore", async ({ signIn }, testInfo) => {
   const owner = await signUp("Olivia Hart")
@@ -51,6 +52,49 @@ test("mark a chore done, then Undo", async ({ signIn }, testInfo) => {
   await page.reload()
   await expect(done.first()).toBeVisible()
   await expect(done).toHaveCount(before)
+})
+
+test("My Chores: a chore that turns overdue moves up by itself, and Undo puts it back there", async ({
+  signIn,
+}) => {
+  const owner = await signUp("Olivia Hart")
+  const house = await createHousehold(owner)
+  await createChore(owner, house, "Take out the trash", owner, "20:00")
+  await createChore(owner, house, "Wash the dishes", owner, "21:00")
+  const page = await signIn(owner)
+  // 20:30 on the household's day, whatever the time really is.
+  const later = Date.parse(`${today()}T20:30:00Z`) - zoneOffset()
+  await page.clock.install({ time: later })
+  await openScreen(page, "my-chores")
+
+  const section = (name: string | RegExp) =>
+    page.locator("section").filter({ has: page.getByRole("heading", { name }) })
+  const attention = section(/NEEDS ATTENTION/)
+  const titles = (area: typeof attention) => area.getByRole("heading", { level: 3 })
+  await expect(titles(attention)).toHaveText(["Take out the trash"])
+  await expect(attention).toContainText("1 OVERDUE")
+  const next = section("Up next")
+  await expect(titles(next).filter({ hasText: "Wash the dishes" }).first()).toBeVisible()
+  const upcoming = await titles(next).count()
+  await expect(next).toContainText(`${upcoming} MORE ON YOUR LIST`)
+
+  await page.clock.fastForward("35:00")
+  await expect(titles(attention)).toHaveText(["Take out the trash", "Wash the dishes"])
+  await expect(attention).toContainText("2 OVERDUE")
+  await expect(titles(next)).toHaveCount(upcoming - 1)
+
+  await attention.getByRole("button", { name: "I did it: Take out the trash" }).click()
+  await expect(titles(attention)).toHaveText(["Wash the dishes"])
+  await expect(attention).toContainText("1 OVERDUE")
+  await page.getByRole("button", { name: /^Undo/ }).first().click()
+  await expect(titles(attention)).toHaveText(["Take out the trash", "Wash the dishes"])
+  await expect(attention).toContainText("2 OVERDUE")
+
+  // Home shows the same two as overdue.
+  await openScreen(page, "dashboard")
+  const yours = section("Yours today")
+  await expect(yours.getByText(/overdue/i).first()).toBeVisible()
+  await expect(yours.getByRole("button", { name: /^I did it:/ })).toHaveCount(2)
 })
 
 test("Back closes a sheet before it leaves the screen", async ({ signIn }, testInfo) => {

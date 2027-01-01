@@ -215,7 +215,7 @@ export function createMyChoresScenario(scenario: MyChoresPreviewScenario): MyCho
     case "empty-upcoming":
       return {
         ...myChoresPreviewFixture,
-        attentionChore: null,
+        attentionChores: [],
         upcomingChores: [],
         householdJobs: [],
       }

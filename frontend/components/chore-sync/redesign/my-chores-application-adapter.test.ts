@@ -59,13 +59,13 @@ describe("My Chores application adapter", () => {
       overdue: true,
       flag: { at: "2026-12-04T18:30:00Z", byUserId: SAM.userId, byDisplayName: SAM.displayName },
     })
-    expect(viewModel([job]).householdJobs?.[0]).toMatchObject({ tone: "overdue" })
+    expect(viewModel([job]).attentionChores[0]).toMatchObject({ tone: "overdue", surface: "job" })
   })
 
   it("counts a chore as overdue once its deadline has passed, before the server says so", () => {
     const model = viewModel([assignment("late", { dueAt: new Date(NOW - 1).toISOString() })])
-    expect(model.attentionChore).toMatchObject({ id: "late", tone: "overdue" })
-    expect(model.attentionCount).toBe(1)
+    expect(model.attentionChores).toMatchObject([{ id: "late", tone: "overdue" }])
+    expect(model.upcomingChores).toEqual([])
   })
 
   it("draws every Upcoming item as the Home chore card: due now, later days and cancelled", () => {
@@ -92,7 +92,7 @@ describe("My Chores application adapter", () => {
     })
     const model = viewModel([overdue, today, later, cancelled])
 
-    expect(model.attentionChore).toMatchObject({
+    expect(model.attentionChores[0]).toMatchObject({
       id: "overdue",
       tone: "overdue",
       detail: "Kitchen · About 60 min · with Sam",
@@ -155,12 +155,20 @@ describe("My Chores application adapter", () => {
     for (const chore of model.completedChores) expect(chore.sub).not.toMatch(/Alex/)
   })
 
-  it("counts every overdue chore in the Needs attention badge", () => {
-    const late = (id: string) =>
-      assignment(id, { scheduledFor: "2026-12-02", dueAt: "2026-12-03T04:00:00Z", overdue: true })
-    const model = viewModel([late("first"), late("second"), assignment("today")])
-    expect(model.attentionChore?.id).toBe("first")
-    expect(model.attentionCount).toBe(2)
+  it("puts every overdue chore under Needs attention, oldest first, and only the rest below", () => {
+    const late = (id: string, dueAt: string, overrides: Partial<AssignmentDTO> = {}) =>
+      assignment(id, { scheduledFor: dueAt.slice(0, 10), dueAt, overdue: true, ...overrides })
+    const lists = [
+      assignment("today"),
+      late("newest", "2026-12-04T15:00:00Z"),
+      late("oldest", "2026-12-01T23:00:00Z"),
+      late("job", "2026-12-02T23:00:00Z", { kind: "AS_NEEDED", turn: ME }),
+      late("sams-job", "2026-12-02T23:00:00Z", { kind: "AS_NEEDED", assignees: [SAM], turn: SAM }),
+    ]
+    const model = viewModel(lists)
+    expect(model.attentionChores.map(({ id }) => id)).toEqual(["oldest", "job", "newest"])
+    expect(model.upcomingChores.map(({ id }) => id)).toEqual(["today"])
+    expect(model.householdJobs).toEqual([])
   })
 
   it("labels Yesterday by the household calendar day near midnight across DST", () => {
@@ -211,7 +219,7 @@ describe("My Chores: a job whose deadline came from Needs doing (F53)", () => {
       statusText: "Needs doing by 1:30 AM tomorrow",
       detail: "You asked 30 min ago",
     })
-    expect(viewModel([job(false)]).householdJobs?.[0].tone).toBe("overdue")
+    expect(viewModel([job(false)]).attentionChores[0].tone).toBe("overdue")
   })
 
   it("says Needs doing on a job a housemate asked for, still in the asked amber", () => {

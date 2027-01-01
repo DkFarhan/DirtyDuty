@@ -30,3 +30,9 @@ export function dayIn(timeZone: string, now = new Date()): string {
 export function runTimeZone(): string {
   return (process.env.E2E_TIME_ZONE ??= steadyTimeZone(new Date()))
 }
+
+/** How far this run's zone is ahead of UTC, in ms (Etc zones have whole hours and no summer time). */
+export function zoneOffset(): number {
+  const sign = /^Etc\/GMT([+-]\d+)$/.exec(runTimeZone())
+  return sign ? -Number(sign[1]) * 3_600_000 : 0
+}

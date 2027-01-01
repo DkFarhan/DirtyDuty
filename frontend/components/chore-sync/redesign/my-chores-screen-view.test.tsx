@@ -67,6 +67,26 @@ describe("MyChoresScreenView", () => {
     expect(screen.queryByRole("button", { name: /^Complete/ })).toBeNull()
   })
 
+  it("says as many overdue as there are cards, and leaves Up next out when nothing else is left", () => {
+    const [late] = myChoresPreviewFixture.attentionChores
+    const attentionChores = Array.from({ length: 10 }, (_, index) => ({
+      ...late,
+      id: `late-${index}`,
+    }))
+    renderScreen({
+      viewModel: {
+        ...myChoresPreviewFixture,
+        attentionChores,
+        upcomingChores: [],
+        householdJobs: [],
+      },
+    })
+    const section = screen.getByRole("region", { name: /10\s+\/\s+NEEDS ATTENTION/ })
+    expect(within(section).getByText("10 OVERDUE")).toBeTruthy()
+    expect(within(section).getAllByRole("button", { name: /I did it/ })).toHaveLength(10)
+    expect(screen.queryByRole("heading", { name: "Up next" })).toBeNull()
+  })
+
   it("renders exact theme classes without reading app theme state", () => {
     const { container, rerender } = renderScreen({ theme: "light" })
 
@@ -171,7 +191,7 @@ describe("MyChoresScreenView", () => {
     const { container } = renderScreen({
       viewModel: {
         ...myChoresPreviewFixture,
-        attentionChore: null,
+        attentionChores: [],
         householdJobs: [],
         upcomingChores: [
           {
@@ -227,7 +247,7 @@ describe("MyChoresScreenView", () => {
     const { rerender } = renderScreen({
       viewModel: {
         ...myChoresPreviewFixture,
-        attentionChore: null,
+        attentionChores: [],
         upcomingChores: [],
         householdJobs: [],
       },

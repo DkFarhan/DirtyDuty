@@ -52,13 +52,14 @@ export interface MyChoresViewModel {
   errorMessage?: string
   refreshError?: string
   actionError?: string
-  attentionCount?: number
-  attentionChore: MyChoreCardViewModel | null
+  /** Every overdue chore, the oldest first. */
+  attentionChores: MyChoreCardViewModel[]
+  /** What isn't overdue. */
   upcomingChores: MyChoreCardViewModel[]
+  completedHeading: string
   completedChores: MyChoreCompletedViewModel[]
   /** The same rows by day, newest first. */
   completedGroups?: MyChoresCompletedGroup[]
-  completedHeading: string
   completingIds: string[]
   /**
    * The header's Done counter: the viewer's done chores in the open Progress week (Home and
@@ -226,8 +227,8 @@ export function MyChoresScreenView({
     </div>
   ) : null
   const jobs = viewModel.householdJobs ?? []
-  const upcomingCount =
-    viewModel.upcomingChores.length + (viewModel.attentionChore ? 1 : 0) + jobs.length
+  const attention = viewModel.attentionChores
+  const upcomingCount = viewModel.upcomingChores.length + attention.length + jobs.length
   const handlers: YoursTodayHandlers = {
     onComplete: (id, surface) => onCompleteChore(id, surface),
     onOpenActions: onOpenChoreActions && ((id, surface) => onOpenChoreActions(id, surface)),
@@ -237,12 +238,9 @@ export function MyChoresScreenView({
   const completedGroups = viewModel.completedGroups ?? [
     { key: "all", label: "", chores: viewModel.completedChores },
   ]
-  const attentionCount = viewModel.attentionCount ?? Number(viewModel.attentionChore !== null)
-  const overdueCount =
-    viewModel.attentionCount ?? Number(viewModel.attentionChore?.tone === "overdue")
   const completedCount = viewModel.completedChores.length
   const hasLoaded = viewModel.status === "loaded"
-  const scheduledCount = viewModel.upcomingChores.length + (viewModel.attentionChore ? 1 : 0)
+  const scheduledCount = viewModel.upcomingChores.length + attention.length
 
   return (
     <div
@@ -375,48 +373,53 @@ export function MyChoresScreenView({
                       (basics ?? <EmptyState tab="upcoming" />)
                     ) : scheduledCount === 0 ? null : (
                       <>
-                        {viewModel.attentionChore && (
+                        {attention.length > 0 && (
                           <section
                             aria-labelledby="needs-attention-title"
                             className={styles.attentionSection}
                           >
                             <div className={styles.attentionHeading}>
                               <h2 id="needs-attention-title">
-                                {String(attentionCount).padStart(2, "0")}&nbsp; / &nbsp;NEEDS
+                                {String(attention.length).padStart(2, "0")}&nbsp; / &nbsp;NEEDS
                                 ATTENTION
                               </h2>
-                              <span>{overdueCount} OVERDUE</span>
+                              <span>{attention.length} OVERDUE</span>
                             </div>
                             <div className={styles.cards}>
-                              <ChoreCard
-                                anchored
-                                entry={viewModel.attentionChore}
-                                handlers={handlers}
-                                theme={theme}
-                              />
+                              {attention.map((chore) => (
+                                <ChoreCard
+                                  anchored
+                                  entry={chore}
+                                  handlers={handlers}
+                                  key={chore.id}
+                                  theme={theme}
+                                />
+                              ))}
                             </div>
                           </section>
                         )}
-                        <section aria-labelledby="up-next-title" className={styles.upNextSection}>
-                          <div className={styles.upNextHeading}>
-                            <h2 id="up-next-title">Up next</h2>
-                            <span>{viewModel.upcomingChores.length} MORE ON YOUR LIST</span>
-                          </div>
-                          <div className={`${styles.upcomingList} ${styles.cards}`}>
-                            {viewModel.upcomingChores.map((chore) => (
-                              <ChoreCard
-                                anchored
-                                entry={chore}
-                                handlers={handlers}
-                                key={chore.id}
-                                theme={theme}
-                              />
-                            ))}
-                          </div>
-                          <p className={styles.upcomingFootnote}>
-                            That&apos;s everything currently on your list.
-                          </p>
-                        </section>
+                        {viewModel.upcomingChores.length > 0 && (
+                          <section aria-labelledby="up-next-title" className={styles.upNextSection}>
+                            <div className={styles.upNextHeading}>
+                              <h2 id="up-next-title">Up next</h2>
+                              <span>{viewModel.upcomingChores.length} MORE ON YOUR LIST</span>
+                            </div>
+                            <div className={`${styles.upcomingList} ${styles.cards}`}>
+                              {viewModel.upcomingChores.map((chore) => (
+                                <ChoreCard
+                                  anchored
+                                  entry={chore}
+                                  handlers={handlers}
+                                  key={chore.id}
+                                  theme={theme}
+                                />
+                              ))}
+                            </div>
+                          </section>
+                        )}
+                        <p className={styles.upcomingFootnote}>
+                          That&apos;s everything currently on your list.
+                        </p>
                       </>
                     )}
                   </>
