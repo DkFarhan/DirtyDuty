@@ -42,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -1554,12 +1555,12 @@ public class BoardPostService {
               ? List.of()
               : request.recipientUserIds().stream()
                   .distinct()
-                  .filter(userId -> !userId.equals(authorId))
+                  .filter(userId -> !Objects.equals(userId, authorId))
                   .toList();
       if (picked.isEmpty()) {
         throw new InvalidHouseholdException("Pick at least one person to notify.");
       }
-      if (!actor.members().keySet().containsAll(picked)) {
+      if (picked.contains(null) || !actor.members().keySet().containsAll(picked)) {
         throw new InvalidHouseholdException(
             "Everyone you pick must be a current household member.");
       }

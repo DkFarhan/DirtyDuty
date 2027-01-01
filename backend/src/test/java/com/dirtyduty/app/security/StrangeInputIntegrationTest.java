@@ -143,9 +143,31 @@ class StrangeInputIntegrationTest {
   }
 
   @Test
-  void anEmptyPlaceInABatchIsRefused() throws Exception {
+  void anEmptyPlaceInAListIsRefused() throws Exception {
     assertThat(send("POST", home + "/chores/batch", "{\"chores\":[null]}").getStatus())
         .isEqualTo(400);
+    assertThat(
+            send(
+                    "POST",
+                    home + "/board/posts",
+                    "{\"type\":\"PROBLEM\",\"title\":\"Leak\",\"notifyMode\":\"PICKED\","
+                        + "\"recipientUserIds\":[null]}")
+                .getStatus())
+        .isEqualTo(400);
+  }
+
+  @Test
+  void aRefusalKeepsItsStatusWhateverFormatIsAskedFor() throws Exception {
+    assertThat(
+            mockMvc
+                .perform(
+                    get("/api/households/" + UUID.randomUUID() + "/dashboard")
+                        .header("Accept", "text/csv")
+                        .cookie(session))
+                .andReturn()
+                .getResponse()
+                .getStatus())
+        .isIn(403, 404);
   }
 
   @Test
