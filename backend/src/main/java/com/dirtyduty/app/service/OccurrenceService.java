@@ -507,8 +507,7 @@ public class OccurrenceService {
         }
       } else {
         // When somebody's own chore is given to another person, a turn moved by hand goes by the
-        // day
-        // it is on now: whether they are away on its old one doesn't matter.
+        // day it is on now: whether they are away on its old one doesn't matter.
         LocalDate pickDay =
             userInitiatedEdit
                     && turn.pending()
