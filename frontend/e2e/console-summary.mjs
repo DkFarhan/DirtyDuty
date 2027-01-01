@@ -29,11 +29,18 @@ const missingPage = (e) =>
   e.kind === "error" &&
   /status of 404/.test(e.text) &&
   /\/no-such-page$/.test(e.url)
-// These two cut the connection themselves.
+// These cut the connection themselves.
 const lostConnection = (e) =>
-  /^(a chore whose answer got lost|offline: a chore can't be marked done)\b/.test(e.test) &&
-  e.kind === "error" &&
-  /net::ERR_(CONNECTION_RESET|INTERNET_DISCONNECTED)/.test(e.text)
+  (/^(a chore whose answer got lost|offline: a chore can't be marked done|Home can't load: one message|back online: every screen|a form that could not save)\b/.test(
+    e.test,
+  ) &&
+    e.kind === "error" &&
+    /net::ERR_(CONNECTION_RESET|INTERNET_DISCONNECTED)/.test(e.text)) ||
+  // This one only stops what My Chores loads, to see its message.
+  (/^a 320 px phone\b/.test(e.test) &&
+    e.kind === "error" &&
+    /net::ERR_FAILED/.test(e.text) &&
+    /\/my-chores(\?|$)/.test(e.url))
 const expected = entries.filter(signedOutCheck)
 const lost = entries.filter(lostConnection)
 const refusals = entries.filter(ageRefusal)

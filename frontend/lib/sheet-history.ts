@@ -399,6 +399,50 @@ export function writeScreenEntry(
   return { pending: () => op.status === "queued", owner: key }
 }
 
+/** The sheet marker of a saved form's entry: no sheet has this id, so the entry is a retired one. */
+const SAVED_FORM = "saved-form"
+
+/**
+ * Takes the shown screen's entry out of the history, for a form that was saved: the app steps to
+ * the entry below it, {@link owner}'s, which is shown already. Forward onto it steps back off it, as with the entry
+ * of a closed sheet.
+ */
+export function retireScreenEntry(owner: string) {
+  if (typeof window === "undefined") return
+  ensureInit()
+  for (const sheet of stack) {
+    sheet.detached = true
+    sheet.pos = null
+  }
+  screenPos = null
+  leftKey = undefined
+  steer()
+  schedule({
+    kind: "screen",
+    status: "queued",
+    run: () => {
+      const pos = actual ?? adoptCurrent(maxPos() + 1000)
+      const key = keyOf(window.history.state) ?? newKey()
+      window.history.replaceState(
+        {
+          ...window.history.state,
+          ddSheet: SAVED_FORM,
+          [POS]: pos,
+          [KEY]: key,
+          [OWNER]: owner,
+          [LINE]: line,
+        },
+        "",
+      )
+      entries.set(pos, { key, sheet: SAVED_FORM })
+      docMin = Math.min(docMin, pos - 1)
+      anchor = pos
+      screenPos = baseOf(pos)
+      steer()
+    },
+  })
+}
+
 /** True when no app traversal is in flight and no history write waits. */
 export function sheetHistorySettled() {
   return settled() && queue.length === 0

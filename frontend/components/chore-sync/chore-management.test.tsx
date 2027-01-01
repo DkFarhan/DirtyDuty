@@ -257,7 +257,7 @@ describe("chore management", () => {
     await enterChores()
     await screen.findByText("No shared chores yet.")
 
-    fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
+    fireEvent.click(screen.getAllByRole("button", { name: "Create chore" })[0])
     await screen.findByRole("heading", { name: "Create a chore" })
     fireEvent.change(await screen.findByLabelText("What needs doing?"), {
       target: { value: "  Clean Kitchen  " },
@@ -421,7 +421,7 @@ describe("chore management", () => {
     await enterChores()
     await screen.findByText("No shared chores yet.")
     fetchMock.mockResolvedValueOnce(jsonResponse(options))
-    fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
+    fireEvent.click(screen.getAllByRole("button", { name: "Create chore" })[0])
     await screen.findByRole("heading", { name: "Create a chore" })
 
     fireEvent.change(await screen.findByLabelText("What needs doing?"), {
@@ -466,7 +466,7 @@ describe("chore recurrence form", () => {
       .mockResolvedValueOnce(jsonResponse(options))
     await enterChores()
     await screen.findByText("No shared chores yet.")
-    fireEvent.click(screen.getByRole("button", { name: "Create chore" }))
+    fireEvent.click(screen.getAllByRole("button", { name: "Create chore" })[0])
     await screen.findByRole("heading", { name: "Create a chore" })
     fireEvent.change(await screen.findByLabelText("What needs doing?"), {
       target: { value: "Recycling" },

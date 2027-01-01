@@ -104,6 +104,11 @@ app:
       # Nightly delete of household activity older than 12 months. Spring cron, UTC.
       enabled: ${ACTIVITY_RETENTION_ENABLED:true}
       cron: ${ACTIVITY_RETENTION_CRON:0 50 0 * * *}
+  sent-requests:
+    retention:
+      # Nightly delete of the keys that keep a save from happening twice, after 2 days. Cron, UTC.
+      enabled: ${SENT_REQUEST_RETENTION_ENABLED:true}
+      cron: ${SENT_REQUEST_RETENTION_CRON:0 55 0 * * *}
   insights:
     # Verified emails (comma-separated, case-insensitive) that may open Insights. Empty: nobody.
     admin-emails: ${INSIGHTS_ADMIN_EMAILS:}

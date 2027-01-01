@@ -64,6 +64,8 @@ import {
 } from "@/lib/household/reminder-levels"
 import { useHouseholds } from "@/lib/household/household-context"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useAttemptOnReturn } from "@/lib/use-retry-on-return"
 import { CategoryDialog } from "../category-dialog"
 import { useDialogFocus } from "../use-dialog-focus"
 import { CategorySheet } from "../chore-form/category-sheet"
@@ -120,8 +122,16 @@ function openOccurrence(
 }
 
 export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
-  const { state, screen, navigate, editingChoreId, editChoreStep, choreDraft, clearChoreDraft } =
-    useChoreSync()
+  const {
+    state,
+    screen,
+    navigate,
+    finishForm,
+    editingChoreId,
+    editChoreStep,
+    choreDraft,
+    clearChoreDraft,
+  } = useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const isEditing = screen === "edit-chore"
   /**
@@ -145,8 +155,10 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [whoNote, setWhoNote] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const attempt = useAttemptOnReturn(loadError !== null)
   const [fieldError, setFieldError] = useState<QuickError | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  useClearOnReconnect(saveError, () => setSaveError(null))
   /** Someone else saved the chore after this form loaded: the edit is kept until Reload. */
   const [conflict, setConflict] = useState(false)
   /** Bumped by Reload to load the chore again. */
@@ -170,6 +182,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [archiveError, setArchiveError] = useState<string | null>(null)
+  useClearOnReconnect(archiveError, () => setArchiveError(null))
   const nameRef = useRef<HTMLInputElement | null>(null)
   const suggestionsRef = useRef<HTMLUListElement | null>(null)
   // A pointer went down on a suggestion: the next blur is the tap, not leaving the field.
@@ -309,6 +322,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     // The draft and the opening step are read once, when the form opens, so they aren't
     // dependencies; Reload (reloads) loads the chore again.
   }, [
+    attempt,
     editingChoreId,
     householdId,
     isEditing,
@@ -326,12 +340,16 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   }, [isEditing, ready])
 
   /** Back to where the form was opened from: the Board for a draft, the chore list otherwise. */
-  const exit = useCallback(() => {
-    const returnTo = !isEditing ? choreDraft?.returnTo : undefined
-    clearChoreDraft()
-    if (returnTo) navigate(returnTo)
-    else navigate("admin", "chores")
-  }, [choreDraft, clearChoreDraft, isEditing, navigate])
+  const exit = useCallback(
+    (saved = false) => {
+      const returnTo = !isEditing ? choreDraft?.returnTo : undefined
+      clearChoreDraft()
+      if (saved) finishForm(returnTo ?? "admin", returnTo ? {} : { adminTab: "chores" })
+      else if (returnTo) navigate(returnTo)
+      else navigate("admin", "chores")
+    },
+    [choreDraft, clearChoreDraft, finishForm, isEditing, navigate],
+  )
 
   useUnsavedChangesWarning(dirty)
   const leave = useCallback(() => {
@@ -371,7 +389,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
         await choreApi.create(householdId, result.request)
       }
       invalidateChores()
-      exit()
+      exit(true)
     } catch (cause) {
       if (isEditConflict(cause)) {
         // Nothing was overwritten: the form stays open with this edit until Reload.
@@ -394,7 +412,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     try {
       await choreApi.archive(householdId, chore.id)
       invalidateChores()
-      navigate("admin", "chores")
+      finishForm("admin", { adminTab: "chores" })
     } catch (cause) {
       setArchiveError(
         cause instanceof ApiError
@@ -1056,7 +1074,7 @@ export function ChoreFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
               >
                 Keep editing
               </button>
-              <button className={styles.primaryButton} onClick={exit} type="button">
+              <button className={styles.primaryButton} onClick={() => exit()} type="button">
                 Discard
               </button>
             </div>

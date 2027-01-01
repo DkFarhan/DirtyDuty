@@ -324,7 +324,7 @@ function ManageChoresPreview({
         action={
           <button
             className={styles.primaryButton}
-            onClick={() => setMessage("Create Chore preview")}
+            onClick={() => setMessage("Create chore preview")}
             type="button"
           >
             <Plus aria-hidden="true" size={17} /> Create chore
@@ -403,7 +403,7 @@ function ManageChoresPreview({
             <p>Create a routine and decide together how it should rotate.</p>
             <button
               className={styles.primaryButton}
-              onClick={() => setMessage("Create Chore preview")}
+              onClick={() => setMessage("Create chore preview")}
               type="button"
             >
               <Plus size={16} /> Create your first chore

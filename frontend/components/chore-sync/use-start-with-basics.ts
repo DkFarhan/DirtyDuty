@@ -8,6 +8,7 @@ import { basicsRequests } from "@/lib/household/basics"
 import { choreApi } from "@/lib/household/chores"
 import { useHouseholds } from "@/lib/household/household-context"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
+import { useClearOnReconnect } from "@/lib/connection"
 
 /**
  * "Start with the basics" actions for Home and My Chores: "Add these 4" creates the four chores in
@@ -22,6 +23,7 @@ export function useStartWithBasics(returnTo: Screen) {
   )
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
   const busy = useRef(false)
   const canManage = household?.currentUserRole === "OWNER" || household?.currentUserRole === "ADMIN"
   const viewerId = state.currentUser.id

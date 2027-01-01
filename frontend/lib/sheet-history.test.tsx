@@ -57,7 +57,13 @@ function App({ probe }: { probe: Probe }) {
  * One visit of a screen: its tab, and the chore draft its entry keeps (a form clears the draft from
  * what is shown with record=false on the way out, so Back reopens it: see {@link Oracle.liveDraft}).
  */
-type Visit = { screen: string; tab: Tab; draft: string | null }
+type Visit = {
+  screen: string
+  tab: Tab
+  draft: string | null
+  /** Opened from the visit before it, and not reloaded since: the app knows where Back goes. */
+  opened?: boolean
+}
 
 /** What the person should see and have in history, from what they did. */
 class Oracle {
@@ -74,7 +80,7 @@ class Oracle {
   /** A new visit, carrying the view shown now (as the store does). */
   push(screen: string) {
     this.screens.splice(this.index + 1)
-    this.screens.push({ screen, tab: this.current.tab, draft: this.liveDraft })
+    this.screens.push({ screen, tab: this.current.tab, draft: this.liveDraft, opened: true })
     this.index += 1
     this.sheets = []
   }
@@ -91,6 +97,22 @@ class Oracle {
     this.liveDraft = title
   }
 
+  /**
+   * The form was saved and goes to {@link screen}: it is gone, and the visit it was opened from
+   * shows (as it was) if that is the screen, else that screen takes the form's place.
+   */
+  finish(screen: string) {
+    const below = this.screens[this.index - 1]
+    if (this.current.opened && below?.screen === screen) {
+      this.screens.splice(this.index, 1)
+      this.show(this.index - 1)
+    } else {
+      const { tab, opened } = this.current
+      this.screens[this.index] = { screen, tab, draft: this.liveDraft, opened }
+      this.sheets = []
+    }
+  }
+
   /** The person's move landed on visit {@link index}: it shows with its entry's view. */
   show(index: number) {
     this.index = index
@@ -103,6 +125,7 @@ class Oracle {
     this.sheets = []
     this.current.tab = "posts"
     this.current.draft = null
+    this.current.opened = false
     this.liveDraft = null
   }
 
@@ -200,6 +223,8 @@ class Harness {
    * until the jump lands, what shows is a visit the jump supersedes, which never gets an entry.
    */
   superseded = false
+  /** Visits of saved forms: a closed sheet's entry ahead of one may still name it. */
+  savedForms = new Set<string>()
   /** Sheets opened while history was moving: their entries are pushed once it settles. */
   waitingPushes: number[] = []
   private uninstall: () => void
@@ -292,6 +317,15 @@ class Harness {
     this.landedJump = null
     act(() => this.probe.store.startChoreDraft({ title, returnTo: "board" }))
     this.oracle.startDraft(title)
+  }
+
+  /** The form was saved (from a sheet on it, maybe): it goes to {@link screen}. */
+  finish(screen: TestScreen) {
+    this.landedJump = null
+    const owner = this.state()?.ddOwner
+    if (owner) this.savedForms.add(owner)
+    act(() => this.probe.store.finishForm(screen))
+    this.oracle.finish(screen)
   }
 
   /** The form clears its draft on the way out, unrecorded, so Back reopens it. */
@@ -446,7 +480,11 @@ class Harness {
         expect(owner, at(`owner of screen entry at ${index}`)).toBeTruthy()
         expect(owners.has(owner!), at(`visit at ${index} is its own`)).toBe(false)
         owners.add(owner!)
-      } else if (stamped && typeof state.ddSheet === "string") {
+      } else if (
+        stamped &&
+        typeof state.ddSheet === "string" &&
+        !this.savedForms.has(state.ddOwner ?? "")
+      ) {
         // (An older sheet entry, stamped as history reached it, belongs to no known visit.)
         expect(state.ddOwner, at(`sheet entry at ${index} belongs to its visit`)).toBe(owner)
       }
@@ -777,6 +815,43 @@ describe("sheet history (F56)", () => {
     expect(h.probe.store.boardTab).toBe("posts")
   })
 
+  it.each([true, false])("a saved form is gone: Back goes to before it (API: %s)", (api) => {
+    const h = start(api)
+    h.navigate("board")
+    h.patch("lists")
+    h.startDraft("Bins")
+    h.clearDraft()
+    h.finish("board")
+    h.drain()
+    h.check("saved")
+    expect(h.probe.store.screen).toBe("board")
+    expect(h.probe.store.boardTab).toBe("lists")
+    // Forward doesn't bring the form back either.
+    h.pressForward()
+    h.drain()
+    h.check("Forward")
+    h.pressBack()
+    h.drain()
+    h.check("Back")
+    expect(h.probe.store.screen).toBe("dashboard")
+  })
+
+  it("a form saved from a sheet on it, and opened elsewhere than it goes to", () => {
+    const h = start()
+    h.navigate("progress")
+    h.startDraft("Bins")
+    h.open()
+    h.clearDraft()
+    h.finish("board")
+    h.drain()
+    h.check("saved")
+    expect(h.probe.store.screen).toBe("board")
+    h.pressBack()
+    h.drain()
+    h.check("Back")
+    expect(h.probe.store.screen).toBe("progress")
+  })
+
   it("after a reload, Forward onto an earlier load's sheet entry steps off it", () => {
     const h = start()
     h.navigate("my-chores")
@@ -1014,6 +1089,7 @@ describe("sheet history (F56)", () => {
       navigateDuringJump: 0,
       unstampedWithSheet: 0,
       withOlderHistory: 0,
+      saved: 0,
     }
 
     afterAll(() => {
@@ -1022,7 +1098,7 @@ describe("sheet history (F56)", () => {
       console.log(`sheet history: ${totals.sequences} randomized sequences passed`, totals)
     })
 
-    function runSequence(seed: number, navigationApi: boolean) {
+    function runSequence(seed: number, navigationApi: boolean, saves = false) {
       window.sessionStorage.clear()
       resetSheetHistory()
       nextSheetId = 1
@@ -1064,6 +1140,17 @@ describe("sheet history (F56)", () => {
               log.push("deliver")
               h.deliver()
             }
+          } else if (
+            saves &&
+            h.settled &&
+            h.oracle.current.screen === "create-chore" &&
+            h.oracle.index === h.oracle.screens.length - 1 &&
+            extra() < 0.6
+          ) {
+            const screen = SCREENS[Math.floor(extra() * SCREENS.length)]
+            log.push(`save to ${screen}`)
+            totals.saved += 1
+            h.finish(screen)
           } else if (!h.settled && random() < 0.4) {
             log.push("deliver")
             h.deliver()
@@ -1216,6 +1303,11 @@ describe("sheet history (F56)", () => {
 
     it(`${SEQUENCES} sequences with the Navigation API, popstates interleaved`, () => {
       for (let seed = 1; seed <= SEQUENCES; seed += 1) runSequence(seed, true)
+    }, 120_000)
+
+    it(`${SEQUENCES} sequences with forms that are saved`, () => {
+      for (let seed = 1; seed <= SEQUENCES; seed += 1)
+        runSequence(20_000 + seed, seed % 2 === 0, true)
     }, 120_000)
 
     it(`${SEQUENCES} sequences without the Navigation API`, () => {

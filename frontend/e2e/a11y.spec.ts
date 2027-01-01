@@ -1,12 +1,12 @@
 import type { Page, TestInfo } from "@playwright/test"
 import { expect, test } from "./support/fixtures"
 import { createChore, createHousehold, join, signUp } from "./support/api"
-import { expectAccessible, openScreen, passProgressWelcome } from "./support/app"
+import { expectAccessible, expectDarkOnMint, openScreen, passProgressWelcome } from "./support/app"
 
 /**
  * axe on every main screen and every sheet the flows open, in dark and light. The flow specs scan
  * as they go (dark); this one covers both themes in one pass. Fails on serious/critical issues
- * that e2e/a11y-allowlist.json doesn't name.
+ * that e2e/a11y-allowlist.json doesn't name, and in dark mode on light words or icons on mint.
  */
 for (const theme of ["dark", "light"] as const) {
   test(`accessibility: main screens and sheets (${theme})`, async ({ signIn }, testInfo) => {
@@ -19,7 +19,10 @@ for (const theme of ["dark", "light"] as const) {
     await createChore(owner, house, "Take out the trash", maya, null)
 
     const page = await signIn(owner, theme)
-    const scan = (label: string) => expectAccessible(page, `${label}-${theme}`, testInfo)
+    const scan = async (label: string) => {
+      await expectAccessible(page, `${label}-${theme}`, testInfo)
+      if (theme === "dark") await expectDarkOnMint(page, label)
+    }
     const sheet = async (
       open: () => Promise<void>,
       label: string,

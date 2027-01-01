@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { profileApi } from "@/lib/profile/api"
 import { BrandHeader } from "@/components/brand/brand-header"
+import { useClearOnReconnect } from "@/lib/connection"
 import styles from "./setup-screens.module.css"
 
 export function DisplayNamePersonalizationScreen() {
@@ -15,6 +16,7 @@ export function DisplayNamePersonalizationScreen() {
   const [displayName, setDisplayName] = useState(user?.displayName ?? "")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
 
   useEffect(() => {
     setDisplayName(user?.displayName ?? "")

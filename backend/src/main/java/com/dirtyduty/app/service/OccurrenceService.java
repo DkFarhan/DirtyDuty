@@ -1145,7 +1145,15 @@ public class OccurrenceService {
     }
     List<UUID> people =
         schedule.getAssignmentStrategy() == AssignmentStrategy.FIXED && !turn.assigneesOverridden()
-            ? selectedAssignees(schedule, day, Set.of(), turn.id())
+            ? EffortLedger.fixedWithNobodyAway(
+                turn.people(),
+                selectedAssignees(schedule, day, Set.of(), turn.id()),
+                turn.dateOverridden(),
+                AwayPeriods.awayOn(
+                        EffortLedger.notOver(
+                            awayPeriodsOf(schedule.getHousehold().getId()), usual.today()),
+                        turn.plannedFor())
+                    ::contains)
             : turn.awayPlan().peopleWithNobodyAway(turn.people());
     usual.assigned(turn.id(), day, schedule.getChore().getDifficulty(), people);
   }

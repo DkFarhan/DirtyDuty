@@ -29,6 +29,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
@@ -53,6 +54,7 @@ public class HouseholdService {
   private final MembershipNotices notices;
   private final ProductEvents productEvents;
   private final ActivityRecorder activity;
+  private final SentRequests sentRequests;
 
   public HouseholdService(
       HouseholdRepository householdRepository,
@@ -66,7 +68,8 @@ public class HouseholdService {
       PlatformTransactionManager transactionManager,
       MembershipNotices notices,
       ProductEvents productEvents,
-      ActivityRecorder activity) {
+      ActivityRecorder activity,
+      SentRequests sentRequests) {
     this.householdRepository = householdRepository;
     this.householdMembershipRepository = householdMembershipRepository;
     this.choreCategoryRepository = choreCategoryRepository;
@@ -81,6 +84,7 @@ public class HouseholdService {
     this.notices = notices;
     this.productEvents = productEvents;
     this.activity = activity;
+    this.sentRequests = sentRequests;
   }
 
   @Transactional(readOnly = true)
@@ -121,16 +125,20 @@ public class HouseholdService {
   }
 
   /**
-   * As above. {@code again}: the same request was first sent that many seconds ago and its answer
-   * never arrived. If it was saved after all, that household is the answer, not a second one.
+   * As above. {@code requestKey}: what was already saved with it is the answer, not a second
+   * household (see {@link SentRequests}).
    */
   @Transactional
   public HouseholdResponse createHousehold(
-      CreateHouseholdRequest request, Authentication authentication, Integer again) {
-    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, OffsetDateTime.now());
+      CreateHouseholdRequest request, Authentication authentication, UUID requestKey) {
     User user = resolveUser(authentication);
     if (!membershipExitCleanupService.lockActiveUser(user.getId())) {
       throw new HouseholdAccessDeniedException("Authenticated user is unavailable.");
+    }
+    Optional<List<UUID>> saved =
+        sentRequests.saved(user.getId(), requestKey, SentRequests.Kind.HOUSEHOLD, null);
+    if (saved.isPresent()) {
+      return stillTheirs(saved.get().getFirst(), user.getId());
     }
     String name = request.name().strip();
     String timezone = request.timezone().strip();
@@ -139,27 +147,6 @@ public class HouseholdService {
     }
     if (timezone.length() > 100 || !ZoneId.getAvailableZoneIds().contains(timezone)) {
       throw new InvalidHouseholdException("A valid IANA timezone is required.");
-    }
-
-    if (firstSentAt != null) {
-      List<UUID> saved =
-          jdbc.queryForList(
-              """
-                  SELECT h.id FROM households h
-                  JOIN household_memberships m ON m.household_id=h.id AND m.user_id=?
-                  WHERE h.created_by_user_id=m.user_id AND h.name=?
-                    AND m.role='OWNER' AND m.status='ACTIVE'
-                    AND h.created_at>?
-                  ORDER BY h.created_at DESC LIMIT 1
-                  """,
-              UUID.class,
-              user.getId(),
-              name,
-              firstSentAt);
-      if (!saved.isEmpty()) {
-        return HouseholdMapper.toResponse(
-            householdRepository.findById(saved.getFirst()).orElseThrow(), HouseholdRole.OWNER);
-      }
     }
 
     Household household = new Household();
@@ -198,8 +185,18 @@ public class HouseholdService {
         ActivityEntity.HOUSEHOLD,
         household.getId(),
         ActivityDetails.titled(name));
+    sentRequests.remember(
+        user.getId(), requestKey, SentRequests.Kind.HOUSEHOLD, null, List.of(household.getId()));
 
     return HouseholdMapper.toResponse(household, HouseholdRole.OWNER);
+  }
+
+  /** The household this person made, as they are in it now. Nothing for someone who has left it. */
+  private HouseholdResponse stillTheirs(UUID householdId, UUID userId) {
+    Household household =
+        householdRepository.findById(householdId).orElseThrow(SentRequests::removedSince);
+    return HouseholdMapper.toResponse(
+        household, requireActiveMembership(householdId, userId).getRole());
   }
 
   /**

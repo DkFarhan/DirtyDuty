@@ -4,8 +4,15 @@ import { useCallback, useEffect, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { boardApi, type Board, type BoardPost } from "@/lib/board/api"
 import { householdBoardResource, useDataSync } from "@/lib/data-sync/data-sync-context"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 
-type Loaded = { householdId: string; board: Board | null; error: string | null }
+type Loaded = {
+  householdId: string
+  board: Board | null
+  error: string | null
+  /** No answer, or none that it could use: asking again may help. */
+  unanswered?: boolean
+}
 
 /**
  * The active household's board. It reloads whenever the board resource is invalidated (by any
@@ -34,7 +41,12 @@ export function useBoard(householdId: string | null) {
         setLoaded((current) =>
           current?.householdId === householdId && current.board
             ? current
-            : { householdId, board: null, error },
+            : {
+                householdId,
+                board: null,
+                error,
+                unanswered: cause instanceof ApiError && ["network", "server"].includes(cause.kind),
+              },
         )
       })
     return () => {
@@ -48,6 +60,9 @@ export function useBoard(householdId: string | null) {
     : mine?.error
       ? "error"
       : "loading"
+
+  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  useRetryOnReturn(status === "error", retry)
 
   /** Puts a post the server returned in place (or adds it). */
   const replacePost = useCallback((post: BoardPost) => {
@@ -88,7 +103,8 @@ export function useBoard(householdId: string | null) {
     board: mine?.board ?? null,
     status,
     error: mine?.error ?? null,
-    retry: () => setAttempt((value) => value + 1),
+    unanswered: mine?.unanswered ?? false,
+    retry,
     invalidate,
     replacePost,
     markSeenLocally,

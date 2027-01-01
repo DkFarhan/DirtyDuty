@@ -477,7 +477,7 @@ export const guides: Guide[] = [
         act: (target, { home }) => target.fill(home.people.Leo.password),
       },
       // The dialog this opens holds the last confirmation: the guide stops here.
-      { text: "Tap Review account deletion.", tap: button("Review account deletion") },
+      { text: "Tap Delete account.", tap: button("Delete account") },
     ],
   },
   {

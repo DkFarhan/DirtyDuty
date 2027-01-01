@@ -11,6 +11,7 @@ import { useChoreSync } from "@/lib/chore-sync/store"
 import { progressApi } from "@/lib/progress/api"
 import { useProgress } from "@/lib/progress/progress-context"
 import { faceFor } from "@/lib/progress/view-model"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 
 /** One household's payload, loaded on its own with its own error and retry. */
 function useHouseholdLoad<T>(
@@ -38,6 +39,8 @@ function useHouseholdLoad<T>(
   useEffect(() => {
     if (enabled) load()
   }, [enabled, load])
+
+  useRetryOnReturn(failed, load)
 
   /** Replaces the data (a save's response), dropping any load still in flight. */
   const replace = useCallback((forHousehold: string, data: T) => {
@@ -89,7 +92,11 @@ export function TrophyCaseScreen({ theme = "light" }: { theme?: Exclude<Theme, "
     <TrophyCaseView
       face={faceFor(viewerId ? progress.colorFor(viewerId) : null)}
       onBack={() => navigate("progress")}
-      onRetry={(tab) => (tab === "medals" ? trophy.load() : titles.load())}
+      onRetry={(tab) => {
+        if (status === "error") refresh()
+        else if (tab === "medals") trophy.load()
+        else titles.load()
+      }}
       onSelect={(key) => {
         setSelection({ key })
         setSaveError(null)
@@ -100,7 +107,12 @@ export function TrophyCaseScreen({ theme = "light" }: { theme?: Exclude<Theme, "
       saveError={saveError}
       saving={saving}
       selection={selection}
-      state={{ medals: trophy.state, titles: titles.state }}
+      // A failed /me never enables the loads: show retry, not an endless skeleton.
+      state={
+        status === "error"
+          ? { medals: "error", titles: "error" }
+          : { medals: trophy.state, titles: titles.state }
+      }
       tab={trophyTab}
       theme={theme}
       titles={titles.data}

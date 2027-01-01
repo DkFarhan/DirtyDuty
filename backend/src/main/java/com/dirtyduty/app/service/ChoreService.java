@@ -43,12 +43,10 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -93,6 +91,7 @@ public class ChoreService {
   private final JdbcTemplate jdbc;
   private final ProductEvents productEvents;
   private final ActivityRecorder activity;
+  private final SentRequests sentRequests;
 
   public ChoreService(
       ChoreRepository choreRepository,
@@ -104,7 +103,8 @@ public class ChoreService {
       ChoreStepService choreSteps,
       JdbcTemplate jdbc,
       ProductEvents productEvents,
-      ActivityRecorder activity) {
+      ActivityRecorder activity,
+      SentRequests sentRequests) {
     this.choreRepository = choreRepository;
     this.choreCategoryRepository = choreCategoryRepository;
     this.choreScheduleRepository = choreScheduleRepository;
@@ -115,6 +115,7 @@ public class ChoreService {
     this.jdbc = jdbc;
     this.productEvents = productEvents;
     this.activity = activity;
+    this.sentRequests = sentRequests;
   }
 
   // Defaults are seeded only when a household is created (HouseholdService), never on read, so a
@@ -288,20 +289,19 @@ public class ChoreService {
   }
 
   /**
-   * As above. {@code again}: the same request was first sent that many seconds ago and its answer
-   * never arrived. If it was saved after all, that chore is the answer, not a second one.
+   * As above. {@code requestKey}: what was already saved with it is the answer, not a second chore
+   * (see {@link SentRequests}).
    */
   @Transactional
   public ChoreResponse createChore(
-      UUID householdId, ChoreRequest request, Authentication authentication, Integer again) {
-    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, OffsetDateTime.now());
+      UUID householdId, ChoreRequest request, Authentication authentication, UUID requestKey) {
     lockHousehold(householdId);
     HouseholdMembership actorMembership = authorize(householdId, authentication);
-    if (firstSentAt != null) {
-      List<UUID> saved = savedSince(firstSentAt, householdId, actorMembership, request.title());
-      if (!saved.isEmpty()) {
-        return toResponse(findChore(householdId, saved.getFirst()));
-      }
+    UUID actorId = actorMembership.getUser().getId();
+    Optional<List<UUID>> saved =
+        sentRequests.saved(actorId, requestKey, SentRequests.Kind.CHORE, householdId);
+    if (saved.isPresent()) {
+      return stillThere(householdId, saved.get()).getFirst();
     }
     Household household = actorMembership.getHousehold();
     requireRoomForAnotherChore(householdId);
@@ -324,6 +324,8 @@ public class ChoreService {
         chore,
         repeats(ActivityDetails.titled(created.title()), null, created.schedule()));
     productEvents.choreActive(householdId);
+    sentRequests.remember(
+        actorId, requestKey, SentRequests.Kind.CHORE, householdId, List.of(created.id()));
     return created;
   }
 
@@ -337,52 +339,49 @@ public class ChoreService {
     return createChores(householdId, requests, authentication, null);
   }
 
-  /** As above; {@code again} as for a single one. All were saved the first time, or none. */
+  /** As above; {@code requestKey} as for a single one. */
   @Transactional
   public List<ChoreResponse> createChores(
-      UUID householdId, List<ChoreRequest> requests, Authentication authentication, Integer again) {
-    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, OffsetDateTime.now());
+      UUID householdId,
+      List<ChoreRequest> requests,
+      Authentication authentication,
+      UUID requestKey) {
     lockHousehold(householdId);
-    HouseholdMembership actorMembership = authorize(householdId, authentication);
+    UUID actorId = authorize(householdId, authentication).getUser().getId();
+    Optional<List<UUID>> saved =
+        sentRequests.saved(actorId, requestKey, SentRequests.Kind.CHORES, householdId);
+    if (saved.isPresent()) {
+      return stillThere(householdId, saved.get());
+    }
     if (requests == null || requests.isEmpty() || requests.size() > MAX_BATCH) {
       throw new InvalidHouseholdException(BATCH_SIZE);
-    }
-    if (firstSentAt != null) {
-      Set<UUID> saved = new LinkedHashSet<>();
-      for (ChoreRequest request : requests) {
-        savedSince(firstSentAt, householdId, actorMembership, request.title()).stream()
-            .filter(id -> !saved.contains(id))
-            .findFirst()
-            .ifPresent(saved::add);
-      }
-      if (saved.size() == requests.size()) {
-        return saved.stream().map(id -> toResponse(findChore(householdId, id))).toList();
-      }
     }
     List<ChoreResponse> created = new ArrayList<>();
     for (ChoreRequest request : requests) {
       created.add(createChore(householdId, request, authentication));
     }
+    sentRequests.remember(
+        actorId,
+        requestKey,
+        SentRequests.Kind.CHORES,
+        householdId,
+        created.stream().map(ChoreResponse::id).toList());
     return created;
   }
 
-  /**
-   * The chores this person made with this name since then, newest first (see {@link SentAgain}).
-   */
-  private List<UUID> savedSince(
-      OffsetDateTime since, UUID householdId, HouseholdMembership actor, String title) {
-    return jdbc.queryForList(
-        """
-            SELECT id FROM chores
-            WHERE household_id=? AND created_by_user_id=? AND title=? AND archived_at IS NULL
-              AND created_at>?
-            ORDER BY created_at DESC
-            """,
-        UUID.class,
-        householdId,
-        actor.getUser().getId(),
-        title.strip(),
-        since);
+  /** Those of these chores that weren't archived since; says so if none is left. */
+  private List<ChoreResponse> stillThere(UUID householdId, List<UUID> choreIds) {
+    List<ChoreResponse> left =
+        choreIds.stream()
+            .map(id -> choreRepository.findByIdAndHousehold_Id(id, householdId))
+            .flatMap(Optional::stream)
+            .filter(chore -> chore.getArchivedAt() == null)
+            .map(this::toResponse)
+            .toList();
+    if (left.isEmpty()) {
+      throw SentRequests.removedSince();
+    }
+    return left;
   }
 
   // One snapshot: see listChores.

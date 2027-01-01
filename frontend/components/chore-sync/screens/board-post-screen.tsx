@@ -36,6 +36,8 @@ import { timeAgo } from "@/lib/household/household-jobs"
 import { finishedLine } from "@/lib/progress/thanks"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
 import { useHouseholds } from "@/lib/household/household-context"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useAttemptOnReturn } from "@/lib/use-retry-on-return"
 import { TYPE_ICONS } from "../board/post-sheets"
 import { ScopeSheet } from "../board/scope-sheet"
 import {
@@ -62,8 +64,10 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   )
   const [post, setPost] = useState<BoardPost | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const attempt = useAttemptOnReturn(loadError !== null)
   const [busy, setBusy] = useState<Action | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  useClearOnReconnect(message, () => setMessage(null))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [remindEnded, setRemindEnded] = useState<string | null>(null)
   const deleteRef = useRef<HTMLElement | null>(null)
@@ -87,6 +91,7 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
       .then((loaded) => {
         if (cancelled) return
         setPost(loaded)
+        setLoadError(null)
         // Opening the details counts as seeing it.
         if (!loaded.viewer.seen) {
           boardApi
@@ -107,7 +112,7 @@ export function BoardPostScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     return () => {
       cancelled = true
     }
-  }, [boardPostId, householdId, invalidate])
+  }, [attempt, boardPostId, householdId, invalidate])
 
   // "Reminder sent" turns back into Remind when the 2-hour window ends.
   const remindAgainAt = post?.viewer.remindAgainAt ?? null

@@ -5,6 +5,7 @@ import { useChoreSync } from "@/lib/chore-sync/store"
 import { useOptionalJoinLink } from "@/lib/household/join-link-context"
 import { parseJoinInput, savePendingLink } from "@/lib/household/pending-link"
 import { BrandHeader } from "@/components/brand/brand-header"
+import { useClearOnReconnect } from "@/lib/connection"
 import { ChevronLeftIcon } from "../icons"
 import { Info, Link2 } from "lucide-react"
 import styles from "./setup-screens.module.css"
@@ -17,6 +18,7 @@ export function JoinHouseholdScreen() {
   const joinLink = useOptionalJoinLink()
   const [link, setLink] = useState("")
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
 
   const handleJoin = () => {
     const input = parseJoinInput(link)

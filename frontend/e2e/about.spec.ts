@@ -88,3 +88,29 @@ test("with reduced motion the name is full at once and nothing moves", async ({ 
   expect((await page.screenshot()).equals(before)).toBe(true)
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
 })
+
+test("a phone on its side: the text stands clear of the headline, and the button is in view", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [852, 393],
+    [734, 315],
+    [667, 375],
+    [932, 430],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.goto("/about")
+    const headline = (await page.getByRole("heading", { level: 1 }).boundingBox())!
+    const text = (await page.getByText("Not the dishes. The asking.").boundingBox())!
+    expect(text.y - (headline.y + headline.height), `${width}x${height}`).toBeGreaterThanOrEqual(
+      5.5,
+    )
+    const button = (await page
+      .getByRole("link", { name: "Start your home" })
+      .first()
+      .boundingBox())!
+    // At 734x315 only its upper part fits, as before.
+    const room = height < 340 ? 350.5 : height
+    expect(button.y + button.height, `${width}x${height}`).toBeLessThanOrEqual(room)
+  }
+})

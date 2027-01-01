@@ -9,6 +9,7 @@ import { useChoreSync } from "@/lib/chore-sync/store"
 import { householdApi, type HouseholdLinkPreview } from "@/lib/household/api"
 import { useHouseholds } from "@/lib/household/household-context"
 import { useJoinLink } from "@/lib/household/join-link-context"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { AppShellLoading } from "../app-shell-status"
 import styles from "./setup-screens.module.css"
 
@@ -40,7 +41,7 @@ function memberCountLabel(count: number) {
  * the person lands on Home with a welcome toast.
  */
 export function JoinLinkScreen() {
-  const { navigate, redirect } = useChoreSync()
+  const { finishForm, navigate, redirect } = useChoreSync()
   const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth()
   const { refresh, selectHousehold } = useHouseholds()
   const {
@@ -77,13 +78,13 @@ export function JoinLinkScreen() {
         }
         finish()
         showWelcome(result.household.name)
-        redirect("dashboard")
+        finishForm("dashboard", { through: "join-household" })
       } catch (cause) {
         if (isInvalidLink(cause)) setPhase({ kind: "invalid" })
         else setPhase({ kind: "error", message: errorMessage(cause), preview })
       }
     },
-    [finish, redirect, refresh, selectHousehold, showWelcome, token],
+    [finish, finishForm, refresh, selectHousehold, showWelcome, token],
   )
 
   /** {@link thenJoin}: they signed in to join, so a non-member is joined straight after. */
@@ -115,6 +116,10 @@ export function JoinLinkScreen() {
     },
     [join, rememberHouseholdName, token],
   )
+
+  // Only the look at the link: joining again is a tap.
+  const previewFailed = phase.kind === "error" && phase.preview === null && !pending?.autoJoin
+  useRetryOnReturn(previewFailed, () => loadPreview())
 
   // The latest callbacks, so the effect below runs only when the link or sign-in state changes,
   // not whenever the household list refreshes.

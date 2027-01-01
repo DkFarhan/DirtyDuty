@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/auth/api"
 import type { ActivityPage } from "@/lib/activity/api"
 import type { LoadedActivity } from "@/lib/activity/visit"
 import { mergeFirstPage } from "@/lib/merge-first-page"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 
 type State = {
   /** The {@link key} this belongs to: anything else on screen is out of date. */
@@ -151,6 +152,9 @@ export function useActivityList({
   const shown = state.key === id ? state : null
   const nextCursor = shown?.loaded?.nextCursor ?? null
   const older = shown?.older ?? "idle"
+
+  useRetryOnReturn(shown?.failure === "failed", refresh)
+  useRetryOnReturn(older === "failed", loadOlder)
 
   // Observed again for each page, so one that doesn't fill the screen is followed by the next.
   const endRef = useRef<HTMLDivElement | null>(null)

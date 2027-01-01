@@ -462,7 +462,7 @@ describe("HomeScreenView", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Sync this browser" }))
-    const retryButtons = screen.getAllByRole("button", { name: "Retry" })
+    const retryButtons = screen.getAllByRole("button", { name: "Try again" })
     fireEvent.click(retryButtons[0])
     fireEvent.click(retryButtons[1])
 

@@ -1564,6 +1564,10 @@
     color: #fff;
   }
 
+  .dark .headerAction .primaryButton svg {
+    color: var(--button-text);
+  }
+
   .content {
     gap: 16px;
     margin-top: 16px;

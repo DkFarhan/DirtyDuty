@@ -14,6 +14,7 @@ import {
   claimLabel,
   listNameError,
 } from "@/lib/board/list-view"
+import { useClearOnReconnect } from "@/lib/connection"
 import type { FormTheme } from "../chore-form/form-sheet"
 import { EditItemSheet, ItemMenuSheet, ListOptionsSheet } from "./list-sheets"
 import type { BoardListsState } from "./use-board-lists"
@@ -39,6 +40,7 @@ function NewListCard({
 }) {
   const [name, setName] = useState("")
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
   const [busy, setBusy] = useState(false)
   const full = lists.length >= MAX_LISTS
   const create = async () => {

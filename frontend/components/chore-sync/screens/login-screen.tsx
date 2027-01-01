@@ -15,6 +15,7 @@ import { readLastSignIn } from "@/lib/auth/last-sign-in"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { PasswordInput } from "@/components/ui/password-input"
+import { useClearOnReconnect } from "@/lib/connection"
 import { GoogleSignInButton } from "../google-sign-in-button"
 import { AuthScreenLayout } from "./auth-screen-layout"
 import styles from "./auth-screens.module.css"
@@ -27,6 +28,7 @@ export function LoginScreen() {
   const [email, setEmail] = useState(() => readAuthDraft<{ email: string }>("login").email ?? "")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [googleLinkRequired, setGoogleLinkRequired] = useState(false)
   const [oauthMessage, setOauthMessage] = useState("")

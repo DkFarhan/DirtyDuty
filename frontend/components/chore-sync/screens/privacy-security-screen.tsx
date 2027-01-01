@@ -18,6 +18,7 @@ import {
 import { useDialogFocus } from "../use-dialog-focus"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import type { Theme } from "@/components/theme/theme-provider"
+import { useClearOnReconnect } from "@/lib/connection"
 import { ProfileDestinationHeader, ProfileDestinationView } from "./profile-screen-view"
 import profileStyles from "./profile-screen-view.module.css"
 
@@ -41,6 +42,8 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
   const othersButtonRef = useRef<HTMLButtonElement>(null)
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
+  useClearOnReconnect(othersError, () => setOthersError(""))
   const reauthMessage = useGoogleReauthMessage()
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",

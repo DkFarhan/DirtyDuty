@@ -623,6 +623,7 @@
 /* Completed (Figma 553:721): the rows of each day in one house-list card, under the day. */
 .completedList {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 8px 25px 0;
 }
 
@@ -864,7 +865,9 @@
   margin: 0;
   color: var(--state-title);
   font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
-  font-size: 20px;
+  /* One line on a 320 px phone too: the text below stands at a fixed place. */
+  font-size: clamp(15px, calc(15px + (100vw - 320px) * 0.08), 20px);
+  white-space: nowrap;
   font-weight: 400;
   line-height: 26px;
   text-align: center;
@@ -936,7 +939,6 @@
 
 .errorPanel h2 {
   top: 132px;
-  font-size: 20px;
 }
 
 .errorPanel > p {

@@ -1,4 +1,5 @@
 import { BrandHeader } from "@/components/brand/brand-header"
+import { whatToDo } from "@/lib/what-to-do"
 import authStyles from "./screens/auth-screens.module.css"
 import styles from "./app-shell-status.module.css"
 
@@ -44,7 +45,7 @@ export function AppShellError({
     <StatusPage>
       <div className={styles.messageGroup} role="alert">
         {title && <h1 className={styles.title}>{title}</h1>}
-        <p className={styles.message}>{message}</p>
+        <p className={styles.message}>{title ? whatToDo(message) : message}</p>
       </div>
       <button
         className={`${authStyles.primaryButton} ${styles.retry}`}

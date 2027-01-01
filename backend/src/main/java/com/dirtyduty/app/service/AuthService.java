@@ -504,6 +504,8 @@ public class AuthService {
     jdbcTemplate.update("DELETE FROM notifications WHERE recipient_user_id = ?", userId);
     jdbcTemplate.update("DELETE FROM push_subscriptions WHERE user_id = ?", userId);
     jdbcTemplate.update("DELETE FROM notification_preferences WHERE user_id = ?", userId);
+    // The user row stays, so nothing else takes away what the person sent last.
+    jdbcTemplate.update("DELETE FROM sent_requests WHERE user_id = ?", userId);
     invalidateAllSessionsForUser(email);
   }
 

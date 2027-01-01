@@ -73,6 +73,8 @@ import { householdBoardResource, useDataSync } from "@/lib/data-sync/data-sync-c
 import { useHouseholds } from "@/lib/household/household-context"
 import { shortDate } from "@/lib/household/chore-quick-form"
 import { repeatsLabel } from "@/lib/board/repeat"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useAttemptOnReturn } from "@/lib/use-retry-on-return"
 import { NotifySheet, TYPE_ICONS, TypeSheet, WhenSheet } from "../board/post-sheets"
 import { ScopeSheet } from "../board/scope-sheet"
 import {
@@ -112,7 +114,8 @@ type Sheet = "type" | "when" | "notify"
 
 /** New post and Edit post: the same page, prefilled when editing. */
 export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme }) {
-  const { state, navigate, editingBoardPostId, openBoardPost, startChoreDraft } = useChoreSync()
+  const { state, navigate, editingBoardPostId, finishForm, openBoardPost, startChoreDraft } =
+    useChoreSync()
   const { activeHousehold: household } = useHouseholds()
   const householdId = household?.id ?? null
   const timeZone = household?.timezone ?? "UTC"
@@ -130,8 +133,10 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
   const [values, setValues] = useState<PostFormValues | null>(null)
   const [savedValues, setSavedValues] = useState("")
   const [loadError, setLoadError] = useState<string | null>(null)
+  const attempt = useAttemptOnReturn(loadError !== null)
   const [fieldError, setFieldError] = useState<PostFormError | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  useClearOnReconnect(saveError, () => setSaveError(null))
   const [saving, setSaving] = useState(false)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [suggesting, setSuggesting] = useState(false)
@@ -159,6 +164,7 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
     ])
       .then(([board, post]) => {
         if (cancelled) return
+        setLoadError(null)
         const next = post ? valuesFromPost(post) : initialPostValues()
         setMembers(board.members)
         setAdmin(board.viewerIsAdmin)
@@ -178,7 +184,7 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
     return () => {
       cancelled = true
     }
-  }, [editingBoardPostId, householdId])
+  }, [attempt, editingBoardPostId, householdId])
 
   const ready = values !== null
   useEffect(() => {
@@ -227,11 +233,11 @@ export function BoardPostFormScreen({ theme = "light" }: { theme?: PreviewTheme 
       if (editing && editingBoardPostId) {
         await boardApi.update(householdId, editingBoardPostId, request)
         invalidate()
-        openBoardPost(editingBoardPostId)
+        finishForm("board-post", { boardPostId: editingBoardPostId })
       } else {
         await boardApi.create(householdId, request)
         invalidate()
-        navigate("board")
+        finishForm("board")
       }
     } catch (cause) {
       setSaveError(

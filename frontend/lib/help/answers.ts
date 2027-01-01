@@ -988,7 +988,7 @@ export const helpAnswers: HelpAnswer[] = [
       { text: "Tap Continue.", picture: "delete-account-5" },
       { text: "Type your email.", picture: "delete-account-6" },
       { text: "Type your password.", picture: "delete-account-7" },
-      { text: "Tap Review account deletion.", picture: "delete-account-8" },
+      { text: "Tap Delete account.", picture: "delete-account-8" },
     ],
     goodToKnow: ["The home keeps its history, but shows Former member instead of your name."],
     searchWords: "remove close erase data leave",

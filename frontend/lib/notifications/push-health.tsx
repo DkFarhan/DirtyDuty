@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { notificationApi } from "./api"
 import {
   browserPushEndpointFingerprint,
@@ -697,6 +698,8 @@ export function PushSubscriptionHealthProvider({ children }: { children: React.R
       window.removeEventListener("pageshow", onResume)
     }
   }, [])
+
+  useRetryOnReturn(state.reason === "check-failed", () => refresh(true))
 
   useEffect(() => {
     if (!isAuthenticated || !user?.userId || !pushEnabled) return

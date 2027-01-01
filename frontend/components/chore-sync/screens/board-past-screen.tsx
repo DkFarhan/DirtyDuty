@@ -8,6 +8,7 @@ import { groupPast, pastSubtitle } from "@/lib/board/board-view"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { householdBoardResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { useHouseholds } from "@/lib/household/household-context"
+import { useAttemptOnReturn } from "@/lib/use-retry-on-return"
 import { TYPE_ICONS } from "../board/post-sheets"
 import {
   HouseholdLiveDesignHeader,
@@ -28,6 +29,7 @@ export function BoardPastScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   )
   const [posts, setPosts] = useState<BoardPost[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const attempt = useAttemptOnReturn(error !== null)
 
   useEffect(() => {
     if (!householdId) return
@@ -35,7 +37,9 @@ export function BoardPastScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     boardApi
       .past(householdId)
       .then((loaded) => {
-        if (!cancelled) setPosts(loaded)
+        if (cancelled) return
+        setPosts(loaded)
+        setError(null)
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
@@ -47,7 +51,7 @@ export function BoardPastScreen({ theme = "light" }: { theme?: PreviewTheme }) {
     return () => {
       cancelled = true
     }
-  }, [householdId, revision])
+  }, [attempt, householdId, revision])
 
   const rootClass = `flex min-h-screen flex-col ${designStyles.liveRoot} ${designStyles.choreForm} ${designStyles[theme]} ${formStyles.page}`
   return (

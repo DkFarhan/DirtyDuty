@@ -110,6 +110,13 @@ public class ThanksService {
     if (!members.contains(senderId)) {
       throw new HouseholdAccessDeniedException("You are not an ACTIVE household member.");
     }
+    jdbc.query(
+        "SELECT pg_advisory_xact_lock_shared(hashtextextended(?, 0))",
+        rs -> {},
+        ProgressScoringService.questLock(
+            householdId,
+            senderId,
+            ProgressWeeks.openWeek(clock.instant(), householdZone(householdId))));
     // FOR SHARE: a reopen or delete of the source waits for this insert, so its trigger sees it.
     Source source =
         loadSources(householdId, request.sourceType(), List.of(request.sourceId()), true)

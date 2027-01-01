@@ -42,6 +42,8 @@ import {
 import { useDialogFocus } from "../use-dialog-focus"
 import designStyles from "../redesign/household-secondary-design-preview.module.css"
 import { firstName } from "@/lib/names"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useAttemptOnReturn, useRetryOnReturn } from "@/lib/use-retry-on-return"
 import formStyles from "../chore-form/chore-form.module.css"
 import styles from "./away-mode-screen.module.css"
 
@@ -64,6 +66,7 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   const [postToBoard, setPostToBoard] = useState(true)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  useClearOnReconnect(saveError, () => setSaveError(null))
   const [confirmEnd, setConfirmEnd] = useState(false)
   const confirmRef = useRef<HTMLElement | null>(null)
   const fullName = awayTarget?.displayName ?? status?.displayName ?? ""
@@ -88,6 +91,8 @@ export function AwayModeScreen({ theme = "light" }: { theme?: PreviewTheme }) {
   useEffect(() => {
     void load()
   }, [load])
+
+  useRetryOnReturn(loadError !== null, load)
 
   useDialogFocus(
     confirmRef,
@@ -419,6 +424,7 @@ function AwaySetDates({
 }) {
   const [chores, setChores] = useState<AwayEffect[] | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
+  const attempt = useAttemptOnReturn(previewError !== null)
   const error = validateAwayDates(dates, today, keptStart)
   const pick = matchingQuickPick(dates, today)
   const previewKey = `${dates.startsOn}|${dates.endsOn}|${dates.untilBack}`
@@ -448,7 +454,7 @@ function AwaySetDates({
       window.clearTimeout(timer)
     }
     // previewKey stands for the dates, so a new object with the same dates doesn't refetch.
-  }, [householdId, userId, previewKey, Boolean(error)])
+  }, [attempt, householdId, userId, previewKey, Boolean(error)])
 
   const summary = useMemo(
     () => awaySummary(dates, today, chores ?? [], self),

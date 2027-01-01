@@ -118,6 +118,7 @@ export interface HomeScreenViewModel {
   refreshError?: string
   actionError?: string
   notificationCountError?: string
+  boardError?: string
   pushNotice?: HomePushNoticeViewModel | null
   displayName: string
   greeting: string
@@ -178,6 +179,7 @@ export interface HomeScreenViewProps {
   onOpenSteps?: (choreId: string, surface?: CardSurface) => void
   onRetry: () => void
   onRetryNotificationCount?: () => void
+  onRetryBoard?: () => void
   onPushAction?: () => void
   onOpenNotifications: () => void
   onNavigate: (destination: HomeNavigationDestination) => void
@@ -246,6 +248,7 @@ export function HomeScreenView({
   onOpenSteps,
   onRetry,
   onRetryNotificationCount = onRetry,
+  onRetryBoard = onRetry,
   onPushAction = onRetry,
   onOpenNotifications,
   onNavigate,
@@ -359,7 +362,7 @@ export function HomeScreenView({
               <div role="alert">
                 <p>{viewModel.refreshError}</p>
                 <button onClick={onRetry} type="button">
-                  Retry
+                  Try again
                 </button>
               </div>
             )}
@@ -368,7 +371,7 @@ export function HomeScreenView({
               <div role="alert">
                 <p>{viewModel.notificationCountError}</p>
                 <button onClick={onRetryNotificationCount} type="button">
-                  Retry
+                  Try again
                 </button>
               </div>
             )}
@@ -622,6 +625,16 @@ export function HomeScreenView({
         )}
         {/* After what stands above it, or it would jump down the screen when that arrives. */}
         {viewModel.status !== "loading" && boardSection}
+        {viewModel.boardError && (
+          <section aria-label="Board" className={styles.feedbackNotices}>
+            <div role="alert">
+              <p>{viewModel.boardError}</p>
+              <button onClick={onRetryBoard} type="button">
+                Try again
+              </button>
+            </div>
+          </section>
+        )}
       </main>
 
       {undoToast && (

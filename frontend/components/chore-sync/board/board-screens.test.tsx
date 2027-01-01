@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   gotIt: vi.fn(),
   remove: vi.fn(),
   navigate: vi.fn(),
+  finishForm: vi.fn(),
   openBoardPost: vi.fn(),
   startChoreDraft: vi.fn(),
   invalidate: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("@/lib/chore-sync/store", () => ({
   useChoreSync: () => ({
     state: { currentUser: { id: "me" } },
     navigate: mocks.navigate,
+    finishForm: mocks.finishForm,
     editingBoardPostId: mocks.editingId,
     boardPostId: mocks.boardPostId,
     boardPostReturn: "board",
@@ -201,7 +203,7 @@ describe("Board", () => {
         urgent: false,
       },
     ])
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("board"))
+    await waitFor(() => expect(mocks.finishForm).toHaveBeenCalledWith("board"))
   })
 
   it("asks before Cancel or Back drops a typed post, and warns before a reload (F57, F40)", async () => {
@@ -243,7 +245,7 @@ describe("Board", () => {
     expect(mocks.create.mock.calls[0][1]).toMatchObject({ urgent: true })
 
     fireEvent.click(screen.getByRole("button", { name: "Post" }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("board"))
+    await waitFor(() => expect(mocks.finishForm).toHaveBeenCalledWith("board"))
     expect(mocks.create.mock.calls[1][1]).toMatchObject({ urgent: true })
   })
 

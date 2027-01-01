@@ -44,13 +44,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Every write runs in its own transaction ({@code ...Quietly}), failures only logged, so a quest
  * can never fail a completion, a thanks or a read. Lock order: the household row (FOR KEY SHARE,
- * like scoring, so a household delete can't deadlock with us), then the member's generation lock (a
- * transaction advisory lock), then quest rows, then the ledger. Medals are synced afterwards in
- * their own transaction.
+ * like scoring, so a household delete can't deadlock with us), then the member's generation lock
+ * ({@link ProgressScoringService#questLock}, which scoring shares), then quest rows, then the
+ * ledger. Medals are synced afterwards in their own transaction.
  */
 @Service
 public class QuestService {
   private static final Logger log = LoggerFactory.getLogger(QuestService.class);
+
+  /** How often the quests are made again because a chore was finished at that very moment. */
+  private static final int GENERATION_ATTEMPTS = 3;
 
   static final String QUEST_COMPLETED = "QUEST_COMPLETED";
   static final String QUEST_SOURCE = "QUEST";
@@ -212,8 +215,14 @@ public class QuestService {
    */
   public void ensureQuietly(UUID householdId, UUID userId) {
     try {
-      scoreFinished(householdId, userId);
-      newTransaction.executeWithoutResult(status -> ensure(householdId, userId));
+      for (int attempt = 1; attempt <= GENERATION_ATTEMPTS; attempt++) {
+        scoreFinished(householdId, userId);
+        boolean last = attempt == GENERATION_ATTEMPTS;
+        if (Boolean.TRUE.equals(
+            newTransaction.execute(status -> ensure(householdId, userId, last)))) {
+          return;
+        }
+      }
     } catch (RuntimeException exception) {
       log.warn("Quest generation failed: {}", exception.getClass().getSimpleName());
       log.debug("Quest generation failure for user {}", userId, exception);
@@ -228,41 +237,49 @@ public class QuestService {
    * when a quest was reached in between are they read once more, under the locks. Nothing while
    * Progress is off, for a member who isn't active, or with no counted chores (a later read tries
    * again, so chores added mid-week still bring quests).
+   *
+   * @param evenUnscored store them although a finished chore still has no points (one that can't be
+   *     scored must not hold the quests back)
+   * @return false when such a chore turned up and nothing was stored: score it, then try again
    */
-  void ensure(UUID householdId, UUID userId) {
+  private boolean ensure(UUID householdId, UUID userId, boolean evenUnscored) {
     List<Map<String, Object>> households =
         jdbc.queryForList(
             "SELECT timezone, progress_enabled FROM households WHERE id=?", householdId);
     if (households.isEmpty()
         || !Boolean.TRUE.equals(households.getFirst().get("progress_enabled"))) {
-      return;
+      return true;
     }
     ZoneId zone = ProgressScoringService.zone((String) households.getFirst().get("timezone"));
     Instant now = clock.instant();
     LocalDate week = ProgressWeeks.openWeek(now, zone);
     if (hasQuests(householdId, userId, week)) {
-      return;
+      return true;
     }
     List<QuestRules.Candidate> picked = pick(householdId, userId, zone, week, now);
     if (picked.isEmpty()) {
-      return;
+      return true;
     }
     // Now the locks: the household row first (as every household write), then the member's.
     if (jdbc.queryForList(
             "SELECT id FROM households WHERE id=? FOR KEY SHARE", UUID.class, householdId)
         .isEmpty()) {
-      return;
+      return true;
     }
     jdbc.query(
         "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
         rs -> {},
-        "quests:" + householdId + ":" + userId + ":" + week);
+        ProgressScoringService.questLock(householdId, userId, week));
     if (hasQuests(householdId, userId, week)) {
-      return;
+      return true;
     }
-    // Something may have been finished since the read above: a quest it reaches gets a higher
-    // target
-    // or gives way to another one.
+    // Finished while this waited, and its points still on their way: they would reach a quest right
+    // after it is stored. No chore can be finished any more until this is over.
+    if (!evenUnscored && !unscored(householdId, userId, zone, week).isEmpty()) {
+      return false;
+    }
+    // Something may have been scored since the read above, but nothing more until these quests are
+    // stored: a quest it reaches gets a higher target or gives way to another one.
     if (!allOpen(picked, householdId, userId, zone, week)) {
       picked = pick(householdId, userId, zone, week, now);
     }
@@ -291,6 +308,7 @@ public class QuestService {
           quest.rule(),
           quest.reason());
     }
+    return true;
   }
 
   /**
@@ -312,20 +330,24 @@ public class QuestService {
     if (hasQuests(householdId, userId, week)) {
       return;
     }
-    jdbc.queryForList(
-            """
+    unscored(householdId, userId, zone, week).forEach(this::scoreQuietly);
+  }
+
+  /** The member's finished chores of this week that have no points yet, the oldest first. */
+  private List<UUID> unscored(UUID householdId, UUID userId, ZoneId zone, LocalDate week) {
+    return jdbc.queryForList(
+        """
                 SELECT c.id FROM chore_completions c
                 JOIN completion_credits mine ON mine.completion_id=c.id AND mine.user_id=?
                 WHERE c.household_id=? AND c.completed_at>=? AND c.completed_at<? AND
                 """
-                + ProgressScoringService.UNSCORED
-                + " ORDER BY c.completed_at, c.id",
-            UUID.class,
-            userId,
-            householdId,
-            utc(ProgressWeeks.opensAt(week, zone)),
-            utc(ProgressWeeks.closesAt(week, zone)))
-        .forEach(this::scoreQuietly);
+            + ProgressScoringService.UNSCORED
+            + " ORDER BY c.completed_at, c.id",
+        UUID.class,
+        userId,
+        householdId,
+        utc(ProgressWeeks.opensAt(week, zone)),
+        utc(ProgressWeeks.closesAt(week, zone)));
   }
 
   private void scoreQuietly(UUID completionId) {

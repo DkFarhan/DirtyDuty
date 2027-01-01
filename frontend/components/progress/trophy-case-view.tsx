@@ -212,7 +212,7 @@ function TabButton({
     <button
       aria-controls={controls}
       aria-selected={active}
-      className={cn(styles.tab, active && styles.tabActive)}
+      className={styles.tab}
       id={id}
       onClick={onClick}
       ref={ref}

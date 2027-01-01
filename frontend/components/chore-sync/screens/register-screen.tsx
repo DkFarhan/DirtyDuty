@@ -18,6 +18,7 @@ import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { useOptionalJoinLink } from "@/lib/household/join-link-context"
 import { PasswordInput } from "@/components/ui/password-input"
+import { useClearOnReconnect } from "@/lib/connection"
 import {
   BIRTH_MONTH_MESSAGE,
   BirthMonthFields,
@@ -147,6 +148,7 @@ function RegisterForm({ onRefused }: { onRefused: () => void }) {
   })
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({})
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [termsError, setTermsError] = useState("")
   // Only ever in this form's memory: not in the draft, storage, a URL or analytics.

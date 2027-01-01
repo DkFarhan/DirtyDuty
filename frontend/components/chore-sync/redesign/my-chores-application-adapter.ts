@@ -296,14 +296,19 @@ function completedGroups(
     .map(([key, chores]) => ({ key, label: dayLabel(key, today, yesterday), chores }))
 }
 
+/** When an overdue chore was due (epoch ms); without a time, the start of its day. */
+function lateSince(assignment: AssignmentDTO) {
+  return new Date(assignment.dueAt ?? assignment.scheduledFor).getTime()
+}
+
 export function createMyChoresApplicationViewModel(
   input: MyChoresApplicationViewModelInput,
 ): MyChoresViewModel {
   const now = input.now ?? Date.now()
   // Late by the clock, not only when the list loaded.
   const open = markOverdue(input.upcoming, now)
-  // "When needed" jobs have their own list: only those on the viewer's turn (the rest wait on
-  // someone else, on Home), flagged and overdue ones first.
+  // "When needed" jobs: only those on the viewer's turn (the rest wait on someone else, on Home),
+  // flagged ones first.
   const jobAssignments = open
     .filter(
       (assignment) =>
@@ -311,18 +316,20 @@ export function createMyChoresApplicationViewModel(
         assignment.status === "PENDING" &&
         isViewersTurn(assignment, input.currentUserId),
     )
-    .sort(
-      (left, right) =>
-        Number(Boolean(right.flag) || right.overdue) - Number(Boolean(left.flag) || left.overdue),
-    )
-  const jobs = jobAssignments.map((assignment) => cardEntry(assignment, input, "job", now))
+    .sort((left, right) => Number(Boolean(right.flag)) - Number(Boolean(left.flag)))
   // My Chores lists what is still to do; a skipped day is not.
   const toDo = open.filter(
     (assignment) => assignment.status !== "SKIPPED" && !isHouseholdJob(assignment),
   )
-  const overdue = toDo.filter((assignment) => assignment.status === "PENDING" && assignment.overdue)
-  const attentionAssignment = overdue[0]
-  const upcoming = toDo.filter((assignment) => assignment.id !== attentionAssignment?.id)
+  // Every overdue one is under "Needs attention", jobs too, the oldest first: the same chores that
+  // Home shows as overdue. The other lists have only what isn't.
+  const isLate = (assignment: AssignmentDTO) =>
+    assignment.status === "PENDING" && assignment.overdue
+  const overdue = [...toDo, ...jobAssignments]
+    .filter(isLate)
+    .sort((left, right) => lateSince(left) - lateSince(right))
+  const upcoming = toDo.filter((assignment) => !isLate(assignment))
+  const jobs = jobAssignments.filter((assignment) => !isLate(assignment))
   const completedChores = input.completed.map((assignment) => mapCompleted(assignment, input))
   const completingIds = [...input.completingIds]
     .filter((key) => key.startsWith(`${input.householdId}:`))
@@ -344,10 +351,11 @@ export function createMyChoresApplicationViewModel(
         input.cardFeedback ?? null,
       ) ??
       undefined,
-    attentionChore: attentionAssignment ? cardEntry(attentionAssignment, input, "card", now) : null,
-    attentionCount: overdue.length,
+    attentionChores: overdue.map((assignment) =>
+      cardEntry(assignment, input, isHouseholdJob(assignment) ? "job" : "card", now),
+    ),
     upcomingChores: upcoming.map((assignment) => cardEntry(assignment, input, "card", now)),
-    householdJobs: jobs,
+    householdJobs: jobs.map((assignment) => cardEntry(assignment, input, "job", now)),
     flaggingIds: [...(input.flaggingIds ?? [])],
     completedChores,
     completedGroups: completedGroups(
@@ -356,9 +364,6 @@ export function createMyChoresApplicationViewModel(
       input.householdTimezone,
       now,
     ),
-    completedHeading: `${input.completed.length} ${
-      input.completed.length === 1 ? "thing" : "things"
-    }, taken care of.`,
     completingIds,
     weekDoneCount: input.weekDone ?? null,
     weekDoneUnavailable: input.weekDoneUnavailable ?? false,

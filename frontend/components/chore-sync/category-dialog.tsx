@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/auth/api"
 import { CATEGORY_ICON_OPTIONS, pickerKeyFor } from "@/lib/household/category-icons"
 import { categoryApi, type ChoreCategory } from "@/lib/household/chores"
 import { cn } from "@/lib/utils"
+import { useClearOnReconnect } from "@/lib/connection"
 import { useDialogFocus } from "./use-dialog-focus"
 import designStyles from "./redesign/household-secondary-design-preview.module.css"
 
@@ -38,6 +39,7 @@ export function CategoryDialog({
   // Keep a legacy key unless the user picks a different icon.
   const [iconKey, setIconKey] = useState<string | null>(category?.iconKey ?? null)
   const [errors, setErrors] = useState<FieldErrors>({})
+  useClearOnReconnect(errors.form, () => setErrors({}))
   const [saving, setSaving] = useState(false)
   const dialogRef = useRef<HTMLElement | null>(null)
   const nameRef = useRef<HTMLInputElement | null>(null)

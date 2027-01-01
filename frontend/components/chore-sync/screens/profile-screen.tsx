@@ -11,6 +11,7 @@ import { useHouseholds } from "@/lib/household/household-context"
 import { notificationResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import type { Theme } from "@/components/theme/theme-provider"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { ProfileScreenView } from "./profile-screen-view"
 
 export function ProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
@@ -83,6 +84,9 @@ export function ProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, "sys
       notificationRequestSequence.current += 1
     }
   }, [loadNotificationCount, notificationRevision])
+
+  useRetryOnReturn(error !== "", loadProfile)
+  useRetryOnReturn(notificationError !== "", loadNotificationCount)
 
   const handleLogout = async () => {
     if (isSubmitting) return

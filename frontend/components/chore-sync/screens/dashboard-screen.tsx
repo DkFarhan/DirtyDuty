@@ -95,7 +95,7 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
   // "Marked done · Undo" for six seconds after "I did it", and Undo requests in flight.
   const [undoToast, setUndoToast] = useState<{ id: string; surface: CardSurface } | null>(null)
   const [undoingIds, setUndoingIds] = useState<Set<string>>(() => new Set())
-  const { refresh: refreshProgress } = useProgress()
+  const { refresh: refreshProgress, status: progressStatus } = useProgress()
   const [unreadCount, setUnreadCount] = useState(0)
   const dashboardRef = useRef<HouseholdDashboard | null>(null)
   const dashboardHouseholdIdRef = useRef<string | null>(null)
@@ -581,6 +581,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     openDeadlines(allDashboardAssignments(currentDashboard)),
     household?.timezone ?? "UTC",
   )
+  const boardLoad = useBoard(household?.id ?? null)
+  const { board } = boardLoad
   const viewModel = createHomeApplicationViewModel({
     dashboard: currentDashboard,
     householdId: household?.id ?? null,
@@ -594,7 +596,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     refreshError,
     actionError: null,
     cardFeedback: cardFeedbackState,
-    notificationCountError,
+    notificationCountError: notificationCountError && "Your notification count couldn’t be loaded.",
+    boardError: boardLoad.unanswered ? "The Board couldn’t be loaded." : null,
     completingIds,
     flaggingIds,
     pushHealth,
@@ -637,7 +640,6 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
   }, [remindAgainAt])
   const dismissUndoToast = useCallback(() => setUndoToast(null), [])
   const undoTarget = undoToast ? findDashboardAssignment(currentDashboard, undoToast.id) : null
-  const { board } = useBoard(household?.id ?? null)
   const onNavigate = (destination: HomeNavigationDestination) =>
     navigate(destination === "home" ? "dashboard" : destination)
   const onPushAction = () => {
@@ -648,6 +650,15 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
     } else {
       void restorePush()
     }
+  }
+  /** "Try again" loads everything that failed, and only that. */
+  const loadWhatFailed = () => {
+    if (status === "error" || refreshError) void loadDashboard()
+    if (notificationCountError) void loadUnreadCount()
+    if (boardLoad.unanswered) boardLoad.retry()
+    if (pushHealth.reason === "check-failed") void refreshPushHealth(true)
+    if (requests.failed) void requests.reload()
+    if (progressStatus === "error") refreshProgress()
   }
   return (
     <>
@@ -693,7 +704,8 @@ export function DashboardScreen({ theme = "dark" }: { theme?: HomeVisualTheme } 
         onNavigate={onNavigate}
         onOpenNotifications={() => openNotifications("dashboard")}
         onPushAction={onPushAction}
-        onRetry={() => void loadDashboard()}
+        onRetry={loadWhatFailed}
+        onRetryBoard={boardLoad.retry}
         onRetryNotificationCount={() => void loadUnreadCount()}
         onAddChore={basics.makeOwn}
         theme={theme}

@@ -211,7 +211,7 @@ describe("LegalAcceptanceScreen", () => {
       target: { value: "user@example.com" },
     })
     fireEvent.change(screen.getByLabelText("Current password"), { target: { value: secret } })
-    fireEvent.click(screen.getByRole("button", { name: "Review account deletion" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }))
     fireEvent.click(await screen.findByRole("button", { name: "Permanently delete account" }))
 
     await waitFor(() =>

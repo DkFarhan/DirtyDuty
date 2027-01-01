@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { PasswordInput } from "@/components/ui/password-input"
+import { useClearOnReconnect } from "@/lib/connection"
 import { AuthScreenLayout } from "./auth-screen-layout"
 import styles from "./auth-screens.module.css"
 
@@ -40,7 +41,7 @@ function storeToken(token: string | null) {
 }
 
 export function ResetPasswordScreen() {
-  const { navigate } = useChoreSync()
+  const { finishForm, navigate } = useChoreSync()
   const { confirmPasswordReset } = useAuth()
 
   const tokenInitialized = useRef(false)
@@ -50,6 +51,7 @@ export function ResetPasswordScreen() {
   const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const [busy, setBusy] = useState(false)
   const [complete, setComplete] = useState(false)
   const { containerRef, focusError } = useFocusOnError()
@@ -141,7 +143,7 @@ export function ResetPasswordScreen() {
     }
   }
 
-  const backToSignIn = () => navigate("login")
+  const backToSignIn = () => (complete ? finishForm("login") : navigate("login"))
 
   if (linkState === "invalid" && !complete) {
     return (

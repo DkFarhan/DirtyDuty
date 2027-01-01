@@ -1,3 +1,5 @@
+import { CONNECTION_ERROR } from "@/lib/connection-message"
+
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080").replace(
   /\/$/,
   "",
@@ -311,6 +313,9 @@ export const BIRTH_MONTH_MESSAGE = "Choose the month and year you were born."
 /** Every sign-in or password check is busy: nothing was checked or changed. */
 const BUSY_MESSAGE = "DirtyDuty is busy right now. Please try again in a moment."
 
+/** Sent once more after a lost answer: the first try was saved, and somebody removed it since. */
+const REMOVED_SINCE_MESSAGE = "This was saved, and has been removed since."
+
 function messageFor(
   status: number,
   path: string,
@@ -576,6 +581,7 @@ function messageFor(
   if (status === 409 && path === "/api/auth/legal-acceptance") {
     return "You're signed in to a different account now. Please answer again."
   }
+  if (status === 410 && CREATING_PATHS.test(path)) return REMOVED_SINCE_MESSAGE
   if (status === 409) return "This request conflicts with the current state."
   if (
     status === 429 &&
@@ -679,27 +685,46 @@ export function registerFieldErrors(error: unknown): Partial<Record<RegisterFiel
 const CREATING_PATHS = /^\/api\/households(\/[^/]+\/(chores|chores\/batch|board\/posts))?$/
 
 /**
- * Those that got no proper answer, by what was sent and by whom, and when each was first sent. It
- * may have been saved all the same, so sending it once more says how many seconds ago that was, and
- * the server answers with what it has saved since then instead of saving it twice.
+ * The key of each of those that got no proper answer, by what was sent and by whom. It may have been
+ * saved all the same: sent once more with the same key, the server answers with what it saved then
+ * instead of saving it twice. Anything else gets a new key. Only in this page's memory, so two tabs
+ * never share one.
  */
-const unanswered = new Map<string, number>()
-/** After this long the same words are taken for something new. */
-const FORGOTTEN_MS = 600_000
+const unansweredKeys = new Map<string, { key: string; at: number }>()
+/** This long after the last try, the same words are something new and not a second try. */
+const FORGOTTEN_MS = 3_600_000
+
+/** A random UUID, also where crypto.randomUUID is missing (http on the local network). */
+function newKey() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
+}
 
 async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   if (options.method !== "POST" || !CREATING_PATHS.test(path)) return send<T>(path, options)
   const sent = `${authGeneration} ${path} ${JSON.stringify(options.body)}`
   const now = Date.now()
-  for (const [key, at] of unanswered) if (now - at > FORGOTTEN_MS) unanswered.delete(key)
-  const before = unanswered.get(sent)
+  for (const [old, { at }] of unansweredKeys)
+    if (now - at > FORGOTTEN_MS) unansweredKeys.delete(old)
+  const key = unansweredKeys.get(sent)?.key ?? newKey()
+  // From now until an answer comes: the first try may still be on its way when the second one starts.
+  unansweredKeys.set(sent, { key, at: now })
+  /** Only its own: after an answer the same words may be on their way again, with a new key. */
+  const end = () => {
+    if (unansweredKeys.get(sent)?.key === key) unansweredKeys.delete(sent)
+  }
   try {
-    const answer = await send<T>(path, options, before)
-    unanswered.delete(sent)
+    const headers = { ...options.headers, "Idempotency-Key": key }
+    const answer = await send<T>(path, { ...options, headers })
+    end()
     return answer
   } catch (cause) {
     const unsure = cause instanceof ApiError && ["network", "server"].includes(cause.kind)
-    if (unsure && before === undefined) unanswered.set(sent, now)
+    if (!unsure) end()
     throw cause
   }
 }
@@ -707,25 +732,23 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
 /** How long a screen waits for what it shows: then it says so and offers to try again. */
 const PATIENCE_MS = 30_000
 
-async function send<T>(path: string, options: ApiRequestOptions, sentAt?: number): Promise<T> {
+async function send<T>(path: string, options: ApiRequestOptions): Promise<T> {
   // Only reading gives up. A change may well have been saved, so its answer is waited for.
-  if (options.method && options.method !== "GET") return exchange<T>(path, options, sentAt)
+  if (options.method && options.method !== "GET") return exchange<T>(path, options)
   let timer: ReturnType<typeof setTimeout> | undefined
   const patience = new Promise<never>((_, giveUp) => {
     timer = setTimeout(() => giveUp(noAnswer()), PATIENCE_MS)
   })
   try {
-    return await Promise.race([exchange<T>(path, options, sentAt), patience])
+    return await Promise.race([exchange<T>(path, options), patience])
   } finally {
     clearTimeout(timer)
   }
 }
 
-const noAnswer = () =>
-  new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+const noAnswer = () => new ApiError(CONNECTION_ERROR, null, "network")
 
-/** {@link sentAt}: when the same request was first sent, if this isn't the first time. */
-async function exchange<T>(path: string, options: ApiRequestOptions, sentAt?: number): Promise<T> {
+async function exchange<T>(path: string, options: ApiRequestOptions): Promise<T> {
   const generation = authGeneration
   const method = options.method ?? "GET"
   const headers = new Headers(options.headers)
@@ -737,10 +760,8 @@ async function exchange<T>(path: string, options: ApiRequestOptions, sentAt?: nu
   }
 
   const once = async () => {
-    // Counted here, after any wait for the token.
-    const again = sentAt === undefined ? "" : `?again=${Math.ceil((Date.now() - sentAt) / 1000)}`
     try {
-      return await fetch(apiUrl(path + again), {
+      return await fetch(apiUrl(path), {
         method,
         credentials: "include",
         headers,

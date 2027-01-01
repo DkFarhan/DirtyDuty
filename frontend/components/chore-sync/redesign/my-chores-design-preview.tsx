@@ -82,7 +82,7 @@ export function MyChoresDesignPreview() {
         entry.id === choreId ? { ...entry, card: { ...entry.card, completing: true } } : entry
       return {
         ...current,
-        attentionChore: current.attentionChore && mark(current.attentionChore),
+        attentionChores: current.attentionChores.map(mark),
         upcomingChores: current.upcomingChores.map(mark),
         householdJobs: current.householdJobs?.map(mark),
         completingIds: [...current.completingIds, choreId],
@@ -93,7 +93,7 @@ export function MyChoresDesignPreview() {
       // The preview only takes the card away; Completed keeps its fixture rows.
       setViewModel((current) => ({
         ...current,
-        attentionChore: current.attentionChore?.id === choreId ? null : current.attentionChore,
+        attentionChores: current.attentionChores.filter((item) => item.id !== choreId),
         upcomingChores: current.upcomingChores.filter((item) => item.id !== choreId),
         householdJobs: (current.householdJobs ?? []).filter((item) => item.id !== choreId),
         completingIds: current.completingIds.filter((id) => id !== choreId),

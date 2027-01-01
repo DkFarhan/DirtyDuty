@@ -33,6 +33,8 @@ import {
 } from "@/lib/household/requests"
 import { householdJobView } from "@/lib/household/household-jobs"
 import { firstName } from "@/lib/names"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useAttemptOnReturn } from "@/lib/use-retry-on-return"
 import { HandoffPanel, SwapPanel } from "./requests/request-panels"
 import { useDialogFocus } from "./use-dialog-focus"
 import { useBackCloses } from "./use-back-closes"
@@ -119,8 +121,10 @@ export function OccurrenceActionSheet({
   const currentTime = localTime(assignment.dueAt, householdTimezone)
   const [time, setTime] = useState(currentTime ?? "")
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
   const [members, setMembers] = useState<{ userId: string; displayName: string }[] | null>(null)
   const [membersError, setMembersError] = useState<string | null>(null)
+  const attempt = useAttemptOnReturn(membersError !== null)
   const [selected, setSelected] = useState<string[]>(() =>
     assignment.assignees.map((assignee) => assignee.userId),
   )
@@ -162,6 +166,7 @@ export function OccurrenceActionSheet({
     ])
       .then(([options, chore]) => {
         if (cancelled) return
+        setMembersError(null)
         if (!rotationOnly) {
           setMembers(options.activeMembers)
           return
@@ -183,7 +188,7 @@ export function OccurrenceActionSheet({
     return () => {
       cancelled = true
     }
-  }, [assignment.choreId, assignment.kind, householdId, members, panel])
+  }, [assignment.choreId, assignment.kind, attempt, householdId, members, panel])
 
   const requestItems = onRequestSent ? requestMenuItems(assignment.requests) : []
   const requestPanel = panel === "handoff" || panel === "swap"

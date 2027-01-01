@@ -347,6 +347,69 @@ describe("Home application adapter", () => {
   )
 })
 
+describe("what failed to load", () => {
+  const offline = "Unable to connect to DirtyDuty. Please try again."
+  const messages = (failed: Partial<Parameters<typeof createHomeApplicationViewModel>[0]>) => {
+    const shown = createHomeApplicationViewModel({
+      dashboard: null,
+      householdId: null,
+      householdName: "Your household",
+      householdTimezone: "UTC",
+      currentUserId: userId,
+      displayName: "Alex",
+      notificationCount: 0,
+      status: "loaded",
+      errorMessage: null,
+      refreshError: null,
+      actionError: null,
+      notificationCountError: null,
+      completingIds: new Set(),
+      pushHealth: { status: "healthy", reason: null, message: null },
+      now: new Date("2026-10-28T15:00:00Z"),
+      ...failed,
+    })
+    return Object.entries({
+      home: shown.status === "error" && shown.errorMessage,
+      refresh: shown.refreshError,
+      count: shown.notificationCountError,
+      board: shown.boardError,
+      push: shown.pushNotice?.heading,
+    })
+      .filter(([, message]) => message)
+      .map(([part]) => part)
+  }
+  const checkFailed = {
+    status: "attention",
+    reason: "check-failed",
+    message: offline,
+  } as const
+
+  it("says it once when Home can't load or several parts failed, and at the part when only one did", () => {
+    const parts = {
+      notificationCountError: "Count.",
+      boardError: "Board.",
+      pushHealth: checkFailed,
+    }
+    expect(messages({ status: "error", errorMessage: offline, ...parts })).toEqual(["home"])
+    expect(messages({ status: "loading", ...parts })).toEqual([])
+    expect(messages({ refreshError: offline, ...parts })).toEqual(["refresh"])
+    expect(messages({ notificationCountError: "Count.", boardError: "Board." })).toEqual([
+      "refresh",
+    ])
+    expect(messages({ notificationCountError: "Count." })).toEqual(["count"])
+    expect(messages({ boardError: "Board." })).toEqual(["board"])
+    expect(messages({ pushHealth: checkFailed })).toEqual(["push"])
+    // Something to do about notifications is no failed load: it stays.
+    expect(
+      messages({
+        status: "error",
+        errorMessage: offline,
+        pushHealth: { status: "attention", reason: "permission-denied", message: "Allow them." },
+      }),
+    ).toEqual(["home", "push"])
+  })
+})
+
 describe("request errors", () => {
   const request = {
     id: "q1",

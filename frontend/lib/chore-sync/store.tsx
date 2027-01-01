@@ -16,6 +16,7 @@ import {
   entryOwner,
   handleSheetPop,
   initSheetHistory,
+  retireScreenEntry,
   sheetHistorySettled,
   withoutSheetMarker,
   writeScreenEntry,
@@ -111,6 +112,17 @@ function historyView(state: unknown): View | null {
   return value && typeof value === "object" ? (value as View) : null
 }
 
+/**
+ * The screen a visit was opened from, whose entry is right below it: where Back goes. {@link from}
+ * is the one below that (no further). Kept on the entry, so Back and Forward know it too.
+ */
+type CameFrom = { screen: Screen; owner: string; view: View; from?: CameFrom }
+
+function historyFrom(state: unknown): CameFrom | null {
+  const value = (state as { ddFrom?: unknown } | null)?.ddFrom
+  return value && typeof value === "object" ? (value as CameFrom) : null
+}
+
 /** The signed-in user an entry's {@link View} was saved for (null: nobody was signed in). */
 function historyViewUid(state: unknown): string | null {
   const value = (state as { ddViewUid?: unknown } | null)?.ddViewUid
@@ -122,7 +134,7 @@ function historyViewUid(state: unknown): string | null {
  * signed-in user. Mutable while its write is queued behind the app's own history traversals, so a
  * change made on the screen meanwhile ({@link patchView}) lands on that entry, not an older view.
  */
-type EntryBox = { view: View; uid: string | null }
+type EntryBox = { view: View; uid: string | null; from?: CameFrom | null }
 
 /**
  * Records a screen change in the browser history, with the {@link View} it was shown with so Back
@@ -143,7 +155,7 @@ function writeHistory(
   let moved = false
   const write = writeScreenEntry(
     mode,
-    () => ({ ddScreen: next, ddView: box.view, ddViewUid: box.uid }),
+    () => ({ ddScreen: next, ddView: box.view, ddViewUid: box.uid, ddFrom: box.from ?? null }),
     // Read when the write happens: one that waited before it may have changed the address.
     () => {
       const address = addressFor(next)
@@ -281,6 +293,15 @@ interface ChoreSyncContextValue {
   navigate: (screen: Screen, adminTab?: "members" | "chores") => void
   /** A screen the app moved to by itself (sign-in, guards): replaces the history entry. */
   redirect: (screen: Screen) => void
+  /**
+   * Leaves a form once it is saved: to {@link screen}, with the form gone from the history, so Back
+   * never shows it again but goes to where the person was before. {@link through} is a screen that
+   * only led to the form and goes with it.
+   */
+  finishForm: (
+    screen: Screen,
+    options?: { adminTab?: "members" | "chores"; boardPostId?: string; through?: Screen },
+  ) => void
   beginAccountDeletion: (userId: string) => void
   clearAccountDeletion: () => void
   openNotifications: (returnTo: Screen) => void
@@ -350,6 +371,8 @@ export function ChoreSyncProvider({
    * made with record=false (a draft cleared on the way out, so Back reopens it).
    */
   const recordedViewRef = useRef<View>(initialView)
+  /** Where the shown visit was opened from; null when this page doesn't know. */
+  const fromRef = useRef<CameFrom | null>(null)
   /**
    * Each visit's latest recorded view, by owner key (see visit-views): Back and Forward restore a
    * visit with it, since its own entry can't be rewritten while history is elsewhere (a change made
@@ -419,7 +442,19 @@ export function ChoreSyncProvider({
         if (mode !== "none") {
           // A replace ends the visit in that entry: nothing restores it any more.
           if (mode === "replace" && left.owner !== null) visitViews().delete(left.owner)
-          const box: EntryBox = { view: nextView, uid: userIdRef.current }
+          if (mode === "push") {
+            const before = fromRef.current
+            fromRef.current =
+              left.owner === null
+                ? null
+                : {
+                    screen: screenRef.current,
+                    owner: left.owner,
+                    view: left.view,
+                    from: before ? { ...before, from: undefined } : undefined,
+                  }
+          }
+          const box: EntryBox = { view: nextView, uid: userIdRef.current, from: fromRef.current }
           const write = writeHistory(next, box, mode, left)
           ownerRef.current = write?.owner ?? null
           if (write?.pending()) queuedEntryRef.current = { box, write }
@@ -457,6 +492,40 @@ export function ChoreSyncProvider({
 
   const redirect = useCallback((next: Screen) => show(next, "replace"), [show])
 
+  const finishForm = useCallback(
+    (
+      next: Screen,
+      {
+        through,
+        ...patch
+      }: { adminTab?: "members" | "chores"; boardPostId?: string; through?: Screen } = {},
+    ) => {
+      /** Takes the shown visit's entry out: the one below it is the shown visit from now on. */
+      const stepBack = (below: CameFrom) => {
+        if (ownerRef.current !== null) visitViews().delete(ownerRef.current)
+        retireScreenEntry(below.owner)
+        queuedEntryRef.current = null
+        ownerRef.current = below.owner
+        fromRef.current = below.from ?? null
+      }
+      if (through && fromRef.current?.screen === through) stepBack(fromRef.current)
+      const from = fromRef.current
+      const samePost = !patch.boardPostId || patch.boardPostId === from?.view.boardPostId
+      // Opened from another screen than it goes to: the form's entry becomes that screen's.
+      if (from?.screen !== next || !samePost) {
+        show(next, "replace", patch)
+        return
+      }
+      const view = { ...(visitViews().get(from.owner)?.view ?? from.view), ...patch }
+      stepBack(from)
+      // Shown as opened (from the top), on the entry it already has.
+      show(next, "none", view)
+      recordView(view)
+      screenChanges(true)
+    },
+    [recordView, show, visitViews],
+  )
+
   // A reload keeps the screen it was on where it can (the route's own screen otherwise), in the
   // same entry: no entry is added. The auth guard then moves on from it if it isn't allowed.
   useLayoutEffect(() => {
@@ -469,6 +538,7 @@ export function ChoreSyncProvider({
         ddScreen: start,
         ddView: viewRef.current,
         ddViewUid: userIdRef.current,
+        ddFrom: null,
       },
       "",
     )
@@ -504,6 +574,7 @@ export function ChoreSyncProvider({
       const kept = owner !== null ? visitViews().get(owner) : undefined
       const saved = kept?.view ?? historyView(event.state)
       const savedUid = kept ? kept.uid : historyViewUid(event.state)
+      fromRef.current = savedUid === userIdRef.current ? historyFrom(event.state) : null
       if (!saved) {
         show(target, "none")
       } else if (savedUid !== userIdRef.current) {
@@ -644,6 +715,7 @@ export function ChoreSyncProvider({
 
   const resetUserData = useCallback(() => {
     userIdRef.current = null
+    fromRef.current = null
     activityVisit.current = null
     setState(initialState)
     patchView({
@@ -702,6 +774,7 @@ export function ChoreSyncProvider({
       reloadHere,
       navigate,
       redirect,
+      finishForm,
       beginAccountDeletion,
       clearAccountDeletion,
       openNotifications,
@@ -732,6 +805,7 @@ export function ChoreSyncProvider({
       reloadHere,
       navigate,
       redirect,
+      finishForm,
       beginAccountDeletion,
       clearAccountDeletion,
       openNotifications,

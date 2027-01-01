@@ -28,6 +28,7 @@ import { BottomNav } from "../bottom-nav"
 import { HeaderProgressRing } from "@/components/progress/header-ring"
 import { joinOrderColors } from "@/lib/household/calendar"
 import { faceFor } from "@/lib/progress/view-model"
+import { whatToDo } from "@/lib/what-to-do"
 import styles from "./household-screen-view.module.css"
 
 export type HouseholdVisualTheme = "dark" | "light"
@@ -493,7 +494,7 @@ function LeaveSheet({ props }: { props: HouseholdScreenViewProps }) {
               Unable to load household members
             </h2>
             <p className={styles.dialogError} role="alert">
-              {viewModel.errorMessage}
+              {viewModel.errorMessage && whatToDo(viewModel.errorMessage)}
             </p>
             <div className={styles.dialogButtons}>
               <button className={styles.secondaryButton} onClick={props.onCloseLeave} type="button">

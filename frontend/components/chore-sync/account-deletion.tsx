@@ -10,6 +10,8 @@ import type { Household } from "@/lib/household/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 import { PasswordInput } from "@/components/ui/password-input"
 import type { Theme } from "@/components/theme/theme-provider"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { getSupportEmail } from "./support-message"
 import { useDialogFocus } from "./use-dialog-focus"
 import profileStyles from "./screens/profile-screen-view.module.css"
@@ -142,6 +144,7 @@ export function AccountDeletion({
   const { user, deleteAccount, features } = useAuth()
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const [deleteStage, setDeleteStage] = useState<1 | 2 | null>(null)
   const [deleteAcknowledged, setDeleteAcknowledged] = useState(false)
   const [deleteForm, setDeleteForm] = useState({ password: "", email: "" })
@@ -185,6 +188,8 @@ export function AccountDeletion({
       setError("Unable to refresh household ownership. Please try again.")
     }
   }, [checkOwnership])
+
+  useRetryOnReturn(ownershipStatus === "error" && deleteStage === 1, openDeleteFlow)
 
   useEffect(() => {
     if (resume) void openDeleteFlow()
@@ -504,7 +509,7 @@ export function AccountDeletion({
                 }
                 type="submit"
               >
-                {deleteBusy ? "Deleting…" : "Review account deletion"}
+                {deleteBusy ? "Deleting…" : "Delete account"}
               </button>
             </div>
           </form>

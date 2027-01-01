@@ -107,7 +107,7 @@ export function SiteFooter({
             <LogoWord />
           </div>
         </div>
-        <p className="c">© 2026 DirtyDuty. All rights reserved.</p>
+        <p className="c">© DirtyDuty. All rights reserved.</p>
       </div>
       {!landing && (
         <>

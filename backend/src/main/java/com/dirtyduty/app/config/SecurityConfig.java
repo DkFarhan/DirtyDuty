@@ -17,6 +17,7 @@ import com.dirtyduty.app.security.SignedOutRequestLimitFilter;
 import com.dirtyduty.app.security.SignedOutRequestLimits;
 import com.dirtyduty.app.service.EmailVerificationService;
 import com.dirtyduty.app.service.LegalAcceptanceService;
+import com.dirtyduty.app.service.SentRequests;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -282,7 +283,8 @@ public class SecurityConfig {
             .toList());
     configuration.setAllowedMethods(
         java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-    configuration.setAllowedHeaders(java.util.List.of("Accept", "Content-Type", "X-CSRF-TOKEN"));
+    configuration.setAllowedHeaders(
+        java.util.List.of("Accept", "Content-Type", "X-CSRF-TOKEN", SentRequests.HEADER));
     configuration.setAllowCredentials(true);
 
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
