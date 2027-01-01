@@ -308,7 +308,7 @@ public class ActivityFeedService {
     if (from != null && to != null && to.isBefore(from)) {
       throw new InvalidHouseholdException("The last day can't be before the first.");
     }
-    if (to != null && !RequestDates.isReal(to)) {
+    if (from != null && !RequestDates.isReal(from) || to != null && !RequestDates.isReal(to)) {
       throw new InvalidHouseholdException("Choose a date in the last 12 months.");
     }
     ZoneId zone = zone(scope.householdId);

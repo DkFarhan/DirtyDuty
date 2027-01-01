@@ -574,7 +574,7 @@ class QuestsIntegrationTest {
                         executor.submit(() -> questService.ensureQuietly(householdId, alex));
                     // Until it has read everything and wants to store them (or has stored them).
                     for (int i = 0; i < 400; i++) {
-                      if (generation.isDone() || someoneWaitsForALock()) break;
+                      if (generation.isDone() || someoneWaitsForThisTransaction()) break;
                       LockSupport.parkNanos(50_000_000);
                     }
                     return generation;
@@ -623,9 +623,10 @@ class QuestsIntegrationTest {
                     Future<?> generation =
                         executor.submit(() -> questService.ensureQuietly(householdId, alex));
                     for (int i = 0; i < 400; i++) {
-                      if (generation.isDone() || someoneWaitsForALock()) break;
+                      if (generation.isDone() || someoneWaitsForThisTransaction()) break;
                       LockSupport.parkNanos(50_000_000);
                     }
+                    assertThat(someoneWaitsForThisTransaction()).isTrue();
                     TIME.set(closes);
                     return generation;
                   });
@@ -648,13 +649,14 @@ class QuestsIntegrationTest {
         "SELECT id FROM chore_completions WHERE assignment_id=?", UUID.class, occurrence);
   }
 
-  private boolean someoneWaitsForALock() {
+  /** Only whoever needs a row that the caller's own transaction holds. */
+  private boolean someoneWaitsForThisTransaction() {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
             """
-                SELECT EXISTS (SELECT 1 FROM pg_locks l WHERE NOT l.granted
-                    AND l.pid IN (SELECT pid FROM pg_stat_activity
-                                  WHERE datname=current_database()))
+                SELECT EXISTS (SELECT 1 FROM pg_stat_activity a
+                    WHERE a.datname=current_database()
+                      AND pg_backend_pid() = ANY (pg_blocking_pids(a.pid)))
                 """,
             Boolean.class));
   }

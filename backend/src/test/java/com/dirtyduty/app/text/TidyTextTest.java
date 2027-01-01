@@ -19,6 +19,7 @@ class TidyTextTest {
           "مرحبا\u200F!",
           "नमस्ते क्\u200Dष",
           "한국어",
+          "葛\uDB40\uDD00",
           "e\u0301",
           "<b>5 < 6 & 7</b>",
           ""
@@ -39,7 +40,13 @@ class TidyTextTest {
   void textWithNothingToSeeIsEmpty() {
     for (String text :
         new String[] {
-          " \n ", "\u200B\u200B", "\uFEFF", "\u3164", "\u2800 \u00A0", "\u200D\uFE0F"
+          " \n ",
+          "\u200B\u200B",
+          "\uFEFF",
+          "\u3164",
+          "\u2800 \u00A0",
+          "\u200D\uFE0F",
+          "\uDB40\uDD00"
         }) {
       assertThat(TidyText.tidy(text)).isEmpty();
     }

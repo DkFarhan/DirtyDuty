@@ -689,7 +689,8 @@ class AccessTableIntegrationTest {
       for (String name : idNames(row)) {
         checked++;
         String unknown = UUID.randomUUID().toString();
-        String foreign = elsewhere.getOrDefault(name, elsewhere.get("householdId"));
+        String foreign = elsewhere.get(name);
+        assertThat(foreign).as("the other home's %s", name).isNotNull();
         Answer forUnknown = undone(row, OWNER, Map.of(name, unknown));
         Answer forForeign = undone(row, OWNER, Map.of(name, foreign));
         if (forForeign.status() != forUnknown.status()
@@ -784,14 +785,15 @@ class AccessTableIntegrationTest {
 
   /** The names in a row that stand for an id. */
   private Set<String> idNames(Row row) {
+    Map<String, String> ids = ids(OWNER);
     Set<String> names = new TreeSet<>();
     Matcher used =
         Pattern.compile("\\{(\\w+)}|\\$(\\w+)")
             .matcher(row.call() + " " + String.valueOf(row.body()));
     while (used.find()) {
       String name = used.group(1) == null ? used.group(2) : used.group(1);
-      String value = home.get(name);
-      if (name.equals("me") || name.equals("requestId")) {
+      String value = ids.get(name);
+      if (name.equals("requestId")) {
         names.add(name);
       } else if (value != null && ID.matcher(value).matches()) {
         names.add(name);
@@ -826,6 +828,21 @@ class AccessTableIntegrationTest {
                       + " t WHERE household_id=?::uuid",
                   String.class,
                   elsewhere.get("householdId")));
+    }
+    // And what belongs to it without naming it.
+    for (String rows :
+        List.of(
+            "households t WHERE t.id=?::uuid",
+            "chore_steps t JOIN chores c ON c.id=t.chore_id WHERE c.household_id=?::uuid",
+            "chore_step_ticks t JOIN chore_assignments a ON a.id=t.occurrence_id"
+                + " WHERE a.household_id=?::uuid",
+            "notifications t JOIN notification_events e ON e.id=t.event_id"
+                + " WHERE e.household_id=?::uuid")) {
+      all.append(
+          jdbc.queryForObject(
+              "SELECT COALESCE(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM " + rows,
+              String.class,
+              elsewhere.get("householdId")));
     }
     return all.toString();
   }
@@ -928,6 +945,16 @@ class AccessTableIntegrationTest {
             "{\"type\":\"HANDOFF\",\"occurrenceId\":\"$otherTurn\"}",
             elsewhere);
     elsewhere.put("requestId", asked.get("id").asText());
+    UUID theirOwner = people.get(OTHER_HOME).userId();
+    elsewhere.put("myTurn", elsewhere.get("turn-" + theirOwner));
+    elsewhere.put("myStep", elsewhere.get("step-" + theirOwner));
+    elsewhere.put("myOnce", elsewhere.get("once-" + theirOwner));
+    elsewhere.put(
+        "notificationId",
+        jdbc.queryForObject(
+            "SELECT id::text FROM notifications WHERE recipient_user_id=? ORDER BY id LIMIT 1",
+            String.class,
+            theirOwner));
 
     // A third home, for its invite link.
     Session spare = person("spare");

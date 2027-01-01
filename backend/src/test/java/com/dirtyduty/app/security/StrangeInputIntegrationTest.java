@@ -157,6 +157,40 @@ class StrangeInputIntegrationTest {
   }
 
   @Test
+  void anEmptyPlaceIsRefusedInAPostWithoutAnAuthorToo() throws Exception {
+    String post =
+        body(send(
+                "POST",
+                home + "/board/posts",
+                "{\"type\":\"PROBLEM\",\"title\":\"Leak\",\"notifyMode\":\"NONE\"}"))
+            .get("id")
+            .asText();
+    jdbc.update("UPDATE board_posts SET author_user_id=NULL WHERE id=?::uuid", post);
+    String edit =
+        "{\"type\":\"PROBLEM\",\"title\":\"Leak\",\"notifyMode\":\"PICKED\","
+            + "\"recipientUserIds\":[%s\""
+            + userId
+            + "\"]}";
+    String path = home + "/board/posts/" + post;
+    assertThat(send("PUT", path, edit.formatted("null,")).getStatus()).isEqualTo(400);
+    assertThat(send("PUT", path, edit.formatted("")).getStatus()).isEqualTo(200);
+  }
+
+  @Test
+  void anActivityDateTooFarAheadIsRefusedByItself() throws Exception {
+    for (String end : List.of("from", "to")) {
+      assertThat(
+              mockMvc
+                  .perform(get(home + "/activity").queryParam(end, "2201-01-01").cookie(session))
+                  .andReturn()
+                  .getResponse()
+                  .getStatus())
+          .as(end)
+          .isEqualTo(400);
+    }
+  }
+
+  @Test
   void aRefusalKeepsItsStatusWhateverFormatIsAskedFor() throws Exception {
     assertThat(
             mockMvc

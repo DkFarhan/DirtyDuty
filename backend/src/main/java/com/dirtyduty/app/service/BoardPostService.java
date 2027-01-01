@@ -1550,17 +1550,19 @@ public class BoardPostService {
     List<UUID> recipients = List.of();
     if ("PICKED".equals(notifyMode)) {
       UUID authorId = before == null ? actor.userId() : before.authorUserId();
+      List<UUID> asked =
+          request.recipientUserIds() == null ? List.of() : request.recipientUserIds();
+      // Before the author is left out: a post whose author deleted their account has none.
+      if (asked.stream().anyMatch(Objects::isNull)) {
+        throw new InvalidHouseholdException(
+            "Everyone you pick must be a current household member.");
+      }
       List<UUID> picked =
-          request.recipientUserIds() == null
-              ? List.of()
-              : request.recipientUserIds().stream()
-                  .distinct()
-                  .filter(userId -> !Objects.equals(userId, authorId))
-                  .toList();
+          asked.stream().distinct().filter(userId -> !userId.equals(authorId)).toList();
       if (picked.isEmpty()) {
         throw new InvalidHouseholdException("Pick at least one person to notify.");
       }
-      if (picked.contains(null) || !actor.members().keySet().containsAll(picked)) {
+      if (!actor.members().keySet().containsAll(picked)) {
         throw new InvalidHouseholdException(
             "Everyone you pick must be a current household member.");
       }
