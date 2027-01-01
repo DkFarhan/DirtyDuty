@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
@@ -66,12 +68,30 @@ class QuestsIntegrationTest {
   private static final LocalDate THIS_WEEK = LocalDate.parse("2026-11-23");
   private static final LocalDate LAST_WEEK = LocalDate.parse("2026-11-16");
 
+  /** What the services' clock says; a test may move it. */
+  private static final AtomicReference<Instant> TIME = new AtomicReference<>(NOW);
+
   @TestConfiguration
-  static class FixedClock {
+  static class SetClock {
     @Bean
     @Primary
-    Clock fixedClock() {
-      return Clock.fixed(NOW, ZoneOffset.UTC);
+    Clock setClock() {
+      return new Clock() {
+        @Override
+        public ZoneId getZone() {
+          return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+          return Clock.fixed(instant(), zone);
+        }
+
+        @Override
+        public Instant instant() {
+          return TIME.get();
+        }
+      };
     }
   }
 
@@ -111,6 +131,7 @@ class QuestsIntegrationTest {
 
   @AfterEach
   void cleanUp() {
+    TIME.set(NOW);
     occurrenceService.useClock(null);
     jdbc.update(
         "DELETE FROM notifications WHERE recipient_user_id = ANY(CAST(? AS uuid[]))",
@@ -574,6 +595,52 @@ class QuestsIntegrationTest {
                 alex))
         .isNotEmpty()
         .containsOnly("ACTIVE");
+  }
+
+  /** The week closes while quest making waits for the household: they are the new week's. */
+  @Test
+  void questsMadeWhileTheWeekClosesAreForTheNewWeek() throws Exception {
+    LocalDate nextWeek = THIS_WEEK.plusWeeks(1);
+    Instant closes = nextWeek.atTime(12, 0).toInstant(ZoneOffset.UTC);
+    for (int day = 0; day < 4; day++) {
+      for (LocalDate week : List.of(THIS_WEEK.plusDays(3), nextWeek.plusDays(3))) {
+        occurrence(
+            List.of("Wash the dishes", "Vacuum the floor", "Water plants", "Fold laundry").get(day),
+            week.plusDays(day).atTime(18, 0).atOffset(ZoneOffset.UTC),
+            alex);
+      }
+    }
+    TIME.set(closes.minusSeconds(1));
+
+    var executor = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> making =
+          new TransactionTemplate(transactionManager)
+              .execute(
+                  status -> {
+                    jdbc.queryForList(
+                        "SELECT id FROM households WHERE id=? FOR UPDATE", householdId);
+                    Future<?> generation =
+                        executor.submit(() -> questService.ensureQuietly(householdId, alex));
+                    for (int i = 0; i < 400; i++) {
+                      if (generation.isDone() || someoneWaitsForALock()) break;
+                      LockSupport.parkNanos(50_000_000);
+                    }
+                    TIME.set(closes);
+                    return generation;
+                  });
+      making.get(20, TimeUnit.SECONDS);
+    } finally {
+      executor.shutdownNow();
+    }
+
+    assertThat(
+            jdbc.queryForList(
+                "SELECT DISTINCT week_start FROM quests WHERE household_id=? AND user_id=?",
+                LocalDate.class,
+                householdId,
+                alex))
+        .containsExactly(nextWeek);
   }
 
   private UUID completionOf(UUID occurrence) {

@@ -234,13 +234,15 @@ public class QuestService {
    * are read without locks; only the re-check and the inserts run under the household row (FOR KEY
    * SHARE) and the member's generation lock, so a second caller waits briefly and then finds them
    * (the unique key backs it up), and the weekly close's FOR UPDATE never waits on the reads. Only
-   * when a quest was reached in between are they read once more, under the locks. Nothing while
-   * Progress is off, for a member who isn't active, or with no counted chores (a later read tries
-   * again, so chores added mid-week still bring quests).
+   * when a quest was reached in between are they read once more, under the locks. When the week
+   * closed while this waited, it starts over for the new one. Nothing while Progress is off, for a
+   * member who isn't active, or with no counted chores (a later read tries again, so chores added
+   * mid-week still bring quests).
    *
    * @param evenUnscored store them although a finished chore still has no points (one that can't be
    *     scored must not hold the quests back)
-   * @return false when such a chore turned up and nothing was stored: score it, then try again
+   * @return false when nothing was stored and it should be tried again: such a chore turned up
+   *     (score it first), or another week is open now
    */
   private boolean ensure(UUID householdId, UUID userId, boolean evenUnscored) {
     List<Map<String, Object>> households =
@@ -270,6 +272,10 @@ public class QuestService {
         "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
         rs -> {},
         ProgressScoringService.questLock(householdId, userId, week));
+    // The wait may have been long. From here on the week can't be closed until these are stored.
+    if (!ProgressWeeks.openWeek(clock.instant(), zone).equals(week)) {
+      return false;
+    }
     if (hasQuests(householdId, userId, week)) {
       return true;
     }
