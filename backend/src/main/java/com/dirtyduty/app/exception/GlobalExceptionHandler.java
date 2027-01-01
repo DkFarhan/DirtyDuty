@@ -300,6 +300,15 @@ public class GlobalExceptionHandler {
         request.getRequestURI());
   }
 
+  /**
+   * An Accept header that isn't one, or that asks for something other than JSON: 406. Without a
+   * body, which the caller couldn't take either.
+   */
+  @ExceptionHandler(org.springframework.web.HttpMediaTypeNotAcceptableException.class)
+  public ResponseEntity<Void> handleNotAcceptable() {
+    return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiErrorResponse> handleGeneralException(
       Exception ex, HttpServletRequest request) {

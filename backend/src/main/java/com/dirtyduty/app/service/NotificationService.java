@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.config.RequestDates;
 import com.dirtyduty.app.dto.notification.NotificationPageResponse;
 import com.dirtyduty.app.dto.notification.NotificationPreferencesRequest;
 import com.dirtyduty.app.dto.notification.NotificationPreferencesResponse;
@@ -10,10 +11,10 @@ import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.repository.UserRepository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,10 +70,13 @@ public class NotificationService {
     static Cursor parse(String value) {
       try {
         int split = value.indexOf('_');
-        return new Cursor(
-            Instant.parse(value.substring(0, split)).atOffset(ZoneOffset.UTC),
-            UUID.fromString(value.substring(split + 1)));
-      } catch (DateTimeParseException | IllegalArgumentException | IndexOutOfBoundsException e) {
+        OffsetDateTime deliveredAt =
+            Instant.parse(value.substring(0, split)).atOffset(ZoneOffset.UTC);
+        if (!RequestDates.isReal(deliveredAt.toLocalDate())) {
+          throw new IllegalArgumentException("Not a time a notification can have");
+        }
+        return new Cursor(deliveredAt, UUID.fromString(value.substring(split + 1)));
+      } catch (DateTimeException | IllegalArgumentException | IndexOutOfBoundsException e) {
         throw new InvalidHouseholdException("That place in the list isn't valid.");
       }
     }

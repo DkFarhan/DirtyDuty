@@ -939,6 +939,12 @@ class AccessTableIntegrationTest {
             .get("token")
             .asText();
     home.put("spareToken", token);
+    // Everything they have to read has arrived (one waiting for its time can't be opened yet).
+    jdbc.update(
+        "UPDATE notifications SET status='SENT', sent_at=NOW() WHERE recipient_user_id IN"
+            + " (SELECT id FROM users WHERE email LIKE '"
+            + EMAIL_PREFIX
+            + "%')");
   }
 
   private Map<String, String> makeHome(String name, Session owner, Session other, Session admin)

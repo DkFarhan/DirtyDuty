@@ -4,6 +4,7 @@ import com.dirtyduty.app.analytics.ProductEvents;
 import com.dirtyduty.app.entity.User;
 import com.dirtyduty.app.entity.enums.AccountStatus;
 import com.dirtyduty.app.repository.UserRepository;
+import com.dirtyduty.app.text.TidyText;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
@@ -94,10 +95,9 @@ public class GoogleIdentityService {
     }
 
     User user = new User();
+    String shownName = displayName == null ? "" : TidyText.tidy(displayName).trim();
     String normalizedName =
-        displayName == null || displayName.isBlank()
-            ? email.substring(0, email.indexOf('@'))
-            : displayName.trim();
+        shownName.isEmpty() ? email.substring(0, email.indexOf('@')) : shownName;
     if (normalizedName.length() < 2) normalizedName = normalizedName + " User";
     user.setDisplayName(normalizedName.substring(0, Math.min(100, normalizedName.length())));
     user.setEmail(email);

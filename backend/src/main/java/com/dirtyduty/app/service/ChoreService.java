@@ -313,7 +313,8 @@ public class ChoreService {
     chore.setReminderMode(
         reminderMode == null ? householdDefaultReminderMode(householdId) : reminderMode);
     applyChoreFields(chore, householdId, request);
-    choreRepository.save(chore);
+    // In the database before its steps, which are written without JPA.
+    choreRepository.saveAndFlush(chore);
     applySchedule(
         chore, household, householdId, request.schedule(), actorMembership.getUser().getId());
     choreSteps.replace(chore.getId(), request.steps());
