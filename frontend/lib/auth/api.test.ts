@@ -121,6 +121,63 @@ describe("auth API client", () => {
     expect(keys[1]).toBe(keys[0])
   })
 
+  it("takes the same words for something new an hour after the last try", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      const keys: (string | null)[] = []
+      fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+        if (init?.method !== "POST")
+          return new Response(JSON.stringify({ token: "t", headerName: "X-CSRF-TOKEN" }), {
+            headers: { "content-type": "application/json" },
+          })
+        keys.push(new Headers(init.headers).get("Idempotency-Key"))
+        throw new TypeError("Failed to fetch")
+      })
+      const post = () =>
+        api.post("/api/households/h/chores", { title: "Windows" }).catch(() => undefined)
+      await post()
+      vi.advanceTimersByTime(59 * 60_000)
+      await post()
+      vi.advanceTimersByTime(61 * 60_000)
+      await post()
+      expect(keys[1]).toBe(keys[0])
+      expect(keys[2]).not.toBe(keys[0])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("a late refusal of one doesn't end the key of the same words sent after an answer", async () => {
+    const keys: (string | null)[] = []
+    const json = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      })
+    let refuse = () => {}
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return json(200, { token: "t", headerName: "X-CSRF-TOKEN" })
+      const turn = keys.push(new Headers(init.headers).get("Idempotency-Key"))
+      if (turn === 1) {
+        await new Promise<void>((resolve) => (refuse = resolve))
+        return json(409, {})
+      }
+      if (turn === 3) throw new TypeError("Failed to fetch")
+      return json(201, { id: "saved" })
+    })
+    const post = () =>
+      api.post("/api/households/h/chores", { title: "Curtains" }).catch(() => undefined)
+    const slow = post()
+    await vi.waitFor(() => expect(keys).toHaveLength(1))
+    await post()
+    await post()
+    refuse()
+    await slow
+    await post()
+    expect(keys[2]).not.toBe(keys[0])
+    expect(keys[3]).toBe(keys[2])
+  })
+
   it("says that something sent once more was saved and removed since", async () => {
     fetchMock
       .mockResolvedValueOnce(

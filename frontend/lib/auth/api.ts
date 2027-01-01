@@ -690,7 +690,9 @@ const CREATING_PATHS = /^\/api\/households(\/[^/]+\/(chores|chores\/batch|board\
  * instead of saving it twice. Anything else gets a new key. Only in this page's memory, so two tabs
  * never share one.
  */
-const unansweredKeys = new Map<string, string>()
+const unansweredKeys = new Map<string, { key: string; at: number }>()
+/** This long after the last try, the same words are something new and not a second try. */
+const FORGOTTEN_MS = 3_600_000
 
 /** A random UUID, also where crypto.randomUUID is missing (http on the local network). */
 function newKey() {
@@ -705,16 +707,24 @@ function newKey() {
 async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   if (options.method !== "POST" || !CREATING_PATHS.test(path)) return send<T>(path, options)
   const sent = `${authGeneration} ${path} ${JSON.stringify(options.body)}`
-  const key = unansweredKeys.get(sent) ?? newKey()
+  const now = Date.now()
+  for (const [old, { at }] of unansweredKeys)
+    if (now - at > FORGOTTEN_MS) unansweredKeys.delete(old)
+  const key = unansweredKeys.get(sent)?.key ?? newKey()
   // From now until an answer comes: the first try may still be on its way when the second one starts.
-  unansweredKeys.set(sent, key)
+  unansweredKeys.set(sent, { key, at: now })
+  /** Only its own: after an answer the same words may be on their way again, with a new key. */
+  const end = () => {
+    if (unansweredKeys.get(sent)?.key === key) unansweredKeys.delete(sent)
+  }
   try {
-    const answer = await send<T>(path, { ...options, headers: { "Idempotency-Key": key } })
-    unansweredKeys.delete(sent)
+    const headers = { ...options.headers, "Idempotency-Key": key }
+    const answer = await send<T>(path, { ...options, headers })
+    end()
     return answer
   } catch (cause) {
     const unsure = cause instanceof ApiError && ["network", "server"].includes(cause.kind)
-    if (!unsure) unansweredKeys.delete(sent)
+    if (!unsure) end()
     throw cause
   }
 }
