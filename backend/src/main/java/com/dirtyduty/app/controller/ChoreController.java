@@ -19,6 +19,7 @@ import com.dirtyduty.app.dto.chore.StepTickRequest;
 import com.dirtyduty.app.service.CalendarService;
 import com.dirtyduty.app.service.ChoreService;
 import com.dirtyduty.app.service.OccurrenceService;
+import com.dirtyduty.app.service.SentRequests;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -235,10 +237,12 @@ public class ChoreController {
   public ResponseEntity<ChoreResponse> createChore(
       @PathVariable UUID householdId,
       @Valid @RequestBody ChoreRequest request,
-      @RequestParam(required = false) Integer again,
+      @RequestHeader(name = SentRequests.HEADER, required = false) String requestKey,
       Authentication authentication) {
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(choreService.createChore(householdId, request, authentication, again));
+        .body(
+            choreService.createChore(
+                householdId, request, authentication, SentRequests.key(requestKey)));
   }
 
   /** Whether the household has any chore; any member. */
@@ -253,10 +257,12 @@ public class ChoreController {
   public ResponseEntity<List<ChoreResponse>> createChores(
       @PathVariable UUID householdId,
       @Valid @RequestBody ChoreBatchRequest request,
-      @RequestParam(required = false) Integer again,
+      @RequestHeader(name = SentRequests.HEADER, required = false) String requestKey,
       Authentication authentication) {
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(choreService.createChores(householdId, request.chores(), authentication, again));
+        .body(
+            choreService.createChores(
+                householdId, request.chores(), authentication, SentRequests.key(requestKey)));
   }
 
   @GetMapping("/chores/{choreId}")

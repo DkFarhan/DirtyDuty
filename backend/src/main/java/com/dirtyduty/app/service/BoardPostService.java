@@ -42,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -128,6 +129,7 @@ public class BoardPostService {
   private final BoardListService boardListService;
   private final ThanksService thanks;
   private final ActivityRecorder activity;
+  private final SentRequests sentRequests;
   private Clock clock = Clock.systemUTC();
 
   public BoardPostService(
@@ -137,7 +139,8 @@ public class BoardPostService {
       NotificationEventService notificationEventService,
       BoardListService boardListService,
       ThanksService thanks,
-      ActivityRecorder activity) {
+      ActivityRecorder activity,
+      SentRequests sentRequests) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.membershipLocks = membershipLocks;
@@ -145,6 +148,7 @@ public class BoardPostService {
     this.boardListService = boardListService;
     this.thanks = thanks;
     this.activity = activity;
+    this.sentRequests = sentRequests;
   }
 
   /** Tests pin the clock; {@code null} restores the system clock. */
@@ -243,32 +247,22 @@ public class BoardPostService {
   }
 
   /**
-   * As above. {@code again}: the same post was first sent that many seconds ago and its answer
-   * never arrived. If it was saved after all, that post is the answer, not a second one.
+   * As above. {@code requestKey}: what was already saved with it is the answer, not a second post
+   * (see {@link SentRequests}).
    */
   @Transactional
   public BoardPostResponse create(
-      UUID householdId, BoardPostRequest request, Authentication authentication, Integer again) {
-    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, now());
+      UUID householdId, BoardPostRequest request, Authentication authentication, UUID requestKey) {
     Actor actor = writeActor(householdId, authentication);
     OffsetDateTime now = now();
     // Before the checks: a date that was fine then may have passed since.
-    if (firstSentAt != null && request != null && request.title() != null) {
-      List<UUID> saved =
-          jdbc.queryForList(
-              """
-                  SELECT id FROM board_posts
-                  WHERE household_id=? AND author_user_id=? AND title=? AND created_at>?
-                  ORDER BY created_at DESC LIMIT 1
-                  """,
-              UUID.class,
-              householdId,
-              actor.userId(),
-              request.title().strip(),
-              firstSentAt);
-      if (!saved.isEmpty()) {
-        return get(householdId, saved.getFirst(), authentication);
-      }
+    Optional<List<UUID>> saved =
+        sentRequests.saved(actor.userId(), requestKey, SentRequests.Kind.BOARD_POST, householdId);
+    if (saved.isPresent()) {
+      refresh(householdId, actor);
+      return findPost(householdId, saved.get().getFirst(), false)
+          .map(post -> response(post, actor))
+          .orElseThrow(SentRequests::removedSince);
     }
     Draft draft = validate(request, actor, null, true);
     UUID postId = UUID.randomUUID();
@@ -342,6 +336,8 @@ public class BoardPostService {
           null);
     }
     planEventReminders(post, actor);
+    sentRequests.remember(
+        actor.userId(), requestKey, SentRequests.Kind.BOARD_POST, householdId, List.of(postId));
     return response(post, actor);
   }
 
@@ -1695,19 +1691,22 @@ public class BoardPostService {
   }
 
   private PostRow requirePost(UUID householdId, UUID postId, boolean forUpdate) {
-    List<PostRow> rows =
-        jdbc.query(
+    return findPost(householdId, postId, forUpdate)
+        .orElseThrow(() -> new ResourceNotFoundException("This post is no longer on the board."));
+  }
+
+  private Optional<PostRow> findPost(UUID householdId, UUID postId, boolean forUpdate) {
+    return jdbc
+        .query(
             "SELECT "
                 + POST_COLUMNS
                 + " FROM board_posts p WHERE p.id=? AND p.household_id=?"
                 + (forUpdate ? " FOR UPDATE" : ""),
             this::postRow,
             postId,
-            householdId);
-    if (rows.isEmpty()) {
-      throw new ResourceNotFoundException("This post is no longer on the board.");
-    }
-    return rows.getFirst();
+            householdId)
+        .stream()
+        .findFirst();
   }
 
   private PostRow requireOpenProblem(UUID householdId, UUID postId) {

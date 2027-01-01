@@ -267,6 +267,13 @@ class AccountSecurityIntegrationTest {
     WebSession firstSession = login(member.getEmail(), PASSWORD);
     login(member.getEmail(), PASSWORD);
 
+    jdbc.update(
+        "INSERT INTO sent_requests (user_id, request_key, kind, household_id, result_ids) "
+            + "VALUES (?, ?, 'CHORE', ?, ARRAY[]::uuid[])",
+        member.getId(),
+        UUID.randomUUID(),
+        householdId);
+
     deleteAccount(firstSession, PASSWORD, member.getEmail()).andExpect(status().isNoContent());
 
     assertThat(
@@ -278,6 +285,12 @@ class AccountSecurityIntegrationTest {
     assertThat(
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM push_subscriptions WHERE user_id=?",
+                Integer.class,
+                member.getId()))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sent_requests WHERE user_id=?",
                 Integer.class,
                 member.getId()))
         .isZero();

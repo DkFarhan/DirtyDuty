@@ -100,11 +100,13 @@ public class OpsAlerts {
       @Value("${app.insights.admin-emails:}") String adminEmails,
       @Value("${app.progress.week-close.enabled:true}") boolean weekClose,
       @Value("${app.insights.rollup.enabled:true}") boolean rollup,
-      @Value("${app.activity.retention.enabled:true}") boolean activityRetention) {
+      @Value("${app.activity.retention.enabled:true}") boolean activityRetention,
+      @Value("${app.sent-requests.retention.enabled:true}") boolean sentRequestRetention) {
     this(OpsSignals.shared(), settings, mailer, jdbc, clock, OpsAlerts::rootDisk, adminEmails);
     enabledJobs.put(Job.WEEK_CLOSE, weekClose);
     enabledJobs.put(Job.USAGE_ROLLUP, rollup);
     enabledJobs.put(Job.ACTIVITY_RETENTION, activityRetention);
+    enabledJobs.put(Job.SENT_REQUEST_RETENTION, sentRequestRetention);
   }
 
   OpsAlerts(

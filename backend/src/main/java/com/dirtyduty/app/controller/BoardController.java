@@ -14,6 +14,7 @@ import com.dirtyduty.app.dto.board.BoardSeenRequest;
 import com.dirtyduty.app.dto.board.BoardUnseenResponse;
 import com.dirtyduty.app.service.BoardListService;
 import com.dirtyduty.app.service.BoardPostService;
+import com.dirtyduty.app.service.SentRequests;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -62,9 +64,10 @@ public class BoardController {
   public BoardPostResponse create(
       @PathVariable UUID householdId,
       @RequestBody BoardPostRequest request,
-      @RequestParam(required = false) Integer again,
+      @RequestHeader(name = SentRequests.HEADER, required = false) String requestKey,
       Authentication authentication) {
-    return boardPostService.create(householdId, request, authentication, again);
+    return boardPostService.create(
+        householdId, request, authentication, SentRequests.key(requestKey));
   }
 
   @GetMapping("/posts/{postId}")

@@ -49,6 +49,12 @@ public class GlobalExceptionHandler {
         HttpStatus.NOT_FOUND, "Not Found", ex.getMessage(), request.getRequestURI());
   }
 
+  @ExceptionHandler(RemovedSinceException.class)
+  public ResponseEntity<ApiErrorResponse> handleRemovedSince(
+      RemovedSinceException ex, HttpServletRequest request) {
+    return buildResponse(HttpStatus.GONE, "Gone", ex.getMessage(), request.getRequestURI());
+  }
+
   @ExceptionHandler(DuplicateResourceException.class)
   public ResponseEntity<ApiErrorResponse> handleDuplicateResource(
       DuplicateResourceException ex, HttpServletRequest request) {

@@ -47,54 +47,91 @@ describe("auth API client", () => {
     }
   })
 
-  it("says how long ago it first sent something new when no answer came", async () => {
-    const answer = (body: unknown) =>
+  it("sends a key with each new thing, and the same one again only until an answer comes", async () => {
+    const answer = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), {
-        status: 200,
+        status,
         headers: { "content-type": "application/json" },
       })
-    const posts: string[] = []
-    let answers = false
-    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (init?.method !== "POST") return answer({ token: "t", headerName: "X-CSRF-TOKEN" })
-      posts.push(url.replace(/^.*\/api/, ""))
-      if (!answers) throw new TypeError("Failed to fetch")
-      return answer({ id: "saved" })
+    const keys: string[] = []
+    let status: number | "lost" = 201
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return answer(200, { token: "t", headerName: "X-CSRF-TOKEN" })
+      const key = new Headers(init.headers).get("Idempotency-Key")
+      if (key) keys.push(key)
+      if (status === "lost") throw new TypeError("Failed to fetch")
+      return answer(status, { id: "saved" })
     })
-    const post = (title: string) => api.post("/api/households/h/board/posts", { title })
-    const clock = vi.spyOn(Date, "now").mockReturnValue(100_000)
+    const send = async (how: typeof status, body: unknown, path = "/api/households/h/chores") => {
+      status = how
+      await api.post(path, body).catch(() => {})
+      return keys.at(-1)
+    }
+    const bins = { title: "Bins" }
 
-    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
-    clock.mockReturnValue(103_500)
-    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
-    answers = true
-    clock.mockReturnValue(160_000)
-    await expect(post("Tap drips")).resolves.toEqual({ id: "saved" })
-    // Answered: the same words are a new post again, and so are other words after a lost answer.
-    await post("Tap drips")
-    answers = false
-    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
-    answers = true
-    // Another one in between, answered, doesn't make the lost one certain.
-    await post("Another one")
-    clock.mockReturnValue(170_000)
-    await post("Tap drips")
+    // No answer, or the server failed: the same key, for as long as it takes.
+    const first = await send("lost", bins)
+    expect(first).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+    expect(await send(500, bins)).toBe(first)
+    // Changed content, another kind and another household are something else, and change nothing.
+    expect(await send(201, { title: "Bins out" })).not.toBe(first)
+    expect(await send(201, bins, "/api/households/h/board/posts")).not.toBe(first)
+    expect(await send(201, bins, "/api/households/other/chores")).not.toBe(first)
+    expect(await send(201, bins)).toBe(first)
+    // Answered: the same words are a new thing.
+    const second = await send("lost", bins)
+    expect(second).not.toBe(first)
+    // A refusal ends the key as well.
+    expect(await send(400, bins)).toBe(second)
+    const third = await send("lost", bins)
+    expect(third).not.toBe(second)
     // Someone else signs in: what they send is their own.
-    answers = false
-    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
-    answers = true
-    await api.post("/api/auth/logout")
-    posts.pop()
-    await post("Tap drips")
-    clock.mockRestore()
+    await send(200, undefined, "/api/auth/logout")
+    expect(await send(201, bins)).not.toBe(third)
 
-    const first = "/households/h/board/posts"
-    const again = (seconds: number) => `${first}?again=${seconds}`
-    expect(posts).toEqual([
-      ...[first, again(4), again(60)],
-      ...[first, first, first, again(10)],
-      ...[first, first],
-    ])
+    for (const path of ["/api/households", "/api/households/h/chores/batch"]) {
+      const before = keys.length
+      const key = await send("lost", bins, path)
+      expect(await send(201, bins, path)).toBe(key)
+      expect(keys.length).toBe(before + 2)
+    }
+    // Nothing else carries one.
+    const before = keys.length
+    await send(200, {}, "/api/households/h/assignments/a/complete")
+    expect(keys.length).toBe(before)
+  })
+
+  it("sends the key of a first try that is still on its way", async () => {
+    const keys: (string | null)[] = []
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })
+    let arrive = () => {}
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return json({ token: "t", headerName: "X-CSRF-TOKEN" })
+      keys.push(new Headers(init.headers).get("Idempotency-Key"))
+      if (keys.length === 1) await new Promise<void>((resolve) => (arrive = resolve))
+      return json({ id: "saved" })
+    })
+    const post = () => api.post("/api/households/h/board/posts", { title: "Tap drips" })
+    const slow = post()
+    await vi.waitFor(() => expect(keys).toHaveLength(1))
+    await post()
+    arrive()
+    await slow
+    expect(keys[1]).toBe(keys[0])
+  })
+
+  it("says that something sent once more was saved and removed since", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ token: "t", headerName: "X-CSRF-TOKEN" }), {
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 410 }))
+    await expect(api.post("/api/households/h/chores", {})).rejects.toMatchObject({
+      message: "This was saved, and has been removed since.",
+    })
   })
 
   it("reports a call refused until the policies are reviewed, but no other 403", async () => {

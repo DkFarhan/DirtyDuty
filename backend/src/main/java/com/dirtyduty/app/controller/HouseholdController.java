@@ -12,6 +12,7 @@ import com.dirtyduty.app.security.ClientIps;
 import com.dirtyduty.app.service.HouseholdInviteLinkService;
 import com.dirtyduty.app.service.HouseholdService;
 import com.dirtyduty.app.service.RecentReauthenticationService;
+import com.dirtyduty.app.service.SentRequests;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -25,8 +26,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -64,10 +65,12 @@ public class HouseholdController {
   @PostMapping
   public ResponseEntity<HouseholdResponse> createHousehold(
       @Valid @RequestBody CreateHouseholdRequest request,
-      @RequestParam(required = false) Integer again,
+      @RequestHeader(name = SentRequests.HEADER, required = false) String requestKey,
       Authentication authentication) {
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(householdService.createHousehold(request, authentication, again));
+        .body(
+            householdService.createHousehold(
+                request, authentication, SentRequests.key(requestKey)));
   }
 
   @GetMapping("/{householdId}/invite-link")
