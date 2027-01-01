@@ -10,7 +10,8 @@ test("quick-create a chore", async ({ signIn }, testInfo) => {
 
   await openScreen(page, "admin")
   await expectAccessible(page, "manage-chores", testInfo)
-  await page.getByRole("button", { name: "Create chore", exact: true }).click()
+  // An empty home offers it twice: above the list and in its place.
+  await page.getByRole("button", { name: "Create chore", exact: true }).first().click()
   await expect(page.getByRole("heading", { name: "Create a chore", level: 1 })).toBeVisible()
   await expectAccessible(page, "chore-form", testInfo)
   await page.getByRole("textbox", { name: "What needs doing?" }).fill("Water the plants")

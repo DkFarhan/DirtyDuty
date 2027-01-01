@@ -18,6 +18,7 @@ import {
 } from "@/lib/board/list-view"
 import { ALL_LISTS, createOwnChanges } from "@/lib/board/own-changes"
 import { GIVE_UP_MS, useForegroundRefresh, type RefreshResult } from "@/lib/use-foreground-refresh"
+import { useClearOnReconnect } from "@/lib/connection"
 
 /** How long "Undo" stays next to an item that was just marked bought. */
 export const UNDO_MS = 5000
@@ -95,6 +96,7 @@ export function useBoardLists(
   const [recent, setRecent] = useState<string[]>([])
   const [busyIds, setBusyIds] = useState<string[]>([])
   const [feedback, setFeedback] = useState<ItemFeedback | null>(null)
+  useClearOnReconnect(feedback?.message, () => setFeedback(null))
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const [undo, setUndo] = useState<BoardListItem | null>(null)
   const [attempt, setAttempt] = useState(0)

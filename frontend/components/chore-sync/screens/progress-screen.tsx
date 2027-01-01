@@ -24,6 +24,7 @@ import {
   type LoadedQuests,
 } from "@/lib/progress/quests"
 import { houseCard, levelCard, ringProgress, type RankedMember } from "@/lib/progress/view-model"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 
 /** The rise-in plays on the first open of the Progress tab per app session. */
 let openedThisSession = false
@@ -195,6 +196,9 @@ export function ProgressScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
     },
     [householdId],
   )
+
+  useRetryOnReturn(housemate?.failed === true, () => housemate && loadHousemate(housemate.member))
+  useRetryOnReturn(householdError, loadHousehold)
 
   // Remember what was shown, so next time the fills start from here.
   useEffect(() => {

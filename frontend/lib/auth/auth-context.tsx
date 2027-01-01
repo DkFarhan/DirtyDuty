@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { linkUser } from "@/lib/analytics"
 import { notificationApi } from "@/lib/notifications/api"
 import { removeBrowserPushSubscription } from "@/lib/notifications/push"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { rememberAgeRefusal } from "./age-refusal"
 import {
   ApiError,
@@ -167,6 +168,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw error
     }
   }
+
+  useRetryOnReturn(authError !== null, refreshUser)
 
   const completeDisplayNamePersonalization = useCallback((displayName: string) => {
     setUser((current) =>

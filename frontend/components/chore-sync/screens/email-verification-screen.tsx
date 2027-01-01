@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth/auth-context"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
 import { BrandHeader } from "@/components/brand/brand-header"
+import { useClearOnReconnect } from "@/lib/connection"
 import styles from "./setup-screens.module.css"
 
 function timeRemaining(timestamp: string | null, now: number) {
@@ -29,6 +30,7 @@ export function EmailVerificationScreen() {
   } = useAuth()
   const [code, setCode] = useState("")
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const [isCheckingStatus, setIsCheckingStatus] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isResending, setIsResending] = useState(false)

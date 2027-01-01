@@ -9,6 +9,8 @@ import { type MemberAction } from "../member-card"
 import { InviteHousemateDialog } from "../invite-housemate-dialog"
 import { HouseholdScreenView, type HouseholdVisualTheme } from "../redesign/household-screen-view"
 import { useLatestActivity } from "@/lib/activity/use-latest-activity"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { createHouseholdApplicationViewModel } from "../redesign/household-application-adapter"
 
 export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTheme }) {
@@ -22,6 +24,7 @@ export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTh
   >("closed")
   const [selectedNewOwnerId, setSelectedNewOwnerId] = useState("")
   const [leaveError, setLeaveError] = useState<string | null>(null)
+  useClearOnReconnect(leaveError, () => setLeaveError(null))
   const [leaveBusy, setLeaveBusy] = useState(false)
   const leaveSubmissionInProgress = useRef(false)
   const [members, setMembers] = useState<HouseholdMemberDTO[]>([])
@@ -39,6 +42,7 @@ export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTh
   const [openMemberMenuId, setOpenMemberMenuId] = useState<string | null>(null)
   const [confirmText, setConfirmText] = useState("")
   const [memberActionError, setMemberActionError] = useState<string | null>(null)
+  useClearOnReconnect(memberActionError, () => setMemberActionError(null))
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null)
 
   const setInviteDialogOpen = useCallback((open: boolean) => setInviteOpen(open), [])
@@ -84,6 +88,8 @@ export function HouseholdScreen({ theme = "light" }: { theme?: HouseholdVisualTh
       }
     }
   }, [household])
+
+  useRetryOnReturn(memberStatus === "error" || memberRefreshError !== null, loadMembers)
 
   const handleMemberAction = useCallback(
     (action: MemberAction, member: HouseholdMemberDTO) => {

@@ -16,6 +16,8 @@ import {
 } from "@/lib/household/requests"
 import { categoryIcon } from "@/lib/household/category-icons"
 import { firstName } from "@/lib/names"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useAttemptOnReturn } from "@/lib/use-retry-on-return"
 import styles from "./request-panels.module.css"
 
 type PanelProps = {
@@ -28,12 +30,15 @@ type PanelProps = {
 function useCandidates(householdId: string, assignmentId: string) {
   const [candidates, setCandidates] = useState<RequestCandidates | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const attempt = useAttemptOnReturn(error !== null && candidates === null)
   useEffect(() => {
     let cancelled = false
     requestApi
       .candidates(householdId, assignmentId)
       .then((result) => {
-        if (!cancelled) setCandidates(result)
+        if (cancelled) return
+        setCandidates(result)
+        setError(null)
       })
       .catch((cause) => {
         if (!cancelled) {
@@ -43,7 +48,7 @@ function useCandidates(householdId: string, assignmentId: string) {
     return () => {
       cancelled = true
     }
-  }, [assignmentId, householdId])
+  }, [assignmentId, attempt, householdId])
   return { candidates, error }
 }
 
@@ -53,6 +58,7 @@ export function HandoffPanel({ assignment, householdId, householdTimezone, onSen
   const [choice, setChoice] = useState<string>("ANYONE")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
   const passTurn = assignment.requests?.passTurn ?? false
 
   if (loadError) {
@@ -174,6 +180,7 @@ export function SwapPanel({ assignment, householdId, householdTimezone, onSent }
   const [choice, setChoice] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
 
   if (loadError) {
     return (

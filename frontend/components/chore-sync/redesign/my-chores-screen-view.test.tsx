@@ -154,6 +154,8 @@ describe("MyChoresScreenView", () => {
     expect(row("shower").textContent).toContain("Kazi did it for you · 6:00 PM")
     expect(row("microwave").querySelector(`.${styles.category4}`)).not.toBeNull()
     expect(container.textContent).not.toMatch(/Completed by/)
+    // No number here: the one in the header counts this week, and this list goes further back.
+    expect(screen.getByRole("heading", { name: "Taken care of." })).toBeTruthy()
     expect(screen.getByText("Small wins add up.")).toBeTruthy()
     expect(screen.queryByRole("button", { name: /I did it/ })).toBeNull()
 

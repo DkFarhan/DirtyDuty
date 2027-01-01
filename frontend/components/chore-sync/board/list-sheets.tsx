@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react"
 import { Archive, Bell, BellOff, Hand, Pencil, Trash2, Undo2 } from "lucide-react"
 import type { BoardList, BoardListItem } from "@/lib/board/api"
 import { MAX_ITEM_NAME, MAX_ITEM_NOTE, MAX_LIST_NAME, listNameError } from "@/lib/board/list-view"
+import { useClearOnReconnect } from "@/lib/connection"
 import { FormSheet, type FormTheme } from "../chore-form/form-sheet"
 import formStyles from "../chore-form/chore-form.module.css"
 import postStyles from "./board-post-form.module.css"
@@ -130,6 +131,7 @@ export function EditItemSheet({
   const [name, setName] = useState(item.name)
   const [note, setNote] = useState(item.note ?? "")
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
   const save = () => {
     if (!name.trim()) {
       setError("Enter an item.")
@@ -213,6 +215,7 @@ export function ListOptionsSheet({
   const [panel, setPanel] = useState<"menu" | "rename" | "archive">("menu")
   const [name, setName] = useState(list.name)
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
   const [busy, setBusy] = useState(false)
 
   const submit = async (action: () => Promise<void>) => {

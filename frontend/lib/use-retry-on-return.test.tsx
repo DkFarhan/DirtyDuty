@@ -14,6 +14,7 @@ describe("useRetryOnReturn", () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   it("tries again once when the connection or the app comes back, only after a failure", async () => {
@@ -45,5 +46,28 @@ describe("useRetryOnReturn", () => {
     await act(async () => {})
     fireEvent(window, new Event("online"))
     expect(retry).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps trying a few times after the return, as a phone is online before it can connect", async () => {
+    vi.useFakeTimers()
+    const retry = vi.fn(async () => undefined)
+    const { rerender } = renderHook(({ failed }) => useRetryOnReturn(failed, retry), {
+      initialProps: { failed: true },
+    })
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(retry).not.toHaveBeenCalled()
+
+    fireEvent(window, new Event("online"))
+    await act(async () => {})
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    expect(retry).toHaveBeenCalledTimes(2)
+    for (let i = 0; i < 4; i++) await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(retry).toHaveBeenCalledTimes(4)
+
+    fireEvent(window, new Event("online"))
+    await act(async () => {})
+    rerender({ failed: false })
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(retry).toHaveBeenCalledTimes(5)
   })
 })

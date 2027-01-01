@@ -10,6 +10,17 @@ export async function openScreen(page: Page, screen: string) {
   await dismissMoments(page)
 }
 
+/** Opens a screen that has no link of its own, the way a reload comes back to it. */
+export async function reloadOn(page: Page, screen: string) {
+  await page.evaluate(
+    (ddScreen) => history.replaceState({ ...history.state, ddScreen }, "", "/"),
+    screen,
+  )
+  await page.reload()
+  await expect(page.locator("h1").first()).toBeVisible({ timeout: 30_000 })
+  expect(await page.evaluate(() => history.state.ddScreen)).toBe(screen)
+}
+
 /**
  * Waits until nothing on screen is still loading: skeletons (role="status" with an aria-label
  * starting "Loading") and inline "Loading…" notes are gone. Then a short settle for animations.

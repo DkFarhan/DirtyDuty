@@ -15,6 +15,7 @@ import { removeBrowserPushSubscription } from "@/lib/notifications/push"
 import { usePushSubscriptionHealth } from "@/lib/notifications/push-health"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { useUnsavedChangesWarning } from "@/lib/use-unsaved-changes-warning"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { InlineMessage, NoticeCard, BottomSheet, SubPage, type ResolvedTheme } from "../page-parts"
 import styles from "../notifications/notifications.module.css"
 import shared from "../page-parts.module.css"
@@ -107,10 +108,13 @@ export function NotificationPreferencesScreen({ theme = "light" }: { theme?: Res
       if (request !== loadSequence.current || edits !== editSequence.current) return
       setPreferences(next)
       setSaved(next)
+      setLoadFailed(false)
     } catch {
       if (request === loadSequence.current) setLoadFailed(true)
     }
   }, [])
+
+  useRetryOnReturn(loadFailed, load)
 
   useEffect(() => {
     void load()

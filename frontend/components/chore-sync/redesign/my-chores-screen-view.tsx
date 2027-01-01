@@ -12,6 +12,7 @@ import { thankedYouLine, thanksState } from "@/lib/progress/thanks"
 import { useThanks } from "@/lib/progress/thanks-context"
 import { useProgressEnabled } from "@/lib/progress/progress-context"
 import { ThanksRow } from "@/components/progress/thanks/thanks-row"
+import { whatToDo } from "@/lib/what-to-do"
 import { ChoreCard, UndoToast, type YoursTodayHandlers } from "./home-today-sections"
 import type { HomeYoursEntryViewModel } from "./home-screen-view"
 import cardTokens from "./chore-card-tokens.module.css"
@@ -56,7 +57,6 @@ export interface MyChoresViewModel {
   attentionChores: MyChoreCardViewModel[]
   /** What isn't overdue. */
   upcomingChores: MyChoreCardViewModel[]
-  completedHeading: string
   completedChores: MyChoreCompletedViewModel[]
   /** The same rows by day, newest first. */
   completedGroups?: MyChoresCompletedGroup[]
@@ -177,7 +177,7 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
         <span aria-hidden="true" className={styles.errorRoundel} />
         <span aria-hidden="true" className={styles.errorIcon} />
         <h2>We couldn&apos;t load your chores.</h2>
-        <p role="alert">{message}</p>
+        <p role="alert">{whatToDo(message)}</p>
         <button onClick={onRetry} type="button">
           Try again
         </button>
@@ -321,10 +321,7 @@ export function MyChoresScreenView({
 
             {viewModel.status === "error" && (
               <ErrorState
-                message={
-                  viewModel.errorMessage ??
-                  "Your list is temporarily unavailable. Please try again."
-                }
+                message={viewModel.errorMessage ?? "Please try again."}
                 onRetry={onRetry}
               />
             )}
@@ -434,7 +431,7 @@ export function MyChoresScreenView({
                       className={styles.completedSection}
                     >
                       <p className={styles.completedEyebrow}>YOUR RECENT WINS</p>
-                      <h2 id="recent-wins-title">{viewModel.completedHeading}</h2>
+                      <h2 id="recent-wins-title">Taken care of.</h2>
                       <div className={`${styles.completedList} ${styles.cards}`}>
                         {completedGroups.map((group) => (
                           <section

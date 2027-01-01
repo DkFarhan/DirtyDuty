@@ -6,6 +6,7 @@ import { HallOfFameView } from "@/components/progress/hall-of-fame-view"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { progressApi, type ProgressHallOfFame } from "@/lib/progress/api"
 import { useProgress } from "@/lib/progress/progress-context"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 
 /** The Hall of Fame: every month's winners for the current household. */
 export function HallOfFameScreen({ theme = "light" }: { theme?: Exclude<Theme, "system"> }) {
@@ -40,6 +41,8 @@ export function HallOfFameScreen({ theme = "light" }: { theme?: Exclude<Theme, "
   useEffect(() => {
     if (status === "enabled") load()
   }, [load, status])
+
+  useRetryOnReturn(failed, load)
 
   const hall = loaded && loaded.householdId === householdId ? loaded.data : null
   return (

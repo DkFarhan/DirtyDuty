@@ -16,6 +16,7 @@ import {
 } from "@/lib/insights/api"
 import { helpAnswer } from "@/lib/help/answers"
 import type { Theme } from "@/components/theme/theme-provider"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { ProfileDestinationHeader, ProfileDestinationView } from "./profile-screen-view"
 import styles from "./insights-screen.module.css"
 
@@ -410,6 +411,7 @@ export function InsightsScreen({ theme = "light" }: { theme?: Exclude<Theme, "sy
       sequence.current += 1
     }
   }, [load])
+  useRetryOnReturn(status === "error", load)
 
   return (
     <ProfileDestinationView destination="insights" theme={theme}>

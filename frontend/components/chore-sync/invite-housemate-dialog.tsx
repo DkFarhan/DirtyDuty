@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { Check, Copy, Link2, QrCode, RotateCcw, Share, X } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
 import { householdApi, type Household, type HouseholdInviteLink } from "@/lib/household/api"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { useDialogFocus } from "./use-dialog-focus"
 import householdStyles from "./redesign/household-screen-view.module.css"
 
@@ -87,6 +88,8 @@ export function InviteHousemateDialog({
       if (requestId === requestSequence.current) setLink({ status: "error" })
     }
   }, [household.id, linkSource])
+
+  useRetryOnReturn(open && link.status === "error", loadLink)
 
   useEffect(() => {
     if (!open) return

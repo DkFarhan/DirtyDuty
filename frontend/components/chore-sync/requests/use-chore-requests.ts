@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
 import { requestApi, requestItem, type ChoreRequestDTO } from "@/lib/household/requests"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import type { RequestsCardFeedback } from "./requests-card"
 
 /**
@@ -19,6 +21,8 @@ export function useChoreRequests(householdId: string | null, timeZone: string) {
   const [forMe, setForMe] = useState<ChoreRequestDTO[]>([])
   const [busyId, setBusyId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<RequestsCardFeedback | null>(null)
+  useClearOnReconnect(feedback?.message, () => setFeedback(null))
+  const [failed, setFailed] = useState(false)
   const sequence = useRef(0)
 
   const load = useCallback(async () => {
@@ -29,8 +33,11 @@ export function useChoreRequests(householdId: string | null, timeZone: string) {
     const id = ++sequence.current
     try {
       const list = await requestApi.list(householdId)
-      if (id === sequence.current) setForMe(list.forMe)
+      if (id !== sequence.current) return
+      setForMe(list.forMe)
+      setFailed(false)
     } catch {
+      if (id === sequence.current) setFailed(true)
       // The card simply stays as it was; the chores themselves report load errors.
     }
   }, [householdId])
@@ -38,6 +45,8 @@ export function useChoreRequests(householdId: string | null, timeZone: string) {
   useEffect(() => {
     void load()
   }, [load, revision])
+
+  useRetryOnReturn(failed, load)
 
   useEffect(() => {
     // Confirmations, and "Already taken by…" once the request has gone, clear themselves.
@@ -114,6 +123,7 @@ export function useChoreRequests(householdId: string | null, timeZone: string) {
   return {
     items: forMe.map((request) => requestItem(request, timeZone)),
     busyId,
+    failed,
     feedback,
     accept: (requestId: string) => void answer(requestId, "accept"),
     decline: (requestId: string) => void answer(requestId, "decline"),

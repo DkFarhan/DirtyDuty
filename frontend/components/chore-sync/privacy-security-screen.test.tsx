@@ -256,7 +256,7 @@ describe("PrivacySecurityScreen", () => {
 
     fireEvent.click(screen.getByLabelText("I understand that deleting my account is permanent."))
     fireEvent.click(continueButton)
-    const reviewButton = screen.getByRole("button", { name: "Review account deletion" })
+    const reviewButton = screen.getByRole("button", { name: "Delete account" })
     expect((reviewButton as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.change(screen.getByLabelText("Account email"), {
@@ -294,7 +294,7 @@ describe("PrivacySecurityScreen", () => {
     expect((screen.getAllByLabelText("Current password")[1] as HTMLInputElement).value).toBe(
       "StrongPassword123!",
     )
-    fireEvent.click(screen.getByRole("button", { name: "Review account deletion" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }))
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Permanently delete your account?" })).getByRole(
         "button",
@@ -337,7 +337,7 @@ describe("PrivacySecurityScreen", () => {
     fireEvent.change(screen.getAllByLabelText("Current password")[1], {
       target: { value: "StrongPassword123!" },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Review account deletion" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }))
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Permanently delete your account?" })).getByRole(
         "button",
@@ -374,7 +374,7 @@ describe("PrivacySecurityScreen", () => {
     fireEvent.change(screen.getByLabelText("Account email"), {
       target: { value: "user@example.com" },
     })
-    const reviewButton = screen.getByRole("button", { name: "Review account deletion" })
+    const reviewButton = screen.getByRole("button", { name: "Delete account" })
     expect((reviewButton as HTMLButtonElement).disabled).toBe(false)
     fireEvent.click(reviewButton)
     fireEvent.click(

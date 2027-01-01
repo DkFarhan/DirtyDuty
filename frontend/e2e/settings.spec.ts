@@ -1,6 +1,12 @@
 import { expect, test } from "./support/fixtures"
 import { createChore, createHousehold, signUp } from "./support/api"
-import { dismissMoments, expectAccessible, openScreen, passProgressWelcome } from "./support/app"
+import {
+  dismissMoments,
+  expectAccessible,
+  openScreen,
+  passProgressWelcome,
+  reloadOn,
+} from "./support/app"
 
 test("Progress: the three tabs, and it opens on This week after a reload", async ({
   signIn,
@@ -84,4 +90,29 @@ test("Away mode: turn it on, then off again", async ({ signIn }, testInfo) => {
   await expectAccessible(page, "away-end-sheet", testInfo)
   await confirm.getByRole("button", { name: /^(Cancel dates|End now)$/ }).click()
   await expect(page.getByRole("button", { name: "Set away" })).toBeVisible()
+})
+
+test("the trophy case's tabs look like the Board's, in dark and light", async ({ signIn }) => {
+  const owner = await signUp("Olivia Hart")
+  await createHousehold(owner)
+  for (const theme of ["dark", "light"] as const) {
+    const page = await signIn(owner, theme)
+    // Its welcome would stand over the trophy case.
+    await openScreen(page, "progress")
+    await passProgressWelcome(page)
+    const looks = async (screen: string) => {
+      await reloadOn(page, screen)
+      await expect(page.getByRole("tab").first()).toBeVisible()
+      return page.getByRole("tablist").evaluate((list) =>
+        [list, ...list.querySelectorAll('[role="tab"]')].map((part) => {
+          const { borderColor, borderRadius, backgroundColor, color, font, height, padding } =
+            getComputedStyle(part)
+          // The row itself carries no text.
+          const text = part === list ? null : [color, font]
+          return { borderColor, borderRadius, backgroundColor, height, padding, text }
+        }),
+      )
+    }
+    expect(await looks("trophy-case"), theme).toEqual(await looks("board"))
+  }
 })

@@ -10,6 +10,7 @@ import { joinOrderColors } from "@/lib/household/calendar"
 import { memberInitials } from "@/lib/names"
 import type { Household } from "@/lib/household/api"
 import { useHouseholds } from "@/lib/household/household-context"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { progressApi, type ProgressMe } from "./api"
 
 /**
@@ -189,6 +190,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       live = false
     }
   }, [householdId, key, refreshTick, choreRevision])
+
+  useRetryOnReturn(loaded?.status === "error", refresh)
 
   // Member colours: separate and best-effort. Faces stay neutral until they arrive (or if this
   // fails); it never holds Progress back. Re-read on refresh(), on household changes and when the

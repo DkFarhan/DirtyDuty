@@ -6,6 +6,8 @@ import { ApiError } from "@/lib/auth/api"
 import { categoryIcon } from "@/lib/household/category-icons"
 import { categoryApi, type ChoreCategory } from "@/lib/household/chores"
 import { householdChoreResource, useDataSync } from "@/lib/data-sync/data-sync-context"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { CategoryDialog } from "./category-dialog"
 import { useDialogFocus } from "./use-dialog-focus"
 import designStyles from "./redesign/household-secondary-design-preview.module.css"
@@ -32,6 +34,7 @@ export function CategoryManager({ householdId }: { householdId: string }) {
   const [editor, setEditor] = useState<Editor | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ChoreCategory | null>(null)
   const [deleteError, setDeleteError] = useState("")
+  useClearOnReconnect(deleteError, () => setDeleteError(""))
   const deleteDialogRef = useRef<HTMLElement | null>(null)
   const listRef = useRef<HTMLUListElement | null>(null)
   const requestSequence = useRef(0)
@@ -51,6 +54,8 @@ export function CategoryManager({ householdId }: { householdId: string }) {
       setStatus((current) => (current === "loaded" ? current : "error"))
     }
   }, [householdId])
+
+  useRetryOnReturn(error !== "", load)
 
   // Reload when chores change elsewhere, so the counts stay current.
   useEffect(() => {

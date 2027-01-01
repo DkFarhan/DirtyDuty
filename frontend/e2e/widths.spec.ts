@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./support/fixtures"
-import { createChore, createHousehold, join, signUp } from "./support/api"
-import { expectLoaded, openScreen, passProgressWelcome } from "./support/app"
+import { createChore, createHousehold, join, signUp, today } from "./support/api"
+import { runTimeZone } from "./support/time-zone"
+import { expectLoaded, openScreen, passProgressWelcome, reloadOn } from "./support/app"
 
 /**
  * Tablet and desktop: every signed-in screen sits on one centred column (globals.css,
@@ -129,6 +130,59 @@ test("tablet and desktop widths: every screen uses the same column", async ({ si
   await press("Help & support")
   await title("Help & support")
   await check("help")
+})
+
+test("a 320 px phone: the trophy case and My Chores stay inside the screen", async ({ signIn }) => {
+  const owner = await signUp("Olivia Hart")
+  const house = await createHousehold(owner)
+  const maya = await signUp("Bartholomew-Alexander Featherstonehaugh")
+  await join(owner, house, maya)
+  // The owner's turn, done by a housemate with a long name: the widest row under Completed.
+  const { id } = await owner.api.post<{ id: string }>(`/api/households/${house.id}/chores`, {
+    title: "Take out the recycling",
+    difficulty: 2,
+    defaultPriority: "NORMAL",
+    schedule: {
+      kind: "AS_NEEDED",
+      timezone: runTimeZone(),
+      startsOn: today(),
+      assignmentStrategy: "ROUND_ROBIN",
+      participantUserIds: [owner.userId, maya.userId],
+    },
+  })
+  const home = await maya.api.get<{ householdJobs: { id: string; choreId: string }[] }>(
+    `/api/households/${house.id}/dashboard`,
+  )
+  const job = home.householdJobs.find((item) => item.choreId === id) ?? home.householdJobs[0]
+  await maya.api.post(`/api/households/${house.id}/assignments/${job.id}/complete`, {})
+  const page = await signIn(owner)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const past = (selector: string) =>
+    page.evaluate(
+      (all) =>
+        [...document.querySelectorAll(all)].filter(
+          (element) => element.getBoundingClientRect().right > window.innerWidth,
+        ).length,
+      selector,
+    )
+
+  await openScreen(page, "progress")
+  await passProgressWelcome(page)
+  await reloadOn(page, "trophy-case")
+  await expect(page.getByRole("heading", { name: "Still to earn" })).toBeVisible()
+  expect(await past("[data-app-root] li")).toBe(0)
+
+  await openScreen(page, "my-chores")
+  await page.getByRole("tab", { name: /^Completed/ }).click()
+  await expect(page.getByText(/did it for you/)).toBeVisible()
+  expect(await past("[data-app-root] li, [data-app-root] li *")).toBe(0)
+  await page.route("**/my-chores*", (route) => route.abort())
+  await page.reload()
+  const title = page.getByRole("heading", { name: "We couldn't load your chores." })
+  await expect(title).toBeVisible()
+  const message = page.getByRole("region", { name: "Chore load failed" }).getByRole("alert")
+  const [above, below] = [await title.boundingBox(), await message.boundingBox()]
+  expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y)
 })
 
 async function expectOnColumn(page: Page, label: string) {

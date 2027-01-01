@@ -23,6 +23,8 @@ import {
 import { useHouseholds } from "@/lib/household/household-context"
 import { runOccurrenceAction } from "@/lib/household/occurrence-actions"
 import { useDeadlineClock } from "@/lib/use-deadline-clock"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { CalendarView, type CalendarStatus } from "../calendar/calendar-view"
 import { OccurrenceActionSheet } from "../occurrence-action-sheet"
 import {
@@ -50,6 +52,7 @@ export function CalendarScreen({ theme = "dark" }: { theme?: PreviewTheme }) {
   const [error, setError] = useState<string | null>(null)
   const [actionTarget, setActionTarget] = useState<AssignmentDTO | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  useClearOnReconnect(notice, () => setNotice(null))
   const { revision, invalidate } = useDataSync(
     householdId ? householdChoreResource(householdId) : "household:none:chores-and-assignments",
   )
@@ -81,6 +84,8 @@ export function CalendarScreen({ theme = "dark" }: { theme?: PreviewTheme }) {
   useEffect(() => {
     void load()
   }, [load, revision])
+
+  useRetryOnReturn(error !== null, load)
 
   // A filtered member who left the household falls back to everyone.
   useEffect(() => {

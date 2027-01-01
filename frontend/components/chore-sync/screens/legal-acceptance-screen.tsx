@@ -16,6 +16,7 @@ import { BrandHeader } from "@/components/brand/brand-header"
 import type { Theme } from "@/components/theme/theme-provider"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import { useFocusOnError } from "@/lib/forms/use-focus-on-error"
+import { useClearOnReconnect } from "@/lib/connection"
 import { ArrowRight } from "lucide-react"
 import { AccountDeletion, useGoogleReauthMessage } from "../account-deletion"
 import {
@@ -41,6 +42,7 @@ export function LegalAcceptanceScreen({ theme = "light" }: { theme?: Exclude<The
   const [deleting, setDeleting] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const ownedHouseholds = user?.ownedHouseholds ?? []
   // Asked again each time: support may have transferred or deleted one meanwhile.
   const checkOwnership = useCallback(
@@ -162,6 +164,7 @@ function ReviewForm({ busy: leaving }: { busy: boolean }) {
   const [bornError, setBornError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const { containerRef, focusError } = useFocusOnError()
   const busy = leaving || saving
 

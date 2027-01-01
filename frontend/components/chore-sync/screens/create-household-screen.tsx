@@ -5,6 +5,7 @@ import { useState } from "react"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { useHouseholds } from "@/lib/household/household-context"
 import { BrandHeader } from "@/components/brand/brand-header"
+import { useClearOnReconnect } from "@/lib/connection"
 import { ChevronLeftIcon } from "../icons"
 import { Info } from "lucide-react"
 import styles from "./setup-screens.module.css"
@@ -16,6 +17,7 @@ export function CreateHouseholdScreen() {
   const [desc, setDesc] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useClearOnReconnect(error, () => setError(null))
 
   const handleCreate = async () => {
     if (submitting || !name.trim()) return

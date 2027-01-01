@@ -17,6 +17,7 @@ import {
 } from "@/lib/activity/filters"
 import { CATEGORY_WORDS } from "@/lib/activity/wording"
 import { formatFullWeekdayDate, formatMonthLong } from "@/lib/datetime"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { CategoryIcon } from "../category-icon"
 import { BottomSheet, InlineMessage, SkeletonRow, type ResolvedTheme } from "../page-parts"
 import shared from "../page-parts.module.css"
@@ -119,6 +120,11 @@ export function PersonSheet({
   const [people, setPeople] = useState<ActivityPersonChoice[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const askAgain = () => {
+    setFailed(false)
+    setAttempt((count) => count + 1)
+  }
+  useRetryOnReturn(failed, askAgain)
   const [draft, setDraft] = useState(() => picked.map((person) => person.key))
 
   useEffect(() => {
@@ -138,10 +144,7 @@ export function PersonSheet({
         <InlineMessage
           action={{
             label: "Try again",
-            onClick: () => {
-              setFailed(false)
-              setAttempt((count) => count + 1)
-            },
+            onClick: askAgain,
           }}
         >
           Couldn’t load people.

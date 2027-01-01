@@ -21,8 +21,14 @@
   --tc-shelf: linear-gradient(90deg, transparent, rgba(233, 199, 123, 0.55), transparent);
   --tc-shelf-glow: rgba(233, 199, 123, 0.18);
   --tc-pedestal: radial-gradient(ellipse at 50% 40%, #1b4c55 0%, #0b2a33 70%);
-  --tc-tab-bg: rgba(4, 20, 27, 0.55);
-  --tc-tab-active: linear-gradient(180deg, #1d6a6c 0%, #134a50 100%);
+  /* The tabs, as on the Board and My Chores. */
+  --tc-tabs: #163b44;
+  --tc-tabs-border: #3e6a6c;
+  --tc-tab-text: #9fb9bd;
+  --tc-tab-selected: #0f2f33;
+  --tc-tab-selected-border: #1fa59a;
+  --tc-tab-selected-text: #a6efe4;
+  --tc-tab-badge: #1a4a4c;
   --tc-chip-border: rgba(152, 209, 206, 0.3);
   --tc-dashed: rgba(152, 209, 206, 0.32);
   --tc-picked: rgba(118, 233, 222, 0.6);
@@ -41,8 +47,13 @@
   --tc-shelf: linear-gradient(90deg, transparent, rgba(201, 154, 74, 0.5), transparent);
   --tc-shelf-glow: rgba(201, 154, 74, 0.12);
   --tc-pedestal: radial-gradient(ellipse at 50% 40%, #ffffff 0%, #e6efe9 75%);
-  --tc-tab-bg: rgba(255, 255, 255, 0.6);
-  --tc-tab-active: linear-gradient(180deg, #d4f1ec 0%, #b9e6df 100%);
+  --tc-tabs: rgb(255 255 255 / 69%);
+  --tc-tabs-border: rgb(169 210 205 / 90%);
+  --tc-tab-text: #4a6569;
+  --tc-tab-selected: rgb(206 241 231 / 96%);
+  --tc-tab-selected-border: rgb(122 200 189 / 60%);
+  --tc-tab-selected-text: #0d706c;
+  --tc-tab-badge: #cfeae2;
   --tc-chip-border: rgba(23, 56, 61, 0.16);
   --tc-dashed: rgba(23, 56, 61, 0.2);
   --tc-picked: rgba(22, 141, 134, 0.6);
@@ -161,55 +172,47 @@
 /* ---- Tabs -------------------------------------------------------------------------------- */
 
 .tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  margin-top: 22px;
-  padding: 4px;
-  border: 1px solid var(--tc-card-border);
-  border-radius: 18px;
-  background: var(--tc-tab-bg);
+  display: flex;
+  gap: 1px;
+  margin-top: 24px;
+  padding: 5px;
+  border: 1px solid var(--tc-tabs-border);
+  border-radius: 22px;
+  background: var(--tc-tabs);
 }
 
 .tab {
-  display: inline-flex;
+  display: flex;
+  min-width: 0;
+  height: 45px;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 38px;
+  gap: 7px;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: 17px;
   background: transparent;
-  color: var(--pg-muted);
-  font-size: 15px;
-  font-weight: 600;
+  color: var(--tc-tab-text);
   cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
 }
 
-.tabActive {
-  border-color: color-mix(in srgb, var(--pg-mint) 40%, transparent);
-  background: var(--tc-tab-active);
-  color: var(--pg-ink);
+.tab[aria-selected="true"] {
+  border-color: var(--tc-tab-selected-border);
+  background: var(--tc-tab-selected);
+  color: var(--tc-tab-selected-text);
+  font-weight: 700;
 }
 
 .tabCount {
-  min-width: 20px;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--pg-faint) 30%, transparent);
-  color: var(--pg-muted);
-  font-size: 11px;
+  background: var(--tc-tab-badge);
+  font-size: 10.5px;
   font-weight: 700;
-  line-height: 16px;
-}
-
-.tabActive .tabCount {
-  background: var(--pg-mint);
-  color: var(--pg-bg);
-}
-
-.light .tabActive .tabCount {
-  color: #ffffff;
+  line-height: 14px;
 }
 
 /* ---- Cabinet ----------------------------------------------------------------------------- */
@@ -481,7 +484,7 @@
 
 .lockedGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;

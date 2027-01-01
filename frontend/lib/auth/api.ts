@@ -1,3 +1,5 @@
+import { CONNECTION_ERROR } from "@/lib/connection-message"
+
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080").replace(
   /\/$/,
   "",
@@ -734,8 +736,7 @@ async function send<T>(path: string, options: ApiRequestOptions): Promise<T> {
   }
 }
 
-const noAnswer = () =>
-  new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+const noAnswer = () => new ApiError(CONNECTION_ERROR, null, "network")
 
 async function exchange<T>(path: string, options: ApiRequestOptions): Promise<T> {
   const generation = authGeneration

@@ -54,6 +54,8 @@ export interface HomeApplicationViewModelInput {
   refreshError: string | null
   actionError: string | null
   notificationCountError: string | null
+  /** The Board section could not be loaded. */
+  boardError?: string | null
   completingIds: ReadonlySet<string>
   /** "Needs doing" requests in flight, by assignment id. */
   flaggingIds?: ReadonlySet<string>
@@ -99,6 +101,39 @@ function pushNoticeFor(state: PushHealthState) {
         ? "Push status could not be checked"
         : "Notifications need attention"
   return { heading, message: state.message, actionLabel }
+}
+
+/**
+ * What failed to load on Home, each part's message where it is shown. When Home itself can't load,
+ * or more than one part failed, one message stands for all of them (its "Try again" loads each).
+ */
+function loadTroubles(
+  input: HomeApplicationViewModelInput,
+): Pick<
+  HomeScreenViewModel,
+  "refreshError" | "notificationCountError" | "boardError" | "pushNotice"
+> {
+  const checkFailed =
+    input.pushHealth.status === "attention" && input.pushHealth.reason === "check-failed"
+  // Something to do about notifications is no failed load: it always shows.
+  const pushNotice = pushNoticeFor(input.pushHealth)
+  // While Home loads it isn't known yet whether a part failed alone.
+  if (input.status !== "loaded") return { pushNotice: checkFailed ? null : pushNotice }
+  const failed = [
+    input.refreshError,
+    input.notificationCountError,
+    input.boardError,
+    checkFailed ? input.pushHealth.message : null,
+  ].filter((message) => message != null)
+  if (failed.length > 1) {
+    return { refreshError: failed[0], pushNotice: checkFailed ? null : pushNotice }
+  }
+  return {
+    refreshError: input.refreshError ?? undefined,
+    notificationCountError: input.notificationCountError ?? undefined,
+    boardError: input.boardError ?? undefined,
+    pushNotice,
+  }
 }
 
 function mapChore(
@@ -318,7 +353,7 @@ export function createHomeApplicationViewModel(
   return {
     status: input.status,
     errorMessage: input.errorMessage ?? undefined,
-    refreshError: input.refreshError ?? undefined,
+    ...loadTroubles(input),
     // A card action's result goes under its card; the banner only takes one no card can show.
     actionError:
       input.actionError ??
@@ -344,8 +379,6 @@ export function createHomeApplicationViewModel(
         feedback,
       ) ??
       undefined,
-    notificationCountError: input.notificationCountError ?? undefined,
-    pushNotice: pushNoticeFor(input.pushHealth),
     displayName: firstName(input.displayName),
     greeting: greetingFor(input.householdTimezone, date),
     dateLabel: dateLabelFor(input.householdTimezone, date),

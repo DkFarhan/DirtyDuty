@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   dashboard: vi.fn(),
   archive: vi.fn(),
   navigate: vi.fn(),
+  finishForm: vi.fn(),
   invalidate: vi.fn(),
   createCategory: vi.fn(),
   role: "OWNER",
@@ -29,6 +30,7 @@ vi.mock("@/lib/chore-sync/store", () => ({
     state: { currentUser: { id: "user-1" } },
     screen: mocks.screen,
     navigate: mocks.navigate,
+    finishForm: mocks.finishForm,
     editingChoreId: mocks.editingChoreId,
     editChoreStep: mocks.editChoreStep,
     choreDraft: mocks.choreDraft,
@@ -112,6 +114,7 @@ describe("ChoreFormScreen · quick create", () => {
     mocks.dashboard.mockReset().mockResolvedValue({ today: [], thisWeek: [], overdue: [] })
     mocks.archive.mockReset().mockResolvedValue({})
     mocks.navigate.mockReset()
+    mocks.finishForm.mockReset()
     mocks.invalidate.mockReset()
     mocks.createCategory.mockReset()
     mocks.role = "OWNER"
@@ -142,7 +145,7 @@ describe("ChoreFormScreen · quick create", () => {
     })
     // The usual time, which can still be changed.
     expect(sentRequest().schedule.dueTime).toBeTruthy()
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("calendar"))
+    await waitFor(() => expect(mocks.finishForm).toHaveBeenCalledWith("calendar", {}))
   })
 
   it("shows the page shell with defaults and focuses the name", async () => {
@@ -204,7 +207,7 @@ describe("ChoreFormScreen · quick create", () => {
       },
     })
     expect(mocks.invalidate).toHaveBeenCalledOnce()
-    expect(mocks.navigate).toHaveBeenCalledWith("admin", "chores")
+    expect(mocks.finishForm).toHaveBeenCalledWith("admin", { adminTab: "chores" })
   })
 
   it("suggests matching chores while typing and fills everything from one", async () => {
@@ -287,7 +290,9 @@ describe("ChoreFormScreen · quick create", () => {
     expect(mocks.create).toHaveBeenCalledTimes(1)
     expect(await screen.findByRole("button", { name: "Saving…" })).toBeTruthy()
     resolve({ id: "chore-new" })
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("admin", "chores"))
+    await waitFor(() =>
+      expect(mocks.finishForm).toHaveBeenCalledWith("admin", { adminTab: "chores" }),
+    )
     expect(sentRequest()).toMatchObject({
       title: "Sweep the porch",
       categoryId: null,
@@ -1068,7 +1073,7 @@ describe("ChoreFormScreen · quick create", () => {
       expect(dialog.textContent).toContain("Its history will be preserved.")
       fireEvent.click(within(dialog).getByRole("button", { name: "Archive" }))
       await waitFor(() => expect(mocks.archive).toHaveBeenCalledWith("home-1", "chore-1"))
-      expect(mocks.navigate).toHaveBeenCalledWith("admin", "chores")
+      expect(mocks.finishForm).toHaveBeenCalledWith("admin", { adminTab: "chores" })
     })
 
     it("still edits when the hero details can't be loaded", async () => {

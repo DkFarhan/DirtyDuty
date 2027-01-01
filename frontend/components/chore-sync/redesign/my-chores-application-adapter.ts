@@ -364,9 +364,6 @@ export function createMyChoresApplicationViewModel(
       input.householdTimezone,
       now,
     ),
-    completedHeading: `${input.completed.length} ${
-      input.completed.length === 1 ? "thing" : "things"
-    }, taken care of.`,
     completingIds,
     weekDoneCount: input.weekDone ?? null,
     weekDoneUnavailable: input.weekDoneUnavailable ?? false,

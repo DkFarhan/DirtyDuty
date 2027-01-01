@@ -6,6 +6,7 @@ import { choreApi, type AssignmentDTO } from "@/lib/household/chores"
 import type { CardSurface } from "@/lib/household/card-feedback"
 import { whoDidItOffer } from "@/lib/household/credits"
 import { optimisticTick, revertTick, untickedSteps } from "@/lib/household/steps"
+import { useClearOnReconnect } from "@/lib/connection"
 import { MarkDoneAnywayDialog, StepsSheet } from "./steps-sheet"
 import { WhoDidItSheet } from "./who-did-it-sheet"
 
@@ -52,6 +53,7 @@ export function useChoreSteps({
   const [confirm, setConfirm] = useState<(Target & { unticked: number }) | null>(null)
   const [who, setWho] = useState<Target | null>(null)
   const [error, setError] = useState<{ stepId: string; message: string } | null>(null)
+  useClearOnReconnect(error?.message, () => setError(null))
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set())
   /** Ticks in flight on the open sheet's occurrence: step id to the state asked for. */
   const pending = useRef(new Map<string, boolean>())

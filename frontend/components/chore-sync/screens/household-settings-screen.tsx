@@ -18,6 +18,8 @@ import {
 } from "@/lib/household/reminder-levels"
 import { WallOfShameSetting } from "@/components/progress/wall-of-shame-setting"
 import { useProgress } from "@/lib/progress/progress-context"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { RemindersSheet } from "../chore-form/reminders-sheet"
 import { CategoryManager } from "../category-manager"
 import { useDialogFocus } from "../use-dialog-focus"
@@ -56,18 +58,22 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading")
   const [settingsErrorHouseholdId, setSettingsErrorHouseholdId] = useState<string | null>(null)
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const [reauthMessage, setReauthMessage] = useState("")
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notificationStyle, setNotificationStyle] = useState<NotificationStyle>("NORMAL")
   const [styleSaved, setStyleSaved] = useState(false)
   const [styleError, setStyleError] = useState("")
+  useClearOnReconnect(styleError, () => setStyleError(""))
   const [remindersOpen, setRemindersOpen] = useState(false)
   const [remindersBusy, setRemindersBusy] = useState(false)
   const [remindersSaved, setRemindersSaved] = useState(false)
   const [remindersError, setRemindersError] = useState("")
+  useClearOnReconnect(remindersError, () => setRemindersError(""))
   const [wallBusy, setWallBusy] = useState(false)
   const [wallError, setWallError] = useState("")
+  useClearOnReconnect(wallError, () => setWallError(""))
   const { colorFor } = useProgress()
   // The household whose settings are installed in loadedSettings, read synchronously by saves.
   const settingsHouseholdIdRef = useRef<string | null>(null)
@@ -84,6 +90,7 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState("")
+  useClearOnReconnect(deleteError, () => setDeleteError(""))
   const deleteDialogRef = useRef<HTMLElement | null>(null)
   const hasPassword = user?.hasPassword ?? true
   const hasGoogle = user?.authProviders?.includes("GOOGLE") ?? false
@@ -165,6 +172,8 @@ export function HouseholdSettingsScreen({ theme = "light" }: { theme?: PreviewTh
   useEffect(() => {
     activeHouseholdIdRef.current = householdId
   }, [householdId])
+
+  useRetryOnReturn(status === "error" || settingsErrorHouseholdId !== null, loadSettings)
 
   useEffect(() => {
     void loadSettings()

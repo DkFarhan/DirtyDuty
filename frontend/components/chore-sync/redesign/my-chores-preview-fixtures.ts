@@ -231,7 +231,7 @@ export function createMyChoresScenario(scenario: MyChoresPreviewScenario): MyCho
       return {
         ...myChoresPreviewFixture,
         status: "error",
-        errorMessage: "Your list is temporarily unavailable. Please try again.",
+        errorMessage: "Please try again.",
       }
     case "refresh-error":
       return {

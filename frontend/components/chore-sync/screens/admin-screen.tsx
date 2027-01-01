@@ -17,6 +17,9 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { describeChoreSchedule } from "@/lib/household/recurrence"
 import { choreWhoSummary } from "@/lib/household/chore-quick-form"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
+import { whatToDo } from "@/lib/what-to-do"
 import { useDialogFocus } from "../use-dialog-focus"
 import {
   HouseholdLiveDesignHeader,
@@ -40,6 +43,7 @@ export function AdminScreen({
   const [choreError, setChoreError] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  useClearOnReconnect(actionError, () => setActionError(null))
   const [busyChoreId, setBusyChoreId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [openMenuPlacement, setOpenMenuPlacement] = useState<"above" | "below">("below")
@@ -131,6 +135,8 @@ export function AdminScreen({
       requestSequence.current += 1
     }
   }, [loadChores, revision])
+
+  useRetryOnReturn(choreState === "error" || refreshError !== null, loadChores)
 
   const runLifecycleAction = async (chore: Chore, action: "pause" | "activate" | "archive") => {
     if (!household) return
@@ -285,7 +291,7 @@ export function AdminScreen({
               {<p className={designStyles.eyebrow}>A momentary pause</p>}
               {<h3>Chores didn’t load.</h3>}
               <p role="alert" className="text-sm">
-                {choreError}
+                {choreError && whatToDo(choreError)}
               </p>
               <Button
                 className={designStyles.secondaryButton}
@@ -314,7 +320,7 @@ export function AdminScreen({
                 onClick={() => navigate("create-chore")}
                 type="button"
               >
-                Create Chore
+                Create chore
               </Button>
             </div>
           )}

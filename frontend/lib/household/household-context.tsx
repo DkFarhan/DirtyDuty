@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { ApiError } from "@/lib/auth/api"
 import { useAuth } from "@/lib/auth/auth-context"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { householdApi, type CreateHouseholdInput, type Household } from "./api"
 
 export type HouseholdStatus = "loading" | "empty" | "has-households" | "error"
@@ -119,6 +120,8 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     if (reviewDue) return
     void refresh().catch(() => undefined)
   }, [isAuthenticated, isAuthLoading, isVerified, refresh, reviewDue, userId])
+
+  useRetryOnReturn(error !== null, refresh)
 
   const create = useCallback(
     async (input: CreateHouseholdInput) => {

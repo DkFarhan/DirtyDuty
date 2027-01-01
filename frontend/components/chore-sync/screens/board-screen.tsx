@@ -8,6 +8,7 @@ import { choreDueForEvent } from "@/lib/board/post-form"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { CONFIRMATION_MS, type CardFeedbackView } from "@/lib/household/card-feedback"
 import { useHouseholds } from "@/lib/household/household-context"
+import { useClearOnReconnect } from "@/lib/connection"
 import { BoardListsView } from "../board/board-lists-view"
 import { BoardScreenView, type BoardTheme } from "../board/board-screen-view"
 import { useBoard } from "../board/use-board"
@@ -51,6 +52,7 @@ function HouseholdBoard({ theme }: { theme: BoardTheme }) {
     : (board?.toBuyCount ?? null)
   const [busyIds, setBusyIds] = useState<string[]>([])
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  useClearOnReconnect(feedback?.view.message, () => setFeedback(null))
   const feedbackTimer = useRef<number | null>(null)
 
   const posts = useMemo(() => board?.posts ?? [], [board])

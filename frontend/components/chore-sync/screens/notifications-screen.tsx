@@ -14,6 +14,7 @@ import {
   type NotificationPage,
   type WaitingRequest,
 } from "@/lib/notifications/api"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { CategoryIcon } from "../category-icon"
 import { goneMessage, notificationKind, REQUEST_CLOSED } from "../notifications/notification-kinds"
 import { groupByDay, rowTime } from "../notifications/notification-list"
@@ -135,6 +136,8 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
     }
   }, [refresh])
 
+  useRetryOnReturn(failed, refresh)
+
   const loadOlder = useCallback(async () => {
     const cursor = loadedRef.current?.nextCursor
     if (!cursor || loadingOlder.current) return
@@ -159,6 +162,8 @@ export function NotificationsScreen({ theme = "light" }: { theme?: ResolvedTheme
       loadingOlder.current = false
     }
   }, [store])
+
+  useRetryOnReturn(older === "failed", loadOlder)
 
   // Reaching the end of what's loaded loads the next page. Observed again for each page, so one
   // that doesn't fill the screen is followed by the next.

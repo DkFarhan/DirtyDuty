@@ -5,6 +5,8 @@ import { ApiError } from "@/lib/auth/api"
 import { useChoreSync } from "@/lib/chore-sync/store"
 import { profileApi, type Profile } from "@/lib/profile/api"
 import type { Theme } from "@/components/theme/theme-provider"
+import { useClearOnReconnect } from "@/lib/connection"
+import { useRetryOnReturn } from "@/lib/use-retry-on-return"
 import { ProfileDestinationHeader, ProfileDestinationView } from "./profile-screen-view"
 import styles from "./profile-screen-view.module.css"
 
@@ -14,6 +16,7 @@ export function EditProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, 
   const [displayName, setDisplayName] = useState("")
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading")
   const [error, setError] = useState("")
+  useClearOnReconnect(error, () => setError(""))
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -37,6 +40,8 @@ export function EditProfileScreen({ theme = "light" }: { theme?: Exclude<Theme, 
   useEffect(() => {
     void load()
   }, [load])
+
+  useRetryOnReturn(status === "error", load)
 
   const save = async () => {
     if (!profile || busy || !displayName.trim()) return
