@@ -19,12 +19,12 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The CSP report collector and its owner-only summary.
  *
- * <p>POST /api/csp-report takes both report formats browsers send: the legacy report-uri body
- * ({@code application/csp-report}, one {@code csp-report} object) and the Reporting API ({@code
- * application/reports+json}, an array of {@code csp-violation} reports). It is anonymous and
- * CSRF-exempt (browsers send these without cookies or tokens) but changes nothing but in-memory
- * counters; it is size-capped, rate-limited per IP (the IP is never stored), and always answers 204
- * so it reveals nothing about what it kept.
+ * <p>POST /api/csp-report takes the report formats browsers send: the legacy report-uri body
+ * ({@code application/csp-report}, one {@code csp-report} object), the Reporting API ({@code
+ * application/reports+json}, an array of {@code csp-violation} reports) and Safari's (one such
+ * report by itself). It is anonymous and CSRF-exempt (browsers send these without cookies or
+ * tokens) but changes nothing but in-memory counters; it is size-capped, rate-limited per IP (the
+ * IP is never stored), and always answers 204 so it reveals nothing about what it kept.
  */
 @RestController
 public class CspReportController {
@@ -84,15 +84,19 @@ public class CspReportController {
       int handled = 0;
       for (Object item : list) {
         if (handled++ >= MAX_REPORTS_PER_REQUEST) break;
-        if (item instanceof Map<?, ?> report
-            && "csp-violation".equals(report.get("type"))
-            && report.get("body") instanceof Map<?, ?> b) {
-          reports.record(
-              text(b.get("effectiveDirective")),
-              text(b.get("blockedURL")),
-              text(b.get("documentURL")));
-        }
+        recordViolation(item);
       }
+    } else {
+      recordViolation(parsed);
+    }
+  }
+
+  private void recordViolation(Object item) {
+    if (item instanceof Map<?, ?> report
+        && "csp-violation".equals(report.get("type"))
+        && report.get("body") instanceof Map<?, ?> b) {
+      reports.record(
+          text(b.get("effectiveDirective")), text(b.get("blockedURL")), text(b.get("documentURL")));
     }
   }
 
