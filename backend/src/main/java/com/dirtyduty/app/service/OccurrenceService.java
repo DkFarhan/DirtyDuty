@@ -506,6 +506,17 @@ public class OccurrenceService {
                   assignees));
         }
       } else {
+        // When somebody's own chore is given to another person, a turn moved by hand goes by the
+        // day
+        // it is on now: whether they are away on its old one doesn't matter.
+        LocalDate pickDay =
+            userInitiatedEdit
+                    && turn.pending()
+                    && turn.dateOverridden()
+                    && schedule.getAssignmentStrategy() == AssignmentStrategy.FIXED
+                    && peopleNeeded(schedule) == 1
+                ? turn.scheduledFor()
+                : date;
         // Picked only when needed: Balanced reads workloads, and the occurrence's own effort is
         // left out when it is re-picked.
         UUID existingId = occurrenceId;
@@ -513,7 +524,7 @@ public class OccurrenceService {
         java.util.function.Supplier<Selection> pick =
             () -> {
               if (picked[0] == null) {
-                picked[0] = selectionOnce(schedule, date, existingId);
+                picked[0] = selectionOnce(schedule, pickDay, existingId);
               }
               return picked[0];
             };
@@ -671,7 +682,7 @@ public class OccurrenceService {
           List<UUID> assignees = selection.assignees();
           List<UUID> before = currentAssignees(occurrenceId);
           if (selection.paused() && keepDate && !before.isEmpty()) {
-            // Moved by hand to another day: nobody is free on its old one, but that doesn't matter.
+            // Moved by hand, and nobody is free: whoever has it keeps it.
             continue;
           }
           if (back == null && !reviving) {
@@ -692,7 +703,7 @@ public class OccurrenceService {
             noteAssigned(schedule, occurrenceId, date, List.of());
             continue;
           }
-          noteAssigned(schedule, occurrenceId, date, assignees);
+          noteAssigned(schedule, occurrenceId, pickDay, assignees);
           for (UUID userId : assignees) {
             jdbc.update(
                 """
@@ -704,7 +715,7 @@ public class OccurrenceService {
                 occurrenceId,
                 userId);
           }
-          labelCover(schedule, occurrenceId, date);
+          labelCover(schedule, occurrenceId, pickDay);
         }
         ensureLegacyAssigneeRelation(occurrenceId, household.getId());
       }
