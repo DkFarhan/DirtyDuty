@@ -56,6 +56,7 @@
   background: var(--sheet-bg);
   box-shadow: 0 20px 70px rgb(0 10 16 / 32%);
   color: var(--main-text);
+  overflow-wrap: break-word;
 }
 
 /* Centred on wide screens (and landscape phones): keep clear of every safe-area inset. */
@@ -124,6 +125,11 @@
   color: var(--secondary-text);
   font-size: 13px;
   line-height: 1.45;
+}
+
+/* Straight under a title (no line of its own between them), the options need room. */
+.title + .menu {
+  margin-top: 14px;
 }
 
 .menu {

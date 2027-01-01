@@ -269,6 +269,42 @@ class BackEarlyIntegrationTest {
     assertSame(daily, before, today.plusDays(4), today.plusDays(28));
   }
 
+  /** Both had today's turn and left it with those who cover it: neither gets one more for it. */
+  @Test
+  void twoWhoShareATurnBothKeepItCountedWhenBothAreBackEarly() {
+    UUID daily =
+        chore("Dishes", "FREQ=DAILY", AssignmentStrategy.ROUND_ROBIN, 2, ana, ben, cy, owner);
+    assertThat(plan(daily).get(today)).containsExactlyInAnyOrder(ana, ben);
+    away(ana, today, today.plusDays(10));
+    away(ben, today, today.plusDays(10));
+    awayModeService.endNow(householdId, ana, auth(ana));
+    awayModeService.endNow(householdId, ben, auth(ben));
+
+    assertThat(plan(daily).get(today)).containsExactlyInAnyOrder(cy, owner);
+    AwayPlan kept =
+        AwayPlan.parse(
+            jdbc.queryForObject(
+                "SELECT metadata->>'awayPlan' FROM chore_assignments WHERE id=?",
+                String.class,
+                occurrenceOn(daily, today)));
+    assertThat(kept.credit()).containsExactlyInAnyOrder(ana, ben);
+  }
+
+  /** Ana's own chore waits for her: with her at home it would keep the other one with Ben. */
+  @Test
+  void aBalancedTurnIsNoCoverWhenAPausedChoreWouldHaveKeptThemBusy() {
+    away(ana, today, today.plusDays(10));
+    UUID paused = chore("Bins", "FREQ=DAILY", AssignmentStrategy.FIXED, 1, ana);
+    UUID balanced = chore("Dishes", "FREQ=DAILY", AssignmentStrategy.BALANCED, 1, ana, ben);
+
+    for (int day = 0; day <= 10; day++) {
+      LocalDate date = today.plusDays(day);
+      assertThat(assignees(occurrenceOn(paused, date))).as("day " + day).isEmpty();
+      assertThat(assignees(occurrenceOn(balanced, date))).as("day " + day).containsExactly(ben);
+      assertThat(awayFrom(occurrenceOn(balanced, date))).as("day " + day).isNull();
+    }
+  }
+
   /** Somebody else's away days moved the turns first: only those Ana had by then are covers. */
   @Test
   void onlyTurnsTheyHadWhenTheirDatesWereSetAreCovers() {

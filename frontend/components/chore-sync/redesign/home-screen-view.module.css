@@ -93,8 +93,10 @@
 
 .backgroundAtmosphereCyan {
   top: calc(var(--tab-header-top) + 11px);
+  /* Ends at the edge: what sticks out of the screen lets a focused button push it sideways. */
+  right: 0;
   left: 118px;
-  width: 414px;
+  max-width: 414px;
   height: 444px;
   background-image: url("./assets/dark-atmosphere-cyan.svg");
 }
@@ -125,7 +127,8 @@
 
 .header {
   box-sizing: border-box;
-  height: calc(var(--tab-header-top) + 161px);
+  /* Grows with a name that takes two lines. */
+  min-height: calc(var(--tab-header-top) + 161px);
   /* The bell row's top edge sits on the tab line; the date stays centred beside the bell. */
   padding: var(--tab-header-top) 25px 0;
 }
@@ -295,6 +298,7 @@
 }
 
 .displayName {
+  overflow-wrap: break-word;
   margin: 1px 0 0 -1px;
   color: var(--main-text);
   font-family: var(--font-libre-baskerville), "Libre Baskerville", Georgia, serif;
@@ -310,6 +314,7 @@
   align-items: center;
   gap: 8px;
   margin: 2px 0 0;
+  padding-bottom: 12px;
   color: var(--secondary-text);
   font-size: 13px;
   font-weight: 500;
@@ -909,6 +914,10 @@
   border-radius: 20px;
   background: color-mix(in srgb, var(--hero-bg) 70%, transparent);
   animation: pulse 1.4s ease-in-out infinite;
+}
+
+.lightTheme .loadingState span {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .loadingState span:nth-child(2) {

@@ -713,6 +713,7 @@
 }
 
 .sheetTitle {
+  min-width: 0;
   flex: 1;
   margin: 0;
   color: var(--main-text);
@@ -1235,6 +1236,15 @@
 }
 
 @media (max-width: 380px) {
+  /* "Change" below the names, not out of the card. */
+  .people {
+    flex-wrap: wrap;
+  }
+
+  .peopleNames {
+    min-width: calc(100% - 110px);
+  }
+
   .row {
     grid-template-columns: 36px auto minmax(0, 1fr) 16px;
     gap: 8px;

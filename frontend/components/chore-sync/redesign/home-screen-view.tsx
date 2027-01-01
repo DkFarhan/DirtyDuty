@@ -620,7 +620,8 @@ export function HomeScreenView({
             </section>
           </>
         )}
-        {boardSection}
+        {/* After what stands above it, or it would jump down the screen when that arrives. */}
+        {viewModel.status !== "loading" && boardSection}
       </main>
 
       {undoToast && (

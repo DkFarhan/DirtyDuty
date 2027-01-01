@@ -477,6 +477,31 @@ class QuestsIntegrationTest {
         .isEqualTo("2 Do 2 dish chores");
   }
 
+  /** Finished a moment ago, its points still to come: it counts, so the target asks for more. */
+  @Test
+  void aQuestIsNeverMadeAlreadyReachedByAChoreWithoutItsPointsYet() {
+    OffsetDateTime tonight = NOW.plusSeconds(6 * 3600).atOffset(ZoneOffset.UTC);
+    UUID first = occurrence("Wash the dishes", tonight, alex);
+    occurrence("Wash the dishes", tonight, alex);
+    occurrence("Clean the bathroom", tonight, alex);
+    completion("Wash the dishes", bea, NOW.minusSeconds(86400L * 100));
+    done(first, alex, NOW.minusSeconds(60).atOffset(ZoneOffset.UTC));
+
+    questService.ensureQuietly(householdId, alex);
+    questService.settleQuietly(householdId, alex);
+
+    assertThat(
+            jdbc.queryForObject(
+                """
+                    SELECT target || ' ' || rule || ' ' || status FROM quests
+                    WHERE household_id=? AND user_id=? AND quest_type='ROOM_DUTY'
+                    """,
+                String.class,
+                householdId,
+                alex))
+        .isEqualTo("2 Do 2 dish chores ACTIVE");
+  }
+
   @Test
   void skippingACleanSweepChoreLowersItsTargetAndTheRestFinishIt() {
     UUID first = occurrence("Wash the dishes", at(1, 18), alex);

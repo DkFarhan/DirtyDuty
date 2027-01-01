@@ -147,21 +147,23 @@ export function HandoffPanel({ assignment, householdId, householdTimezone, onSen
         <Sparkles aria-hidden="true" size={15} />
         <span>{handoffSummary(candidates, householdTimezone, passTurn)}</span>
       </p>
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-      <button
-        aria-busy={sending}
-        className={styles.send}
-        disabled={!selected || sending}
-        onClick={() => void send()}
-        type="button"
-      >
-        <Handshake aria-hidden="true" size={18} />
-        {sending ? "Sending…" : "Send request"}
-      </button>
+      <div className={styles.foot}>
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+        <button
+          aria-busy={sending}
+          className={styles.send}
+          disabled={!selected || sending}
+          onClick={() => void send()}
+          type="button"
+        >
+          <Handshake aria-hidden="true" size={18} />
+          {sending ? "Sending…" : "Send request"}
+        </button>
+      </div>
     </div>
   )
 }
@@ -260,25 +262,27 @@ export function SwapPanel({ assignment, householdId, householdTimezone, onSent }
         </p>
       )}
       <p className={styles.footnote}>Showing their chores in the next 14 days.</p>
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-      <button
-        aria-busy={sending}
-        className={styles.send}
-        disabled={!picked || sending}
-        onClick={() => void send()}
-        type="button"
-      >
-        <ArrowLeftRight aria-hidden="true" size={18} />
-        {sending
-          ? "Sending…"
-          : picked
-            ? `Ask ${firstName(picked.person.displayName)} to swap`
-            : "Choose a chore to swap"}
-      </button>
+      <div className={styles.foot}>
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+        <button
+          aria-busy={sending}
+          className={styles.send}
+          disabled={!picked || sending}
+          onClick={() => void send()}
+          type="button"
+        >
+          <ArrowLeftRight aria-hidden="true" size={18} />
+          {sending
+            ? "Sending…"
+            : picked
+              ? `Ask ${firstName(picked.person.displayName)} to swap`
+              : "Choose a chore to swap"}
+        </button>
+      </div>
     </div>
   )
 }

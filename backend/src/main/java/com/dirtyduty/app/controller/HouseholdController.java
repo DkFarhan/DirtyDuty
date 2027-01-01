@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -62,9 +63,11 @@ public class HouseholdController {
 
   @PostMapping
   public ResponseEntity<HouseholdResponse> createHousehold(
-      @Valid @RequestBody CreateHouseholdRequest request, Authentication authentication) {
+      @Valid @RequestBody CreateHouseholdRequest request,
+      @RequestParam(required = false) Integer again,
+      Authentication authentication) {
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(householdService.createHousehold(request, authentication));
+        .body(householdService.createHousehold(request, authentication, again));
   }
 
   @GetMapping("/{householdId}/invite-link")

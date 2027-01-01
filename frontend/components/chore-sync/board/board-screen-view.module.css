@@ -283,6 +283,7 @@
 }
 
 .composer > span:first-child {
+  color: var(--body-text);
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -302,6 +303,7 @@
 .linkButton:focus-visible,
 .infoRow:focus-visible,
 .titleButton:focus-visible,
+.more:focus-visible,
 .primary:focus-visible,
 .secondary:focus-visible,
 .pastLink:focus-visible {

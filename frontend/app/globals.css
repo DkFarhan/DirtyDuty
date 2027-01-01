@@ -347,3 +347,9 @@ html,
     justify-content: flex-end;
   }
 }
+
+/* The app's scrolling screens: something reached with the keyboard stops above the bottom bar, not
+   under it. */
+[data-scroll-container] {
+  scroll-padding-bottom: calc(112px + env(safe-area-inset-bottom));
+}

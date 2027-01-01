@@ -187,13 +187,24 @@
   line-height: 1.45;
 }
 
+/* Stays in reach while a long list scrolls under it. */
+.foot {
+  position: sticky;
+  bottom: -12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+  background: var(--sheet-bg);
+  box-shadow: 0 14px 0 var(--sheet-bg);
+}
+
 .send {
   display: flex;
   min-height: 52px;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin-top: 4px;
   border: 1px solid var(--accent);
   border-radius: 16px;
   background: var(--accent);

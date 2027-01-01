@@ -43,10 +43,12 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -282,8 +284,25 @@ public class ChoreService {
   @Transactional
   public ChoreResponse createChore(
       UUID householdId, ChoreRequest request, Authentication authentication) {
+    return createChore(householdId, request, authentication, null);
+  }
+
+  /**
+   * As above. {@code again}: the same request was first sent that many seconds ago and its answer
+   * never arrived. If it was saved after all, that chore is the answer, not a second one.
+   */
+  @Transactional
+  public ChoreResponse createChore(
+      UUID householdId, ChoreRequest request, Authentication authentication, Integer again) {
+    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, OffsetDateTime.now());
     lockHousehold(householdId);
     HouseholdMembership actorMembership = authorize(householdId, authentication);
+    if (firstSentAt != null) {
+      List<UUID> saved = savedSince(firstSentAt, householdId, actorMembership, request.title());
+      if (!saved.isEmpty()) {
+        return toResponse(findChore(householdId, saved.getFirst()));
+      }
+    }
     Household household = actorMembership.getHousehold();
     requireRoomForAnotherChore(householdId);
     choreSteps.validate(request.steps());
@@ -315,16 +334,55 @@ public class ChoreService {
   @Transactional
   public List<ChoreResponse> createChores(
       UUID householdId, List<ChoreRequest> requests, Authentication authentication) {
+    return createChores(householdId, requests, authentication, null);
+  }
+
+  /** As above; {@code again} as for a single one. All were saved the first time, or none. */
+  @Transactional
+  public List<ChoreResponse> createChores(
+      UUID householdId, List<ChoreRequest> requests, Authentication authentication, Integer again) {
+    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, OffsetDateTime.now());
     lockHousehold(householdId);
-    authorize(householdId, authentication);
+    HouseholdMembership actorMembership = authorize(householdId, authentication);
     if (requests == null || requests.isEmpty() || requests.size() > MAX_BATCH) {
       throw new InvalidHouseholdException(BATCH_SIZE);
+    }
+    if (firstSentAt != null) {
+      Set<UUID> saved = new LinkedHashSet<>();
+      for (ChoreRequest request : requests) {
+        savedSince(firstSentAt, householdId, actorMembership, request.title()).stream()
+            .filter(id -> !saved.contains(id))
+            .findFirst()
+            .ifPresent(saved::add);
+      }
+      if (saved.size() == requests.size()) {
+        return saved.stream().map(id -> toResponse(findChore(householdId, id))).toList();
+      }
     }
     List<ChoreResponse> created = new ArrayList<>();
     for (ChoreRequest request : requests) {
       created.add(createChore(householdId, request, authentication));
     }
     return created;
+  }
+
+  /**
+   * The chores this person made with this name since then, newest first (see {@link SentAgain}).
+   */
+  private List<UUID> savedSince(
+      OffsetDateTime since, UUID householdId, HouseholdMembership actor, String title) {
+    return jdbc.queryForList(
+        """
+            SELECT id FROM chores
+            WHERE household_id=? AND created_by_user_id=? AND title=? AND archived_at IS NULL
+              AND created_at>?
+            ORDER BY created_at DESC
+            """,
+        UUID.class,
+        householdId,
+        actor.getUser().getId(),
+        title.strip(),
+        since);
   }
 
   // One snapshot: see listChores.

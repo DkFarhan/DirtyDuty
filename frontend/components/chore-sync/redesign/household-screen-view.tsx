@@ -90,6 +90,9 @@ export interface HouseholdScreenViewProps {
   onConfirmMemberAction: () => void
 }
 
+/** A home's name longer than this is set smaller, so it doesn't fill the screen. */
+const LONG_NAME = 24
+
 function roleTitle(role: string) {
   return role
     .replaceAll("_", " ")
@@ -651,7 +654,12 @@ export function HouseholdScreenView(props: HouseholdScreenViewProps) {
           <span aria-hidden="true" className={styles.headerReflection} />
           <HeaderProgressRing />
           <p className={styles.householdEyebrow}>Household</p>
-          <h1 className={styles.householdTitle}>{viewModel.householdName}</h1>
+          <h1
+            className={styles.householdTitle}
+            data-long={viewModel.householdName.length > LONG_NAME || undefined}
+          >
+            {viewModel.householdName}
+          </h1>
           <div className={styles.householdMeta}>
             <span>
               {viewModel.status === "loaded"

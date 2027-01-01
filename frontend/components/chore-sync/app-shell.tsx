@@ -71,6 +71,7 @@ import { ProgressStoriesProvider } from "@/lib/progress/stories-context"
 import { ThanksProvider } from "@/lib/progress/thanks-context"
 import { ProgressMomentLayer } from "@/components/progress/moments/moment-layer"
 import { ProgressStoryLayer } from "@/components/progress/stories/story-layer"
+import { KeepPlace } from "@/components/site-footer/keep-place"
 
 const screenTargets = new Map<string, Screen>([
   ["dashboard", "dashboard"],
@@ -164,8 +165,12 @@ function useCurrentScreen(): React.ReactElement {
     }
   }, [setCurrentUser, user])
 
+  // Who is here isn't known yet: offline at the start, for one. Where they were going must wait, or
+  // it would be lost to sign-in and end on Home.
+  const undecided = authError !== null && !isAuthenticated
+
   useEffect(() => {
-    if (isLoading) return
+    if (isLoading || undecided) return
 
     const target = new URLSearchParams(window.location.search).get("screen")
     const screenTarget = target ? screenTargets.get(target) : undefined
@@ -193,7 +198,7 @@ function useCurrentScreen(): React.ReactElement {
         query ? `${window.location.pathname}?${query}` : window.location.pathname,
       )
     }
-  }, [isLoading, openBoardLists, openBoardPost, redirect, screen])
+  }, [isLoading, openBoardLists, openBoardPost, redirect, screen, undecided])
 
   // From a tapped phone alert: that notification is read, and only that one, after signing in if
   // needed. If this fails it stays new until Notifications is opened.
@@ -219,6 +224,7 @@ function useCurrentScreen(): React.ReactElement {
   }, [clearAccountDeletion, isAuthenticated, isLoading, pendingAccountDeletionUserId, user?.userId])
 
   useEffect(() => {
+    if (undecided) return
     if (skipNextRouteGuard.current) {
       skipNextRouteGuard.current = false
       return
@@ -249,6 +255,7 @@ function useCurrentScreen(): React.ReactElement {
     redirect,
     screen,
     emailVerified,
+    undecided,
     user?.displayNamePersonalizationPending,
   ])
 
@@ -523,6 +530,7 @@ export function AppShell({
                               </div>
                               <ProgressMomentLayer />
                               <ProgressStoryLayer />
+                              <KeepPlace />
                             </div>
                           </BoardUnseenProvider>
                         </PushSubscriptionHealthProvider>

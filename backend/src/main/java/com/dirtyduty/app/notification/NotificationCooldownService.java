@@ -5,8 +5,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * Limits how often one person hears the same kind of reminder about the same chore. Another chore's
- * reminder is never held back: those that come together go out as one push.
+ * Limits how often one person hears the same kind of reminder about the same chore: only one of
+ * those planned less than the window apart. One planned a full window later goes out at its own
+ * time also when the one before it was late. Another chore's reminder is never held back: those
+ * that come together go out as one push.
  */
 @Service
 public class NotificationCooldownService {
@@ -47,15 +49,19 @@ public class NotificationCooldownService {
                 SELECT COUNT(DISTINCT n.id) FROM notifications n
                 WHERE n.recipient_user_id=? AND n.type=?
                   AND n.reference_id IS NOT DISTINCT FROM CAST(? AS uuid)
+                  AND n.scheduled_at>?
                   AND EXISTS (
                       SELECT 1 FROM notification_deliveries d
                       WHERE d.notification_id=n.id AND d.status='SENT' AND d.sent_at>=?
                   )
                 """;
+    OffsetDateTime plannedAt =
+        notification.scheduledAt() == null ? now : notification.scheduledAt();
     Object[] arguments = {
       notification.recipientUserId(),
       notification.type(),
       notification.referenceId(),
+      plannedAt.minusMinutes(policy.windowMinutes()),
       now.minusMinutes(policy.windowMinutes())
     };
     if (excludeDeduplicationKey != null) {
@@ -65,6 +71,7 @@ public class NotificationCooldownService {
             notification.recipientUserId(),
             notification.type(),
             notification.referenceId(),
+            plannedAt.minusMinutes(policy.windowMinutes()),
             now.minusMinutes(policy.windowMinutes()),
             excludeDeduplicationKey
           };

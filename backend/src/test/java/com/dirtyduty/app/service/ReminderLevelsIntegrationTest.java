@@ -250,6 +250,38 @@ class ReminderLevelsIntegrationTest {
   }
 
   @Test
+  void theReminderAnHourBeforeComesAlsoWhenTheOneBeforeItWasLate() {
+    UUID occurrence = onlyOccurrence(oneTimeChore("Dishes", "INTENSE", ana));
+    scheduler.run();
+    UUID twoHours = reminderId(occurrence, "CHORE_DUE_SOON", 120);
+    UUID oneHour = reminderId(occurrence, "CHORE_DUE_SOON", 60);
+    jdbc.update(
+        "UPDATE notifications SET status='SENT', scheduled_at=NOW() - INTERVAL '61 minutes',"
+            + " sent_at=NOW() - INTERVAL '5 minutes' WHERE id=?",
+        twoHours);
+    jdbc.update(
+        "UPDATE notification_deliveries SET status='SENT', sent_at=NOW() - INTERVAL '5 minutes'"
+            + " WHERE notification_id=?",
+        twoHours);
+    jdbc.update(
+        "UPDATE notifications SET scheduled_at=NOW() - INTERVAL '1 minute',"
+            + " expires_at=NOW() + INTERVAL '59 minutes' WHERE id=?",
+        oneHour);
+
+    scheduler.run();
+    scheduler.run();
+
+    assertThat(status(oneHour)).isEqualTo("SENT");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notifications WHERE reference_id=? AND status='SENT'"
+                    + " AND type='CHORE_DUE_SOON'",
+                Integer.class,
+                occurrence))
+        .isEqualTo(2);
+  }
+
+  @Test
   void offSuppressesTimedRemindersButNotAssignedOrNeedsDoing() {
     UUID chore = oneTimeChore("Bins", "OFF", ben);
     UUID occurrence = onlyOccurrence(chore);

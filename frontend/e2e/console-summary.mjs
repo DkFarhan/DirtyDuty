@@ -29,11 +29,22 @@ const missingPage = (e) =>
   e.kind === "error" &&
   /status of 404/.test(e.text) &&
   /\/no-such-page$/.test(e.url)
+// These two cut the connection themselves.
+const lostConnection = (e) =>
+  /^(a chore whose answer got lost|offline: a chore can't be marked done)\b/.test(e.test) &&
+  e.kind === "error" &&
+  /net::ERR_(CONNECTION_RESET|INTERNET_DISCONNECTED)/.test(e.text)
 const expected = entries.filter(signedOutCheck)
+const lost = entries.filter(lostConnection)
 const refusals = entries.filter(ageRefusal)
 const missing = entries.filter(missingPage)
 const errors = entries.filter(
-  (e) => e.kind !== "csp" && !signedOutCheck(e) && !ageRefusal(e) && !missingPage(e),
+  (e) =>
+    e.kind !== "csp" &&
+    !signedOutCheck(e) &&
+    !ageRefusal(e) &&
+    !missingPage(e) &&
+    !lostConnection(e),
 )
 
 console.log(`CSP report-only violations: ${[...csp.values()].reduce((a, b) => a + b, 0)}`)
@@ -41,6 +52,7 @@ for (const [text, count] of [...csp].sort((a, b) => b[1] - a[1])) console.log(` 
 console.log(`Expected signed-out 401s from /api/auth/me: ${expected.length}`)
 console.log(`Expected age-check 403s from /api/auth/register: ${refusals.length}`)
 console.log(`Expected 404s from the page-not-found test: ${missing.length}`)
+console.log(`Expected failed requests from the lost-connection tests: ${lost.length}`)
 console.log(`Other console/page errors: ${errors.length}`)
 for (const error of errors)
   console.log(`  [${error.test}] ${error.kind}: ${error.text.slice(0, 300)}`)

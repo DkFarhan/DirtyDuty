@@ -2334,6 +2334,10 @@ html[data-standalone] .lp .ft div nav + nav {
   .lp .nav.sc .in {
     display: none;
   }
+  /* The footer fills the screen here, and the bar would lie on its first titles. */
+  .lp .nav.ov {
+    visibility: hidden;
+  }
   .lp .tx h2,
   .lp #ohd h2,
   .lp #wt h2,

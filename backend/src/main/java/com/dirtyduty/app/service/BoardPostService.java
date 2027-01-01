@@ -239,10 +239,39 @@ public class BoardPostService {
   @Transactional
   public BoardPostResponse create(
       UUID householdId, BoardPostRequest request, Authentication authentication) {
+    return create(householdId, request, authentication, null);
+  }
+
+  /**
+   * As above. {@code again}: the same post was first sent that many seconds ago and its answer
+   * never arrived. If it was saved after all, that post is the answer, not a second one.
+   */
+  @Transactional
+  public BoardPostResponse create(
+      UUID householdId, BoardPostRequest request, Authentication authentication, Integer again) {
+    OffsetDateTime firstSentAt = SentAgain.firstSentAt(again, now());
     Actor actor = writeActor(householdId, authentication);
+    OffsetDateTime now = now();
+    // Before the checks: a date that was fine then may have passed since.
+    if (firstSentAt != null && request != null && request.title() != null) {
+      List<UUID> saved =
+          jdbc.queryForList(
+              """
+                  SELECT id FROM board_posts
+                  WHERE household_id=? AND author_user_id=? AND title=? AND created_at>?
+                  ORDER BY created_at DESC LIMIT 1
+                  """,
+              UUID.class,
+              householdId,
+              actor.userId(),
+              request.title().strip(),
+              firstSentAt);
+      if (!saved.isEmpty()) {
+        return get(householdId, saved.getFirst(), authentication);
+      }
+    }
     Draft draft = validate(request, actor, null, true);
     UUID postId = UUID.randomUUID();
-    OffsetDateTime now = now();
     boolean urgent = request != null && Boolean.TRUE.equals(request.urgent());
     if (urgent) {
       requireUrgentAllowance(actor, now);

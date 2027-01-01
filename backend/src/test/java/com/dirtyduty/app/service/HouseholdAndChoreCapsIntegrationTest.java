@@ -3,6 +3,7 @@ package com.dirtyduty.app.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dirtyduty.app.dto.board.BoardPostRequest;
 import com.dirtyduty.app.dto.chore.ChoreRequest;
 import com.dirtyduty.app.dto.chore.ChoreResponse;
 import com.dirtyduty.app.dto.household.CreateHouseholdRequest;
@@ -32,6 +33,7 @@ import org.springframework.security.core.Authentication;
 class HouseholdAndChoreCapsIntegrationTest {
   @Autowired private HouseholdService households;
   @Autowired private ChoreService chores;
+  @Autowired private BoardPostService board;
   @Autowired private UserRepository users;
   @Autowired private JdbcTemplate jdbc;
 
@@ -47,6 +49,7 @@ class HouseholdAndChoreCapsIntegrationTest {
               "chores",
               "chore_categories",
               "household_memberships",
+              "board_posts",
               "board_lists")) {
         jdbc.update("DELETE FROM " + table + " WHERE household_id" + owned, id);
       }
@@ -147,6 +150,62 @@ class HouseholdAndChoreCapsIntegrationTest {
                 chores.updateChore(
                     household, saved.id(), chore("Bins out", "b".repeat(2001)), auth))
         .isInstanceOf(InvalidHouseholdException.class);
+  }
+
+  @Test
+  void sentAgainAfterALostAnswerNothingIsSavedTwice() {
+    User owner = createUser();
+    Authentication auth = signedIn(owner);
+    CreateHouseholdRequest home = new CreateHouseholdRequest(" Our home ", "UTC", null);
+
+    // Not saved the first time: "again" saves it. Saved: "again" answers with what is there.
+    UUID household = households.createHousehold(home, auth, 5).id();
+    assertThat(households.createHousehold(home, auth, 5).id()).isEqualTo(household);
+    UUID bins = chores.createChore(household, chore("Bins", null), auth, 5).id();
+    assertThat(chores.createChore(household, chore(" Bins ", null), auth, 5).id()).isEqualTo(bins);
+    BoardPostRequest tap =
+        new BoardPostRequest(
+            "PROBLEM",
+            "Tap drips",
+            null,
+            null,
+            null,
+            null,
+            false,
+            "NONE",
+            null,
+            false,
+            null,
+            null,
+            null);
+    UUID post = board.create(household, tap, auth, 5).id();
+    assertThat(board.create(household, tap, auth, 5).id()).isEqualTo(post);
+
+    // Several at once: all of them, or none of them were saved.
+    List<ChoreRequest> basics = List.of(chore("Dishes", null), chore("Dishes", null));
+    List<UUID> dishes = ids(chores.createChores(household, basics, auth, 5));
+    assertThat(dishes).doesNotHaveDuplicates();
+    assertThat(ids(chores.createChores(household, basics, auth, 5)))
+        .containsExactlyInAnyOrderElementsOf(dishes);
+
+    // Saved before this one was first sent: another chore or post that has the same name.
+    jdbc.update("UPDATE chores SET created_at=created_at - interval '1 minute' WHERE id=?", bins);
+    jdbc.update(
+        "UPDATE board_posts SET created_at=created_at - interval '1 minute' WHERE id=?", post);
+    UUID secondBins = chores.createChore(household, chore("Bins", null), auth, 5).id();
+    UUID secondPost = board.create(household, tap, auth, 5).id();
+    assertThat(secondBins).isNotEqualTo(bins);
+    assertThat(secondPost).isNotEqualTo(post);
+
+    // The same words sent as something new are something new.
+    assertThat(chores.createChore(household, chore("Bins", null), auth).id())
+        .isNotIn(bins, secondBins);
+    assertThat(board.create(household, tap, auth).id()).isNotIn(post, secondPost);
+    assertThat(households.createHousehold(home, auth).id()).isNotEqualTo(household);
+  }
+
+  private static List<UUID> ids(List<ChoreResponse> chores) {
+    return chores.stream().map(ChoreResponse::id).toList();
   }
 
   private static ChoreRequest chore(String title, String description) {

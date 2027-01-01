@@ -675,7 +675,57 @@ export function registerFieldErrors(error: unknown): Partial<Record<RegisterFiel
   return result
 }
 
+/** Requests that make something new: a chore or several, a Board post, a household. */
+const CREATING_PATHS = /^\/api\/households(\/[^/]+\/(chores|chores\/batch|board\/posts))?$/
+
+/**
+ * Those that got no proper answer, by what was sent and by whom, and when each was first sent. It
+ * may have been saved all the same, so sending it once more says how many seconds ago that was, and
+ * the server answers with what it has saved since then instead of saving it twice.
+ */
+const unanswered = new Map<string, number>()
+/** After this long the same words are taken for something new. */
+const FORGOTTEN_MS = 600_000
+
 async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  if (options.method !== "POST" || !CREATING_PATHS.test(path)) return send<T>(path, options)
+  const sent = `${authGeneration} ${path} ${JSON.stringify(options.body)}`
+  const now = Date.now()
+  for (const [key, at] of unanswered) if (now - at > FORGOTTEN_MS) unanswered.delete(key)
+  const before = unanswered.get(sent)
+  try {
+    const answer = await send<T>(path, options, before)
+    unanswered.delete(sent)
+    return answer
+  } catch (cause) {
+    const unsure = cause instanceof ApiError && ["network", "server"].includes(cause.kind)
+    if (unsure && before === undefined) unanswered.set(sent, now)
+    throw cause
+  }
+}
+
+/** How long a screen waits for what it shows: then it says so and offers to try again. */
+const PATIENCE_MS = 30_000
+
+async function send<T>(path: string, options: ApiRequestOptions, sentAt?: number): Promise<T> {
+  // Only reading gives up. A change may well have been saved, so its answer is waited for.
+  if (options.method && options.method !== "GET") return exchange<T>(path, options, sentAt)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const patience = new Promise<never>((_, giveUp) => {
+    timer = setTimeout(() => giveUp(noAnswer()), PATIENCE_MS)
+  })
+  try {
+    return await Promise.race([exchange<T>(path, options, sentAt), patience])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const noAnswer = () =>
+  new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+
+/** {@link sentAt}: when the same request was first sent, if this isn't the first time. */
+async function exchange<T>(path: string, options: ApiRequestOptions, sentAt?: number): Promise<T> {
   const generation = authGeneration
   const method = options.method ?? "GET"
   const headers = new Headers(options.headers)
@@ -686,9 +736,11 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
     headers.set(csrf.headerName, csrf.token)
   }
 
-  const send = async () => {
+  const once = async () => {
+    // Counted here, after any wait for the token.
+    const again = sentAt === undefined ? "" : `?again=${Math.ceil((Date.now() - sentAt) / 1000)}`
     try {
-      return await fetch(apiUrl(path), {
+      return await fetch(apiUrl(path + again), {
         method,
         credentials: "include",
         headers,
@@ -696,11 +748,11 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
         signal: options.signal,
       })
     } catch {
-      throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+      throw noAnswer()
     }
   }
 
-  let response = await send()
+  let response = await once()
   let payload = response.ok ? null : await readPayload(response)
   if (
     SIGNED_OUT_PATHS.test(path) &&
@@ -712,7 +764,7 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
     csrfState = null
     const csrf = await getCsrfToken()
     headers.set(csrf.headerName, csrf.token)
-    response = await send()
+    response = await once()
     payload = response.ok ? null : await readPayload(response)
   }
 
@@ -742,7 +794,7 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
   const answer = await readPayload(response)
   // Cancelled halfway through the answer: that is no answer, not an empty one.
   if (options.signal?.aborted) {
-    throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+    throw noAnswer()
   }
   return answer as T
 }
@@ -754,7 +806,7 @@ export async function getCsrfToken(): Promise<CsrfResponse> {
   try {
     response = await fetch(apiUrl("/api/auth/csrf"), { credentials: "include" })
   } catch {
-    throw new ApiError("Unable to connect to DirtyDuty. Please try again.", null, "network")
+    throw noAnswer()
   }
 
   const payload = response.ok ? await readPayload(response) : null

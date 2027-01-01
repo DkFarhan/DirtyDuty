@@ -26,6 +26,7 @@ import type { AppState, Chore, Member, Screen } from "./types"
 import { initialState } from "./mock-data"
 import { createVisitViews, type VisitViews } from "./visit-views"
 import { keepForReload, keepVisit, takeReloadVisit, type ReloadVisit } from "./reload-visit"
+import { screenChanges } from "./start-at-top"
 
 const validReturnScreens = new Set<Screen>([
   "dashboard",
@@ -425,6 +426,7 @@ export function ChoreSyncProvider({
         }
       }
       if (!keepsActivity.has(next)) activityVisit.current = null
+      if (next !== screenRef.current) screenChanges(mode !== "none")
       screenRef.current = next
       setScreen(next)
     },

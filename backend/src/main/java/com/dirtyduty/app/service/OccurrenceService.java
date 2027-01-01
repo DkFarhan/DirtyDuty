@@ -471,7 +471,13 @@ public class OccurrenceService {
         if (inserted == 1) {
           savePlan(occurrenceId, AwayPlan.NONE, newTurnPlan(schedule, today, date, occurrenceId));
         }
-        if (inserted == 0 || selection.paused()) {
+        if (inserted == 0) {
+          continue;
+        }
+        if (selection.paused()) {
+          if (workloadWithNobodyAway(schedule) != null) {
+            noteWithNobodyAway(schedule, plannedTurns.one(occurrenceId), date);
+          }
           continue;
         }
         noteAssigned(schedule, occurrenceId, date, assignees);
@@ -646,7 +652,7 @@ public class OccurrenceService {
           AwayPlan kept =
               userInitiatedEdit
                   ? AwayPlan.NONE
-                  : turn.awayPlan().withPutBack(false).withCredit(null);
+                  : turn.awayPlan().withPutBack(false).withoutCredit();
           savePlan(
               occurrenceId,
               turn.awayPlan(),
@@ -884,7 +890,7 @@ public class OccurrenceService {
       List<UUID> usual = turn.awayPlan().usual();
       boolean theirs =
           !had.isEmpty() ? had.contains(person) : usual != null ? usual.contains(person) : covered;
-      return new BackEarly(true, null, plan.withCredit(theirs ? person : null));
+      return new BackEarly(true, null, theirs ? plan.addCredit(person) : plan);
     }
     List<UUID> again = had.stream().filter(free::contains).toList();
     if (again.isEmpty()) {
@@ -961,7 +967,7 @@ public class OccurrenceService {
         turn.people().isEmpty() || (run != null && run.plannedAnew) ? null : turn.peopleInOrder();
     LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(schedule.getTimezone())));
     Set<UUID> away = awayOn(schedule.getHousehold().getId(), day);
-    AwayPlan plan = turn.awayPlan().withPutBack(false).withCredit(null);
+    AwayPlan plan = turn.awayPlan().withPutBack(false).withoutCredit();
     for (UUID person : awayNowOrLater(schedule, today)) {
       if (next != null || away.contains(person)) {
         plan = plan.remember(person, had, turn.awayFrom());
@@ -1120,16 +1126,7 @@ public class OccurrenceService {
     }
     PlannedTurns.Turn turn = plannedTurns.one(occurrenceId);
     AwayPlan plan = turn.awayPlan();
-    PlanningRun run = planningRun.get();
-    EffortLedger.Workloads usual =
-        run == null ? null : run.workloadsWithNobodyAway.get(householdId);
-    if (usual != null) {
-      usual.assigned(
-          occurrenceId,
-          day,
-          schedule.getChore().getDifficulty(),
-          plan.peopleWithNobodyAway(turn.people()));
-    }
+    noteWithNobodyAway(schedule, turn, day);
     UUID slot = turn.awayFrom();
     UUID label =
         plan.before().isEmpty() ? slot : plan.coveredFor(turn.people(), awayOn(householdId, day));
@@ -1138,6 +1135,25 @@ public class OccurrenceService {
     }
     jdbc.update("UPDATE chore_assignments SET away_from_user_id=? WHERE id=?", label, occurrenceId);
     savePlan(occurrenceId, plan, plan.withSlot(new AwayPlan.Slot(slot)));
+  }
+
+  /** For the later Balanced picks of this run: whose work the turn is with nobody away. */
+  private void noteWithNobodyAway(ChoreSchedule schedule, PlannedTurns.Turn turn, LocalDate day) {
+    EffortLedger.Workloads usual = workloadWithNobodyAway(schedule);
+    if (usual == null) {
+      return;
+    }
+    List<UUID> people =
+        schedule.getAssignmentStrategy() == AssignmentStrategy.FIXED && !turn.assigneesOverridden()
+            ? selectedAssignees(schedule, day, Set.of(), turn.id())
+            : turn.awayPlan().peopleWithNobodyAway(turn.people());
+    usual.assigned(turn.id(), day, schedule.getChore().getDifficulty(), people);
+  }
+
+  /** Null until a Balanced pick of this run needed it. */
+  private EffortLedger.Workloads workloadWithNobodyAway(ChoreSchedule schedule) {
+    PlanningRun run = planningRun.get();
+    return run == null ? null : run.workloadsWithNobodyAway.get(schedule.getHousehold().getId());
   }
 
   /**
@@ -3813,6 +3829,8 @@ public class OccurrenceService {
         plannedTurns.owners(
             chores.stream().map(WeekChore::scheduleId).toList(),
             today.minusWeeks(RotationConfig.MAX_WEEKS));
+    Map<UUID, java.util.NavigableMap<LocalDate, UUID>> doers =
+        plannedTurns.doers(chores.stream().map(WeekChore::scheduleId).toList(), today);
     Map<UUID, String> names = new java.util.HashMap<>();
     List<DashboardResponse.MyWeek> result = new ArrayList<>();
     for (WeekChore chore : chores) {
@@ -3834,7 +3852,21 @@ public class OccurrenceService {
       if (pool.isEmpty() || !viewerId.equals(periodOwner(schedule, days, start, next, pool))) {
         continue;
       }
-      UUID nextOwner = periodOwner(schedule, days, next, next.plusWeeks(weeks), pool);
+      LocalDate end = next.plusWeeks(weeks);
+      UUID nextOwner =
+          periodDoer(
+              schedule,
+              // Planned only in part, its first days say nothing about the rest of it.
+              end.isAfter(today.plusDays(horizonDays))
+                  ? List.of()
+                  : doers
+                      .getOrDefault(schedule.getId(), Collections.emptyNavigableMap())
+                      .subMap(next, end)
+                      .values(),
+              periodOwner(schedule, days, next, end, pool),
+              next,
+              end,
+              pool);
       result.add(
           new DashboardResponse.MyWeek(
               schedule.getChore().getId(),
@@ -3855,6 +3887,36 @@ public class OccurrenceService {
     }
     result.sort(java.util.Comparator.comparing(DashboardResponse.MyWeek::until));
     return result;
+  }
+
+  /**
+   * Who really does the Week by week period {@code [start, end)} of {@code owner}: whoever has the
+   * most of its {@code planned} days, the owner when that is even. Not planned to its end: the
+   * owner, or whoever would cover all of it. Null when nobody can.
+   */
+  private UUID periodDoer(
+      ChoreSchedule schedule,
+      java.util.Collection<UUID> planned,
+      UUID owner,
+      LocalDate start,
+      LocalDate end,
+      List<UUID> pool) {
+    if (planned.isEmpty()) {
+      UUID householdId = schedule.getHousehold().getId();
+      if (!isAwayThroughout(owner, start, end, awayPeriodsOf(householdId))) {
+        return owner;
+      }
+      return weekByWeekPick(schedule, start, pool, awayOn(householdId, start)).stream()
+          .findFirst()
+          .orElse(null);
+    }
+    return planned.stream()
+        .distinct()
+        .max(
+            java.util.Comparator.<UUID>comparingInt(
+                    person -> Collections.frequency(planned, person))
+                .thenComparing(person -> person.equals(owner)))
+        .orElse(owner);
   }
 
   /**

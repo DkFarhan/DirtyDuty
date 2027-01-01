@@ -227,3 +227,18 @@
   line-height: 1.45;
   text-align: center;
 }
+
+/* The whole date on the narrowest phones. */
+@media (max-width: 359px) {
+  .dateField {
+    padding-inline: 10px;
+  }
+
+  .dateField svg {
+    display: none;
+  }
+
+  .dateText {
+    font-size: 14px;
+  }
+}

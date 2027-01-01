@@ -47,6 +47,56 @@ describe("auth API client", () => {
     }
   })
 
+  it("says how long ago it first sent something new when no answer came", async () => {
+    const answer = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    const posts: string[] = []
+    let answers = false
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return answer({ token: "t", headerName: "X-CSRF-TOKEN" })
+      posts.push(url.replace(/^.*\/api/, ""))
+      if (!answers) throw new TypeError("Failed to fetch")
+      return answer({ id: "saved" })
+    })
+    const post = (title: string) => api.post("/api/households/h/board/posts", { title })
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100_000)
+
+    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    clock.mockReturnValue(103_500)
+    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    answers = true
+    clock.mockReturnValue(160_000)
+    await expect(post("Tap drips")).resolves.toEqual({ id: "saved" })
+    // Answered: the same words are a new post again, and so are other words after a lost answer.
+    await post("Tap drips")
+    answers = false
+    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    answers = true
+    // Another one in between, answered, doesn't make the lost one certain.
+    await post("Another one")
+    clock.mockReturnValue(170_000)
+    await post("Tap drips")
+    // Someone else signs in: what they send is their own.
+    answers = false
+    await expect(post("Tap drips")).rejects.toMatchObject({ kind: "network" })
+    answers = true
+    await api.post("/api/auth/logout")
+    posts.pop()
+    await post("Tap drips")
+    clock.mockRestore()
+
+    const first = "/households/h/board/posts"
+    const again = (seconds: number) => `${first}?again=${seconds}`
+    expect(posts).toEqual([
+      ...[first, again(4), again(60)],
+      ...[first, first, first, again(10)],
+      ...[first, first],
+    ])
+  })
+
   it("reports a call refused until the policies are reviewed, but no other 403", async () => {
     const reviewDue = vi.fn()
     setReviewDueHandler(reviewDue)
@@ -153,6 +203,18 @@ describe("auth API client", () => {
     for (const [, options] of fetchMock.mock.calls.slice(1)) {
       expect(options.credentials).toBe("include")
       expect(options.headers.get("X-CSRF-TOKEN")).toBe("csrf-token")
+    }
+  })
+
+  it("stops waiting for a server that never answers", async () => {
+    vi.useFakeTimers()
+    try {
+      fetchMock.mockReturnValueOnce(new Promise(() => undefined))
+      const answer = expect(api.get("/api/households")).rejects.toMatchObject({ kind: "network" })
+      await vi.advanceTimersByTimeAsync(30_000)
+      await answer
+    } finally {
+      vi.useRealTimers()
     }
   })
 

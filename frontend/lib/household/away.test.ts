@@ -5,6 +5,7 @@ import {
   awaySummary,
   awayTag,
   effectLine,
+  endAwayText,
   matchingQuickPick,
   quickPickDates,
   todayIn,
@@ -184,5 +185,14 @@ describe("away mode copy", () => {
     expect(awayNote(assignment, "a")).toBe("Rubayet is away, so it skipped to you")
     expect(awayNote({ ...assignment, status: "COMPLETED" }, "a")).toBeNull()
     expect(awayNote({ ...assignment, awayFrom: null }, "a")).toBeNull()
+  })
+
+  it("says that paused and always-theirs chores are back at once, the others after three days", () => {
+    expect(endAwayText({ upcoming: false, self: true })).toBe(
+      "Paused chores, and chores you always do alone or together, start again today. Turns someone covers today and in the next two days stay with them. After that, your turns are yours again.",
+    )
+    expect(endAwayText({ upcoming: true, self: false })).toMatch(
+      /^Paused chores, and chores they always do alone or together, are theirs again right away\./,
+    )
   })
 })
