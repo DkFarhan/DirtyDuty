@@ -19,6 +19,7 @@ import { useDialogFocus } from "../use-dialog-focus"
 import { getLegalDocumentUrl } from "@/lib/chore-sync/legal-navigation"
 import type { Theme } from "@/components/theme/theme-provider"
 import { useClearOnReconnect } from "@/lib/connection"
+import { confirmPushAgain } from "@/lib/notifications/push-health"
 import { ProfileDestinationHeader, ProfileDestinationView } from "./profile-screen-view"
 import profileStyles from "./profile-screen-view.module.css"
 
@@ -86,6 +87,7 @@ export function PrivacySecurityScreen({ theme = "light" }: { theme?: Exclude<The
     setOthersError("")
     try {
       await signOutOtherDevices()
+      confirmPushAgain()
       setOthersDone(true)
       setOthersOpen(false)
     } catch (cause) {

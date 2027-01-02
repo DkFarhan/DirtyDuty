@@ -30,24 +30,45 @@ public class PushSubscriptionService {
   private final UserRepository userRepository;
   private final WebPushNotificationProvider webPushProvider;
   private final PushEndpointPolicy.Resolver endpointResolver;
+  private final SignedOutDevices signedOutDevices;
 
   public PushSubscriptionService(
       JdbcTemplate jdbc,
       UserRepository userRepository,
       WebPushNotificationProvider webPushProvider,
-      PushEndpointPolicy.Resolver endpointResolver) {
+      PushEndpointPolicy.Resolver endpointResolver,
+      SignedOutDevices signedOutDevices) {
     this.jdbc = jdbc;
     this.userRepository = userRepository;
     this.webPushProvider = webPushProvider;
     this.endpointResolver = endpointResolver;
+    this.signedOutDevices = signedOutDevices;
+  }
+
+  /** As below, if this session is still signed in by the time it is saved. */
+  @Transactional
+  public void subscribe(
+      PushSubscriptionRequest request, Authentication authentication, String sessionId) {
+    // Looks the address up, which can take a while: before the lock on the user.
+    validate(request);
+    signedOutDevices.requireStillSignedIn(currentUserId(authentication), sessionId);
+    save(request, authentication);
   }
 
   @Transactional
   public void subscribe(PushSubscriptionRequest request, Authentication authentication) {
-    UUID userId = currentUserId(authentication);
+    validate(request);
+    save(request, authentication);
+  }
+
+  private void validate(PushSubscriptionRequest request) {
     validateEndpoint(request.endpoint());
     validateKey(request.publicKey(), 65, "public key");
     validateKey(request.authSecret(), 16, "auth secret");
+  }
+
+  private void save(PushSubscriptionRequest request, Authentication authentication) {
+    UUID userId = currentUserId(authentication);
     int updated =
         jdbc.update(
             """
@@ -80,6 +101,28 @@ public class PushSubscriptionService {
                 ON CONFLICT (user_id) DO UPDATE SET push_enabled=TRUE, updated_at=NOW()
                 """,
         userId);
+  }
+
+  /**
+   * As below. First resumes this browser's subscription if it was paused when the account's devices
+   * were signed out ({@link SignedOutDevices}): this one is signed in.
+   */
+  @Transactional
+  public PushSubscriptionHealthResponse confirmClientPossession(
+      PushSubscriptionHealthRequest request, Authentication authentication, String sessionId) {
+    UUID userId = currentUserId(authentication);
+    signedOutDevices.requireStillSignedIn(userId, sessionId);
+    jdbc.update(
+        """
+            UPDATE push_subscriptions SET active=TRUE
+            WHERE endpoint=? AND user_id=? AND public_key=? AND auth_secret=?
+              AND active=FALSE AND last_client_confirmed_at IS NULL
+            """,
+        request.endpoint(),
+        userId,
+        request.publicKey(),
+        request.authSecret());
+    return confirmClientPossession(request, authentication);
   }
 
   @Transactional

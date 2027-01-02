@@ -221,6 +221,7 @@ class AccessTableIntegrationTest {
               "PUT " + H + "/members/{otherAdmin}/role",
               "{\"role\":\"MEMBER\"}",
               For.THE_OWNER),
+          row("PUT " + H + "/members/{userId}/role", "{\"role\":\"ADMIN\"}", For.THE_OWNER),
           row("POST " + H + "/members/{userId}/transfer-ownership", null, For.THE_OWNER),
           row("POST " + H + "/transfer-ownership", "{\"userId\":\"$other\"}", For.THE_OWNER),
           // --- Away mode: your own, and owners and admins for anyone ---

@@ -317,10 +317,8 @@ public class HouseholdService {
     membershipExitCleanupService.lockHousehold(householdId);
     User actorUser = resolveUser(authentication);
     HouseholdMembership actorMembership = requireActiveMembership(householdId, actorUser.getId());
-    if (actorMembership.getRole() != HouseholdRole.OWNER
-        && actorMembership.getRole() != HouseholdRole.ADMIN) {
-      throw new HouseholdAccessDeniedException(
-          "Only owners and admins can manage household roles.");
+    if (actorMembership.getRole() != HouseholdRole.OWNER) {
+      throw new HouseholdAccessDeniedException("Only the owner can choose admins.");
     }
     if (newRole == null) {
       throw new InvalidHouseholdException("A valid role is required.");
@@ -341,14 +339,6 @@ public class HouseholdService {
 
     if (targetMembership.getUser().getId().equals(actorUser.getId())) {
       throw new HouseholdAccessDeniedException("A member cannot change their own role here.");
-    }
-    if (actorMembership.getRole() == HouseholdRole.ADMIN
-        && targetMembership.getRole() == HouseholdRole.OWNER) {
-      throw new HouseholdAccessDeniedException("Admins cannot change the household owner.");
-    }
-    if (actorMembership.getRole() == HouseholdRole.ADMIN
-        && targetMembership.getRole() == HouseholdRole.ADMIN) {
-      throw new HouseholdAccessDeniedException("Admins cannot change another admin's role.");
     }
 
     HouseholdRole previousRole = targetMembership.getRole();

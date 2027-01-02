@@ -144,6 +144,28 @@ function clearConfirmation(userId: string, fingerprint: string) {
   clearSyncRequired(userId, fingerprint)
 }
 
+const RECHECK_EVENT = "dirtyduty:push-recheck"
+
+function forgetConfirmations() {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(`${CACHE_KEY_PREFIX}:`) || key.startsWith(`${SYNC_REQUIRED_KEY_PREFIX}:`))
+        localStorage.removeItem(key)
+    }
+  } catch {
+    return
+  }
+}
+
+/**
+ * The server pauses every browser's pushes when the other devices are signed out. This one resumes
+ * its own by confirming it again, which it would otherwise do a day later at most.
+ */
+export function confirmPushAgain() {
+  forgetConfirmations()
+  window.dispatchEvent(new Event(RECHECK_EVENT))
+}
+
 export function PushSubscriptionHealthProvider({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated: signedIn, isLoading: isAuthLoading, features } = useAuth()
   // Notification settings answer 403 until the account is verified and has accepted the terms,
@@ -584,6 +606,8 @@ export function PushSubscriptionHealthProvider({ children }: { children: React.R
       return
     }
     if (!isAuthenticated || !userId) {
+      // Signed out, perhaps by a new password: whoever signs in next asks the server again.
+      forgetConfirmations()
       setPushEnabledState(false)
       setState({ status: "disabled", reason: null, message: null })
       return
@@ -654,6 +678,12 @@ export function PushSubscriptionHealthProvider({ children }: { children: React.R
       cancelled = true
     }
   }, [isAuthenticated, isAuthLoading, isCurrent, refresh, user?.userId])
+
+  useEffect(() => {
+    const recheck = () => void refresh(true)
+    window.addEventListener(RECHECK_EVENT, recheck)
+    return () => window.removeEventListener(RECHECK_EVENT, recheck)
+  }, [refresh])
 
   useEffect(() => {
     const continuePendingIntent = () => {

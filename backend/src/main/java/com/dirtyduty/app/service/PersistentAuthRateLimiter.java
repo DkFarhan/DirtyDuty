@@ -2,8 +2,8 @@ package com.dirtyduty.app.service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import javax.crypto.Mac;
@@ -17,12 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PersistentAuthRateLimiter {
   private final JdbcTemplate jdbc;
+  private final Clock clock;
   private final byte[] secret;
 
   public PersistentAuthRateLimiter(
       JdbcTemplate jdbc,
+      Clock clock,
       @Value("${app.auth.password-reset.rate-limit-hmac-secret:}") String secret) {
     this.jdbc = jdbc;
+    this.clock = clock;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
   }
 
@@ -30,7 +33,7 @@ public class PersistentAuthRateLimiter {
   public boolean allow(String scope, String identifier, int limit, Duration window) {
     String key = hash(identifier);
     long seconds = window.toSeconds();
-    long start = Instant.now().getEpochSecond() / seconds * seconds;
+    long start = clock.instant().getEpochSecond() / seconds * seconds;
     List<Integer> counts =
         jdbc.query(
             """

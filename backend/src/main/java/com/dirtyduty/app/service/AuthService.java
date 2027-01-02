@@ -47,6 +47,7 @@ public class AuthService {
   private final HouseholdSettingsService householdSettingsService;
   private final LegalAcceptanceService legalAcceptanceService;
   private final PasswordLoginProtectionService loginProtection;
+  private final SignedOutDevices signedOutDevices;
   private final EmailVerificationService emailVerificationService;
   private final PersistentAuthRateLimiter rateLimiter;
   private final MembershipExitCleanupService membershipExitCleanupService;
@@ -64,6 +65,7 @@ public class AuthService {
       HouseholdSettingsService householdSettingsService,
       LegalAcceptanceService legalAcceptanceService,
       PasswordLoginProtectionService loginProtection,
+      SignedOutDevices signedOutDevices,
       EmailVerificationService emailVerificationService,
       PersistentAuthRateLimiter rateLimiter,
       MembershipExitCleanupService membershipExitCleanupService,
@@ -79,6 +81,7 @@ public class AuthService {
     this.householdSettingsService = householdSettingsService;
     this.legalAcceptanceService = legalAcceptanceService;
     this.loginProtection = loginProtection;
+    this.signedOutDevices = signedOutDevices;
     this.emailVerificationService = emailVerificationService;
     this.rateLimiter = rateLimiter;
     this.membershipExitCleanupService = membershipExitCleanupService;
@@ -193,6 +196,7 @@ public class AuthService {
           // Signs out every session; the deletes below are cleanup.
           userRepository.bumpCredentialsVersion(user.getId());
           loginProtection.clearAccountFailures(user.getEmail());
+          signedOutDevices.pausePushes(user.getId());
           invalidateAllSessionsForUser(email);
           events.publishEvent(
               new AccountSecurityNotice(
@@ -233,6 +237,7 @@ public class AuthService {
                   newStamp,
                   sessionId);
           if (stamped == 0) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+          signedOutDevices.pausePushes(user.getId());
           // Attributes go with their session (ON DELETE CASCADE).
           jdbcTemplate.update(
               "DELETE FROM spring_session WHERE principal_name = ? AND session_id <> ?",

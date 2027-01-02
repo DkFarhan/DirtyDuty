@@ -254,6 +254,23 @@ class EmailVerificationIntegrationTest {
   }
 
   @Test
+  void anUnconfirmedAccountCanStillBeClaimedByMailAfterAMonth() {
+    User user = createUser("old-recovery");
+    verificationService.sendInitial(user.getId(), uniqueIp());
+    ageRegistration(user);
+    jdbc.update(
+        "UPDATE email_verification SET issued_at = NOW() - INTERVAL '31 days',"
+            + " expires_at = NOW() - INTERVAL '30 days' WHERE user_id = ?",
+        user.getId());
+    verificationService.requestRecovery(user.getEmail(), uniqueIp());
+    String password = "Pw-" + UUID.randomUUID();
+    verificationService.completeRecovery(user.getEmail(), latestCode.get(), password, uniqueIp());
+    User recovered = users.findById(user.getId()).orElseThrow();
+    assertThat(recovered.getEmailVerifiedAt()).isNotNull();
+    assertThat(passwordEncoder.matches(password, recovered.getPasswordHash())).isTrue();
+  }
+
+  @Test
   void recoveryEligibilitySurvivesAnOrdinaryCodeResend() {
     User user = createUser("resend-recovery");
     verificationService.sendInitial(user.getId(), uniqueIp());
