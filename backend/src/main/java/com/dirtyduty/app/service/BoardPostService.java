@@ -1278,7 +1278,7 @@ public class BoardPostService {
             "SELECT p.id FROM board_posts p JOIN households h ON h.id=p.household_id"
                 + " WHERE p.household_id=? AND "
                 + EXPIRED_PREDICATE
-                + " ORDER BY p.id FOR UPDATE OF p SKIP LOCKED",
+                + " ORDER BY p.id FOR NO KEY UPDATE OF p SKIP LOCKED",
             (rs, row) -> rs.getObject("id", UUID.class),
             householdId,
             now,
@@ -1700,13 +1700,14 @@ public class BoardPostService {
         .orElseThrow(() -> new ResourceNotFoundException("This post is no longer on the board."));
   }
 
+  /** The lock lets others still record that they saw the post ({@link #seen}). */
   private Optional<PostRow> findPost(UUID householdId, UUID postId, boolean forUpdate) {
     return jdbc
         .query(
             "SELECT "
                 + POST_COLUMNS
                 + " FROM board_posts p WHERE p.id=? AND p.household_id=?"
-                + (forUpdate ? " FOR UPDATE" : ""),
+                + (forUpdate ? " FOR NO KEY UPDATE" : ""),
             this::postRow,
             postId,
             householdId)

@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Household Board posts on real PostgreSQL: permissions, lifecycle and retention, notify modes,
@@ -56,6 +59,7 @@ class BoardPostIntegrationTest {
   @Autowired private HouseholdService householdService;
   @Autowired private AuthService authService;
   @Autowired private PasswordEncoder passwordEncoder;
+  @Autowired private PlatformTransactionManager transactionManager;
   @MockitoBean private WebPushClient webPushClient;
 
   private final List<UUID> householdIds = new ArrayList<>();
@@ -466,6 +470,26 @@ class BoardPostIntegrationTest {
                 Boolean.class,
                 ana))
         .isTrue();
+  }
+
+  /**
+   * Otherwise "seen" and "Got it" for one post, sent at the same moment, could block each other.
+   */
+  @Test
+  void seenDoesNotWaitForSomeoneWhoIsConfirmingThePost() throws Exception {
+    UUID post = board.create(householdId, headsUp("Bins out Monday"), auth(owner)).id();
+    var executor = Executors.newSingleThreadExecutor();
+    try {
+      new TransactionTemplate(transactionManager)
+          .executeWithoutResult(
+              status -> {
+                board.gotIt(householdId, post, auth(ana));
+                assertThat(executor.submit(() -> board.seen(householdId, List.of(post), auth(ben))))
+                    .succeedsWithin(Duration.ofSeconds(5));
+              });
+    } finally {
+      executor.shutdownNow();
+    }
   }
 
   @Test

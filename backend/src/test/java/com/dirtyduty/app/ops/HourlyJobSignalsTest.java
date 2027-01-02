@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.ops.OpsSignals.Job;
 import com.dirtyduty.app.progress.BadgeService;
 import com.dirtyduty.app.progress.ProgressReconciler;
@@ -42,6 +43,26 @@ class HourlyJobSignalsTest {
             jdbc, occurrences, mock(AwayModeService.class), mock(TaskScheduler.class), true, 0);
 
     assertFailuresAddedBy(Job.TURN_PLANNING, job::scheduledRun, true);
+  }
+
+  /** Someone deletes their household while the pass runs: nothing went wrong. */
+  @Test
+  void turnPlanningDoesNotCountAHouseholdDeletedMeanwhile() {
+    AwayModeService away = mock(AwayModeService.class);
+    when(away.householdsNeedingMaintenance()).thenReturn(List.of(household));
+    doThrow(new ResourceNotFoundException("Household not found.")).when(away).maintain(household);
+    OccurrenceGenerationScheduler job =
+        new OccurrenceGenerationScheduler(
+            mock(JdbcTemplate.class),
+            mock(OccurrenceService.class),
+            away,
+            mock(TaskScheduler.class),
+            true,
+            0);
+
+    int before = OpsSignals.shared().status(Job.TURN_PLANNING).failures();
+    job.scheduledRun();
+    assertThat(OpsSignals.shared().status(Job.TURN_PLANNING).failures()).isEqualTo(before);
   }
 
   @Test

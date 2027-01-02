@@ -154,6 +154,8 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(AuthenticationException.class)
   public ResponseEntity<ApiErrorResponse> handleAuthenticationFailure(
       AuthenticationException ex, HttpServletRequest request) {
+    // The password was not checked: that is no failed sign-in.
+    if (DatabaseAwayFilter.isDatabaseAway(ex)) return handleGeneralException(ex, request);
     SecurityEvents.authenticationFailed();
     return buildResponse(
         HttpStatus.UNAUTHORIZED,
@@ -324,7 +326,7 @@ public class GlobalExceptionHandler {
       return null;
     }
     if (DatabaseAwayFilter.isDatabaseAway(ex)) {
-      DatabaseAwayFilter.logAway(log, request);
+      DatabaseAwayFilter.logAway(log, request, ex);
       return buildResponse(
           HttpStatus.SERVICE_UNAVAILABLE,
           "Service Unavailable",

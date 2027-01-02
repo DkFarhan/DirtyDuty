@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.SQLException;
+import java.sql.SQLTransientConnectionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -32,7 +33,7 @@ public class DatabaseAwayFilter extends OncePerRequestFilter {
       chain.doFilter(request, response);
     } catch (ServletException | RuntimeException failure) {
       if (!isDatabaseAway(failure) || response.isCommitted()) throw failure;
-      logAway(log, request);
+      logAway(log, request, failure);
       // Whole: the answer that could not be finished may have begun, and has set headers.
       response.reset();
       response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
@@ -45,8 +46,16 @@ public class DatabaseAwayFilter extends OncePerRequestFilter {
     }
   }
 
-  public static void logAway(Logger log, HttpServletRequest request) {
-    log.warn("{} {}: the database can't be reached", request.getMethod(), request.getRequestURI());
+  /** The cause tells a database that is away from a pool whose connections are all in use. */
+  public static void logAway(Logger log, HttpServletRequest request, Throwable failure) {
+    SQLException cause = databaseAway(failure);
+    log.warn(
+        "{} {}: the database can't be reached ({} {}: {})",
+        request.getMethod(),
+        request.getRequestURI(),
+        cause.getClass().getSimpleName(),
+        cause.getSQLState(),
+        cause.getMessage());
   }
 
   /**
@@ -54,13 +63,17 @@ public class DatabaseAwayFilter extends OncePerRequestFilter {
    * connections) or 57P (the server is stopping or starting).
    */
   public static boolean isDatabaseAway(Throwable failure) {
+    return databaseAway(failure) != null;
+  }
+
+  private static SQLException databaseAway(Throwable failure) {
     for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-      if (cause instanceof java.sql.SQLTransientConnectionException) return true;
+      if (cause instanceof SQLTransientConnectionException pool) return pool;
       if (cause instanceof SQLException sql && sql.getSQLState() != null) {
         String state = sql.getSQLState();
-        if (state.startsWith("08") || state.startsWith("57P") || state.equals("53300")) return true;
+        if (state.startsWith("08") || state.startsWith("57P") || state.equals("53300")) return sql;
       }
     }
-    return false;
+    return null;
   }
 }

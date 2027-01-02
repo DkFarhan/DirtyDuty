@@ -1,6 +1,7 @@
 package com.dirtyduty.app.service;
 
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
+import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.ops.OpsSignals;
 import java.time.Duration;
 import java.time.Instant;
@@ -74,7 +75,10 @@ public class OccurrenceGenerationScheduler {
       try {
         awayModeService.maintain(householdId);
       } catch (RuntimeException exception) {
-        logFailure(householdId, exception);
+        // As below: a household deleted after it was listed is expected.
+        if (!(exception instanceof ResourceNotFoundException) || householdExists(householdId)) {
+          logFailure(householdId, exception);
+        }
       }
     }
     List<UUID> householdIds =

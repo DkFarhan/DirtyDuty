@@ -28,6 +28,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.test.annotation.DirtiesContext;
 
 /** With every database connection taken, as when the database is away. */
@@ -83,5 +84,22 @@ class DatabaseAwayIntegrationTest {
 
     assertThat(answer.getStatusCode().value()).isEqualTo(status);
     assertThat(Stream.of(answer.getBody()).map(ApiErrorResponse::status)).containsExactly(status);
+  }
+
+  /** The password was never checked, so it isn't called wrong. */
+  @Test
+  void aSignInThatLosesTheDatabaseIsAnswered503() {
+    var failure =
+        new InternalAuthenticationServiceException(
+            "lookup",
+            new DataAccessResourceFailureException("query", new SQLException("", "08006")));
+
+    assertThat(
+            new GlobalExceptionHandler()
+                .handleAuthenticationFailure(
+                    failure, new MockHttpServletRequest("POST", "/api/auth/login"))
+                .getStatusCode()
+                .value())
+        .isEqualTo(503);
   }
 }

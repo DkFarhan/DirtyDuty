@@ -616,7 +616,7 @@ class QuestsIntegrationTest {
     TIME.set(closes.minusSeconds(1));
 
     var manager = (ConfigurableTransactionManager) transactionManager;
-    var listenersBefore = List.copyOf(manager.getTransactionExecutionListeners());
+    var listenersBefore = new ArrayList<>(manager.getTransactionExecutionListeners());
     AtomicReference<Thread> worker = new AtomicReference<>();
     AtomicReference<Integer> workerPid = new AtomicReference<>();
     manager.addListener(
