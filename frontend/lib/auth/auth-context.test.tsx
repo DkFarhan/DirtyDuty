@@ -238,6 +238,22 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("error").textContent).toBe("Check your connection and try again.")
   })
 
+  it.each([502, 503, 504, 522])(
+    "says the app can't be reached when only the proxy answers (%i)",
+    async (status) => {
+      vi.mocked(api.get).mockRejectedValueOnce(new ApiError("proxy", status, "server"))
+
+      renderAuth()
+
+      await waitFor(() =>
+        expect(screen.getByTestId("error").textContent).toBe(
+          "Check your connection and try again.",
+        ),
+      )
+      expect(screen.getByTestId("authenticated").textContent).toBe("false")
+    },
+  )
+
   it("keeps the session message when the server answers with a failure", async () => {
     vi.mocked(api.get).mockRejectedValueOnce(new ApiError("server", 500, "server"))
 
