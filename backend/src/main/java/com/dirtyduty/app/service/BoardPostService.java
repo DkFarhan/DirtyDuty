@@ -42,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -1549,13 +1550,15 @@ public class BoardPostService {
     List<UUID> recipients = List.of();
     if ("PICKED".equals(notifyMode)) {
       UUID authorId = before == null ? actor.userId() : before.authorUserId();
+      List<UUID> asked =
+          request.recipientUserIds() == null ? List.of() : request.recipientUserIds();
+      // Before the author is left out: a post whose author deleted their account has none.
+      if (asked.stream().anyMatch(Objects::isNull)) {
+        throw new InvalidHouseholdException(
+            "Everyone you pick must be a current household member.");
+      }
       List<UUID> picked =
-          request.recipientUserIds() == null
-              ? List.of()
-              : request.recipientUserIds().stream()
-                  .distinct()
-                  .filter(userId -> !userId.equals(authorId))
-                  .toList();
+          asked.stream().distinct().filter(userId -> !userId.equals(authorId)).toList();
       if (picked.isEmpty()) {
         throw new InvalidHouseholdException("Pick at least one person to notify.");
       }

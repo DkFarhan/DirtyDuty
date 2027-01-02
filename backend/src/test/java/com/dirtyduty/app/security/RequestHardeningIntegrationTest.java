@@ -78,6 +78,32 @@ class RequestHardeningIntegrationTest {
     assertThat(summary.toString()).doesNotContain("alert(1)", "q=1", "x=1", "198.51.100");
   }
 
+  /** Safari's: one report by itself, from no origin. Only the collector takes such a request. */
+  @Test
+  void safarisCspReportsAreCountedToo() throws Exception {
+    long before = cspReports.summary().total();
+    mockMvc
+        .perform(
+            post("/api/csp-report")
+                .with(remote(randomTestAddress()))
+                .header("Origin", "null")
+                .contentType(MediaType.parseMediaType("application/csp-report"))
+                .content(
+                    """
+                    {"type":"csp-violation","url":"https://dirtyduty.app/login",
+                      "body":{"documentURL":"https://dirtyduty.app/login","disposition":"report",
+                        "effectiveDirective":"img-src","blockedURL":"https://img.example/x.png"}}
+                    """))
+        .andExpect(r -> assertThat(r.getResponse().getStatus()).isEqualTo(204));
+    assertThat(cspReports.summary().total()).isEqualTo(before + 1);
+    assertThat(cspReports.summary().violations())
+        .anySatisfy(v -> assertThat(v.blockedHost()).isEqualTo("img.example"));
+
+    mockMvc
+        .perform(post("/api/events").header("Origin", "null").contentType(APPLICATION_JSON))
+        .andExpect(r -> assertThat(r.getResponse().getStatus()).isEqualTo(403));
+  }
+
   @Test
   void oversizedCspReportsAreIgnored() throws Exception {
     // The per-address limit is in CspReportsTest (with a test clock).

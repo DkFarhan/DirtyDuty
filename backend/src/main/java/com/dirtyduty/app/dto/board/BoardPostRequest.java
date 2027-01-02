@@ -1,5 +1,6 @@
 package com.dirtyduty.app.dto.board;
 
+import com.dirtyduty.app.text.DisplayText;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -18,8 +19,8 @@ import java.util.UUID;
  */
 public record BoardPostRequest(
     String type,
-    String title,
-    String details,
+    @DisplayText String title,
+    @DisplayText String details,
     LocalDate eventDate,
     LocalTime startTime,
     LocalTime endTime,

@@ -288,6 +288,16 @@ public class SecurityConfig {
     configuration.setAllowCredentials(true);
 
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    // Safari sends the page's policy reports from no origin ("null"). No cookies, nothing to read.
+    CorsConfiguration reports = new CorsConfiguration();
+    reports.setAllowedOrigins(
+        java.util.stream.Stream.concat(
+                configuration.getAllowedOrigins().stream(), java.util.stream.Stream.of("null"))
+            .toList());
+    reports.setAllowedMethods(java.util.List.of("POST"));
+    reports.setAllowedHeaders(java.util.List.of("Content-Type"));
+    source.registerCorsConfiguration("/api/csp-report", reports);
+    // The first that matches counts, so this one is last.
     source.registerCorsConfiguration("/**", configuration);
     return source;
   }

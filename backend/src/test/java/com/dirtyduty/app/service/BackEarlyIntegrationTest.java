@@ -334,6 +334,34 @@ class BackEarlyIntegrationTest {
     assertThat(effortBy(today.plusDays(7), ana)).isEqualTo(1);
   }
 
+  /** Whether the chore's new person can do a turn moved by hand depends on the day it is on now. */
+  @Test
+  void aMovedTurnGoesToTheChoresNewPersonUnlessTheyAreAwayOnItsNewDay() {
+    UUID bins = chore("Bins", weekly(), AssignmentStrategy.FIXED, 1, ana);
+    UUID mop = chore("Mop", weekly(), AssignmentStrategy.FIXED, 1, ana);
+    LocalDate planned = today.plusDays(7);
+    UUID binsTurn = occurrenceOn(bins, planned);
+    UUID mopTurn = occurrenceOn(mop, planned);
+    move(binsTurn, planned.plusDays(3), ana);
+    move(mopTurn, planned.plusDays(3), ana);
+    away(ben, planned, planned);
+    away(cy, planned.plusDays(3), planned.plusDays(3));
+
+    fixTo(bins, "Bins", ben);
+    fixTo(mop, "Mop", cy);
+
+    assertThat(assignees(binsTurn)).containsExactly(ben);
+    assertThat(assignees(mopTurn)).containsExactly(ana);
+    // Nothing more to change on the next visit, and the other turns are the new person's.
+    occurrenceService.generateHousehold(householdId);
+    assertThat(assignees(binsTurn)).containsExactly(ben);
+    assertThat(assignees(mopTurn)).containsExactly(ana);
+    assertThat(assignees(occurrenceOn(mop, planned.plusDays(7)))).containsExactly(cy);
+    // Balanced counts it for whoever has it, on that day.
+    assertThat(effortBy(planned.plusDays(3), ben)).isEqualTo(1);
+    assertThat(effortBy(planned.plusDays(3), ana)).isEqualTo(1);
+  }
+
   @Test
   void whoseAFixedTurnIsWithNobodyAway() {
     List<UUID> both = List.of(ana, ben);

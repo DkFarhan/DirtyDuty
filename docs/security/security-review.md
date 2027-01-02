@@ -19,19 +19,18 @@ defence or a weakness that needs other conditions. **Low / Info**: hardening.
 | 4 | High | Components (A06) | The frontend image shipped Node's bundled npm and corepack (with cross-spawn, brace-expansion, tar, pacote… advisories: 1 critical, 36 high) and an old busybox (3 high). The server needs none of them. | **Fixed.** The runner stage removes npm, npx and corepack and runs `apk upgrade`. Trivy (fixable critical/high): 39 → 0. Backend image: 0. |
 | 5 | Medium | Error handling (ASVS V16) | Malformed JSON, unknown enum values, wrong parameter types and transfer-ownership without `userId` answered 500 through the catch-all. | **Fixed.** 400 (415 for a non-JSON body), with generic messages. |
 | 6 | Medium | Resource limits (ASVS V2/V4) | No cap on JSON request bodies (only per-field length checks after parsing). | **Fixed.** `RequestBodyLimitFilter`: 256 KiB for /api/\*. 413 on a declared length, counted for chunked bodies. |
-| 7 | Medium | Rate limits (ASVS V2) | Writes that notify other people or send a push (board posts, reminders, list items, thanks, push test) had no request-rate limit. | **Fixed.** `WriteRateLimits`, per person per minute: posts 10, reminders 10, list items 60, thanks 30, invite-link resets 5, push test 5. Over the limit: 429. Login, signup, verification, password reset and invite links already had persistent limits. |
+| 7 | Medium | Rate limits (ASVS V2) | Writes that notify other people or send a push (board posts, reminders, list items, thanks, push test) had no request-rate limit. | **Fixed.** `WriteRateLimits`, per person per minute: posts 10, reminders 10, list items 60, thanks 30, invite-link resets 5, push test 5. Since then also creating and editing chores, categories, lists, requests, households and away dates (see the class for each number). Over the limit: 429. Login, signup, verification, password reset and invite links already had persistent limits. |
 | 8 | Medium | Headers (A05, ASVS V3) | Pages had no HSTS, nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy or COOP. Responses carried `Server: Caddy` and `X-Powered-By: Next.js`. | **Fixed** in Caddy and Next (`poweredByHeader: false`). See "Headers". |
-| 9 | Medium | CSP (ASVS V3) | No Content-Security-Policy. | **Report-Only** with a per-request nonce, and a collector at POST /api/csp-report shown in Insights → Security. Enforcing it is deferred until reports are quiet (see "Enforcing the CSP"). |
+| 9 | Medium | CSP (ASVS V3) | No Content-Security-Policy. | **Report-Only** with a per-request nonce, and a collector at POST /api/csp-report shown in Insights → Security. The switch is described in "Enforcing the CSP". |
 | 10 | Medium | CI/CD (A08) | Third-party actions were referenced by tag (only checkout was pinned), and most checkouts kept the token in .git/config. | **Fixed.** Every action is pinned to a commit SHA with its version as a comment, and every checkout sets `persist-credentials: false`. Dependabot keeps actions and base-image digests current. |
 | 11 | Medium | Supply chain (A08) | No vulnerability gate on images, no SBOM, base images unpinned. | **Fixed.** The publish workflow scans both images with Trivy (fails on fixable critical/high before the deploy artifact exists) and uploads CycloneDX SBOMs. CI runs OSV over both dependency trees. Base images are pinned by digest. |
 | 12 | Low | Error handling | An exception in a public endpoint was re-dispatched to /error, which wasn't permitted, so it came back as a misleading 401 "Authentication required". This likely explains the E5 "401 on login right after logout" observation. | **Fixed.** /error is permitted. Error bodies never include stack traces, exception names or messages (`server.error.*`). |
 | 13 | Low | Logging (ASVS V16) | No security event log. | **Fixed.** Logger `security.events`: login success (user id), authentication failure (sign-in or password re-check), throttling, 403 refusals and rate limits. Never emails, IPs, passwords, tokens or codes. Existing logs were checked: none print secrets. |
 | 14 | Info | CI/CD | zizmor flags `workflow_run` in publish-images as a dangerous trigger. | **Accepted, annotated.** It only runs for push-to-main CI runs in this repo and checks out the exact CI-validated SHA. No PR code or artifacts. |
-| 15 | Low | Availability | Pre-existing: concurrent `POST /board/seen` calls from the same person can deadlock in Postgres (FK `KEY SHARE` on board_posts vs a post update) and answer 500. Seen once in a local e2e run. No security impact. | **Deferred.** Order the writes or retry on deadlock (a separate change). |
 
 **Checked, no change needed**
 
-- **Access control.** `AccessControlIntegrationTest` discovers all 139 endpoints from Spring's handler mappings, so new endpoints are covered automatically:
+- **Access control.** `AccessControlIntegrationTest` discovers every endpoint from Spring's handler mappings, so new endpoints are covered automatically. `AccessTableIntegrationTest` holds the whole table: 152 endpoints against everyone who can call them (signed out, email not confirmed, terms not accepted, another home's owner, member, admin, owner, removed, left, deleted). It fails when a new endpoint has no row:
   - Signed out: 401 everywhere except the public auth and beacon routes.
   - A member of another household gets 403/404 on every household-scoped endpoint, with the victim's real ids, and nothing in the victim household changes.
   - A plain member gets 403 on owner/admin actions.
@@ -56,8 +55,9 @@ defence or a weakness that needs other conditions. **Low / Info**: hardening.
   - React escapes output. The one `dangerouslySetInnerHTML` is a constant theme script, which now carries the nonce.
 - **Mass assignment.** Requests bind to records with only the editable fields. Ownership, roles and ids come from the path and the session. The cross-household sweep also sends forged bodies (e.g. `transfer-ownership` to the outsider, a role change to ADMIN, a chore assigned to the outsider), and all are refused.
 - **CSRF / CORS.**
-  - CSRF tokens are session-bound on every state-changing route. Exemptions: the anonymous product beacon and the CSP report collector. Both are anonymous, store nothing about the caller and change no user data.
-  - CORS allows only the configured frontend origins, with credentials.
+  - CSRF tokens are session-bound on every state-changing route. Exemptions: the anonymous product beacon, the votes on help answers, the CSP report collector and the preview of an invite link. They are anonymous, store nothing that names the caller and change no user data.
+  - CORS allows only the configured frontend origins, with credentials. The CSP report collector also takes reports from no origin (`null`, how Safari sends them), without credentials.
+- **Input.** Dates outside 1900–2200 are refused. Names, titles and notes come in without control characters and direction marks, and need something to see (`StrangeInputIntegrationTest`).
 
 ## Versions and advisories (checked 23 Dec 2026)
 
@@ -130,7 +130,8 @@ list in **Insights → Security** (`GET /api/insights/csp`, 404 for others).
 
 ### Enforcing the CSP
 
-1. Let Report-Only run in production for a week or two and check Insights → Security. Expect
+1. Let Report-Only run in production for a week or two and check Insights → Security. Reports
+   from Safari count from the release that takes them (`safarisCspReportsAreCountedToo`). Expect
    browser extensions' noise (`chrome-extension` hosts), which is harmless.
 2. Fix anything real (a new third-party origin goes in the matching directive).
 3. In `frontend/proxy.ts`, change the response header name from
@@ -228,16 +229,3 @@ Also:
 
 One new, optional: `CSP_ENFORCED` (default `false`), set it to `true` only when enforcing the CSP. `INSIGHTS_ADMIN_EMAILS` (existing) decides who sees Insights and its Security
 card.
-
-## Deferred
-
-| Item | Why deferred |
-|---|---|
-| Caddy upstream image findings | `caddy:2.11.9-alpine` (the newest release, Nov 13) has 13 fixable HIGH in Trivy: Go stdlib 1.27.3 and golang.org/x/net 0.60.0 in the Caddy binary, plus busybox and OpenSSL 3.5.9 in Alpine. Still newer than the 2.9 it replaces. Dependabot moves the digest when upstream rebuilds; if that lags, build Caddy with xcaddy on a current Go in our own image. |
-| Local e2e reliability on a loaded machine | Timeouts here only; CI is the reference run. |
-| Enforce the CSP | Needs production Report-Only data first (see above). |
-| Board `seen` deadlock (finding 15) | Not security; a separate concurrency fix. |
-| COEP / full cross-origin isolation | Nothing needs SharedArrayBuffer; would risk breaking images/fonts. |
-| Rate limits shared across instances | One backend instance today; in-memory windows are enough. Move to the DB/Redis if it scales out. |
-| Postgres image digest pin / upgrade | Owner-run maintenance with a backup: runbook. |
-| shadcn CLI in `dependencies` | It pulls dev tooling (execa, socks) into the install. Move it to devDependencies in a cleanup PR. The image doesn't ship it (Next standalone output). |

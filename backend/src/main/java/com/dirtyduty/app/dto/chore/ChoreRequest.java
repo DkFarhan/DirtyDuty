@@ -1,6 +1,7 @@
 package com.dirtyduty.app.dto.chore;
 
 import com.dirtyduty.app.entity.enums.ChorePriority;
+import com.dirtyduty.app.text.DisplayText;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -10,8 +11,8 @@ import java.util.List;
 import java.util.UUID;
 
 public record ChoreRequest(
-    @NotBlank @Size(max = 160) String title,
-    String description,
+    @NotBlank @Size(max = 160) @DisplayText String title,
+    @DisplayText String description,
     UUID categoryId,
     ChorePriority defaultPriority,
     @Min(1) @Max(5) Integer difficulty,
@@ -27,7 +28,7 @@ public record ChoreRequest(
    * renamed or moved step keeps its ticks; null for a new step. Steps are checked by the service
    * (at most 15, 1 to 80 characters each) so their messages read well.
    */
-  public record StepInput(UUID id, String text) {}
+  public record StepInput(UUID id, @DisplayText String text) {}
 
   /**
    * {@code version} is the chore version the edit was based on ({@link ChoreResponse#version}); an

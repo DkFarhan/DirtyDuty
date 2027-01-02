@@ -112,8 +112,12 @@ export async function expectDarkOnMint(page: Page, label: string) {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send("DOM.enable")
   await cdp.send("CSS.enable")
-  const still = await page.addStyleTag({
-    content: "*, ::before, ::after { transition: none !important }",
+  // Not a <style> tag: the page's Content-Security-Policy may block one without its nonce.
+  const still = await page.evaluateHandle(() => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync("*, ::before, ::after { transition: none !important }")
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+    return sheet
   })
   const force = async (states: string[]) => {
     const { root } = await cdp.send("DOM.getDocument")
@@ -133,7 +137,9 @@ export async function expectDarkOnMint(page: Page, label: string) {
     else await force([])
     all.push(...(await page.evaluate(measureOnMint, state)))
   }
-  await still.evaluate((element) => (element as Element).remove())
+  await still.evaluate((sheet) => {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== sheet)
+  })
   await cdp.detach()
   const light = all.filter((item) => item.ratio < 4.5)
   expect.soft(light, `light on mint on ${label}`).toEqual([])

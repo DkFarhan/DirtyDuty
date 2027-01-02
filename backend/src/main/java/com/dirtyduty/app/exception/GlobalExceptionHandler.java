@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
@@ -32,6 +33,7 @@ public class GlobalExceptionHandler {
   public ResponseEntity<AccountDeletionConflictResponse> handleAccountDeletionConflict(
       AccountDeletionConflictException ex, HttpServletRequest request) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
+        .contentType(MediaType.APPLICATION_JSON)
         .body(
             new AccountDeletionConflictResponse(
                 HttpStatus.CONFLICT.value(),
@@ -233,6 +235,7 @@ public class GlobalExceptionHandler {
     String message =
         ex.getReason() == null ? "The request could not be completed." : ex.getReason();
     return ResponseEntity.status(status)
+        .contentType(MediaType.APPLICATION_JSON)
         .body(
             new ApiErrorResponse(
                 status.value(), error, message, request.getRequestURI(), OffsetDateTime.now()));
@@ -253,6 +256,7 @@ public class GlobalExceptionHandler {
         ? response
         : ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
             .allow(ex.getSupportedHttpMethods().toArray(org.springframework.http.HttpMethod[]::new))
+            .contentType(MediaType.APPLICATION_JSON)
             .body(response.getBody());
   }
 
@@ -300,6 +304,15 @@ public class GlobalExceptionHandler {
         request.getRequestURI());
   }
 
+  /**
+   * An Accept header that isn't one, or that asks for something other than JSON: 406. Without a
+   * body, which the caller couldn't take either.
+   */
+  @ExceptionHandler(org.springframework.web.HttpMediaTypeNotAcceptableException.class)
+  public ResponseEntity<Void> handleNotAcceptable() {
+    return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiErrorResponse> handleGeneralException(
       Exception ex, HttpServletRequest request) {
@@ -336,6 +349,7 @@ public class GlobalExceptionHandler {
     ApiErrorResponse body =
         new ApiErrorResponse(status.value(), error, message, path, OffsetDateTime.now());
 
-    return ResponseEntity.status(status).body(body);
+    // Named here, so a refusal keeps its status whatever format the caller asked for.
+    return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
   }
 }
