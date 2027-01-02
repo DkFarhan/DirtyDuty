@@ -70,4 +70,28 @@ describe("useRetryOnReturn", () => {
     await act(() => vi.advanceTimersByTimeAsync(60_000))
     expect(retry).toHaveBeenCalledTimes(5)
   })
+
+  it("on its own, keeps trying while the app is in view, until it works", async () => {
+    vi.useFakeTimers()
+    const retry = vi.fn(async () => undefined)
+    const { rerender } = renderHook(({ failed }) => useRetryOnReturn(failed, retry, true), {
+      initialProps: { failed: true },
+    })
+    for (let i = 0; i < 20; i++) await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(retry.mock.calls.length).toBeGreaterThanOrEqual(15)
+    expect(retry.mock.calls.length).toBeLessThanOrEqual(32)
+
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    const tried = retry.mock.calls.length
+    await act(() => vi.advanceTimersByTimeAsync(300_000))
+    expect(retry).toHaveBeenCalledTimes(tried)
+    visibility.mockReturnValue("visible")
+    fireEvent(document, new Event("visibilitychange"))
+    expect(retry).toHaveBeenCalledTimes(tried + 1)
+
+    await act(async () => {})
+    rerender({ failed: false })
+    await act(() => vi.advanceTimersByTimeAsync(300_000))
+    expect(retry).toHaveBeenCalledTimes(tried + 1)
+  })
 })

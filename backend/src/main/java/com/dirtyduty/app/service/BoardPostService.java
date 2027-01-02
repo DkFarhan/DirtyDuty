@@ -993,7 +993,8 @@ public class BoardPostService {
 
   /**
    * Records that the viewer saw these posts. Idempotent: ids already seen, the viewer's own posts
-   * and ids from other households are ignored.
+   * and ids from other households are ignored. In the order of their ids, so that two tabs sending
+   * the same posts at once can't block each other.
    */
   @Transactional
   public void seen(UUID householdId, List<UUID> postIds, Authentication authentication) {
@@ -1011,6 +1012,7 @@ public class BoardPostService {
             SELECT p.id, ?, ? FROM board_posts p
             WHERE p.household_id=? AND p.id = ANY(?)
               AND p.author_user_id IS DISTINCT FROM ?
+            ORDER BY p.id
             ON CONFLICT (post_id, user_id) DO NOTHING
             """,
         ps -> {
@@ -1276,7 +1278,7 @@ public class BoardPostService {
             "SELECT p.id FROM board_posts p JOIN households h ON h.id=p.household_id"
                 + " WHERE p.household_id=? AND "
                 + EXPIRED_PREDICATE
-                + " ORDER BY p.id FOR UPDATE OF p SKIP LOCKED",
+                + " ORDER BY p.id FOR NO KEY UPDATE OF p SKIP LOCKED",
             (rs, row) -> rs.getObject("id", UUID.class),
             householdId,
             now,
@@ -1698,13 +1700,14 @@ public class BoardPostService {
         .orElseThrow(() -> new ResourceNotFoundException("This post is no longer on the board."));
   }
 
+  /** The lock lets others still record that they saw the post ({@link #seen}). */
   private Optional<PostRow> findPost(UUID householdId, UUID postId, boolean forUpdate) {
     return jdbc
         .query(
             "SELECT "
                 + POST_COLUMNS
                 + " FROM board_posts p WHERE p.id=? AND p.household_id=?"
-                + (forUpdate ? " FOR UPDATE" : ""),
+                + (forUpdate ? " FOR NO KEY UPDATE" : ""),
             this::postRow,
             postId,
             householdId)

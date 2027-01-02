@@ -1,5 +1,6 @@
 package com.dirtyduty.app.service;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -35,7 +36,7 @@ public class BoardSeriesScheduler {
   @Scheduled(cron = "${app.board.series.cron:0 2 * * * *}")
   public void scheduledRun() {
     if (enabled) {
-      run();
+      OpsSignals.shared().track(OpsSignals.Job.BOARD_SERIES, this::run);
     }
   }
 
@@ -51,6 +52,7 @@ public class BoardSeriesScheduler {
       } catch (RuntimeException exception) {
         log.warn(
             "Repeating Board events could not advance for household {}", householdId, exception);
+        OpsSignals.shared().failed(OpsSignals.Job.BOARD_SERIES, exception);
       }
     }
     return handled;

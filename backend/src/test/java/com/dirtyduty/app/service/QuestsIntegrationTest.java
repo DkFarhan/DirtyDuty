@@ -48,7 +48,10 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.ConfigurableTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionExecution;
+import org.springframework.transaction.TransactionExecutionListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -612,6 +615,19 @@ class QuestsIntegrationTest {
     }
     TIME.set(closes.minusSeconds(1));
 
+    var manager = (ConfigurableTransactionManager) transactionManager;
+    var listenersBefore = new ArrayList<>(manager.getTransactionExecutionListeners());
+    AtomicReference<Thread> worker = new AtomicReference<>();
+    AtomicReference<Integer> workerPid = new AtomicReference<>();
+    manager.addListener(
+        new TransactionExecutionListener() {
+          @Override
+          public void afterBegin(TransactionExecution transaction, Throwable failure) {
+            if (failure == null && Thread.currentThread() == worker.get()) {
+              workerPid.set(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            }
+          }
+        });
     var executor = Executors.newSingleThreadExecutor();
     try {
       Future<?> making =
@@ -621,18 +637,23 @@ class QuestsIntegrationTest {
                     jdbc.queryForList(
                         "SELECT id FROM households WHERE id=? FOR UPDATE", householdId);
                     Future<?> generation =
-                        executor.submit(() -> questService.ensureQuietly(householdId, alex));
+                        executor.submit(
+                            () -> {
+                              worker.set(Thread.currentThread());
+                              questService.ensureQuietly(householdId, alex);
+                            });
                     for (int i = 0; i < 400; i++) {
-                      if (generation.isDone() || someoneWaitsForThisTransaction()) break;
+                      if (generation.isDone() || waitsForThisTransaction(workerPid.get())) break;
                       LockSupport.parkNanos(50_000_000);
                     }
-                    assertThat(someoneWaitsForThisTransaction()).isTrue();
+                    assertThat(waitsForThisTransaction(workerPid.get())).isTrue();
                     TIME.set(closes);
                     return generation;
                   });
       making.get(20, TimeUnit.SECONDS);
     } finally {
       executor.shutdownNow();
+      manager.setTransactionExecutionListeners(listenersBefore);
     }
 
     assertThat(
@@ -659,6 +680,14 @@ class QuestsIntegrationTest {
                       AND pg_backend_pid() = ANY (pg_blocking_pids(a.pid)))
                 """,
             Boolean.class));
+  }
+
+  /** That database process, and no other, needs a row that the caller's own transaction holds. */
+  private boolean waitsForThisTransaction(Integer pid) {
+    return pid != null
+        && Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                "SELECT pg_backend_pid() = ANY (pg_blocking_pids(?))", Boolean.class, pid));
   }
 
   @Test

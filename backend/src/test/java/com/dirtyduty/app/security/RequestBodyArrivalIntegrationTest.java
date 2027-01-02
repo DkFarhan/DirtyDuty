@@ -12,6 +12,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -44,7 +46,7 @@ class RequestBodyArrivalIntegrationTest {
                 POST /api/auth/login HTTP/1.1\r
                 Host: localhost\r
                 Content-Type: application/json\r
-                Content-Length: 200000\r
+                Content-Length: 60000\r
                 \r
                 {"""
                     .getBytes(StandardCharsets.US_ASCII));
@@ -68,6 +70,34 @@ class RequestBodyArrivalIntegrationTest {
       }
     } finally {
       for (Socket socket : arriving) socket.close();
+    }
+  }
+
+  /** Java can't read a character set it doesn't know: that is the sender's mistake. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "application/json; charset=nonsense",
+        "application/json; charset=\"not a name\"",
+        "application/x-www-form-urlencoded; charset=nonsense",
+        "text/plain; charset=nonsense"
+      })
+  void anUnknownCharacterSetIsRefused(String contentType) throws Exception {
+    try (HttpClient client = HttpClient.newHttpClient()) {
+      for (String path : List.of("/api/auth/login", "/api/events", "/api/csp-report", "/else")) {
+        for (String body : List.of("{}", "")) {
+          HttpResponse<String> answer =
+              client.send(
+                  HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                      .header("Content-Type", contentType)
+                      .timeout(Duration.ofSeconds(5))
+                      .POST(HttpRequest.BodyPublishers.ofString(body))
+                      .build(),
+                  HttpResponse.BodyHandlers.ofString());
+          assertThat(answer.statusCode()).as(path + " '" + body + "'").isEqualTo(415);
+          assertThat(answer.body()).contains("Unsupported Media Type");
+        }
+      }
     }
   }
 }

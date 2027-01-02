@@ -16,14 +16,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Caps every API request body at {@link #MAX_BYTES}. The app takes only small JSON bodies (no
- * uploads); the largest real one, a batch of chores, is a few kilobytes. A declared length over the
- * cap is refused with 413 before anything reads it; a body without a declared length (chunked) is
- * counted as it is read and fails once it passes the cap.
+ * uploads); the largest real one, a chore with every field full, is about 14 KB. A declared length
+ * over the cap is refused with 413 before anything reads it; a body without a declared length
+ * (chunked) is counted as it is read and fails once it passes the cap.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 public class RequestBodyLimitFilter extends OncePerRequestFilter {
-  public static final int MAX_BYTES = 256 * 1024;
+  public static final int MAX_BYTES = 64 * 1024;
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {

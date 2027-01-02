@@ -1,5 +1,6 @@
 package com.dirtyduty.app.progress;
 
+import com.dirtyduty.app.ops.OpsSignals;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -199,6 +200,7 @@ public class ProgressReconciler {
                   completionId,
                   exception.getClass().getSimpleName());
               log.debug("Progress reconcile failure for completion {}", completionId, exception);
+              OpsSignals.shared().failed(OpsSignals.Job.POINTS_CHECK, exception);
             }
           }
         }
@@ -257,6 +259,7 @@ public class ProgressReconciler {
               "Progress reconcile could not award medals for a user: {}",
               exception.getClass().getSimpleName());
           log.debug("Progress reconcile medal failure for user {}", userId, exception);
+          OpsSignals.shared().failed(OpsSignals.Job.POINTS_CHECK, exception);
         }
       }
       if (users.size() < BATCH_SIZE) {
@@ -299,7 +302,7 @@ public class ProgressReconciler {
 
   private void runSafely() {
     try {
-      run();
+      OpsSignals.shared().track(OpsSignals.Job.POINTS_CHECK, this::run);
     } catch (RuntimeException exception) {
       log.warn("Progress reconcile failed: {}", exception.getClass().getSimpleName());
       log.debug("Progress reconcile failure", exception);

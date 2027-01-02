@@ -19,6 +19,7 @@ import java.util.concurrent.Semaphore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -28,7 +29,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * arrive. {@link #PER_ADDRESS} from one address may be on their way at the same time, and in all
  * half as many as the server has threads. Normally a body arrives together with its request.
  *
- * <p>The cap of {@link RequestBodyLimitFilter}, which runs first, applies here to every path.
+ * <p>The cap of {@link RequestBodyLimitFilter}, which runs first, applies here to every path. A
+ * request that names a character set Java doesn't know is refused.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 21)
@@ -49,6 +51,10 @@ public class RequestBodyArrivalFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
+    if (!readable(request.getContentType())) {
+      refuse(response, 415, "Unsupported Media Type", "Send this request as JSON in UTF-8.");
+      return;
+    }
     if (request.getContentLengthLong() == 0
         || (request.getContentLengthLong() < 0 && request.getHeader("Transfer-Encoding") == null)) {
       chain.doFilter(request, response);
@@ -69,6 +75,16 @@ public class RequestBodyArrivalFilter extends OncePerRequestFilter {
       leave(address);
     }
     chain.doFilter(new Whole(request, body), response);
+  }
+
+  /** False for a content type that isn't one or names a character set Java doesn't know. */
+  private static boolean readable(String contentType) {
+    try {
+      if (contentType != null && !contentType.isBlank()) MediaType.parseMediaType(contentType);
+      return true;
+    } catch (InvalidMediaTypeException unknown) {
+      return false;
+    }
   }
 
   private boolean enter(String address) {

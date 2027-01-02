@@ -26,4 +26,5 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=5 \
   CMD curl -fsS http://localhost:8080/actuator/health || exit 1
 
-ENTRYPOINT ["java", "-Dspring.profiles.active=prod", "-jar", "/app/app.jar"]
+# Out of memory, Java ends, and Docker starts it again.
+ENTRYPOINT ["java", "-XX:+ExitOnOutOfMemoryError", "-Dspring.profiles.active=prod", "-jar", "/app/app.jar"]

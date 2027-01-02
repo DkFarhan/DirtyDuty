@@ -102,11 +102,16 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 /** The server answered, but the session couldn't be confirmed. */
 const AUTH_SESSION_ERROR = "Unable to verify your session. Please try again."
-/** No answer at all (offline, server down): shown under "Can't reach DirtyDuty". */
+/**
+ * No answer at all (offline), or only from the proxy in front of a server that is down or
+ * restarting: shown under "Can't reach DirtyDuty".
+ */
 export const AUTH_OFFLINE_ERROR = "Check your connection and try again."
 
 function sessionErrorFor(error: unknown) {
-  return error instanceof ApiError && error.kind === "network"
+  const status = error instanceof ApiError ? error.status : null
+  const unreachable = status !== null && ((status >= 502 && status <= 504) || status >= 520)
+  return unreachable || (error instanceof ApiError && error.kind === "network")
     ? AUTH_OFFLINE_ERROR
     : AUTH_SESSION_ERROR
 }
@@ -169,7 +174,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  useRetryOnReturn(authError !== null, refreshUser)
+  // The app can't open until this works, so it doesn't wait for a tap.
+  useRetryOnReturn(authError !== null, refreshUser, true)
 
   const completeDisplayNamePersonalization = useCallback((displayName: string) => {
     setUser((current) =>
@@ -213,10 +219,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     Promise.allSettled([refreshUser(), api.get<AuthFeatures>("/api/auth/providers")]).then(
-      ([userResult, featuresResult]) => {
-        if (userResult.status === "rejected") {
-          setAuthError(sessionErrorFor(userResult.reason))
-        }
+      // What went wrong with the session is set by refreshUser itself; by now a retry may have worked.
+      ([, featuresResult]) => {
         if (featuresResult.status === "fulfilled") {
           setFeatures(featuresResult.value)
         } else {

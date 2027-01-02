@@ -50,7 +50,7 @@ class CaddyfileHeadersTest(unittest.TestCase):
     def test_proxy_blocks_set_the_client_address_headers(self):
         self.assertIn(
             "    reverse_proxy backend:8080 {\n"
-            "      request_buffers 257KiB\n"
+            "      request_buffers 65KiB\n"
             "      header_up X-Forwarded-For {client_ip}\n"
             "      header_up X-Forwarded-Proto {scheme}\n"
             "      header_up X-Forwarded-Host {host}\n"

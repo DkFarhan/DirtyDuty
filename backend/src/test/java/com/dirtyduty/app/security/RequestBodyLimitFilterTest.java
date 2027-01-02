@@ -3,12 +3,21 @@ package com.dirtyduty.app.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dirtyduty.app.dto.chore.ChoreRequest;
+import com.dirtyduty.app.dto.chore.ChoreScheduleRequest;
+import com.dirtyduty.app.entity.enums.AssignmentStrategy;
+import com.dirtyduty.app.entity.enums.ChorePriority;
 import com.dirtyduty.app.exception.GlobalExceptionHandler;
+import com.dirtyduty.app.service.ChoreStepService;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.json.JsonMapper;
 
 class RequestBodyLimitFilterTest {
   private final RequestBodyLimitFilter filter = new RequestBodyLimitFilter();
@@ -50,6 +59,40 @@ class RequestBodyLimitFilterTest {
         new MockHttpServletResponse(),
         (request, response) -> read[0] = request.getInputStream().readAllBytes().length);
     assertThat(read[0]).isEqualTo(RequestBodyLimitFilter.MAX_BYTES);
+  }
+
+  /** The largest request of any screen: a chore with every field full, each character 3 bytes. */
+  @Test
+  void theCapIsAtLeastThreeTimesTheLargestRealRequest() throws Exception {
+    List<ChoreRequest.StepInput> steps =
+        Collections.nCopies(
+            ChoreStepService.MAX_STEPS,
+            new ChoreRequest.StepInput(
+                UUID.randomUUID(), "\u5b57".repeat(ChoreStepService.MAX_STEP_LENGTH)));
+    ChoreRequest chore =
+        new ChoreRequest(
+            "\u5b57".repeat(160),
+            "\u5b57".repeat(2000),
+            UUID.randomUUID(),
+            ChorePriority.NORMAL,
+            5,
+            1440,
+            true,
+            new ChoreScheduleRequest(
+                "FREQ=MONTHLY;INTERVAL=12;BYDAY=MO,TU,WE,TH,FR,SA,SU;BYMONTHDAY=31;COUNT=999",
+                "America/Argentina/ComodRivadavia",
+                null,
+                null,
+                null,
+                AssignmentStrategy.ROUND_ROBIN,
+                UUID.randomUUID(),
+                Collections.nCopies(50, UUID.randomUUID()),
+                50),
+            steps,
+            "INTENSE",
+            Long.MAX_VALUE);
+    int bytes = JsonMapper.builder().build().writeValueAsBytes(chore).length;
+    assertThat(bytes).isBetween(12_000, RequestBodyLimitFilter.MAX_BYTES / 3);
   }
 
   @Test
