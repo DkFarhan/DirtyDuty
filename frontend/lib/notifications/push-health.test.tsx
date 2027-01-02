@@ -282,6 +282,23 @@ describe("push subscription health", () => {
     await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("healthy"))
   })
 
+  it("confirms again after a check that was still under way", async () => {
+    let answer: (health: PushSubscriptionHealth) => void = () => {}
+    mocks.confirm.mockImplementationOnce(
+      () =>
+        new Promise<PushSubscriptionHealth>((resolve) => {
+          answer = resolve
+        }),
+    )
+    renderHealth()
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledOnce())
+
+    act(() => confirmPushAgain())
+    await act(async () => answer(confirmed))
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("healthy"))
+  })
+
   it("confirms again after signing out and in", async () => {
     const view = renderHealth()
     await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("healthy"))

@@ -680,7 +680,12 @@ export function PushSubscriptionHealthProvider({ children }: { children: React.R
   }, [isAuthenticated, isAuthLoading, isCurrent, refresh, user?.userId])
 
   useEffect(() => {
-    const recheck = () => void refresh(true)
+    const recheck = async () => {
+      // A check that is already under way may bring an answer from before.
+      await Promise.allSettled([inFlightRef.current, restoreInFlightRef.current])
+      forgetConfirmations()
+      await refresh(true)
+    }
     window.addEventListener(RECHECK_EVENT, recheck)
     return () => window.removeEventListener(RECHECK_EVENT, recheck)
   }, [refresh])
