@@ -451,6 +451,23 @@ class BoardPostIntegrationTest {
         .hasMessage("Everyone has seen this post.");
   }
 
+  /** Two tabs that send the same posts at once take them one after another, in one order. */
+  @Test
+  void seenTakesThePostsInTheOrderOfTheirIds() {
+    List<UUID> posts = new ArrayList<>();
+    for (int i = 0; i < 12; i++) {
+      posts.add(board.create(householdId, headsUp("Post " + i), auth(owner)).id());
+    }
+    board.seen(householdId, posts, auth(ana));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT array_agg(post_id ORDER BY ctid)=array_agg(post_id ORDER BY post_id)"
+                    + " AND COUNT(*)=12 FROM board_post_reads WHERE user_id=?",
+                Boolean.class,
+                ana))
+        .isTrue();
+  }
+
   @Test
   void seenIsBatchedIdempotentAndLeavesTheAuthorOut() {
     UUID first = board.create(householdId, headsUp("Bins out Monday"), auth(owner)).id();
