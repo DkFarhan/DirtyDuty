@@ -238,6 +238,31 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("error").textContent).toBe("Check your connection and try again.")
   })
 
+  it("stays open once a retry worked, also when the start's other request ends later", async () => {
+    let providersEnd: (answer: unknown) => void = () => undefined
+    let tries = 0
+    vi.mocked(api.get).mockImplementation(((path: string) => {
+      if (path === "/api/auth/providers") {
+        return new Promise<unknown>((done) => (providersEnd = done))
+      }
+      tries++
+      return tries === 1
+        ? Promise.reject(new ApiError("proxy", 502, "server"))
+        : Promise.resolve(user)
+    }) as typeof api.get)
+    renderAuth()
+    await waitFor(() => expect(screen.getByTestId("error").textContent).not.toBe("none"))
+
+    fireEvent(document, new Event("visibilitychange"))
+    await waitFor(() => expect(screen.getByTestId("error").textContent).toBe("none"))
+    await act(async () =>
+      providersEnd({ google: false, passwordReset: false, emailVerification: false }),
+    )
+
+    expect(screen.getByTestId("error").textContent).toBe("none")
+    expect(screen.getByTestId("authenticated").textContent).toBe("true")
+  })
+
   it.each([502, 503, 504, 522])(
     "says the app can't be reached when only the proxy answers (%i)",
     async (status) => {

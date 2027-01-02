@@ -219,10 +219,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     Promise.allSettled([refreshUser(), api.get<AuthFeatures>("/api/auth/providers")]).then(
-      ([userResult, featuresResult]) => {
-        if (userResult.status === "rejected") {
-          setAuthError(sessionErrorFor(userResult.reason))
-        }
+      // What went wrong with the session is set by refreshUser itself; by now a retry may have worked.
+      ([, featuresResult]) => {
         if (featuresResult.status === "fulfilled") {
           setFeatures(featuresResult.value)
         } else {

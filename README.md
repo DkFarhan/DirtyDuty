@@ -805,10 +805,12 @@ digest of the last good release (in the deployment history), and run
 
 ```bash
 docker compose -p dirtyduty -f /opt/dirtyduty/docker-compose.production.yml \
-  --env-file /opt/dirtyduty/.env.production up -d --no-build --no-deps --wait frontend
+  --env-file /opt/dirtyduty/.env.production up -d --no-build --no-deps --pull never --wait frontend
 ```
 
-(`backend` for the backend). Then deploy the fixed release as usual.
+(`backend` for the backend). If it says that the image isn't there, sign in with
+`docker login ghcr.io`, run it again without `--pull never`, and sign out. Then
+deploy the fixed release as usual.
 
 ### Deployment behavior and constraints
 

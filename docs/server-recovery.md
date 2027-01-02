@@ -90,13 +90,21 @@ dc exec -T postgres sh -ec 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "AN
          (SELECT max(version::int) FROM flyway_schema_history WHERE success) AS migration"'
 ```
 
-`last_activity` shows how much was lost. Write it down. The restore itself takes a few minutes, and shows
-nothing while it runs.
+The restore itself takes a few minutes, and shows nothing while it runs.
+
+**Go on only if it printed `restored` and the numbers look right.** Otherwise stop here: the database is
+still empty, and the app would start as a new, empty one. Look at the error, or try the backup before
+this one.
+
+Everything after the moment the backup was made is lost. Write that time down; `last_activity` is the
+last thing someone did before it.
 
 **6. Start the app, without the website yet**, and check that it is well. Newer migrations run now.
+`--pull never` uses the images from step 3; without it Compose asks the registry again, which needs the
+sign-in.
 
 ```bash
-dc up -d --no-build --wait backend frontend
+dc up -d --no-build --pull never --wait backend frontend
 dc exec -T backend curl -fsS http://localhost:8080/actuator/health
 dc logs --no-log-prefix backend | grep -E " (WARN|ERROR) " | tail -20
 ```
@@ -145,8 +153,16 @@ dc exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d po
   -c "CREATE DATABASE \"$POSTGRES_DB\""'
 ```
 
-Then go on with step 5, and start the app with `dc up -d --no-build --wait backend frontend`. Caddy
-can keep running: visitors see that DirtyDuty can't be reached until the app is back.
+If it says that the database doesn't exist, there is nothing to keep. Make only the new one:
+
+```bash
+dc exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+  -c "CREATE DATABASE \"$POSTGRES_DB\""'
+```
+
+Then go on with step 5, and only if that went well, start the app with
+`dc up -d --no-build --pull never --wait backend frontend`. Caddy can keep running: visitors see that
+DirtyDuty can't be reached until the app is back.
 
 If PostgreSQL itself doesn't start, don't delete its volume. Keep a copy of it, and follow the steps
 for a new server.
@@ -157,7 +173,8 @@ for a new server.
 - Sign-ins from before the backup still work. Someone who signed in, changed their password or
   signed up after it has to do that again. A device that was signed out after the backup is signed in
   again, and a password changed after it is the old one again: if that was done because an account
-  was taken over, sign that account out everywhere.
+  was taken over, the old password works again too. Have its owner set a new password (Forgot password),
+  then sign that account out everywhere.
 - Accounts and households that were deleted after the backup exist again. Delete them again: people
   asked for that.
 - Pushes that were already sent before the server was lost, but after the backup, may come once
