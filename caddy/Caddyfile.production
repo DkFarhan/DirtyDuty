@@ -2,6 +2,11 @@
   email {$CADDY_EMAIL}
 
   servers {
+    # How long a request may take to arrive.
+    timeouts {
+      read_header 10s
+      read_body 15s
+    }
     # Cloudflare's published ranges, the only proxies allowed to name the visitor's address.
     # From https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6 on 2026-12-25.
     # Update them here when Cloudflare changes them.
@@ -67,6 +72,8 @@ dirtyduty.app {
   handle @api {
     encode @compressedApi zstd gzip
     reverse_proxy backend:8080 {
+      # The body is collected here first: a little more than the backend's own cap of 256 KiB.
+      request_buffers 257KiB
       # The visitor's address: CF-Connecting-IP from Cloudflare, else whoever connected.
       header_up X-Forwarded-For {client_ip}
       # Set here too, or Caddy would pass on whatever a visitor sent through Cloudflare.

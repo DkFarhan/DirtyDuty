@@ -571,12 +571,12 @@ public class EmailVerificationService {
     }
   }
 
+  /** An account that isn't confirmed yet can be claimed with a code sent to its mailbox. */
   private boolean isEligibleForMailboxRecovery(User user) {
     return user != null
         && user.getAccountStatus() == AccountStatus.ACTIVE
         && hasReclaimableRegistration(user)
-        && !hasAnyBusinessData(user.getId())
-        && !user.getCreatedAt().isBefore(OffsetDateTime.now(ZoneOffset.UTC).minus(RECOVERY_WINDOW));
+        && !hasAnyBusinessData(user.getId());
   }
 
   private boolean hasReclaimableRegistration(User user) {

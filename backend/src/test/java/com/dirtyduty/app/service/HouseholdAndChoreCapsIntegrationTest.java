@@ -126,6 +126,27 @@ class HouseholdAndChoreCapsIntegrationTest {
   }
 
   @Test
+  void newChoresOfADayIncludeArchivedOnes() {
+    User owner = createUser();
+    UUID household = insertHousehold(owner);
+    insertChores(household, owner, 399, true);
+
+    ChoreResponse last = chores.createChore(household, chore("Chore 400", null), signedIn(owner));
+    chores.archiveChore(household, last.id(), signedIn(owner));
+    assertThatThrownBy(
+            () -> chores.createChore(household, chore("Chore 401", null), signedIn(owner)))
+        .isInstanceOf(InvalidHouseholdException.class)
+        .hasMessage(ChoreService.TOO_MANY_NEW_CHORES);
+    assertThatThrownBy(
+            () -> chores.createChores(household, List.of(chore("Batch", null)), signedIn(owner)))
+        .isInstanceOf(InvalidHouseholdException.class);
+
+    jdbc.update(
+        "UPDATE chores SET created_at=NOW() - INTERVAL '25 hours' WHERE household_id=?", household);
+    chores.createChore(household, chore("Tomorrow", null), signedIn(owner));
+  }
+
+  @Test
   void longNotesAreRefusedUnlessTheyWereAlreadyThere() {
     User owner = createUser();
     UUID household = insertHousehold(owner);

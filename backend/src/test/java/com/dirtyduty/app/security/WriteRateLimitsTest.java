@@ -125,6 +125,32 @@ class WriteRateLimitsTest {
   }
 
   @Test
+  void changesToAHouseholdHaveALimitByTheHour() {
+    String household = "/api/households/" + UUID.randomUUID();
+    String id = "/" + UUID.randomUUID();
+    String[][] writes = {
+      {"POST", household + "/assignments" + id + "/complete"},
+      {"POST", household + "/assignments" + id + "/uncomplete"},
+      {"POST", household + "/board/list-items" + id + "/claim"},
+      {"DELETE", household + "/board/posts" + id},
+      {"PUT", household + "/settings"}
+    };
+    for (int i = 0; i < WriteRateLimits.HOUSEHOLD_WRITES_AN_HOUR; i++) {
+      String[] write = writes[i % writes.length];
+      assertThat(post("ana@example.com", write[0], write[1])).isTrue();
+    }
+    clock.millis += 60_000;
+    for (String[] write : writes) {
+      assertThatThrownBy(() -> post("ana@example.com", write[0], write[1]))
+          .isInstanceOf(WriteRateLimitException.class);
+    }
+    assertThat(post("ben@example.com", "PUT", household + "/settings")).isTrue();
+    assertThat(post("ana@example.com", "POST", household + "/board/seen")).isTrue();
+    clock.millis += 3_600_000;
+    assertThat(post("ana@example.com", "PUT", household + "/settings")).isTrue();
+  }
+
+  @Test
   void otherWritesAndSignedOutRequestsPassThrough() {
     String completions =
         "/api/households/" + UUID.randomUUID() + "/assignments/" + UUID.randomUUID() + "/complete";

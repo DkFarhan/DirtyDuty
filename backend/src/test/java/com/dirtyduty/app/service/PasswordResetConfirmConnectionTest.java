@@ -107,6 +107,7 @@ class PasswordResetConfirmConnectionTest {
             mock(ApplicationEventPublisher.class),
             limiter,
             mock(PasswordLoginProtectionService.class),
+            mock(SignedOutDevices.class),
             sessions,
             transactions,
             true,

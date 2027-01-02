@@ -60,6 +60,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class ChoreService {
   static final int MAX_DESCRIPTION = 2000;
   static final int MAX_CHORES = 300;
+
+  /** Archived ones included. */
+  static final int MAX_NEW_CHORES_A_DAY = 400;
+
+  static final String TOO_MANY_NEW_CHORES =
+      "That's a lot of new chores for one day. Try again tomorrow.";
+
   private static final String DESCRIPTION_TOO_LONG =
       "Notes can be at most " + MAX_DESCRIPTION + " characters.";
   private static final String TOO_MANY_CHORES =
@@ -619,6 +626,11 @@ public class ChoreService {
 
   /** Paused chores count too: they can be turned back on. Under the household lock. */
   private void requireRoomForAnotherChore(UUID householdId) {
+    if (choreRepository.countByHousehold_IdAndCreatedAtAfter(
+            householdId, OffsetDateTime.now(ZoneOffset.UTC).minusDays(1))
+        >= MAX_NEW_CHORES_A_DAY) {
+      throw new InvalidHouseholdException(TOO_MANY_NEW_CHORES);
+    }
     if (choreRepository.countByHousehold_IdAndArchivedAtIsNull(householdId) >= MAX_CHORES) {
       throw new InvalidHouseholdException(TOO_MANY_CHORES);
     }

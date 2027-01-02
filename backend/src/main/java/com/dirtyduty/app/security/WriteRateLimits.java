@@ -19,8 +19,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 /**
  * Per-person limits on writes that notify other people, cost a push or add things to keep: far
  * above what anyone does by hand, low enough that a script can't flood a household. In memory, per
- * backend instance, one-minute fixed windows keyed by the signed-in user (no addresses kept). Over
- * the limit: 429.
+ * backend instance, fixed windows of a minute or an hour keyed by the signed-in user (no addresses
+ * kept). Over the limit: 429.
  */
 @Configuration
 public class WriteRateLimits implements WebMvcConfigurer, HandlerInterceptor {
@@ -28,6 +28,8 @@ public class WriteRateLimits implements WebMvcConfigurer, HandlerInterceptor {
   private static final String ID = "[^/]+";
 
   record Rule(String name, Set<String> methods, Pattern path, BeaconGuard window) {}
+
+  static final int HOUSEHOLD_WRITES_AN_HOUR = 1_500;
 
   private final List<Rule> rules;
 
@@ -61,7 +63,17 @@ public class WriteRateLimits implements WebMvcConfigurer, HandlerInterceptor {
                 clock),
             rule("board-post-edit", Set.of("PUT"), household + "/board/posts/" + ID, 30, clock),
             rule("list-item-edit", Set.of("PUT"), household + "/board/list-items/" + ID, 60, clock),
-            rule("away", Set.of("POST", "PUT"), household + "/members/" + ID + "/away", 30, clock));
+            rule("away", Set.of("POST", "PUT"), household + "/members/" + ID + "/away", 30, clock),
+            // Everything that changes a household, those above included: several times what the
+            // busiest evening takes, by the hour.
+            new Rule(
+                "household-write",
+                Set.of("POST", "PUT", "DELETE"),
+                Pattern.compile(
+                    household
+                        + "/(assignments|chores|chore-categories|members|requests|settings|thanks"
+                        + "|invite-link|board/(posts|lists|list-items))(/.*)?"),
+                new BeaconGuard(HOUSEHOLD_WRITES_AN_HOUR, 3_600_000, clock)));
   }
 
   private static Rule rule(String name, String path, int perMinute, Clock clock) {

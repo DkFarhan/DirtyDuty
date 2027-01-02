@@ -5,7 +5,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/auth/api"
 import type { PushSubscriptionHealth } from "./api"
-import { PushSubscriptionHealthProvider, usePushSubscriptionHealth } from "./push-health"
+import {
+  confirmPushAgain,
+  PushSubscriptionHealthProvider,
+  usePushSubscriptionHealth,
+} from "./push-health"
 
 type AuthLike = {
   user: { userId: string; emailVerified: boolean; legalAcceptanceRequired?: boolean } | null
@@ -266,6 +270,54 @@ describe("push subscription health", () => {
       authSecret: "fresh-auth-secret",
     })
     await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("healthy"))
+  })
+
+  it("confirms again when the other devices were signed out", async () => {
+    renderHealth()
+    await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("healthy"))
+    expect(mocks.confirm).toHaveBeenCalledOnce()
+
+    act(() => confirmPushAgain())
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("healthy"))
+  })
+
+  it("confirms again after a check that was still under way", async () => {
+    let answer: (health: PushSubscriptionHealth) => void = () => {}
+    mocks.confirm.mockImplementationOnce(
+      () =>
+        new Promise<PushSubscriptionHealth>((resolve) => {
+          answer = resolve
+        }),
+    )
+    renderHealth()
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledOnce())
+
+    act(() => confirmPushAgain())
+    await act(async () => answer(confirmed))
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("healthy"))
+  })
+
+  it("confirms again after signing out and in", async () => {
+    const view = renderHealth()
+    await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("healthy"))
+    const signedIn = mocks.auth.value
+
+    mocks.auth.value = { ...signedIn, user: null, isAuthenticated: false }
+    view.rerender(
+      <PushSubscriptionHealthProvider>
+        <Probe />
+      </PushSubscriptionHealthProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId("push-status").textContent).toBe("disabled"))
+    mocks.auth.value = signedIn
+    view.rerender(
+      <PushSubscriptionHealthProvider>
+        <Probe />
+      </PushSubscriptionHealthProvider>,
+    )
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(2))
   })
 
   it("keeps an unknown endpoint unbound until explicit sync", async () => {

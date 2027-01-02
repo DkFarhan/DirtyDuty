@@ -19,6 +19,7 @@ import com.dirtyduty.app.dto.notification.UnreadCountResponse;
 import com.dirtyduty.app.notification.WebPushNotificationProvider;
 import com.dirtyduty.app.service.NotificationService;
 import com.dirtyduty.app.service.PushSubscriptionService;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -121,14 +122,19 @@ public class NotificationController {
   @PutMapping("/push-subscriptions")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void subscribe(
-      @Valid @RequestBody PushSubscriptionRequest request, Authentication authentication) {
-    pushSubscriptionService.subscribe(request, authentication);
+      @Valid @RequestBody PushSubscriptionRequest request,
+      Authentication authentication,
+      HttpSession session) {
+    pushSubscriptionService.subscribe(request, authentication, session.getId());
   }
 
   @PostMapping("/push-subscriptions/confirm")
   public PushSubscriptionHealthResponse confirmPushSubscription(
-      @Valid @RequestBody PushSubscriptionHealthRequest request, Authentication authentication) {
-    return pushSubscriptionService.confirmClientPossession(request, authentication);
+      @Valid @RequestBody PushSubscriptionHealthRequest request,
+      Authentication authentication,
+      HttpSession session) {
+    return pushSubscriptionService.confirmClientPossession(
+        request, authentication, session.getId());
   }
 
   @PostMapping("/push-subscriptions/unsubscribe")

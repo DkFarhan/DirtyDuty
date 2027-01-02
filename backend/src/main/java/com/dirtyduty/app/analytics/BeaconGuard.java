@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -25,13 +26,21 @@ public class BeaconGuard {
               + "|python|httpclient|okhttp|java/|go-http|axios|node-fetch|postman|insomnia|phantom",
           Pattern.CASE_INSENSITIVE);
 
-  private final int perMinute;
+  private final int perWindow;
+  private final long windowMillis;
   private final Clock clock;
   private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
   private final AtomicLong sweptWindow = new AtomicLong();
 
+  @Autowired
   public BeaconGuard(@Value("${app.insights.beacon-per-minute:30}") int perMinute, Clock clock) {
-    this.perMinute = perMinute;
+    this(perMinute, WINDOW_MILLIS, clock);
+  }
+
+  /** With windows of another length than a minute. */
+  public BeaconGuard(int perWindow, long windowMillis, Clock clock) {
+    this.perWindow = perWindow;
+    this.windowMillis = windowMillis;
     this.clock = clock;
   }
 
@@ -46,7 +55,7 @@ public class BeaconGuard {
    */
   public boolean allow(String ip, boolean whenFull) {
     long now = clock.millis();
-    long windowStart = now - (now % WINDOW_MILLIS);
+    long windowStart = now - (now % windowMillis);
     sweep(windowStart);
     String key = ip == null ? "" : ip;
     // Still full of this minute's addresses: don't grow without bound.
@@ -58,14 +67,14 @@ public class BeaconGuard {
                 current == null || current.start != windowStart
                     ? new Window(windowStart, 1)
                     : new Window(windowStart, current.count + 1));
-    return window.count <= perMinute;
+    return window.count <= perWindow;
   }
 
   /** Drops every address from a past minute, whether or not beacons are still arriving. */
   @Scheduled(fixedDelay = WINDOW_MILLIS, initialDelay = WINDOW_MILLIS)
   public void sweepExpired() {
     long now = clock.millis();
-    sweep(now - (now % WINDOW_MILLIS));
+    sweep(now - (now % windowMillis));
   }
 
   /** Once per new minute (whoever gets there first): forget the previous minutes' addresses. */

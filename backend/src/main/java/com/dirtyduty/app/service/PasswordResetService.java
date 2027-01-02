@@ -32,6 +32,11 @@ public class PasswordResetService {
   private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
   private static final SecureRandom SECURE_RANDOM = new SecureRandom();
   private static final Duration RATE_WINDOW = Duration.ofMinutes(15);
+  private static final Duration DAY = Duration.ofDays(1);
+
+  /** Links one address may ask for in a day, for one account. */
+  private static final int DAILY_LIMIT_PER_ADDRESS = 10;
+
   private static final String GENERIC_RESPONSE =
       "If your account is eligible for recovery, we'll send instructions to your email.";
 
@@ -41,6 +46,7 @@ public class PasswordResetService {
   private final ApplicationEventPublisher events;
   private final PersistentAuthRateLimiter rateLimiter;
   private final PasswordLoginProtectionService loginProtection;
+  private final SignedOutDevices signedOutDevices;
   private final FindByIndexNameSessionRepository<? extends Session> sessions;
   private final boolean enabled;
   private final boolean emailVerificationEnabled;
@@ -58,6 +64,7 @@ public class PasswordResetService {
       ApplicationEventPublisher events,
       PersistentAuthRateLimiter rateLimiter,
       PasswordLoginProtectionService loginProtection,
+      SignedOutDevices signedOutDevices,
       FindByIndexNameSessionRepository<? extends Session> sessions,
       PlatformTransactionManager transactionManager,
       @Value("${app.auth.password-reset.enabled:false}") boolean enabled,
@@ -72,6 +79,7 @@ public class PasswordResetService {
     this.events = events;
     this.rateLimiter = rateLimiter;
     this.loginProtection = loginProtection;
+    this.signedOutDevices = signedOutDevices;
     this.sessions = sessions;
     this.enabled = enabled;
     this.emailVerificationEnabled = emailVerificationEnabled;
@@ -90,7 +98,13 @@ public class PasswordResetService {
     String email = submittedEmail == null ? "" : submittedEmail.trim().toLowerCase(Locale.ROOT);
     boolean ipAllowed = rateLimiter.allow("RESET_IP", sourceIp, ipLimit, RATE_WINDOW);
     boolean emailAllowed = rateLimiter.allow("RESET_EMAIL", email, emailLimit, RATE_WINDOW);
-    if (!ipAllowed || !emailAllowed || email.isBlank()) {
+    // By the day, counted for the account and the address together.
+    boolean pairAllowed =
+        ipAllowed
+            && emailAllowed
+            && rateLimiter.allow(
+                "RESET_EMAIL_IP_DAILY", email + "|" + sourceIp, DAILY_LIMIT_PER_ADDRESS, DAY);
+    if (!ipAllowed || !emailAllowed || !pairAllowed || email.isBlank()) {
       return GENERIC_RESPONSE;
     }
     transaction.executeWithoutResult(status -> issueToken(email));
@@ -349,6 +363,7 @@ public class PasswordResetService {
     // Signs out every session stamped before this commits, even if the sign-outs in confirm fail.
     userRepository.bumpCredentialsVersion(userId);
     loginProtection.clearAccountFailures(user.getEmail());
+    signedOutDevices.pausePushes(userId);
     jdbc.update(
         "UPDATE password_reset_token SET used_at = COALESCE(used_at, NOW()) WHERE user_id = ?",
         userId);

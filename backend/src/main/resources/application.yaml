@@ -150,6 +150,12 @@ server:
     threads:
       # Requests worked on at the same time.
       max: ${SERVER_THREADS:200}
+    # How long a connection may send nothing in the middle of a request (see
+    # RequestBodyArrivalFilter); between requests it may stay open longer.
+    connection-timeout: 10s
+    keep-alive-timeout: 60s
+    # After a refusal, the rest of its body isn't waited for.
+    max-swallow-size: 0
   port: 8080
   # No stack traces, exception names or messages in error responses.
   error:
