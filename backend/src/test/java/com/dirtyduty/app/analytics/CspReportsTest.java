@@ -6,6 +6,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class CspReportsTest {
@@ -53,8 +55,39 @@ class CspReportsTest {
         .satisfies(
             v -> {
               assertThat(v.blockedHost()).isEqualTo("cdn.example");
-              assertThat(v.documentPath()).isEqualTo("/join/a");
+              assertThat(v.documentPath()).isEqualTo("/join/*");
               assertThat(v.count()).isEqualTo(2);
             });
+  }
+
+  @Test
+  void aPagesAddressNeverShowsACode() {
+    String code = UUID.randomUUID().toString().replace("-", "");
+    assertThat(
+            List.of(
+                "https://app/join/" + code,
+                "https://app/join/" + code + "/more",
+                "https://app/join/abcdef",
+                "https://app/JOIN/abcdef",
+                "https://app/join%2Fabcdef",
+                "https://app//join//abcdef"))
+        .allSatisfy(
+            page ->
+                assertThat(CspReports.documentPath(page))
+                    .doesNotContain(code)
+                    .doesNotContain("abcdef")
+                    .containsIgnoringCase("join/*"));
+    assertThat(CspReports.documentPath("https://app/reset-password/" + code))
+        .isEqualTo("/reset-password/*");
+    assertThat(CspReports.documentPath("https://app/verify/123456")).isEqualTo("/verify/*");
+    assertThat(CspReports.blockedHost("/join/" + code)).isEqualTo("(unknown)");
+
+    assertThat(CspReports.documentPath("https://app/help/skip-a-chore?x=1"))
+        .isEqualTo("/help/skip-a-chore");
+    assertThat(CspReports.documentPath("https://app/")).isEqualTo("/");
+    assertThat(CspReports.documentPath("https://app/service-worker.js"))
+        .isEqualTo("/service-worker.js");
+    assertThat(CspReports.blockedHost("wasm-eval")).isEqualTo("wasm-eval");
+    assertThat(CspReports.blockedHost("data:image/png")).isEqualTo("data");
   }
 }

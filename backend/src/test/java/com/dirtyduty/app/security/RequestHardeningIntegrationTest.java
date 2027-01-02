@@ -67,15 +67,16 @@ class RequestHardeningIntegrationTest {
             v -> {
               assertThat(v.directive()).isEqualTo("script-src-elem");
               assertThat(v.blockedHost()).isEqualTo("cdn.evil.example");
-              // The path only: never the query string or a token-looking id beyond the path.
-              assertThat(v.documentPath()).isEqualTo("/join/secret-token");
+              // The path only: never the query string or the invite link's code.
+              assertThat(v.documentPath()).isEqualTo("/join/*");
             })
         .anySatisfy(
             v -> {
               assertThat(v.directive()).isEqualTo("style-src-elem");
               assertThat(v.blockedHost()).isEqualTo("inline");
             });
-    assertThat(summary.toString()).doesNotContain("alert(1)", "q=1", "x=1", "198.51.100");
+    assertThat(summary.toString())
+        .doesNotContain("secret-token", "alert(1)", "q=1", "x=1", "198.51.100");
   }
 
   /** Safari's: one report by itself, from no origin. Only the collector takes such a request. */

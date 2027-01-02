@@ -17,16 +17,19 @@ import org.springframework.stereotype.Component;
 /**
  * Content-Security-Policy violation reports, counted in memory while the policy runs in Report-Only
  * mode. Keeps only the directive, the blocked host (or keyword such as inline or eval), the
- * document's path, counts and first/last seen; never the reporter's IP, full URLs, query strings or
- * script samples. Bounded: past {@link #MAX_KEYS} distinct violations new ones are only counted in
- * {@link Summary#dropped()}. Reset on restart, which is fine for deciding when the policy can be
- * enforced.
+ * document's path without codes, counts and first/last seen; never the reporter's IP, full URLs,
+ * query strings or script samples. Bounded: past {@link #MAX_KEYS} distinct violations new ones are
+ * only counted in {@link Summary#dropped()}. Reset on restart, which is fine for deciding when the
+ * policy can be enforced.
  */
 @Component
 public class CspReports {
   static final int MAX_KEYS = 200;
   private static final int MAX_FIELD = 100;
   private static final Pattern SAFE = Pattern.compile("[^A-Za-z0-9._:/@*+-]");
+
+  /** A word the app's own addresses are made of. Anything else may be a code. */
+  private static final Pattern WORD = Pattern.compile("[a-z]+(?:[-.][a-z]+)*");
 
   private final Clock clock;
   private final Instant since;
@@ -113,7 +116,8 @@ public class CspReports {
     String trimmed = value.trim();
     if (!trimmed.contains("://")) {
       // "inline", "eval", "data", "blob", "self", "wasm-eval", "trusted-types-policy"...
-      return clean(trimmed.split("[:\\s]", 2)[0].toLowerCase(Locale.ROOT));
+      String keyword = trimmed.split("[:\\s]", 2)[0].toLowerCase(Locale.ROOT);
+      return WORD.matcher(keyword).matches() ? clean(keyword) : "(unknown)";
     }
     try {
       String host = URI.create(trimmed).getHost();
@@ -123,15 +127,31 @@ public class CspReports {
     }
   }
 
-  /** Only the path of the page (no query, no fragment): which screen hit the policy. */
+  /**
+   * Only the path of the page (no query, no fragment): which screen hit the policy. What follows
+   * /join/ (an invite link's code), and any part that isn't plain words, becomes {@code *}.
+   */
   static String documentPath(String value) {
     if (value == null || value.isBlank()) return "(unknown)";
     try {
       String path = URI.create(value.trim()).getPath();
-      return path == null || path.isEmpty() ? "/" : clean(path);
+      return path == null || path.isEmpty() ? "/" : clean(withoutCodes(path));
     } catch (IllegalArgumentException exception) {
       return "(unknown)";
     }
+  }
+
+  private static String withoutCodes(String path) {
+    StringBuilder kept = new StringBuilder();
+    String[] parts = path.split("/");
+    for (int i = 0; i < parts.length; i++) {
+      if (parts[i].isEmpty()) continue;
+      if (parts[i].equalsIgnoreCase("join")) {
+        return kept + (i == parts.length - 1 ? "/join" : "/join/*");
+      }
+      kept.append('/').append(WORD.matcher(parts[i]).matches() ? parts[i] : "*");
+    }
+    return kept.isEmpty() ? "/" : kept.toString();
   }
 
   private static String clean(String value) {
