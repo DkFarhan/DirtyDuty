@@ -2,14 +2,15 @@ package com.dirtyduty.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.dirtyduty.app.dto.auth.CsrfResponse;
 import com.dirtyduty.app.dto.board.BoardPostRequest;
 import com.dirtyduty.app.dto.chore.ChoreRequest;
 import com.dirtyduty.app.dto.chore.ChoreResponse;
@@ -23,6 +24,7 @@ import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
 import com.dirtyduty.app.exception.RemovedSinceException;
 import com.dirtyduty.app.exception.ResourceNotFoundException;
 import com.dirtyduty.app.repository.UserRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -42,6 +44,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.web.servlet.MockMvc;
@@ -343,10 +346,15 @@ class SentRequestsIntegrationTest {
   }
 
   private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder json(
-      String path, String body) {
+      String path, String body) throws Exception {
+    MockHttpServletResponse answer =
+        mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn().getResponse();
+    CsrfResponse csrf =
+        new ObjectMapper().readValue(answer.getContentAsString(), CsrfResponse.class);
     return post(path)
         .with(user(owner.getEmail()))
-        .with(csrf())
+        .cookie(answer.getCookie("SESSION"))
+        .header(csrf.headerName(), csrf.token())
         .contentType(MediaType.APPLICATION_JSON)
         .content(body);
   }
