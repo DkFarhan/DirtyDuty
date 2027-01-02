@@ -2,6 +2,7 @@ package com.dirtyduty.app.exception;
 
 import com.dirtyduty.app.dto.ApiErrorResponse;
 import com.dirtyduty.app.dto.auth.AccountDeletionConflictResponse;
+import com.dirtyduty.app.security.DatabaseAwayFilter;
 import com.dirtyduty.app.security.RequestBodyLimitFilter;
 import com.dirtyduty.app.security.SecurityEvents;
 import jakarta.servlet.http.HttpServletRequest;
@@ -321,6 +322,14 @@ public class GlobalExceptionHandler {
       log.debug(
           "{} {}: the client closed the connection", request.getMethod(), request.getRequestURI());
       return null;
+    }
+    if (DatabaseAwayFilter.isDatabaseAway(ex)) {
+      DatabaseAwayFilter.logAway(log, request);
+      return buildResponse(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          "Service Unavailable",
+          "DirtyDuty can't be reached right now.",
+          request.getRequestURI());
     }
     log.error("Unhandled exception for {} {}", request.getMethod(), request.getRequestURI(), ex);
     return buildResponse(
