@@ -452,8 +452,8 @@ checks. Verify backend `/actuator/health`, frontend and public HTTPS routes,
 backend logs, sign-in, and core household/chore behavior. Using an
 authenticated browser, verify the current Home, My Chores, Household, Profile,
 settings, and management flows in both themes. Confirm browser zoom remains
-available. Check frontend health and logs, and confirm PostgreSQL and Caddy were
-not recreated. For the backend:
+available. Check frontend health and logs, and confirm PostgreSQL was not
+recreated, nor Caddy unless its configuration changed. For the backend:
 
 - First release with household invite links (new backend image and the prepared
   environment): the backend is expected to be recreated. Confirm it runs the
@@ -557,27 +557,28 @@ existing Oracle VM. This repository does not connect to or configure the host:
   the existing Compose project and named volume identities, and checks one
   running backend instance. It pulls only the selected backend and frontend
   digest references, checks each local image is `linux/arm64`, then runs
-  Compose only for `backend frontend` with `--no-build --no-deps`. It never
-  runs `down`, prunes/deletes volumes, or invokes PostgreSQL or Caddy as
-  Compose targets. It refuses if the running PostgreSQL/Caddy identities
-  change.
+  Compose for `backend frontend` with `--no-build --no-deps`, and for Caddy only
+  when its configuration changed. It never runs `down`, prunes/deletes volumes,
+  or invokes PostgreSQL as a Compose target. It fails if PostgreSQL, or a Caddy
+  whose configuration didn't change, was recreated.
 - The backend and frontend images have Docker health checks. The server waits
   with bounded timeouts for backend and frontend Docker health,
   Spring Boot `/actuator/health` to report `UP`, `https://dirtyduty.app/` to
   return success, and `https://www.dirtyduty.app/` to return the expected
   `308` redirect. The backend remains one instance because its scheduled
   notification jobs run in-process.
-- Failed health checks are recorded and fail the workflow. There is no
-  automatic application or Flyway schema rollback. The deployment ledger
-  records the previous successful release and digest references for an
-  operator-authorized rollback. Since publisher artifacts expire after 90
+- Failed health checks are recorded and fail the workflow. The previous
+  release is put back automatically, unless the release's migrations changed
+  the database (see "Rolls back together" above); a Flyway migration is never
+  undone. The deployment ledger records the previous successful release and
+  digest references for an operator-authorized rollback. Since publisher
+  artifacts expire after 90
   days, a rollback through this workflow requires the previous release's
   successful publication artifact to remain available. If it has expired,
   stop rather than rebuild or guess the old digest.
-- Caddy is never a target of this workflow, even if a Caddy configuration
-  change is committed. Validate and authorize any Caddy change separately;
-  do not restart Caddy unless its configuration genuinely changed and the
-  update has been independently validated.
+- A committed Caddy change reaches production with the next deploy: it is
+  checked with `caddy validate`, installed, and Caddy is recreated. Without a
+  change Caddy keeps running.
 
 For an application rollback, an authorized operator manually dispatches this
 same workflow with the previous successful release commit recorded in the
@@ -660,7 +661,8 @@ docker compose -p "$PROJECT" -f docker-compose.production.yml \
 pg_restore --list /secure/backups/dirtyduty-pre-release.dump
 ```
 
-Do not store the backup in the repository or an application Docker volume.
+Do not store the backup in the repository or an application Docker volume. To put
+a backup back, follow [docs/server-recovery.md](docs/server-recovery.md).
 
 **4. Update and validate the deployment files.** Update the deployment working
 tree from the reviewed commit without blindly replacing server-local files.
@@ -701,7 +703,7 @@ the live Caddy certificate volumes:
 ```bash
 docker run --rm -e CADDY_EMAIL=ops@example.com \
   -v "$PWD/caddy/Caddyfile.production:/etc/caddy/Caddyfile:ro" \
-  caddy:2.9-alpine caddy validate \
+  caddy:2.11.9-alpine caddy validate \
   --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 
@@ -780,6 +782,33 @@ but a rollback to a backend without per-target tracking can resend a partially
 accepted notification to devices that already accepted it. Do not roll back
 that backend while partial push retries are outstanding. Always take and verify
 a database backup before applying any migration.
+
+V50 to V59 only add to the schema, so an older backend starts on the newer
+database; Flyway logs one warning. It then ignores what it doesn't know, and
+nothing says so. Going back by hand isn't refused by the deploy, so check this
+first:
+
+| Going back to before | What happens |
+| --- | --- |
+| V59 (sent requests) | A save that is sent again after a lost answer can be saved twice. |
+| V57 (age check) | An account that the age check closed can be used again. |
+| V56 (activity) | Nothing is written to the activity history; the gap stays. |
+| V53 (repeating posts) | Repeating Board posts stop repeating until the newer release is back. |
+| V50 (chore version) | Two people editing one chore at the same time can overwrite each other. |
+| a change of the terms or privacy version | Everyone is asked to accept the older version, and again after the next update. |
+
+If a release with a new migration fails, nothing is rolled back. When its backend
+or frontend keeps restarting, the next deploy is refused with "Running ...
+container is not active". Put a working image in place by hand first: set
+`BACKEND_IMAGE` or `FRONTEND_IMAGE` in `/opt/dirtyduty/.env.production` to the
+digest of the last good release (in the deployment history), and run
+
+```bash
+docker compose -p dirtyduty -f /opt/dirtyduty/docker-compose.production.yml \
+  --env-file /opt/dirtyduty/.env.production up -d --no-build --no-deps --wait frontend
+```
+
+(`backend` for the backend). Then deploy the fixed release as usual.
 
 ### Deployment behavior and constraints
 
