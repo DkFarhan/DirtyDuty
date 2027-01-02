@@ -98,11 +98,17 @@ public class OpsAlerts {
       JdbcTemplate jdbc,
       Clock clock,
       @Value("${app.insights.admin-emails:}") String adminEmails,
+      @Value("${app.chores.generation.enabled:true}") boolean turnPlanning,
+      @Value("${app.progress.reconcile.enabled:true}") boolean pointsCheck,
+      @Value("${app.board.series.enabled:true}") boolean boardSeries,
       @Value("${app.progress.week-close.enabled:true}") boolean weekClose,
       @Value("${app.insights.rollup.enabled:true}") boolean rollup,
       @Value("${app.activity.retention.enabled:true}") boolean activityRetention,
       @Value("${app.sent-requests.retention.enabled:true}") boolean sentRequestRetention) {
     this(OpsSignals.shared(), settings, mailer, jdbc, clock, OpsAlerts::rootDisk, adminEmails);
+    enabledJobs.put(Job.TURN_PLANNING, turnPlanning);
+    enabledJobs.put(Job.POINTS_CHECK, pointsCheck);
+    enabledJobs.put(Job.BOARD_SERIES, boardSeries);
     enabledJobs.put(Job.WEEK_CLOSE, weekClose);
     enabledJobs.put(Job.USAGE_ROLLUP, rollup);
     enabledJobs.put(Job.ACTIVITY_RETENTION, activityRetention);

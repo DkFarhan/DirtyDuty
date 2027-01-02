@@ -26,6 +26,9 @@ public final class OpsSignals {
   /** Watched jobs, and how long one may go without finishing: well over its usual interval. */
   public enum Job {
     NOTIFICATIONS("Notification scheduler (every minute)", Duration.ofMinutes(15)),
+    TURN_PLANNING("Turn planning (hourly)", Duration.ofHours(3)),
+    POINTS_CHECK("Points check (hourly)", Duration.ofHours(3)),
+    BOARD_SERIES("Repeating Board posts (hourly)", Duration.ofHours(3)),
     WEEK_CLOSE("Weekly close (every 15 minutes)", Duration.ofHours(2)),
     USAGE_ROLLUP("Usage rollup (daily)", Duration.ofHours(26)),
     NOTIFICATION_RETENTION("Notification and Board cleanup (daily)", Duration.ofHours(26)),

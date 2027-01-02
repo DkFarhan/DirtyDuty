@@ -76,10 +76,11 @@ app's mail server when something needs a look:
 - **Security counts**: unusually many wrong passwords, held-back sign-ins,
   requests over a rate limit, refused requests or content security policy
   reports within an hour.
-- **Scheduled jobs**: the notification scheduler, the weekly close, the usage
-  rollup or a daily cleanup failed (for one household is enough), or hasn't
-  finished in its usual time (15 minutes, 2 hours, and 26 hours for the daily
-  ones).
+- **Scheduled jobs**: the notification scheduler, the weekly close, an hourly
+  job (turn planning, the points check, repeating Board posts), the usage rollup
+  or a daily cleanup failed (for one household is enough), or hasn't finished in
+  its usual time (15 minutes, 2 hours, 3 hours for the hourly ones, and 26 hours
+  for the daily ones).
 - **Pushes**: more than half failed within an hour.
 
 There is at most one email per kind of alert every six hours. An alert counts as

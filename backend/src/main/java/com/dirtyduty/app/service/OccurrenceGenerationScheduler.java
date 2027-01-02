@@ -1,6 +1,7 @@
 package com.dirtyduty.app.service;
 
 import com.dirtyduty.app.exception.HouseholdAccessDeniedException;
+import com.dirtyduty.app.ops.OpsSignals;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -128,7 +129,7 @@ public class OccurrenceGenerationScheduler {
 
   private void runSafely() {
     try {
-      run();
+      OpsSignals.shared().track(OpsSignals.Job.TURN_PLANNING, this::run);
     } catch (RuntimeException exception) {
       log.warn(
           "Background occurrence generation could not list households: {}",
@@ -144,6 +145,7 @@ public class OccurrenceGenerationScheduler {
   }
 
   private void logFailure(UUID householdId, RuntimeException exception) {
+    OpsSignals.shared().failed(OpsSignals.Job.TURN_PLANNING, exception);
     // Only the household id and exception type at WARN: messages from lower layers can carry
     // chore titles or other user content. The full exception is available at DEBUG.
     log.warn(
